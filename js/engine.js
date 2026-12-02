@@ -7989,7 +7989,7 @@ function monsterCastSkillInner(mon, monDef, sk) {
   if (!sk.magic) {
     if (rng() * 100 < state.perfectDodge) {
       logMsg(`你完全迴避了 ${nameOf()}！`);
-      floatMonsterMiss(mon);
+      if (typeof showLuckyBubble === 'function') showLuckyBubble();   // 官方完全迴避不跳 MISS，頭上冒 LUCKY!! 泡泡
       return;
     }
     // 自動防禦（#22）：物理技能也擋，魔法不擋（官方自動防禦只擋物理）
@@ -8207,7 +8207,7 @@ function monsterAttackSingle(mon) {
 
   if (rng() * 100 < state.perfectDodge) {
     logMsg(`你完全迴避了 ${monDef.name} 的攻擊！`);
-    floatMonsterMiss(mon);
+    if (typeof showLuckyBubble === 'function') showLuckyBubble();   // 官方完全迴避不跳 MISS，頭上冒 LUCKY!! 泡泡
     return;
   }
   // 自動防禦（#22）：機率完全擋下。跟完全迴避分開顯示——一個是躲掉、一個是擋掉
@@ -10356,10 +10356,18 @@ function setAutoReviveAlly(v) { state.autoReviveAlly = !!v; saveGame(); }
    第一版自己另外寫了一條 `raw × (1 − DEF/100) − 軟防`，跟玩家那條完全不同曲線，
    同一隻怪打玩家跟打隊友的數字對不起來（使用者 2026-08-15 反映「看不太懂」）。
 
-   **刻意不套的**：玩家的完全迴避／格擋／反射／光之盾、以及卡片的種族／屬性／體型減傷。
+   完全迴避照隊友自己的 perfectDodge（2026-12-02）。
+   **刻意不套的**：玩家的格擋／反射／光之盾、以及卡片的種族／屬性／體型減傷。
    那些是玩家自己的裝備與被動，隊友有沒有要看他自己的快照——目前只吃
    隊友自己的 FLEE 與 DEF，其餘等第五階段（輔助共享）再談。 */
 function monsterAttackAlly(mon, monDef, ally) {
+  // 完全迴避（使用者 2026-12-02：隊友也吃）：先於一般閃避，跟玩家同順序
+  if (rng() * 100 < (ally.perfectDodge || 0)) {
+    pushCombatLog(`  → ${ally._allyName} 完全迴避了 ${monDef.name} 的攻擊！`, 'ally');
+    if (typeof showLuckyBubble === 'function') showLuckyBubble(ally);
+    if (typeof renderLog === 'function') renderLog();
+    return;
+  }
   const dodge = dodgeChancePctFromMonster(ally.flee || 0, monDef, quagmireCut(mon));
   if (rng() * 100 < dodge) {
     pushCombatLog(`  → ${ally._allyName} 迴避了 ${monDef.name} 的攻擊！`, 'ally');

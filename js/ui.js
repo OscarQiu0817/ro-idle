@@ -2899,6 +2899,40 @@ function showPlayerFloat(dmg, type) {
   }
 }
 
+/* 完全迴避的「LUCKY!!」泡泡（使用者 2026-12-02，比照官方：msg.spr 第 3 組動作，scripts/gen_lucky.py）。
+   播在被打的人頭上一次；ally 不給就看換身中的隊友，都沒有就是玩家 */
+const LUCKY_FX = { src: 'images/effects/lucky.png', w: 38, h: 24, frames: 28, ms: 25, scale: 1 };   // 原圖大小（使用者 2026-12-03：1.5 倍太大）
+function showLuckyBubble(ally) {
+  let host = null;
+  const who = ally || ((typeof _allyActing !== 'undefined') ? _allyActing : null);
+  if (who) {
+    const owner = (typeof _allyOwnerState !== 'undefined' && _allyOwnerState) || state;
+    const i = ((owner && owner.allies) || []).indexOf(who);
+    if (i >= 0) host = document.getElementById('ally-sprite-' + i);
+  }
+  if (!host) host = document.getElementById('player-sprite');
+  if (!host) return;
+  const paper = host.querySelector('canvas');
+  const rect = (paper && paper.offsetWidth ? paper : host).getBoundingClientRect();
+  const F = LUCKY_FX, w = F.w * F.scale, h = F.h * F.scale;
+  const el = document.createElement('div');
+  el.className = 'lucky-bubble';
+  Object.assign(el.style, {
+    position: 'fixed', left: (rect.left + rect.width / 2 - w / 2) + 'px', top: (rect.top - h) + 'px',
+    width: w + 'px', height: h + 'px', backgroundImage: `url(${F.src})`,
+    backgroundSize: `${w * F.frames}px ${h}px`, backgroundRepeat: 'no-repeat', pointerEvents: 'none', zIndex: 60,
+  });
+  document.body.appendChild(el);
+  let i = 0;
+  const step = () => {
+    if (i >= F.frames) { el.remove(); return; }
+    el.style.backgroundPosition = `${-i * w}px 0`;
+    i++;
+    setTimeout(step, F.ms);
+  };
+  step();
+}
+
 /* 屬性克制／被克／免疫時，在怪物頭上打一行**加大的**屬性飄字。
 
    顏色跟著「攻擊方的屬性」走（火紅、水藍、風綠、地土黃…），
