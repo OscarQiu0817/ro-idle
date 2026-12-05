@@ -113,14 +113,21 @@ const GMT_COINS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 20];
 /* 數值照官方（使用者 2026-12-05）；GMT_HP_K／GMT_ATK_K 留給模擬工具調 */
 let GMT_HP_K = 1.0, GMT_ATK_K = 1.0;
 function gmtTune(hpK, atkK) { if (hpK) GMT_HP_K = hpK; if (atkK) GMT_ATK_K = atkK; }   // 模擬工具用
+/* 掉落照官方掉落表（使用者 2026-12-05）：遊戲資料裡有的（潘利爾）直接用；
+   第 1～12 關官方只掉自己的卡，那些卡原本不在資料裡，由 GMT_CARD_DROPS 補上 */
+function gmtDropsOf(like) {
+  const list = ((MONSTERS[like] || {}).drops || []).filter(d => ITEMS[d.item]).map(d => ({ item: d.item, chance: d.chance }));
+  const card = typeof GMT_CARD_DROPS !== 'undefined' && GMT_CARD_DROPS[like];
+  if (card && ITEMS[card.card] && !list.some(d => d.item === card.card)) list.push({ item: card.card, chance: card.chance });
+  return list;
+}
 function gmtRoundFoes(r, seed, level) {
   let e = GMT_LINEUP[r - 1];
   if (Array.isArray(e)) e = r === 3 ? e[0] : e[Math.floor(vfoeRand(seed + r * 7919)() * e.length)];   // 第 3 關：沒有城內支線＝盜賊
-  const card = typeof GMT_CARD_DROPS !== 'undefined' && GMT_CARD_DROPS[e.like];
   return [{
     real: true, like: e.like, level, seed: seed + r * 131, job: e.job, range: e.range, skillList: e.skills, isMvp: !!e.mvp,
     hpMult: GMT_HP_K, atkMult: GMT_ATK_K, windMult: r >= 11 ? 0.85 : 1,
-    drops: card && ITEMS[card.card] ? [{ item: card.card, chance: card.chance }] : [],
+    drops: gmtDropsOf(e.like),
   }];
 }
 // 每輪時限：官方 3 分鐘、準決賽與決賽 5 分鐘（也不超過大賽剩餘時間）
