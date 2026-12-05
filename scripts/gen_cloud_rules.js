@@ -1,0 +1,134 @@
+/* 雲端存檔合理性檢查的規則表（ro-idle T23、world-chat docs/SAVE-VALIDATION-PLAN.md）
+     node scripts/gen_cloud_rules.js [輸出路徑]
+   預設寫到 ../world-chat/src/rules/ro-idle-rules.json。遊戲資料（道具、怪物、地圖、掉落、獎勵）改了要重跑，
+   再部署 world-chat。用 tools/harness.js 載入跟遊戲同一套 script，數字直接從遊戲算出來。
+
+   上限的算法（寬鬆的上包絡線，再由 server 乘寬容倍數 ×3）：
+     每小時擊殺數  KILLS_PER_HOUR：實測 175 級領主騎士單體約 2,500 隻／時，乘 3 當範圍技＋隊伍的最佳情況。
+                   （生怪限速的理論上限：場上清空 0.75 秒補一批、每批最多 3 隻，約 1.4 萬／時）
+     每隻價值      地圖怪物依出現權重平均：Σ min(1, 掉率 × 掉寶倍率上限) × 收購價（含卡片、MVP／迷你王）
+     稀有道具      卡片＋最高掉率 < 0.1% 的道具；每隻期望個數同上算法
+   經驗不做增量檢查：上包絡（高等怪經驗 × 打寶 ×10 × 經驗書 ×3）一小時就能從 150 升到 175，擋不到東西；
+   等級只做靜態上限。
+   每個等級只看「怪物等級 ≤ 角色等級 + 30」的地圖，低等角色不會拿到高等地圖的上限。 */
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const H = require('../tools/harness');
+
+const OUT = process.argv[2] || path.join(__dirname, '..', '..', 'world-chat', 'src', 'rules', 'ro-idle-rules.json');
+const g = H.boot();
+const ev = s => vm.runInContext(s, g);
+
+const KILLS_PER_HOUR = 7500;    // 實測單體 2,500／時 × 3（範圍技、隊伍）
+const DROP_MULT_MAX = 10;       // 瘋狂打寶 ×5 × 泡泡糖 ×2（卡片、馴鷹等小加成由寬容倍數吸收）
+const RARE_CHANCE = 0.001;      // 最高掉率低於這個＝稀有
+const LEVEL_REACH = 30;         // 角色等級 + 30 以內的地圖
+const MAX_LEVEL = 175;
+
+const ITEMS = g.ITEMS, CARDS = g.CARDS, MONSTERS = g.MONSTERS, MAPS = g.MAPS;
+const MCD = ev('MONSTER_CARD_DROPS');
+
+/* ---- 每個道具的最高掉率（決定稀有） ---- */
+const bestChance = {};
+const note = (id, c) => { if (c > (bestChance[id] || 0)) bestChance[id] = c; };
+for (const [mid, m] of Object.entries(MONSTERS)) {
+  (m.drops || []).forEach(d => note(d.item, d.chance));
+  const cd = MCD[mid]; if (cd) note(cd.card, cd.chance);
+}
+const isRare = id => !!CARDS[id] || (bestChance[id] != null && bestChance[id] < RARE_CHANCE);
+
+/* ---- 道具摘要：id → [收購價, 旗標, 洞數]  旗標 1＝裝備（個體） 2＝卡片 4＝稀有 ---- */
+const items = {};
+for (const [id, it] of Object.entries(ITEMS)) {
+  let f = 0;
+  if (it.type === 'weapon' || it.type === 'armor') f |= 1;
+  if (CARDS[id]) f |= 2;
+  if (isRare(id)) f |= 4;
+  items[id] = [Math.max(0, Math.round(it.sell || 0)), f, it.slots || 0];
+}
+
+/* ---- 職業：id → [階層, 職業等級上限] ---- */
+const jobs = {};
+for (const [id, j] of Object.entries(g.JOB_TREE)) jobs[id] = [j.tier || 0, j.jobLevelMax || 99];
+
+/* ---- 每隻怪的價值、稀有個數、經驗（上包絡） ---- */
+function monStats(mid) {
+  const m = MONSTERS[mid];
+  if (!m) return null;
+  let value = 0, rare = 0;
+  const add = (id, c) => {
+    const p = Math.min(1, c * DROP_MULT_MAX);
+    value += p * ((ITEMS[id] && ITEMS[id].sell) || 0);
+    if (isRare(id)) rare += p;
+  };
+  (m.drops || []).forEach(d => add(d.item, d.chance));
+  if (MCD[mid]) add(MCD[mid].card, MCD[mid].chance);
+  return { lv: m.level || 1, value, rare };
+}
+function mapStats(map) {
+  const list = (map.monsters || []).filter(x => MONSTERS[x.id]);
+  const W = list.reduce((a, x) => a + (x.weight || 1), 0);
+  if (!W) return null;
+  let value = 0, rare = 0, lv = 0;
+  list.forEach(x => {
+    const s = monStats(x.id), w = (x.weight || 1) / W;
+    value += w * s.value; rare += w * s.rare; lv = Math.max(lv, s.lv);
+  });
+  // MVP／迷你王：每次補怪有固定機率換成首領（同 activeBossLists；這裡不看玩家有沒有解鎖，全部算進去）
+  [[ev('bossListOf')(map.id, 'mvp'), ev('MVP_SPAWN_CHANCE_PCT')], [ev('bossListOf')(map.id, 'mini'), ev('MINIBOSS_SPAWN_CHANCE_PCT')]].forEach(([L, pct]) => {
+    if (!L.length) return;
+    const p = pct / 100;
+    L.forEach(id => {
+      const s = monStats(id); if (!s) return;
+      value += p / L.length * s.value; rare += p / L.length * s.rare;
+    });
+  });
+  return { lv, value, rare };
+}
+const mapRows = MAPS.filter(m => !m.town).map(mapStats).filter(Boolean);
+const caps = [];   // index＝角色等級（1..175）：[每小時總資產, 每小時稀有個數]
+for (let L = 1; L <= MAX_LEVEL; L++) {
+  const reach = mapRows.filter(r => r.lv <= L + LEVEL_REACH);
+  const best = k => reach.reduce((a, r) => Math.max(a, r[k]), 0);
+  caps[L] = [Math.round(best('value') * KILLS_PER_HOUR), Math.ceil(best('rare') * KILLS_PER_HOUR)];
+}
+caps[0] = caps[1];
+
+/* ---- 一次性與每日的非戰鬥收入 ---- */
+const MQ = ev('MAIN_QUEST');
+const valueOfItems = list => (list || []).reduce((a, [id, n]) => a + ((ITEMS[id] && ITEMS[id].sell) || 0) * n, 0);
+const rarityOfItems = list => (list || []).reduce((a, [id, n]) => a + (isRare(id) ? n : 0), 0);
+const mainQuest = MQ.map(s => { const r = s.reward || {}; return [r.points || 0, (r.zeny || 0) + valueOfItems(r.items), rarityOfItems(r.items)]; });
+const ATT = ev('ATTENDANCE_REWARDS');
+const DQ = ev('DAILY_QUESTS'), WQ = ev('WEEKLY_QUESTS');
+const GVG = ev('GVG_CASTLES');
+const attMax = ATT.reduce((a, r) => ({ p: Math.max(a.p, r.points || 0), z: Math.max(a.z, (r.zeny || 0) + valueOfItems(r.items)), r: Math.max(a.r, rarityOfItems(r.items)) }), { p: 0, z: 0, r: 0 });
+const daily = {
+  // 每個角色每天最多：簽到最好的一天＋每日任務全部＋每週任務全部（當成一天拿完）＋三座城都是自己的
+  points: attMax.p + DQ.reduce((a, x) => a + (x.pts || 0), 0) + WQ.reduce((a, x) => a + (x.pts || 0), 0) + GVG.reduce((a, c) => a + (c.points || 0), 0),
+  value: attMax.z + GVG.reduce((a, c) => a + (c.gold || 0), 0),
+  rare: attMax.r,
+};
+const oneTime = { points: ev('GMT_FIRST_CLEAR_POINTS') };
+const DOJO = ev('DOJO_SHOP').filter(e => e.points);
+const dojo = { token: ev('DOJO_TOKEN'), pointsPerToken: DOJO.reduce((a, e) => Math.max(a, e.points / e.price), 0) };
+
+const rules = {
+  version: 1,
+  generatedAt: new Date().toISOString().slice(0, 10),
+  refineMax: ev('REFINEMENT_MAX'),
+  maxSlots: ev('MAX_SLOTS'),
+  maxLevel: MAX_LEVEL,
+  statCap: { normal: 99, reborn: 99, third: 130 },
+  rebirthStatPoints: ev('REBIRTH_STAT_POINTS'),
+  creationStatPoints: 48,   // 開角 24 點、每項上限 9，每點等於 2 素質點（1→9 每點成本 2）
+  killsPerHour: KILLS_PER_HOUR,
+  caps, mainQuest, daily, oneTime, dojo, jobs, items,
+};
+fs.mkdirSync(path.dirname(OUT), { recursive: true });
+fs.writeFileSync(OUT, JSON.stringify(rules));
+const rareCount = Object.values(items).filter(r => r[1] & 4).length;
+console.log(`寫入 ${OUT}：道具 ${Object.keys(items).length}（稀有 ${rareCount}）、職業 ${Object.keys(jobs).length}、${(fs.statSync(OUT).size / 1024).toFixed(0)} KB`);
+console.log('上限樣本（等級：每小時總資產／稀有）', [1, 50, 99, 150, 175].map(L => `${L}:${caps[L].join('/')}`).join('  '));
+console.log('每日', JSON.stringify(daily), '道館', JSON.stringify(dojo));

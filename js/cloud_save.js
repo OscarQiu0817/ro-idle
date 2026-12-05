@@ -104,6 +104,7 @@ async function cloudUpload(opts) {
     const r = await cloudPost('/save/put', { token: c.token, data, baseVersion: c.version || 0 }, opts.keepalive && data.length < 60000);
     if (r.status === 200) {
       Object.assign(c, { version: r.data.version, lastSyncAt: Date.now(), lastHash: hash });
+      cloudNoteTrust(c, r.data);
       cloudSetConf(c);
       cloud.status = 'ok'; cloud.msg = '';
       return true;
@@ -118,6 +119,16 @@ async function cloudUpload(opts) {
     cloudRefreshUi();
   }
 }
+/* 雲端合理性檢查（T23，world-chat docs/SAVE-VALIDATION-PLAN.md）：存檔照存，不合理的帳號被標記，
+   之後交易所、裝備分享、排行不能用。伺服器每次回傳 trust／flagReason，記在設定裡給畫面顯示 */
+function cloudNoteTrust(c, data) {
+  if (!c || !data || !('trust' in data)) return;
+  const was = c.trust;
+  c.trust = data.trust || 'ok';
+  c.flagReason = data.flagReason || '';
+  if (c.trust === 'flagged' && was !== 'flagged' && typeof showToast === 'function') showToast('⚠ 雲端存檔檢查：帳號已被標記，詳情見「☁ 雲端存檔」');
+}
+function cloudFlagged() { const c = cloudConf(); return !!(c && c.trust === 'flagged'); }
 function cloudHandleError(code) {
   if (code === 'OTHER_DEVICE' || code === 'VERSION_CONFLICT') {
     cloud.status = 'other_device';
@@ -142,6 +153,7 @@ async function cloudBoot() {
     const r = await cloudPost('/save/get', { token: c.token });
     if (r.status === 200) {
       cloud.status = 'ok';
+      cloudNoteTrust(c, r.data); cloudSetConf(c);
       const s = r.data.save;
       if (s && s.version > (c.version || 0) && !cloudInGame()) {
         cloudApply(s);
@@ -200,7 +212,9 @@ async function cloudSubmit(mode) {
     const r = await cloudPost(mode === 'register' ? '/account/register' : '/account/login', body);
     cloud.turnstileToken = null;
     if (r.status !== 200) { cloud.msg = cloudErr(r.data.error); return; }
-    cloudSetConf({ token: r.data.token, username: r.data.username, version: 0, lastSyncAt: 0, lastHash: '' });
+    const conf = { token: r.data.token, username: r.data.username, version: 0, lastSyncAt: 0, lastHash: '' };
+    cloudNoteTrust(conf, r.data);
+    cloudSetConf(conf);
     cloud.status = 'ok';
     const save = r.data.save;
     if (save && cloudLocalHasData()) {
@@ -273,6 +287,7 @@ async function cloudClaim() {
     const r = await cloudPost('/save/claim', { token: c.token });
     if (r.status !== 200) { cloudHandleError(r.data.error); renderCloudModal(); return; }
     cloud.status = 'ok';
+    cloudNoteTrust(c, r.data); cloudSetConf(c);
     closeCloudModal();
     if (r.data.save) cloudApplyAndRefresh(r.data.save);
     else await cloudUpload({ force: true });
@@ -354,7 +369,8 @@ function renderCloudModal() {
   }
   if (c) {
     el.innerHTML = `<div class="empty-hint">已登入：<b>${shopEsc(c.username)}</b></div>
-      <div class="empty-hint">上次同步：${cloudTimeText(c.lastSyncAt)}　｜　自動同步：開遊戲時下載，遊戲中每 5 分鐘、切到背景、回標題時上傳</div>${msg}
+      <div class="empty-hint">上次同步：${cloudTimeText(c.lastSyncAt)}　｜　自動同步：開遊戲時下載，遊戲中每 5 分鐘、切到背景、回標題時上傳</div>
+      ${c.trust === 'flagged' ? `<div class="cloud-msg">⚠ 雲端存檔檢查發現不合理的變化：${shopEsc(c.flagReason || '')}<br>存檔照常保存、可以繼續玩；但交易所、裝備分享、排行等需要信任的功能不能使用。如果是誤判，請把帳號名稱回報給作者。</div>` : ''}${msg}
       <div class="cloud-btns">
         <button class="btn btn-primary" ${cloud.busy ? 'disabled' : ''} onclick="cloudUpload({force:true}).then(renderCloudModal)">立即上傳</button>
         <button class="btn-small" onclick="cloudLogout()">登出</button>
@@ -402,7 +418,7 @@ function cloudRefreshUi() {
   const text = !c ? '☁ 雲端存檔：未登入'
     : cloud.booting ? '☁ 同步中…'
     : cloud.status === 'other_device' ? '☁ 已在其他裝置登入（未同步）'
-    : `☁ ${c.username}｜${cloudTimeText(c.lastSyncAt)}`;
+    : `☁ ${c.username}｜${cloudTimeText(c.lastSyncAt)}${c.trust === 'flagged' ? '｜⚠ 已標記' : ''}`;
   document.querySelectorAll('.cloud-status').forEach(e => { e.textContent = text; });
 }
 
