@@ -49,6 +49,7 @@ const GUIDE_SHIELD_CARD = { demihuman: 'thara_frog_card', brute: 'orc_warrior_ca
 const JOB_GUIDE_ROUTES = [
   { id: 'knight_spear', name: '騎士・槍騎流', line: ['swordsman', 'knight', 'lordknight', 'runeknight'], kit: 'melee',
     stats: { str: 5, agi: 3, vit: 2, dex: 2 }, weapon: { swordsman: ['spear1', 'sword1'], knight: ['spear2', 'spear1'] },
+    weaponItem: 'pike', weaponCards: 'eleSize',   // 使用者 2026-12-05：槍騎一路用步兵長矛 [4]，配屬性＋體型加成卡
     note: '範圍技清怪快，Lv90 實跑每秒約 430 經驗。',
     skills: {
       1: [['sm_bash', 5], ['sm_magnum', 5], ['sm_bash', 10], ['sm_magnum', 10], ['sm_provoke', 5], ['sm_endure', 1], ['sm_recovery', 10]],
@@ -264,19 +265,20 @@ function guideShopSet() {
   return (guideShopSet._c = set);
 }
 const guideBaseName = n => String(n || '').replace(/\s*\[\d+\]\s*$/, '');
+// 同名、同數值才算同一件的不同洞數（圓盾 ahura_mazda 是同名的管理員道具，防禦 5000）
+const guideFamilyKey = it => [it.type, it.armorType || '', guideBaseName(it.name), it.atk || 0, it.def || 0, it.matk || 0].join(':');
 function guideFamilies() {
   if (guideFamilies._c) return guideFamilies._c;
   const m = {};
   Object.values(ITEMS).forEach(it => {
     if (it.type !== 'weapon' && it.type !== 'armor') return;
-    const k = it.type + ':' + (it.armorType || '') + ':' + guideBaseName(it.name);
-    (m[k] = m[k] || []).push(it.id);
+    (m[guideFamilyKey(it)] = m[guideFamilyKey(it)] || []).push(it.id);
   });
   return (guideFamilies._c = m);
 }
 function guideFamilyOf(id) {
   const it = ITEMS[id];
-  return it ? (guideFamilies()[it.type + ':' + (it.armorType || '') + ':' + guideBaseName(it.name)] || [id]) : [];
+  return it ? (guideFamilies()[guideFamilyKey(it)] || [id]) : [];
 }
 // 這件（或同名其他洞數）商店有沒有賣
 const guideShopSold = id => guideFamilyOf(id).some(k => guideShopSet().has(k));
@@ -302,7 +304,19 @@ function guideMaxSlot(id, job, phase, L) {
 }
 const guideHeadPos = it => { const m = /位置:\s*([^ ]+)/.exec(it.desc || ''); return m ? m[1] : '頭上'; };
 
-function guideGearAt(route, phase, L, race) {
+// 武器卡：打這張圖主要屬性的加成卡 2 張＋主要體型的加成卡 2 張（無屬性、不死沒有對應卡就 4 張體型）
+function guideEleSizeCards(top) {
+  const best = key => {
+    let b = null, bv = 0;
+    Object.values(CARDS).forEach(c => { const v = c.slot === 'weapon' && (c.bonus || {})[key]; if (v > bv) { bv = v; b = c.id; } });
+    return b;
+  };
+  const sz = best('sizeDmg_' + ((top && top.size) || 'medium'));
+  const el = top && top.element ? best('eleDmg_' + top.element) : null;
+  return el ? [el, el, sz, sz] : [sz, sz, sz, sz];
+}
+function guideGearAt(route, phase, L, top) {
+  const race = top && top.race;
   const { job } = guideJobAt(route, phase, L);
   const kit = GUIDE_KITS[route.kit] || GUIDE_KITS.melee;
   const shop = [...guideShopSet()];
@@ -317,7 +331,7 @@ function guideGearAt(route, phase, L, race) {
   let cats = null;
   for (let i = route.line.indexOf(job); i >= 0 && !cats; i--) cats = route.weapon[route.line[i]];
   if (!cats) cats = route.weapon[route.line[0]] || [];
-  let wpn = null, wv = -Infinity;
+  let wpn = route.weaponItem && guideCanWear(route.weaponItem, job, phase, L) ? route.weaponItem : null, wv = wpn ? Infinity : -Infinity;
   shop.forEach(k => {
     const it = ITEMS[k];
     if (!it || it.type !== 'weapon' || !guideCanWear(k, job, phase, L)) return;
@@ -327,7 +341,8 @@ function guideGearAt(route, phase, L, race) {
     if (v > wv) { wv = v; wpn = k; }
   });
   if (wpn) wpn = guideMaxSlot(wpn, job, phase, L);
-  const wcards = route.magic && L < 30 ? ['andre_card', 'andre_card', 'andre_card', 'andre_card'] : kit.weapon;   // 法系 1～30 拿白蟻杖敲怪
+  const wcards = route.weaponCards === 'eleSize' ? guideEleSizeCards(top)
+    : route.magic && L < 30 ? ['andre_card', 'andre_card', 'andre_card', 'andre_card'] : kit.weapon;   // 法系 1～30 拿白蟻杖敲怪
   put('weapon', wpn, wcards);
   const twoHand = wpn && typeof isTwoHanded === 'function' && isTwoHanded(wpn);
   // 防具：先找配置裡指定的（商店有賣、穿得上），沒有就挑商店最高防禦
@@ -372,17 +387,17 @@ function guideFieldMaps() {
 }
 // 這張圖權重最高的種族、屬性
 function guideMapTraits(m) {
-  const race = {}, ele = {};
+  const race = {}, ele = {}, size = {};
   let atk = 0, hp = 0, w = 0;
   m.monsters.forEach(x => {
     const d = MONSTERS[x.id]; if (!d) return;
     const k = x.weight || 1;
-    race[d.race] = (race[d.race] || 0) + k; ele[d.element || 'none'] = (ele[d.element || 'none'] || 0) + k;
+    race[d.race] = (race[d.race] || 0) + k; ele[d.element || 'none'] = (ele[d.element || 'none'] || 0) + k; size[d.size || 'medium'] = (size[d.size || 'medium'] || 0) + k;
     atk += (d.atk || 0) * k; hp += (d.hp || 0) * k; w += k;
   });
   const top = o => Object.keys(o).sort((a, b) => o[b] - o[a])[0];
   const tot = Object.values(race).reduce((a, b) => a + b, 0) || 1;
-  return { race: top(race), element: top(ele), raceShare: r => (race[r] || 0) / tot, atk: atk / (w || 1), hp: hp / (w || 1) };
+  return { race: top(race), element: top(ele), size: top(size), raceShare: r => (race[r] || 0) / tot, atk: atk / (w || 1), hp: hp / (w || 1) };
 }
 // 跟怪物平均等級 ±8 內的地圖比：攻擊超過中位數 1.6 倍或血量超過 2.5 倍
 function guideMapTooHard(mapId) {
@@ -409,7 +424,7 @@ function guideMapsAt(route, L, n) {
       const k = getElementMultiplier(route.element, t.element);
       score += k > 1 ? 4 : k < 1 ? -6 : 0;
     }
-    rows.push({ id: m.id, name: m.name, lv: Math.round(lv), race: t.race, score });
+    rows.push({ id: m.id, name: m.name, lv: Math.round(lv), race: t.race, element: t.element, size: t.size, score });
   });
   rows.sort((a, b) => b.score - a.score);
   // 同名不同層的圖（斐揚森林有好幾張）只留分數最高那張
@@ -430,7 +445,7 @@ function guideRows(routeId, phase) {
     const ja = guideJobAt(route, phase, L);
     const sk = guideSkillsAt(route, phase, L);
     const maps = guideMapsAt(route, L, 3);
-    const gear = guideGearAt(route, phase, L, maps[0] && maps[0].race);
+    const gear = guideGearAt(route, phase, L, maps[0]);
     const newSkills = Object.keys(sk.learned).filter(id => (sk.learned[id] || 0) > (prev[id] || 0)).map(id => ({ id, lv: sk.learned[id] }));
     prev = sk.learned;
     const slots = route.slots.filter(id => sk.learned[id] && SKILLS[id] && SKILLS[id].type !== 'passive').slice(0, 4);   // 被動觸發的不放攻擊格
