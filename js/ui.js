@@ -5259,7 +5259,7 @@ function huntersBuild(scene, map) {
   const mobs = map.monsters.map(m => m.id).filter(id => MONSTERS[id] && !MONSTERS[id].isBoss);
   const groups = [];
   const names = FAKE_NAMES.slice();
-  const nGroups = !cands.length || !mobs.length ? 0 : Math.min(3, 1 + Math.floor(r() * 3));
+  const nGroups = !cands.length || !mobs.length ? 0 : 1;   // 使用者 2026-12-06：同時只一組（同流派配裝相同，多組看起來不自然）
   for (let gi = 0; gi < nGroups; gi++) {
     const lead = cands[Math.floor(r() * cands.length)];
     const size = r() < 0.6 ? 1 : r() < 0.75 ? 2 : 3;
