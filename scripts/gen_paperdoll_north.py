@@ -101,7 +101,7 @@ def js_wrap(img, clip, flag):
 
 def main():
     keys = json.loads(subprocess.check_output(['node', '-e',
-        "global.window={};require('./js/paperdoll_layers.js');require('./js/paperdoll_mount.js');console.log(JSON.stringify(Object.keys(window.PAPERDOLL.clip)))"], cwd=ROOT))
+        "global.window={};require('./js/paperdoll_layers.js');require('./js/paperdoll_mount.js');require('./js/paperdoll_jobs.js');console.log(JSON.stringify(Object.keys(window.PAPERDOLL.clip)))"], cwd=ROOT))
     hats_lazy = json.load(open(os.path.join(ROOT, 'scripts', 'out', 'costume_hats.json'), encoding='utf-8'))
     for v in hats_lazy:
         keys += [f'hat/{v}/male', f'hat/{v}/female']

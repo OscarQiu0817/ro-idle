@@ -59,13 +59,13 @@ function raArmorType(loc) {
 }
 const gameArmorType = t => (t === 'leather' || t === 'armor') ? 'body' : t;
 
-/* rAthena 階級：Upper＝轉生後；All_Third / Third… / Fourth＝三轉以上（D4 範圍外） */
+/* rAthena 階級：Upper＝轉生後；All_Third / Third…＝三轉以上；Fourth＝四轉（範圍外） */
 function raTier(classes) {
   const k = Object.keys(classes || {}).filter(x => classes[x]);
   if (!k.length || k.includes('All')) return 'all';
   if (k.some(x => x === 'Normal' || x === 'Baby' || x === 'All_Normal')) return 'all';
   if (k.includes('Upper') || k.includes('All_Upper')) return 'upper';
-  if (k.includes('Fourth')) return 'fourth';
+  if (k.every(x => x === 'Fourth')) return 'fourth';   // All_Third＋Fourth 算三轉（三轉也能穿）
   return 'third';
 }
 
@@ -118,7 +118,8 @@ function main() {
     if (raType !== it.type && !(raType === 'card' && it.type === 'material')) R.typeDiff.push({ ...row, game: it.type, ra: raType });
 
     const tier = raTier(ra.Classes);
-    if (isEquip && (tier === 'third' || tier === 'fourth')) { R.outOfScope.push({ ...row, tier }); continue; }
+    /* 三轉開放後（2026-12-04）：三轉專用照常處理、標 reqThird；四轉專用標 reqJobs 空陣列交給 gen_item_prune 刪 */
+    if (isEquip && tier === 'fourth') { R.outOfScope.push({ ...row, tier }); if (it.type === 'weapon' || it.type === 'armor') put(it.id, 'reqJobs', []); continue; }
     if (!isEquip || (it.type !== 'weapon' && it.type !== 'armor')) continue;
 
     if (raType === 'armor' && it.type === 'armor') {
@@ -159,6 +160,7 @@ function main() {
     });
     put(it.id, 'reqJobs', allowed.length === scopeJobs.length ? null : allowed);
     put(it.id, 'reqUpper', tier === 'upper' ? true : null);
+    put(it.id, 'reqThird', tier === 'third' ? true : null);
     put(it.id, 'reqGender', ra.Gender === 'Male' || ra.Gender === 'Female' ? ra.Gender : null);
     put(it.id, 'slots', ra.Slots || 0);
     put(it.id, 'reqLevel', ra.EquipLevelMin > 1 ? ra.EquipLevelMin : null);

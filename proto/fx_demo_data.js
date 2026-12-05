@@ -1,0 +1,2 @@
+/* 由 scripts/gen_str_demo.py 產生 */
+const FX_DEMO = {"name": "stormgust", "scale": 0.5, "fps": 60, "maxKey": 254, "seconds": 4.23, "layers": 40, "baked": {"n": 82, "ms": 50, "w": 335, "h": 289, "cols": 9, "ax": 145.3, "ay": 155.7, "file": "images/effects/skill/demo_stormgust_baked.webp", "bytes": 2055394, "memBytes": 34853400, "fps": 20}, "runtime": {"str": "images/effects/str/stormgust.js", "strBytes": 411667, "strGzip": 45242, "texBytes": 366903, "texCount": 11, "memBytes": 1064960}};

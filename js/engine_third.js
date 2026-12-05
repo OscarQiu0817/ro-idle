@@ -203,7 +203,7 @@ function thirdBuffList(sk, lv) {
   if (sk.orbElement) { thirdSummonOrb(sk, lv, dur); return; }
   if (sk.castAs) {
     const b0 = new Set(state.buffs), s0 = new Set(state.shields || []);
-    castSkillInner(sk.castAs, { free: true, forceLv: Math.max(1, skillLv(sk.castAs)), override: { party: true, duration: [dur] } });
+    castSkillInner(sk.castAs, { free: true, forceLv: Math.max(1, skillLv(sk.castAs)), override: { party: true, duration: dur } });
     state.buffs.forEach(b => { if (!b0.has(b)) b.skillId = sk.id; });
     (state.shields || []).forEach(x => { if (!s0.has(x)) x.id = sk.id; });
     return;

@@ -17,6 +17,7 @@ const StrPlayer = (() => {
   let canvas = null, gl = null, prog = null, loc = null, vbuf = null, raf = 0;
   const data = {}, pending = {}, textures = {}, active = [];
   const verts = new Float32Array(16);
+  let meshBuf = new Float32Array(1024);
   const MAX_ACTIVE = 40;
 
   function init() {
@@ -138,6 +139,29 @@ const StrPlayer = (() => {
     let mode = -1, bound = null;
     for (let i = active.length - 1; i >= 0; i--) {
       const e = active[i], d = e.data;
+      // 網格（js/fx_mesh.js 的圓柱／PRIM）：每幀由 draw 算好三角形送進來
+      if (e.mesh) {
+        const t = now - e.t0;
+        if (t >= e.dur) { active.splice(i, 1); if (e.onDone) e.onDone(); continue; }
+        if (!e.tx.ready) continue;
+        if (bound !== e.tx.tex) { gl.bindTexture(gl.TEXTURE_2D, e.tx.tex); bound = e.tx.tex; }
+        e.draw(t, (v, n, r, g, b, a, add) => {
+          if (n < 3 || a <= 0.004) return;
+          if (add !== mode) {
+            mode = add;
+            if (add) gl.blendFunc(gl.ONE, gl.ONE); else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            gl.uniform1f(loc.add, add);
+          }
+          if (meshBuf.length < n * 4) meshBuf = new Float32Array(n * 8);
+          for (let j = 0; j < n * 4; j += 4) {
+            meshBuf[j] = v[j] * dpr; meshBuf[j + 1] = v[j + 1] * dpr; meshBuf[j + 2] = v[j + 2]; meshBuf[j + 3] = v[j + 3];
+          }
+          gl.uniform4f(loc.color, r, g, b, Math.min(1, a));
+          gl.bufferData(gl.ARRAY_BUFFER, meshBuf.subarray(0, Math.max(16, n * 4)), gl.STREAM_DRAW);
+          gl.drawArrays(gl.TRIANGLES, 0, n);
+        });
+        continue;
+      }
       let k = d.k0 + (now - e.t0) / 1000 * d.fps;
       if (k >= d.k1) {
         if (e.hold) k = d.k1 - 1;   // 停在最後一格，直到呼叫 stop()（冰凍的冰塊）
@@ -187,6 +211,22 @@ const StrPlayer = (() => {
       active.push(h.e);
       if (!raf) raf = requestAnimationFrame(frame);
     });
+    return h;
+  };
+  /* 程式畫的特效（js/fx_mesh.js）：tex＝images/effects/tex/ 的貼圖；opt.dur 毫秒；
+     opt.draw(t, emit) 每幀呼叫，emit(頂點, 頂點數, r, g, b, a, 加亮) 送三角形（頂點 x, y 為畫面 CSS 像素，u, v 貼圖座標）。
+     貼圖第一次用時等它載完（最多 1.5 秒）才開始計時 */
+  api.playMesh = (tex, opt) => {
+    const h = { stopped: false, stop() { h.stopped = true; const i = active.indexOf(h.e); if (i >= 0) active.splice(i, 1); } };
+    if (!init() || active.length >= MAX_ACTIVE) { if (opt.onDone) opt.onDone(); return h; }
+    const tx = texture(tex);
+    const go = () => {
+      if (h.stopped || h.e) return;
+      h.e = { mesh: true, tx, draw: opt.draw, dur: opt.dur || 1000, onDone: opt.onDone, t0: performance.now() };
+      active.push(h.e);
+      if (!raf) raf = requestAnimationFrame(frame);
+    };
+    if (tx.done) go(); else { tx.wait.push(go); setTimeout(go, 1500); }
     return h;
   };
   api.activeCount = () => active.length;

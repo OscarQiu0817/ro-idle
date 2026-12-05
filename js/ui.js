@@ -671,7 +671,7 @@ function renderGmPanel() {
 /* 隊友立繪用哪個資料夾。跟玩家共用同一套命名（見 updatePlayerSprite），
    查不到就退回 SVG——不能直接沿用玩家的 baseAnimKey()，那支讀的是 state。 */
 function spriteFolderFor(jobId, gender) {
-  const alias = (typeof SPRITE_ALIAS !== 'undefined' && SPRITE_ALIAS[jobId]) || jobId;
+  const alias = (typeof FRAME_ALIAS !== 'undefined' && FRAME_ALIAS[jobId]) || (typeof SPRITE_ALIAS !== 'undefined' && SPRITE_ALIAS[jobId]) || jobId;
   return alias + '_' + (gender === 'female' ? 'female' : 'male');
 }
 
@@ -1676,7 +1676,9 @@ const MOUNT_WEAPON_CATS = ['spear1', 'spear2'];
 
 /* 沒有自己的圖、直接借別人的職業。超級新手官方本來就是穿新手服的，借新手那組剛好。
    沒列在這裡又沒有圖的職業會退回 player_swordsman.svg 那張靜圖。 */
-const SPRITE_ALIAS = { supernovice: 'novice' };
+const SPRITE_ALIAS = { supernovice_e: 'supernovice' };   // 2026-12-04：超級初心者改用 grf 真圖（js/paperdoll_jobs.js）；進階終極初學者官方同一套身體
+// 舊立繪（images/frames）沒有超級初心者，紙娃娃不能用時才走這條，借初心者
+const FRAME_ALIAS = { supernovice: 'novice', supernovice_e: 'novice' };
 /* 三轉的立繪（#111 → #119）。
 
    #111 當時 `images/frames/` 底下一張三轉的圖都沒有，所以整批借母職的
@@ -1704,7 +1706,7 @@ function getAnimKey() {
   const gender = (state && state.gender) || 'male';
   const mount = mountSpriteJobFor(job.id);
   if (mount) return `${mount}_${gender}_mount`;
-  return `${SPRITE_ALIAS[job.id] || job.id}_${gender}`;
+  return `${FRAME_ALIAS[job.id] || SPRITE_ALIAS[job.id] || job.id}_${gender}`;
 }
 
 function updatePlayerSprite() {
@@ -2243,6 +2245,21 @@ function playFxParticle(name, x, y, L, delay) {
     requestAnimationFrame(step);
   }, delay);
 }
+/* 自動防禦擋下攻擊（使用者 2026-12-05）：施放時播一次、之後不常駐、每次擋下再閃一次同一組護盾板。
+   換身中（隊友被打）播在那位隊友身上。cr_autoguard（化學盾牌保護擋下也回傳這個）、parrying（招架，使用者 2026-12-05 也要）各播自己那組 */
+const BLOCK_FX = { cr_autoguard: 'cr_autoguard', parrying: 'lk_parrying' };
+function playBlockFx(blockedBy) {
+  const id = BLOCK_FX[blockedBy];
+  if (!id || !state || typeof SKILL_FX_PLAN === 'undefined' || !SKILL_FX_PLAN[id]) return;
+  const r = fxRectOf(fxCasterEl());
+  if (r) playSkillPlanFx({ id }, r);
+}
+// 程式畫的特效層：照官方的重複次數（最多 5）與間隔播
+function playFxMeshLayer(L, gx, gy, delay) {
+  if (typeof FxMesh === 'undefined') return;
+  const n = Math.max(1, Math.min(5, L.dup || 1));
+  for (let k = 0; k < n; k++) setTimeout(() => FxMesh.play(L, gx, gy), delay + k * (L.gap || 0));
+}
 function skillSfxUrl(w) { return 'WAV/skill/' + w.split('/').map(encodeURIComponent).join('/') + '.ogg'; }
 /* 這招有沒有官方音效（有的話 playSkillSound 就不再放通用的屬性音效，免得響兩聲） */
 const SKILL_FX_CUSTOM = ['mg_firebolt', 'mg_coldbolt', 'mg_lightningbolt', 'mg_fireball'];   // 手調特效的四招沿用原本的連發音效
@@ -2287,6 +2304,8 @@ function playSkillPlanFx(sk, at) {
     const x = r.left + r.width / 2;
     let y = L.at === 'ground' ? r.top + r.height * 0.9 : r.top + r.height * 0.55;
     if (L.head) y = r.top + r.height * 0.45;   // 精靈圖本身已畫在角色上方，不再加官方的 yOffset
+    // 程式畫的圓柱／PRIM（js/fx_mesh.js）：照官方是以腳下為原點往上長
+    if (L.play === 'cyl' || L.play === 'prim') { playFxMeshLayer(L, x, r.top + r.height * 0.9, L.delay || 0); continue; }
     if (L.play === 'anim') {
       const name = L.fx[Math.floor(Math.random() * L.fx.length)];
       const m = SKILL_FX_ANIM[name];
@@ -2419,6 +2438,7 @@ function playBossCastFx(c) {
       const p0 = bossFxPoint(s);
       if (!p0) return;
       const lift = L.at === 'ground' ? 0 : 40;   // 打在人身上的層：抬到身體中段（跟 playSkillPlanFx 一致）
+      if (L.play === 'cyl' || L.play === 'prim') { playFxMeshLayer(L, p0.x, p0.y, delay); return; }   // 程式畫的：原點在地面
       if (L.play !== 'anim') { playFxParticle(L.fx[0], p0.x, p0.y - lift, L, delay); return; }
       const name = L.fx[Math.floor(Math.random() * L.fx.length)];
       const m = SKILL_FX_ANIM[name];

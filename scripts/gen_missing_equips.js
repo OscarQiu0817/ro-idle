@@ -7,6 +7,7 @@
    --offmap   （2026-11-16 火焰國王戒指）另收「官方掉落怪在本作有、但不在地圖怪物名單（MAPS.monsters）上」的：
               MVP／迷你王只列在 MVP_MAP_DATA（伊夫利特在 thor_v03），以前因此漏掉；也含真的沒上圖的（惡精靈礦石）。
               掉落照樣寫到那隻怪身上；打不到的由各部位轉蛋收（js/cash_shop.js reachableLootMonsters）。
+   --restore  （2026-12-04 三轉開放）data.js 已有、以前因要求等級 >99 被刪的裝備，補上官方掉落（照官方 ×2）。
    --typefix  （同上）data.js 裡官方是裝備、卻被當素材（material）的：照下面同一套規則重建成裝備，取代原本那一行。
               只收範圍內、台服有名稱、官方有效果腳本的；測試／租借道具與時裝、影子裝備不收。
 
@@ -43,9 +44,10 @@ const onMap = new Set();
 MAPS.forEach(mp => (mp.monsters || []).forEach(x => onMap.add(x.id || x)));
 const OFFMAP = process.argv.includes('--offmap');
 const TYPEFIX = process.argv.includes('--typefix');
-/* 階級：只限三轉以上（All_Third／Fourth…）的不收 */
-const tierOk = c => { const k = Object.keys(c || {}).filter(x => c[x]); return !k.length || k.some(x => ['All', 'Normal', 'Baby', 'All_Normal', 'Upper', 'All_Upper'].includes(x)); };
-const inScope = e => (e.EquipLevelMin || 0) <= 99 && tierOk(e.Classes)
+/* 階級：只限四轉的不收（2026-12-04 三轉開放前，三轉專用也不收） */
+const tierOk = c => { const k = Object.keys(c || {}).filter(x => c[x]); return !k.length || !k.every(x => x === 'Fourth'); };
+/* 要求等級：三轉上限 175（2026-12-04 前是 99） */
+const inScope = e => (e.EquipLevelMin || 0) <= 175 && tierOk(e.Classes)
   && Object.entries(e.Jobs || { All: true }).some(([j, v]) => v && SCOPE.has(j));
 
 /* 類別鍵：武器看 SubType，防具看主要部位 */
@@ -82,14 +84,27 @@ function keyOf(e) {
 }
 
 /* ---- 挑選 ---- */
+const RESTORE = process.argv.includes('--restore');
+const restoreEdits = {};   // 怪物 key → [{op:'add', to, chance}]
 const picked = {};
 for (const mob of mobs) {
   for (const d of (mob.Drops || []).concat(mob.MvpDrops || [])) {
     const e = eqByAeg[d.Item];
-    if (!e || rawImg.has(e.Id) || !info.has(e.Id) || !info.get(e.Id).name) continue;
+    if (!e || !info.has(e.Id) || !info.get(e.Id).name) continue;
     const all = monByImg[mob.Id] || [];
     const keys = all.some(k => onMap.has(k)) ? all.filter(k => onMap.has(k)) : OFFMAP ? all : [];
     if (!keys.length || !inScope(e)) continue;
+    /* --restore（2026-12-04 三轉開放）：data.js 已有、但以前因要求等級 >99 被 item_prune 刪掉的裝備，補上官方掉落 */
+    if (rawImg.has(e.Id)) {
+      const it = RESTORE && itemByImg[e.Id];
+      const wasPruned = (e.EquipLevelMin || 0) > 99 || !Object.keys(e.Classes || {}).filter(x => e.Classes[x]).every(x => !/Third|Fourth/.test(x)) && !Object.keys(e.Classes || {}).some(x => e.Classes[x] && ['All', 'Normal', 'Baby', 'All_Normal', 'Upper', 'All_Upper'].includes(x));
+      if (!it || !wasPruned || !(it.type === 'weapon' || it.type === 'armor')) continue;
+      keys.filter(k => !(MONSTERS[k].drops || []).some(x => x.item === it.id)).forEach(k => {
+        const list = restoreEdits[k] = restoreEdits[k] || [];
+        if (!list.some(x => x.to === it.id)) list.push({ op: 'add', to: it.id, chance: Math.min(1, Math.round(d.Rate * 2) / 10000) });
+      });
+      continue;
+    }
     const p = picked[e.Id] = picked[e.Id] || { e, drops: [] };
     keys.forEach(k => p.drops.push({ mon: k, aeg: mob.AegisName, rate: d.Rate, mobDrops: (mob.Drops || []).map(x => x.Item) }));
   }
@@ -153,6 +168,10 @@ for (const { e, drops } of Object.values(picked)) {
     else list.push({ op: 'add', to: key, chance: Math.min(1, Math.round(d.rate * 2) / 10000) });
   }
 }
+
+for (const [mon, l] of Object.entries(restoreEdits)) (dropEdits[mon] = dropEdits[mon] || []).push(...l.filter(x => !(dropEdits[mon] || []).some(y => y.to === x.to)));
+const restoredN = new Set(Object.values(restoreEdits).flat().map(x => x.to)).size;
+if (RESTORE) console.log(`恢復的裝備補掉落 ${restoredN} 件、${Object.keys(restoreEdits).length} 隻怪`);
 
 /* ---- 報告 ---- */
 console.log(`補上 ${added.length} 件裝備、改 ${Object.keys(dropEdits).length} 隻怪的掉落；素材改回裝備 ${fixed.length} 件`);

@@ -260,7 +260,7 @@ const JOB_GUILDS = [
   { id: 'g_knight', town: 'prontera', name: '騎士團', spr: '1_m_knightmaster', jobs: ['knight'] },
   { id: 'g_crusader', town: 'prontera', name: '十字軍', spr: '4_f_cru', jobs: ['crusader'] },
   { id: 'g_monk', town: 'prontera', name: '聖卡皮多利那修道院', spr: '4_f_monk', jobs: ['monk'] },
-  { id: 'g_supernovice', town: 'aldebaran', name: '超級初心者導師', spr: '4_m_seaman', jobs: ['supernovice'] },
+  { id: 'g_supernovice', town: 'aldebaran', name: '超級初心者導師', spr: '4_m_seaman', jobs: ['supernovice', 'supernovice_e'] },
   { id: 'g_alchemist', town: 'aldebaran', name: '鍊金術士公會', spr: '4_f_alche', jobs: ['alchemist'] },
   { id: 'g_sage', town: 'yuno', name: '賢者學院', spr: '2_m_sage_old', jobs: ['sage'] },
   { id: 'g_hunter', town: 'hugel', name: '獵人公會', spr: '4_f_job_hunter', jobs: ['hunter'] },

@@ -1,6 +1,7 @@
 /* T19 主線任務（使用者 2026-11-05／11-07）
    全職業同一條，照轉職分章、一次一步、每步教一個系統；不鎖功能，靠獎勵吸引；進度各角色獨立。
-   第一章：初心者 → 一轉　第二章：一轉 → 二轉
+   第一章：初心者 → 一轉　第二章：一轉 → 二轉　第三章：二轉 → 三轉（2026-12-04）
+   超級初心者線不轉生：第二章二轉、第三章轉生／進階二轉那幾步直接算過，三轉看進階終極初學者。
 
    每步 check() 回 [目前, 目標]；達成後在「📜 任務」分頁領獎才進下一步。
    「做過一次」的步驟（買東西、存倉庫…）靠 questMark 記旗標：下面把幾支 engine 函式包一層，
@@ -11,6 +12,8 @@
    state.mainQuest = { i: 目前第幾步, flags: { buy: 1, … } } */
 
 const mqTier = () => (JOB_TREE[state.jobId] || {}).tier || 0;
+const mqSN = () => /^supernovice/.test(state.jobId || '');
+const mqHasGodly = () => typeof GODLY_MATS !== 'undefined' && GODLY_MATS.some(([id]) => getItemQty(id) > 0);
 const mqFlag = k => (state.mainQuest && state.mainQuest.flags && state.mainQuest.flags[k]) ? 1 : 0;
 
 const MAIN_QUEST = [
@@ -56,8 +59,30 @@ const MAIN_QUEST = [
     check: () => [Math.min(40, state.baseLevel), 40], go: 'map',
     reward: { points: 20, zeny: 10000 } },
   { ch: 2, title: '二轉', desc: '職業等級練滿、技能點用完，再到該職業的公會二轉。轉職樹按「前往公會」會自動走過去。',
-    check: () => [mqTier() >= 2 ? 1 : 0, 1], go: 'jobtree',
+    check: () => [mqTier() >= 2 || mqSN() ? 1 : 0, 1], go: 'jobtree',
     reward: { points: 100, zeny: 20000 } },
+  // ---- 第三章：超越極限 ----
+  { ch: 3, title: '首領挑戰', desc: '地圖分頁的首領挑戰可以直接叫出那張圖的迷你王／MVP。打贏一次就解鎖，之後在那張圖打怪時牠也會出現。',
+    check: () => [Math.min(1, Object.keys(state.bossUnlocked || {}).length), 1], go: 'map',
+    reward: { points: 30, zeny: 30000, items: [['white_potion', 20]] } },
+  { ch: 3, title: '道館', desc: '冒險者主城副本區的道館（Lv60 起）每關都是一隻 MVP，可以帶隊友。過一關就算，打不過按放棄。',
+    check: () => [mqFlag('dojo'), 1], go: 'map',
+    reward: { points: 30, items: [['yggdrasilberry', 2]] } },
+  { ch: 3, title: '附魔', desc: '到冒險者主城精煉・附魔區找附魔師，替一件裝備開附魔孔。附魔石可以裝，也可以用道館代幣隨機附魔。',
+    check: () => [mqFlag('enchant'), 1], go: 'map',
+    reward: { points: 30, zeny: 50000 } },
+  { ch: 3, title: '轉生', desc: '基礎 Lv99、職業等級練滿後到轉職樹轉生：回到初心者重練，進階職業素質點更多、技能更強。（超級初心者不轉生，這步直接算過）',
+    check: () => [(state.rebirthCount || 0) > 0 || mqSN() ? 1 : 0, 1], go: 'jobtree',
+    reward: { points: 100, zeny: 50000 } },
+  { ch: 3, title: '進階二轉', desc: '照原本那條路重新一轉、二轉，二轉會變成進階職業（騎士→騎士領主…）。',
+    check: () => [(mqTier() >= 2 && (state.rebirthCount || 0) > 0) || mqSN() ? 1 : 0, 1], go: 'jobtree',
+    reward: { points: 100, zeny: 100000 } },
+  { ch: 3, title: '三轉', desc: '進階二轉職業等級 70（超級初心者 Lv99／JOB99）就能三轉，等級上限 175、素質上限 130。三轉裝備從 Lv100 起，三轉裝備轉蛋或打怪拿。',
+    check: () => [mqTier() >= 3 ? 1 : 0, 1], go: 'jobtree',
+    reward: { points: 150, zeny: 200000 } },
+  { ch: 3, title: '神器材料', desc: '貓腳步聲音、女人的鬍鬚這類神器材料，攻城寶箱（城主每天結算）或打 MVP／迷你王有機會拿到。收集 1 個。',
+    check: () => [mqFlag('godly') || mqHasGodly() ? 1 : 0, 1], go: 'map',
+    reward: { points: 50, zeny: 100000 } },
 ];
 
 function mainQuestState() {
@@ -92,7 +117,7 @@ function questMark(flag) {
 // 成功時記旗標（見檔頭）
 (function wrapQuestHooks() {
   const hooks = { buyItem: 'buy', depositToWarehouse: 'deposit', allocateStat: 'stat', equipItem: 'equip',
-    levelUpSkill: 'skill', huntClaim: 'hunt', huntClaimRepeat: 'hunt' };
+    levelUpSkill: 'skill', huntClaim: 'hunt', huntClaimRepeat: 'hunt', enchantOpenSlot: 'enchant' };
   const g = typeof globalThis !== 'undefined' ? globalThis : window;
   for (const [fn, flag] of Object.entries(hooks)) {
     const orig = g[fn];
@@ -103,4 +128,16 @@ function questMark(flag) {
       return ok;
     };
   }
+  // 回傳值不是成功與否的：道館結束後看過了幾關、神器材料看實際拿到幾個
+  const wrap = (fn, test, flag) => {
+    const orig = g[fn];
+    if (typeof orig !== 'function') return;
+    g[fn] = function () {
+      const r = orig.apply(this, arguments);
+      if (typeof state !== 'undefined' && state && test(r)) questMark(flag);
+      return r;
+    };
+  };
+  wrap('dojoFinish', () => state.dojoLast && state.dojoLast.cleared > 0, 'dojo');
+  wrap('giveGodlyMat', r => r && Object.keys(r).length > 0, 'godly');
 })();

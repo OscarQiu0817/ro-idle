@@ -37,16 +37,18 @@ STR_SCALE = 0.6
 _tex_cache = {}
 
 
-def load_tex(name):
+def load_tex(name, sub=None):
+    """sub：.str 所在的子資料夾。新式特效（new_xxx/）的貼圖跟 .str 放一起，檔名常跟別的特效重複（com_glow_1.bmp），先找那裡"""
     name = name.replace('\\', '/').split('/')[-1]
-    if name in _tex_cache:
-        return _tex_cache[name]
-    path = os.path.join(TEX, name)
-    if not os.path.exists(path):
+    key = sub + '/' + name if sub and os.path.exists(os.path.join(TEX, sub, name)) else name
+    if key in _tex_cache:
+        return _tex_cache[key]
+    path = os.path.join(TEX, key)
+    if key == name and not os.path.exists(path):
         alt = [f for f in os.listdir(TEX) if f.lower() == name.lower()]
         path = os.path.join(TEX, alt[0]) if alt else None
     if not path:
-        _tex_cache[name] = None
+        _tex_cache[key] = None
         return None
     im = Image.open(path).convert('RGBA')
     if path.lower().endswith('.bmp'):   # RO 的 bmp 用洋紅色當透明
@@ -56,7 +58,7 @@ def load_tex(name):
                 r, g, b, a = px[x, y]
                 if r > 250 and g < 5 and b > 250:
                     px[x, y] = (0, 0, 0, 0)
-    _tex_cache[name] = im
+    _tex_cache[key] = im
     return im
 
 
@@ -299,14 +301,18 @@ def str_additive(key):
     return key['dst'] in (2, 7, 0)
 
 
-def tex_png(t):
-    """貼圖輸出成共用 WebP；韓文或含 # 等符號的檔名換成 ASCII（k_ + utf-8 十六進位前 12 碼）"""
+def tex_png(t, sub=None):
+    """貼圖輸出成共用 WebP；韓文或含 # 等符號的檔名換成 ASCII（k_ + utf-8 十六進位前 12 碼）。
+       子資料夾裡的貼圖（新式特效）檔名前面加資料夾，免得不同特效的同名貼圖互蓋"""
     import hashlib
-    base = os.path.splitext(t.replace('\\', '/').split('/')[-1])[0].lower()
+    fname = t.replace('\\', '/').split('/')[-1]
+    base = os.path.splitext(fname)[0].lower()
+    if sub and os.path.exists(os.path.join(TEX, sub, fname)):
+        base = ''.join(c if c.isascii() and c.isalnum() else '_' for c in sub.lower()) + '__' + base
     if base in _tex_written:
         return _tex_written[base]
     png = (base if all(c.isascii() and (c.isalnum() or c in '_-') for c in base) else 'k_' + hashlib.md5(base.encode('utf-8')).hexdigest()[:12]) + '.webp'
-    im = load_tex(t)
+    im = load_tex(t, sub)
     if im is None:
         _tex_written[base] = None
         return None
@@ -328,7 +334,7 @@ def export_str(file):
     for L in layers:
         if not L['keys'] or not L['texs']:
             continue
-        names = [tex_png(t) for t in L['texs']]
+        names = [tex_png(t, os.path.dirname(file) or None) for t in L['texs']]
         if not any(names):
             continue
         names = [n or next(x for x in names if x) for n in names]
@@ -361,7 +367,7 @@ def export_str(file):
     k0 = k0 or 0
     k1 = k1 or max_key
     export_str.ex = [round(bx0), round(by0), round(bx1), round(by1)] if bx1 > bx0 else None
-    os.makedirs(STR_OUT, exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.join(STR_OUT, file + '.js')), exist_ok=True)
     with open(os.path.join(STR_OUT, file + '.js'), 'w', encoding='utf-8') as f:
         f.write('(window.STR_DATA=window.STR_DATA||{})["%s"]=' % file
                 + json.dumps({'fps': fps, 'maxKey': max_key, 'k0': k0, 'k1': k1, 'layers': out_layers}, separators=(',', ':')) + ';\n')
@@ -479,6 +485,11 @@ def main():
                     meta[n] = str_meta(sh['file'], STR_SCALE)
                 elif sh['kind'] == 'spr':
                     render_spr(sh['file'], meta, out_name=n)
+                elif sh['kind'] == 'gltex':
+                    # 圓柱／PRIM 的貼圖（js/fx_mesh.js 即時畫）：只轉一張共用 WebP，跟 .str 的貼圖放一起
+                    t = tex_png(sh['file'])
+                    if t:
+                        meta[n] = {'gl': t, 'n': 1, 'ms': 1}
                 else:
                     render_tex(sh['file'], n, meta)
             except Exception as e:   # 單一素材壞掉不擋整批

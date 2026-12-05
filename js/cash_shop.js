@@ -74,7 +74,7 @@ function grantAttendance(idx) {
 }
 
 /* 各部位裝備轉蛋（使用者 2026-11-13）：很多頭飾等裝備原本只有神秘箱子開得到。
-   每顆轉蛋只開「該部位、沒有怪物掉落也沒有 NPC 販賣」的裝備，均勻抽。
+   每顆轉蛋只開「該部位、沒有怪物掉落也沒有 NPC 販賣」的裝備，均勻抽。要求等級 100 以上的另歸三轉裝備轉蛋（2026-12-04）。
    池子用 boxEligible 同一套過濾（中文名、非時裝）。 */
 const GEAR_GACHA = [
   // [道具 id, 名稱, 圖, 商城點數, 篩選]
@@ -88,7 +88,10 @@ const GEAR_GACHA = [
   ['gacha_shoes', '鞋子轉蛋', 17347, 20, d => d.armorType === 'footgear'],
   ['gacha_acc', '飾品轉蛋', 644, 20, d => d.armorType === 'accessory'],
   ['gacha_weapon', '武器轉蛋', 12623, 20, d => d.type === 'weapon'],
+  // 三轉開放（2026-12-04）：要求等級 100 以上的裝備不分部位另開一顆，上面九顆只開 99 以下，免得沒三轉的玩家開到穿不了的
+  ['gacha_third', '三轉裝備轉蛋', 12106, 20, d => d.type === 'weapon' || d.type === 'armor', true],
 ];
+const gearGachaLevelOk = (d, third) => third ? (d.reqLevel || 0) >= 100 : (d.reqLevel || 0) <= 99;
 let _gearSourced = null;
 /* 打得到、會掉寶的怪：地圖上的怪＋各圖 MVP／迷你王，再加它們叫出來的護衛（! 開頭的不掉寶）與變身後的樣子。
    2026-11-16：以前算全部怪物，只有地圖外的怪（惡精靈礦石、道館才有的伊夫利特）會掉的四大屬性魔劍、火焰國王戒指因此沒進轉蛋 */
@@ -117,13 +120,13 @@ function gearHasOtherSource(id) {
   }
   return _gearSourced.has(id);
 }
-GEAR_GACHA.forEach(([id, name, img, , pick]) => {
+GEAR_GACHA.forEach(([id, name, img, , pick, third]) => {
   ITEMS[id] = {
     id, imgId: img, name, type: 'consumable', icon: '🎁', weight: 1, sell: 0, boxOpen: 'gear_' + id,
     desc: `打開後隨機獲得一件${name.replace('轉蛋', '')}（只開沒有怪物掉落、商店也不賣的裝備）。`,
   };
   BOX_POOLS['gear_' + id] = {
-    build: () => Object.keys(ITEMS).filter(k => boxEligible(k) && pick(ITEMS[k]) && !gearHasOtherSource(k)),
+    build: () => Object.keys(ITEMS).filter(k => boxEligible(k) && pick(ITEMS[k]) && gearGachaLevelOk(ITEMS[k], third) && !gearHasOtherSource(k)),
   };
 });
 CASH_SHOP.find(c => c.cat === '轉蛋').items.push(...GEAR_GACHA.map(([id, , , p]) => [id, p]));

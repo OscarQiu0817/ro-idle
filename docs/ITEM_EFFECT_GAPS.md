@@ -3,75 +3,79 @@
 > 由 `node scripts/gen_item_effects.js --write` 產生。這些 rAthena 條目轉不成本作的加成鍵；
 > 同一類的手寫數值因此保留（可能是對的、也可能是原作者的近似）。
 
-共 678 件、1336 條。
+共 712 件、1367 條。
 
 | 種類 | 條數 |
 |---|---|
-| bUnbreakableWeapon | 251 |
+| bUnbreakableWeapon | 255 |
 | bPAtk | 245 |
 | bSMatk | 160 |
 | bPow | 136 |
 | bSpl | 84 |
-| bAutoSpell | 65 |
-| bUnbreakableHelm | 52 |
-| bAutoSpellWhenHit | 26 |
-| bSpeedRate | 26 |
+| bUnbreakableHelm | 56 |
+| bAutoSpell | 51 |
+| bSpeedRate | 31 |
+| bAutoSpellWhenHit | 28 |
+| autobonus | 20 |
 | bUnbreakableArmor | 19 |
 | bRes | 18 |
 | bMRes | 17 |
-| autobonus | 16 |
 | bMagicAddClass | 14 |
 | bCon | 14 |
+| bSkillUseSPrate | 11 |
 | bCRate | 11 |
 | bAddRace | 10 |
 | bAddEle | 10 |
 | bUnbreakableGarment | 9 |
 | bAddMagicDamageClass | 9 |
+| bAddSkillBlow | 7 |
 | bNoKnockback | 7 |
 | bSubSkill | 7 |
-| bAddSkillBlow | 6 |
+| autobonus2 | 6 |
 | bWeaponDamageRate | 6 |
 | bAddClass | 6 |
-| autobonus2 | 5 |
+| bUnbreakableShield | 5 |
+| bAddEff | 5 |
 | bSetDefRace | 5 |
 | bSetMDefRace | 5 |
 | bSPVanishRaceRate | 5 |
 | bNearAtkDef | 5 |
-| bUnbreakableShield | 4 |
-| bAddEff | 4 |
-| bFixedCastrate | 4 |
+| bFixedCastrate | 5 |
+| bSPVanishRate | 4 |
 | bSta | 4 |
 | bCrt | 4 |
-| bSPVanishRate | 3 |
+| bNoWalkDelay | 3 |
 | bUnbreakableShoes | 3 |
 | bAllTraitStats | 3 |
 | bHPlus | 3 |
+| bExpAddClass | 3 |
 | bWis | 3 |
 | bAddSize | 3 |
 | bMagicAddSize | 3 |
-| bNoWalkDelay | 2 |
 | bHPRegenRate | 2 |
 | bSPRegenRate | 2 |
 | bMaxHP | 2 |
 | bMaxSP | 2 |
+| bAddEff2 | 2 |
 | bSubRace2 | 2 |
 | bSkillCooldown | 2 |
 | bStateNoRecoverRace | 2 |
 | bHPVanishRaceRate | 2 |
+| bShortAtkRate | 2 |
 | bDelayrate | 2 |
+| bLongAtkRate | 2 |
+| autobonus3 | 2 |
 | bMagicSubSize | 2 |
 | bClassChange | 1 |
 | bAutoSpellOnSkill | 1 |
 | bMagicAtkDef | 1 |
 | bResEff | 1 |
 | skill | 1 |
-| bAddEff2 | 1 |
 | bAtkRange | 1 |
 | bStr | 1 |
 | bVit | 1 |
 | bCriticalRate | 1 |
 | bSubClass | 1 |
-| bShortAtkRate | 1 |
 | bMatkRate | 1 |
 | bHit | 1 |
 | bFlee | 1 |
@@ -82,7 +86,6 @@
 | bIgnoreDefClassRate | 1 |
 | bBaseAtk | 1 |
 | bMatk | 1 |
-| autobonus3 | 1 |
 | bMagicAddRace2 | 1 |
 
 ## 逐件
@@ -158,6 +161,10 @@
   - `bonus bSMatk,2`
 - **死神絕命拳刃 [2]** `agudo_filo`
   - `bonus bUnbreakableWeapon`
+- **圓盾** `ahura_mazda`
+  - `bonus bUnbreakableShield`
+  - `bonus bSpeedRate,25`
+  - `bonus bNoWalkDelay`
 - **機匠飛拳加農炮鐵錘** `ak_b_mace`
   - `bonus bUnbreakableWeapon`
 - **神秘狐尾草魔杖 [3]** `amazing_foxtail`
@@ -170,10 +177,10 @@
   - `bonus bUnbreakableHelm`
 - **風力盾牌 [1]** `anemos_shield`
   - `bonus bUnbreakableShield`
-- **污染的白騎士卡片** `as_bdy_knight_card`
-  - `bonus5 bAutoSpell,"RK_IGNITIONBREAK",5,20,BF_WEAPON,1`
-- **Immortal Wind Ghost卡片** `as_wind_ghost_card`
-  - `bonus5 bAutoSpell,"SO_CLOUD_KILL",5,10,BF_MAGIC,1`
+- **高雅大提琴 [2]** `antique_cello`
+  - `bonus2 bSkillUseSPrate,"WM_SEVERE_RAINSTORM",20`
+- **裝甲驅動齒輪 [1]** `armor_drive_wheel`
+  - `bonus bLongAtkRate,6+4*(.@skill/4)`
 - **阿斯普利卡** `asprika`
   - `bonus bUnbreakableGarment`
 - **阿斯特莉亞斗篷-LT [1]** `astraea_cape_lt`
@@ -297,8 +304,14 @@
   - `bonus bUnbreakableHelm`
 - **妖道卡片** `bon_gun_card`
   - `bonus2 bAddSkillBlow,"SM_BASH",5`
+- **骷髏鎧甲 [1]** `bone_plate`
+  - `bonus3 bAutoSpellWhenHit,"NPC_WIDEBLEEDING",1,10`
+- **噗噗帽** `boom_boom_hat`
+  - `bonus bSpeedRate,25`
 - **酒瓶 [3]** `bottle`
   - `bonus bUnbreakableWeapon`
+- **巴西國旗帽 [1]** `brazilian_flag_hat`
+  - `bonus bSpeedRate,25`
 - **光明重錘 [2]** `bright_mace`
   - `bonus bUnbreakableWeapon`
 - **雙手重劍 [1]** `broad_sword`
@@ -310,16 +323,16 @@
 - **布倫希爾德** `brynhild`
   - `bonus bUnbreakableArmor`
   - `bonus bNoKnockback`
+- **美味的泡泡糖** `bubblegum_lower`
+  - `bonus2 bExpAddClass,Class_All,100`
 - **公牛帽子** `bullock_helm_j`
   - `bonus bNoKnockback`
 - **蝶之翅耳** `butterfly_wing_ear_j`
   - `bonus bUnbreakableHelm`
-- **加農刺劍-OS-AD [2]** `cannon_rapier_ad`
-  - `bonus3 bAutoSpell,"WL_HELLINFERNO",4,40`
-- **加農刺劍-OS [2]** `cannon_rapier_os`
-  - `bonus3 bAutoSpell,"WL_HELLINFERNO",3,40`
 - **摩羯座王冠** `capricon_crown`
   - `bonus3 bAutoSpell,"TK_SEVENWIND",1,20`
+- **船長帽 [1]** `catain_bandanna`
+  - `bonus bUnbreakableHelm`
 - **光碟** `cd_in_mouth`
   - `autobonus "{ bonus3 bAutoSpell,\"MG_FIREBOLT\",rand(1,5),400; bonus3 bAutoSpell,\"MG_LIGHTNINGBOLT\",rand(1,5),400; bonus3 bAutoSpell,\"MG_COLDBOLT\",rand(1,5),400; bonus3 bAutoSpell,\"WZ_EARTHSPIKE\",rand(1,5),400; bonus3 bAutoSpell,\"MG_SOULSTRIKE\",rand(1,5),400; }",60,5000,BF_NORMAL,"{ specialeffect2 EF_ENHANCE; }"`
 - **大提琴 [3]** `cello`
@@ -328,11 +341,6 @@
 - **刻瑞斯皮甲-LT [1]** `ceres_armor_tw_lt`
   - `bonus bPAtk,.@r/2`
   - `bonus bSMatk,.@r/2`
-- **變幻莫測魔術斗篷 [1]** `changeable_magic_cape`
-  - `bonus3 bAutoSpell,"WL_HELLINFERNO",3,50`
-  - `bonus3 bAutoSpell,"SO_DIAMONDDUST",3,50`
-  - `bonus3 bAutoSpell,"SO_EARTHGRAVE",3,50`
-  - `bonus3 bAutoSpell,"WL_CHAINLIGHTNING",3,50`
 - **鉻合金單手劍** `chrome_sword`
   - `bonus bUnbreakableWeapon`
 - **鉻合金雙手巨劍** `chrome_twohand_sword`
@@ -403,13 +411,22 @@
   - `bonus3 bSPVanishRate,50,10,BF_WEAPON|BF_MAGIC|BF_MISC`
 - **大主教二道聖光審判錘** `dd_b_mace`
   - `bonus bUnbreakableWeapon`
+- **女神之杖 [1]** `dea_staff`
+  - `autobonus3 "{ }",20,1000,"AL_HEAL","{ specialeffect2 EF_MAGICALATTHIT; heal 0,200; }"`
+- **死亡引導者 [2]** `death_guidance`
+  - `bonus3 bAutoSpell,"NPC_HELLPOWER",1,10`
+  - `bonus4 bAutoSpell,"NPC_HELLPOWER",1,10,0`
+  - `bonus3 bAutoSpell,"NPC_VAMPIRE_GIFT",(getrefine()>8?2:1),20`
+- **死神的名簿 [2]** `death_note`
+  - `bonus3 bAutoSpell,"NPC_HELLJUDGEMENT",5,20`
+- **死神名簿 [2]** `death_note_m`
+  - `bonus3 bAutoSpell,"NPC_HELLJUDGEMENT",5,20`
 - **烈火散彈槍 [1]** `deathfire`
   - `bonus bAtkRange,5`
 - **驅魔錄-LT [2]** `demon_hunting_bible_lt`
   - `bonus bUnbreakableWeapon`
   - `bonus bSMatk,1`
   - `bonus bSpl,2`
-  - `bonus5 bAutoSpell,"AB_JUDEX",max(5,getskilllv("AB_JUDEX")),100,BF_SHORT|BF_WEAPON,1`
   - `bonus bSMatk,1`
   - `bonus bSMatk,2`
   - `bonus bSpl,3`
@@ -534,21 +551,27 @@
   - `bonus bUnbreakableWeapon`
 - **恩比聖光棒 [2]** `ep172_1h_hammer`
   - `bonus bUnbreakableWeapon`
+- **普里格蒂亞電吉他 [2]** `ep172_1h_inst`
+  - `bonus2 bSkillUseSPrate,"WM_REVERBERATION",20`
 - **希波克里西銳劍 [3]** `ep172_1h_sword`
   - `bonus bUnbreakableWeapon`
   - `skill "KN_BOWLINGBASH",getskilllv("SM_SWORD")`
 - **格萊德魔杖 [2]** `ep172_1h_wand`
   - `bonus bUnbreakableWeapon`
+- **普里格蒂亞光鞭 [2]** `ep172_1h_whip`
+  - `bonus2 bSkillUseSPrate,"WM_REVERBERATION",20`
 - **普萊特斯通手杖 [2]** `ep172_bh_staff`
   - `bonus bUnbreakableWeapon`
 - **希波克里西巨劍 [2]** `ep172_bh_sword`
   - `bonus bUnbreakableWeapon`
+- **銷魂杖** `eraser`
+  - `bonus5 bAutoSpell,"NPC_WIDESOULDRAIN",(getrefine()>9?3:1),5,BF_MAGIC,0`
 - **元素使四大魔法權杖** `es_b_stick`
   - `bonus bUnbreakableWeapon`
 - **埃塔朗的無袖衫 [1]** `etran_shirt_tw`
   - `bonus bNoKnockback`
-- **邪靈手套 [1]** `evilspirit_gloves`
-  - `bonus3 bAutoSpell,"SO_PSYCHIC_WAVE",1,20`
+- **非常甜的棒棒糖** `event_sweet_candy`
+  - `bonus2 bExpAddClass,Class_All,2`
 - **艾克塞利翁外套** `excelion_suit`
   - `bonus bUnbreakableArmor`
 - **深淵弓・Lv250** `f_ein_bhbow`
@@ -652,7 +675,6 @@
   - `bonus2 bSubSkill,"RA_ARROWSTORM",.@sub_arrowstorm`
   - `bonus2 bSubSkill,"SR_GATEOFHELL",.@sub_gateofhell`
 - **咖般塔音** `ganbantein`
-  - `bonus3 bAutoSpellWhenHit,"AB_SILENTIUM",1,100`
   - `bonus bUnbreakableWeapon`
 - **守門霰彈槍** `gate_keeper`
   - `bonus3 bAutoSpell,"GS_SPREADATTACK",6,50`
@@ -679,6 +701,8 @@
   - `bonus3 bAutoSpell,"GS_GLITTERING",getskilllv("GS_GLITTERING"),100`
 - **黃金提阿拉** `gold_tiara_`
   - `bonus bUnbreakableHelm`
+- **黃金鬱金香髮夾** `gold_tulip_hairpin`
+  - `bonus2 bExpAddClass,Class_All,5`
 - **黃金帽** `golden_gear`
   - `bonus bUnbreakableHelm`
 - **黃金帽 [1]** `golden_gear_`
@@ -690,6 +714,8 @@
   - `bonus bPAtk,1`
   - `bonus bPAtk,2`
   - `bonus bPow,3`
+- **黃金之錘 [1]** `golden_mace`
+  - `bonus bUnbreakableWeapon`
 - **黃金專業扳手 [2]** `golden_wrench`
   - `bonus bUnbreakableWeapon`
 - **金色鮭魚帽-LT [1]** `goldfish_hat_lt`
@@ -706,6 +732,8 @@
   - `bonus3 bAutoSpellWhenHit,"NPC_WIDESLEEP",2,30`
 - **萬有引力法杖 [2]** `gravitation_staff`
   - `bonus bUnbreakableWeapon`
+- **克萊伊特斧** `great_axe`
+  - `bonus2 bAddSkillBlow,"MC_MAMMONITE",5`
 - **Grote卡片** `grote_card`
   - `bonus2 bMagicSubSize,Size_Small,1`
   - `bonus2 bMagicSubSize,Size_Small,2`
@@ -803,12 +831,17 @@
   - `bonus bUnbreakableWeapon`
 - **希羅斯里亞巫師魔杖** `hs_wz_wand`
   - `bonus bUnbreakableWeapon`
+- **狂暴颶風斧 [1]** `hurricane_fury`
+  - `bonus3 bAutoSpell,"NPC_PULSESTRIKE",5,20`
 - **兔斯拉卡片** `hylozoist_card`
   - `bonus bClassChange,100`
 - **伊夫利特卡片** `ifrit_card`
   - `bonus3 bAutoSpellWhenHit,"NPC_EARTHQUAKE",2,10`
 - **聖劍 混沌** `immaterial_sword`
   - `bonus3 bSPVanishRate,3,30,BF_WEAPON`
+  - `bonus bUnbreakableWeapon`
+- **無形劍** `immaterial_sword_c`
+  - `bonus3 bSPVanishRate,80,45,BF_WEAPON|BF_MAGIC|BF_MISC`
   - `bonus bUnbreakableWeapon`
 - **趴趴熔巖魔-LT [1]** `imp_hat_lt`
   - `bonus bPAtk,2`
@@ -824,6 +857,7 @@
 - **英雄拳套-LT [2]** `iron_nail_k_lt`
   - `bonus bPAtk,1`
   - `bonus bPow,2`
+  - `bonus2 bSkillUseSPrate,"SR_RAMPAGEBLASTER",15`
   - `bonus bPAtk,1`
   - `bonus bPAtk,2`
   - `bonus bPow,3`
@@ -872,6 +906,12 @@
   - `bonus bAllTraitStats,6-(JobLevel/5)`
 - **海賊的自尊心** `item_5501`
   - `bonus2 bSubRace2,RC2_Ninja,5`
+- **象牙短劍 [2]** `ivory_knife`
+  - `bonus3 bAutoSpell,"NPC_CRITICALWOUND",1,30`
+- **象牙長矛 [1]** `ivory_lance`
+  - `bonus3 bAutoSpell,"NPC_CRITICALWOUND",1,30`
+- **傑克短劍 [2]** `jack_the_knife`
+  - `bonus2 bSkillUseSPrate,"SC_FATALMENACE",10`
 - **雅努斯鎧甲-LT [1]** `janus_armor_lt`
   - `bonus bPAtk,.@r/2`
   - `bonus bSMatk,.@r/2`
@@ -883,6 +923,9 @@
   - `bonus bUnbreakableHelm`
 - **朱比特輕甲-LT [1]** `jupiter_armor_tw_lt`
   - `bonus bSMatk,.@r/2`
+- **[卡丘亞]老虎王玩偶帽 [1]** `k_king_tiger_doll_hat`
+  - `autobonus "{ bonus2 bSPLossRate,5,1000; bonus bBaseAtk,25*"+.@r+"; }",3*.@r,3000,BF_NORMAL,"{ active_transform 1115,3000; }"`
+  - `autobonus2 "{ bonus2 bSPLossRate,5,1000; bonus bBaseAtk,25*"+.@r+"; }",3*.@r,3000,BF_NORMAL,"{ active_transform 1115,3000; }"`
 - **柯杜威法袍 [1]** `kardui_robe`
   - `bonus bUnbreakableArmor`
 - **朱麗葉雷切爾拳刃 [2]** `katar_170`
@@ -928,7 +971,6 @@
   - `bonus bUnbreakableHelm`
 - **聖光流星錘 [2]** `lucis_flail`
   - `bonus bUnbreakableWeapon`
-  - `bonus3 bAutoSpell,"AB_JUDEX",max(2,getskilllv("AB_JUDEX")),50`
 - **月全食魔力外袍-LT [1]** `lunar_e_armor_lt`
   - `bonus bRes,20`
   - `bonus bMRes,20`
@@ -945,12 +987,9 @@
   - `bonus bSpl,2`
   - `bonus bPAtk,2`
   - `bonus bSMatk,2`
-- **魔導劍 [2]** `magic_sword`
-  - `bonus5 bAutoSpell,"SO_PSYCHIC_WAVE",3,50,BF_WEAPON|BF_SHORT,1`
 - **魔導劍-LT [2]** `magic_sword_lt`
   - `bonus bSMatk,1`
   - `bonus bSpl,2`
-  - `bonus5 bAutoSpell,"SO_PSYCHIC_WAVE",5,100,BF_SHORT|BF_WEAPON,1`
   - `bonus bSMatk,1`
   - `bonus bSMatk,2`
   - `bonus bSpl,3`
@@ -972,7 +1011,6 @@
 - **槍王靈魂來復槍-LT [2]** `master_soul_rifle_lt`
   - `bonus bSMatk,1`
   - `bonus bSpl,2`
-  - `bonus5 bAutoSpell,"WL_SOULEXPANSION",5,150,BF_LONG|BF_WEAPON,1`
   - `bonus bSMatk,1`
   - `bonus bSMatk,2`
   - `bonus bSpl,3`
@@ -1017,14 +1055,14 @@
   - `bonus bPow,3`
 - **邪惡蛋殼帽** `mimic_egg_shell`
   - `bonus bSpeedRate,25`
-- **異形毛毛怪卡片** `miming_card`
-  - `bonus3 bAutoSpell,"WM_LULLABY_DEEPSLEEP",1,30`
 - **礦工十字鎬 [2]** `mine_worker_pickax`
   - `bonus bUnbreakableWeapon`
 - **淘氣妖精耳朵** `mischievous_fairy`
   - `bonus bUnbreakableHelm`
 - **蜂后的王冠** `mistress_crown`
   - `bonus bUnbreakableHelm`
+- **迷思力魔法斗篷 [1]** `mithril_magic_cape`
+  - `bonus5 bAutoSpellWhenHit,"NPC_ANTIMAGIC",6,200,BF_MAGIC,0`
 - **深淵劍・Lv250** `mocadas_g_sword`
   - `bonus bSMatk,5`
 - **月夜貓卡片** `moonlight_flower_card`
@@ -1057,6 +1095,11 @@
   - `bonus bSta,3`
   - `bonus bWis,3`
   - `bonus bCrt,3`
+- **樂譜髮帶** `notation_hairband`
+  - `bonus bUnbreakableHelm`
+- **陳舊推車造型吊飾 [1]** `old_cart_acc`
+  - `bonus bLongAtkRate,5+.@a`
+  - `bonus bShortAtkRate,5+.@a`
 - **古代夢羅克貴族首飾 [1]** `old_moroc_acc`
   - `bonus bBaseAtk,.@a`
   - `bonus bMatk,.@b`
@@ -1072,7 +1115,6 @@
 - **獸人族的傳承象徵 [1]** `orcsuccessionhelm_tw`
   - `bonus bUnbreakableHelm`
 - **斬魔劍 [2]** `oriental_sword`
-  - `bonus5 bAutoSpell,"RK_SONICWAVE",max(2,getskilllv("RK_SONICWAVE")),100,BF_SHORT|BF_WEAPON,1`
   - `bonus bUnbreakableWeapon`
 - **斬魔劍-LT [2]** `oriental_sword_lt`
   - `bonus bUnbreakableWeapon`
@@ -1093,6 +1135,8 @@
   - `bonus bUnbreakableHelm`
 - **天馬羽翼耳飾** `pegasus_wing_ears`
   - `bonus bUnbreakableHelm`
+- **白金鋼盾** `platinum_shield`
+  - `bonus5 bAutoSpellWhenHit,"NPC_MAGICMIRROR",7,150,BF_MAGIC,0`
 - **懺悔覺醒神盾 [1]** `poenetentia_aegis`
   - `bonus bPow,1`
   - `bonus bSpl,1`
@@ -1200,6 +1244,7 @@
   - `bonus bSMatk,1`
   - `bonus bSpl,2`
 - **懺悔覺醒衝擊拳套 [2]** `poenitentia_ungula`
+  - `bonus2 bSkillUseSPrate,"SR_RAMPAGEBLASTER",15`
   - `bonus bPAtk,1`
   - `bonus bPow,1`
 - **懺悔覺醒權杖 [2]** `poenitentia_virga`
@@ -1212,6 +1257,10 @@
   - `bonus bUnbreakableHelm`
 - **審判權杖 [2]** `ponitendtia`
   - `bonus bUnbreakableWeapon`
+- **波利村紅蘿蔔** `poringtowncarrot`
+  - `autobonus "{ bonus bSpeedRate,25; }",50,5000,BF_NORMAL,"{ showscript \"Lunatic-formation!\"; active_transform 1063,5000; }"`
+- **波利村大蔥** `poringtownonion`
+  - `autobonus "{ bonus bSpeedRate,25; }",50,5000,BF_NORMAL,"{ showscript \"Smokie-formation!\"; active_transform 1056,5000; }"`
 - **精密單膛室手槍 [2]** `precision_pistol`
   - `bonus bCon,2`
   - `bonus bPAtk,2`
@@ -1296,8 +1345,6 @@
   - `bonus bUnbreakableHelm`
 - **RWC 專屬季軍頭飾** `rocket_helm3`
   - `bonus bUnbreakableHelm`
-- **毒鞭薔薇** `rosebine`
-  - `bonus3 bAutoSpell,"WM_VOICEOFSIREN",1,20`
 - **王室名弓-LT [2]** `royal_bow_k_lt`
   - `bonus bPAtk,1`
   - `bonus bPow,2`
@@ -1307,6 +1354,8 @@
 - **RSX-0806卡片** `rsx_0806_card`
   - `bonus bUnbreakableArmor`
   - `bonus bNoKnockback`
+- **紅寶石劍 [1]** `ruber`
+  - `autobonus "{ bonus2 bSkillAtk,\"KN_BOWLINGBASH\",20; bonus2 bSkillAtk,\"SM_BASH\",20; }",5,15000,BF_WEAPON,"{ specialeffect2 EF_ENHANCE; }"`
 - **紅魔鬼法杖-OS-AD [2]** `rutilus_stick_ad`
   - `bonus bUnbreakableWeapon`
 - **紅魔鬼法杖-OS [2]** `rutilus_stick_os`
@@ -1342,6 +1391,8 @@
   - `bonus bPow,3`
 - **緋紅色拳套 [2]** `scarlet_knuckle`
   - `bonus bUnbreakableWeapon`
+- **緋紅蝴蝶結鞭 [2]** `scarlet_ribbon`
+  - `bonus2 bSkillUseSPrate,"WM_SEVERE_RAINSTORM",20`
 - **緋紅色權仗 [2]** `scarlet_rod`
   - `bonus bUnbreakableWeapon`
 - **緋紅色雙手斧 [2]** `scarlet_twohand_axe`
@@ -1353,6 +1404,8 @@
 - **天蠍座王冠** `scorpio_crown`
   - `bonus3 bAutoSpell,"TK_SEVENWIND",3,20`
 - **潛水面具** `scuba_mask`
+  - `bonus bUnbreakableHelm`
+- **海洋貓帽** `sea_cat_hat`
   - `bonus bUnbreakableHelm`
 - **海魔女之足 [1]** `sea_witch_foot`
   - `bonus3 bAutoSpell,"NPC_WIDESILENCE",2,100`
@@ -1372,12 +1425,6 @@
   - `bonus bSpl,3`
 - **薩滿之帽  [1]** `shaman_hat`
   - `bonus5 bAutoSpell,"SL_STUN",5,10,BF_MAGIC,1`
-- **慈愛披肩** `shawl_of_affection`
-  - `bonus4 bAutoSpellWhenHit,"AB_RENOVATIO",1,30,0`
-  - `bonus5 bAutoSpellWhenHit,"AB_RENOVATIO",1,40,BF_MAGIC,0`
-- **審判披肩** `shawl_of_judgement`
-  - `bonus5 bAutoSpellWhenHit,"AB_ORATIO",.@i,30,BF_WEAPON,0`
-  - `bonus5 bAutoSpellWhenHit,"AB_ORATIO",.@i,40,BF_MAGIC,0`
 - **納迦鱗盾 [1]** `shield_of_naga`
   - `autobonus2 "{ bonus bShortWeaponDamageReturn,("+.@r+"*3); }",10,5000,BF_WEAPON,"{ specialeffect2 EF_GUARD; }"`
 - **明亮的聖水 [1]** `shiningholywater_`
@@ -1421,13 +1468,14 @@
 - **史雷普尼爾之靴** `sleipnir`
   - `bonus bUnbreakableShoes`
   - `bonus bSpeedRate,25`
+- **斯萊布尼爾** `sleipnir_c`
+  - `bonus bSpeedRate,25`
 - **狸貓變身樹葉 [1]** `smoky_transform_hat`
   - `autobonus "{ .@r = getrefine(); bonus3 bAutoSpell,\"MG_COLDBOLT\",2,50; bonus3 bAutoSpell,\"MG_FIREBOLT\",2,50; bonus3 bAutoSpell,\"MG_LIGHTNINGBOLT\",2,50; bonus3 bAutoSpell,\"WZ_EARTHSPIKE\",2,50; if (.@r>=7) { bonus3 bAutoSpell,\"WZ_FROSTNOVA\",5,40; if (.@r>=8) { bonus3 bAutoSpell,\"MG_THUNDERSTORM\",5,30; if (BaseLevel>100) { if (.@r>=9) { bonus3 bAutoSpell,\"WL_HELLINFERNO\",5,20; if (.@r>=10) { bonus3 bAutoSpell,\"WL_CHAINLIGHTNING\",3,10; } } } } } }",1,5000,BF_WEAPON,"{ active_transform 1056,5000; }"`
 - **狸貓變身樹葉-LT [1]** `smoky_transform_hat_lt`
   - `bonus bPAtk,2`
   - `bonus bSMatk,2`
   - `autobonus "{ .@r = getrefine(); bonus bMatk,100; bonus bHit,50; bonus3 bAutoSpell,\"SO_CLOUD_KILL\",max(3,getskilllv(\"SO_CLOUD_KILL\")),50; if (.@r>=7) { bonus bMatk,50; bonus bHit,25; if (.@r>=9) { bonus3 bAutoSpell,\"WL_HELLINFERNO\",5,50; if (.@r>=10) { bonus3 bAutoSpell,\"WL_CHAINLIGHTNING\",3,20; } } } }",1,10000,BF_WEAPON`
-  - `bonus5 bAutoSpell,"RK_IGNITIONBREAK",9,30,BF_MAGIC,1`
   - `bonus bPAtk,2`
   - `bonus bSMatk,2`
 - **狸貓變身樹葉 [1]** `smoky_transformhat`
@@ -1436,7 +1484,6 @@
   - `bonus bPAtk,2`
   - `bonus bSMatk,2`
   - `autobonus "{ .@r = getrefine(); bonus bMatk,100; bonus bHit,50; bonus3 bAutoSpell,\"SO_CLOUD_KILL\",max(3,getskilllv(\"SO_CLOUD_KILL\")),50; if (.@r>=7) { bonus bMatk,50; bonus bHit,25; if (.@r>=9) { bonus3 bAutoSpell,\"WL_HELLINFERNO\",5,50; if (.@r>=10) { bonus3 bAutoSpell,\"WL_CHAINLIGHTNING\",3,20; } } } }",1,10000,BF_WEAPON`
-  - `bonus5 bAutoSpell,"RK_IGNITIONBREAK",9,30,BF_MAGIC,1`
   - `bonus bPAtk,2`
   - `bonus bSMatk,2`
 - **蛇類百科全集** `snake_encyclopedia`
@@ -1512,6 +1559,8 @@
   - `bonus bRes,2*(.@r/4)`
   - `bonus bRes,3*(.@r/4)`
   - `bonus bRes,4*(.@r/4)`
+- **星塵劍 [1]** `star_dust_blade`
+  - `bonus bUnbreakableWeapon`
 - **星雲咒術長袍 [1]** `star_robe_of_spl`
   - `bonus bSpl,1`
   - `bonus bSMatk,(.@r/4)`
@@ -1554,6 +1603,8 @@
   - `bonus2 bMagicAddClass,Class_Boss,20`
   - `bonus bPAtk,2`
   - `bonus bSMatk,2`
+- **紅蓮劍 [2]** `sword_of_bluefire`
+  - `bonus2 bSkillUseSPrate,"GN_CARTCANNON",10`
 - **紅蓮劍-LT [2]** `sword_of_bluefire_lt`
   - `bonus bPAtk,1`
   - `bonus bPow,2`
@@ -1613,7 +1664,6 @@
 - **塔諾斯弓-AD [2]** `thanos_bow_ad`
   - `bonus bPAtk,1`
 - **塔諾斯短劍-AD [2]** `thanos_dagger_ad`
-  - `bonus5 bAutoSpell,"SO_PSYCHIC_WAVE",4,100,BF_SHORT|BF_WEAPON,1`
   - `bonus bSMatk,1`
 - **塔諾斯鐵錘-AD [2]** `thanos_hammer_ad`
   - `bonus bUnbreakableWeapon`
@@ -1656,6 +1706,8 @@
   - `bonus bPAtk,1`
   - `bonus bPAtk,2`
   - `bonus bPow,3`
+- **青蘋果用絕對戒指** `the_one_apple_ring`
+  - `bonus bSpeedRate,25`
 - **深淵雙手槍・Lv250** `time_gap_dk_spear`
   - `bonus bCRate,5`
   - `bonus bPAtk,5`
@@ -1682,6 +1734,9 @@
 - **牙科手術刀 [1]** `tooth_blade`
   - `bonus3 bAutoSpell,"NPC_SLOWCAST",2,70`
   - `bonus3 bAutoSpell,"NPC_SLOWCAST",1,50`
+- **三角盧恩帽子 [1]** `triangle_rune_cap`
+  - `bonus5 bAutoSpellWhenHit,"NPC_MAGICMIRROR",8,150,BF_MAGIC,0`
+  - `bonus5 bAutoSpellWhenHit,"NPC_MAGICMIRROR",7,150,BF_MAGIC,0`
 - **貝殼壺笛-LT [2]** `trumpet_shell_k_lt`
   - `bonus bSMatk,1`
   - `bonus bSpl,2`
@@ -1695,6 +1750,8 @@
   - `bonus bUnbreakableWeapon`
 - **深淵頭飾・Lv200** `two_tone_cap`
   - `bonus bPow,3+.@r`
+- **巫普斗篷 [1]** `ulfhedinn`
+  - `bonus3 bAutoSpellWhenHit,"NPC_STONESKIN",6,20`
 - **烏爾帝奧流星錘-OS [2]** `ultio_spes_os`
   - `bonus bUnbreakableWeapon`
 - **水精靈保庇長矛-LT [2]** `undine_spear_k_lt`
@@ -1711,16 +1768,16 @@
   - `bonus bUnbreakableWeapon`
 - **神話驅魔錄 [2]** `up_demon_hunting_bible`
   - `bonus3 bAutoSpell,"AB_JUDEX",(.@i > 5 ? .@i : 5),100`
+- **神話棘刺劍 [2]** `up_fatalist`
+  - `bonus2 bSkillUseSPrate,"SC_FATALMENACE",15`
 - **神話嚮往自由手杖 [2]** `up_freedom_stick`
   - `bonus bUnbreakableWeapon`
 - **神話寒氣晶鑽之杖 [2]** `up_freezing_rod`
   - `bonus bUnbreakableWeapon`
+- **神話英雄拳套 [2]** `up_iron_nail_k`
+  - `bonus2 bSkillUseSPrate,"SR_RAMPAGEBLASTER",15`
 - **神話鋼鐵魔杖 [2]** `up_iron_staff`
   - `bonus bUnbreakableWeapon`
-- **神話魔導劍 [2]** `up_magic_sword`
-  - `bonus5 bAutoSpell,"SO_PSYCHIC_WAVE",4,100,BF_SHORT,1`
-- **神話槍王靈魂來復槍 [2]** `up_master_soul_rifle`
-  - `bonus5 bAutoSpell,"WL_SOULEXPANSION",3,70,BF_LONG,1`
 - **神話喵喵狐尾草 [2]** `up_meawfoxtail`
   - `bonus bUnbreakableWeapon`
 - **神話流星前鋒錘 [2]** `up_meteor_striker`
@@ -1729,13 +1786,14 @@
   - `bonus2 bWeaponDamageRate,W_BOW,15`
 - **神話斬魔劍 [2]** `up_oriental_sword`
   - `bonus bUnbreakableWeapon`
-  - `bonus5 bAutoSpell,"RK_SONICWAVE",.@i,20,BF_SHORT,1`
 - **神話王室名弓 [2]** `up_royal_bow_k`
   - `bonus2 bWeaponDamageRate,W_BOW,15`
 - **神話聖殿審判錘 [2]** `up_saint_hall`
   - `bonus bUnbreakableWeapon`
 - **神話英雄魔杖 [2]** `up_shadow_staff_k`
   - `bonus bUnbreakableWeapon`
+- **神話紅蓮劍 [2]** `up_sword_of_bluefire`
+  - `bonus2 bSkillUseSPrate,"GN_CARTCANNON",10`
 - **強化雙手斧 [1]** `upg_two_handed_axe`
   - `bonus bUnbreakableWeapon`
 - **強化手套** `upgrade_part_plate`
@@ -1756,6 +1814,8 @@
   - `bonus bUnbreakableWeapon`
   - `bonus3 bSPVanishRaceRate,RC_Player_Human,1000,10`
   - `bonus3 bSPVanishRaceRate,RC_Player_Doram,1000,10`
+- **戰神龍爪拳套** `velum_claw`
+  - `bonus2 bFixedCastrate,"MO_EXTREMITYFIST",-100`
 - **戰神十字巨劍** `velum_claymore`
   - `bonus5 bAutoSpellWhenHit,"NPC_MAGICMIRROR",8,300,BF_MAGIC,0`
 - **戰神大馬士革短劍** `velum_damascus`
@@ -1765,6 +1825,8 @@
   - `bonus bUnbreakableWeapon`
   - `bonus3 bStateNoRecoverRace,RC_Player_Human,10000,10000`
   - `bonus3 bStateNoRecoverRace,RC_Player_Doram,10000,10000`
+- **戰神長槍** `velum_glaive`
+  - `bonus5 bAutoSpellWhenHit,"NPC_MAGICMIRROR",7,300,BF_MAGIC,0`
 - **戰神斬首之斧** `velum_guillotine`
   - `bonus bUnbreakableWeapon`
 - **戰神秘刃闇嘯** `velum_jamadhar`
@@ -2085,6 +2147,8 @@
   - `bonus bSMatk,.@r/3`
   - `bonus bRes,30`
   - `bonus bMRes,30`
+- **勝利之翼** `wings_of_victory`
+  - `bonus bUnbreakableHelm`
 - **女巫掃帚 [2]** `witchsbroomstick`
   - `bonus bUnbreakableWeapon`
   - `bonus bSMatk,2`
@@ -2092,6 +2156,10 @@
   - `bonus bSpl,3`
 - **Celine Kimi卡片** `xm_celine_kimi_card`
   - `bonus5 bAutoSpell,"NPC_WIDECRITICALWOUND",8,5+(10*(getrefine()/3)),BF_MAGIC,1`
+- **火焰戰斧 [1]** `ygnus_stale`
+  - `bonus bUnbreakableWeapon`
+  - `bonus2 bAddEff,Eff_Burning,200`
+  - `bonus2 bAddEff2,Eff_Burning,100`
 - **素貞娃娃頭飾 [1]** `zaha_doll_hat`
   - `autobonus "{ .@r = max(1,getrefine()); bonus bMatk,30*.@r; bonus bFixedCast,-80*.@r; bonus2 bSPLossRate,10,1000; }",15,.@t,BF_MAGIC,"{ active_transform 1518,3000; specialeffect2 EF_POTION_BERSERK; showscript \"This is my magic Power!\"; }"`
   - `autobonus2 "{ .@r = max(1,getrefine()); bonus bMatk,30*.@r; bonus bFixedCast,-80*.@r; bonus2 bSPLossRate,10,1000; }",15,.@t,BF_MAGIC,"{ active_transform 1518,3000; specialeffect2 EF_POTION_BERSERK; showscript \"How dare you! I punish you to endless sleep!\"; }"`

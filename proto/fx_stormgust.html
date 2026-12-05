@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>暴風雪特效：預先轉圖 vs 程式即時畫</title>
+<style>
+  body { margin: 0; background: #14161c; color: #dfe3ea; font: 14px/1.6 "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+  h1 { font-size: 18px; margin: 14px 16px 4px; }
+  .note { margin: 0 16px 10px; color: #9aa3b2; font-size: 13px; }
+  .bar { margin: 0 16px 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button { background: #2a3142; color: #f0d98a; border: 1px solid #55607a; border-radius: 6px; padding: 6px 14px; font: inherit; cursor: pointer; }
+  button:hover { background: #343d52; }
+  label { color: #c5ccd8; }
+  .row { display: flex; gap: 14px; flex-wrap: wrap; margin: 0 16px; }
+  .col { flex: 1 1 340px; max-width: 460px; }
+  .stage { position: relative; height: 400px; border-radius: 8px; overflow: hidden; border: 1px solid #333b4d;
+    background: url("../images/maps/floor/ashen_rock.jpg") center / 420px; }
+  .stage::after { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, .25); }
+  .mob { position: absolute; left: 50%; top: 62%; transform: translate(-50%, -100%); z-index: 2; image-rendering: pixelated; }
+  .mob.b { left: 32%; top: 50%; } .mob.c { left: 70%; top: 54%; }
+  /* 合圖存的是「亮度當透明度」；plus-lighter 讓它跟官方一樣是加亮疊上去，不會把背景壓灰 */
+  .baked { position: absolute; z-index: 3; pointer-events: none; background-repeat: no-repeat; display: none; mix-blend-mode: plus-lighter; }
+  .title { font-weight: 700; margin: 0 0 6px; color: #f0d98a; }
+  table { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: 13px; }
+  td { padding: 3px 6px; border-bottom: 1px solid #262c3a; }
+  td:first-child { color: #9aa3b2; width: 46%; }
+  td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<h1>暴風雪特效：預先轉圖 vs 程式即時畫</h1>
+<p class="note">兩邊用的是同一份官方特效檔（stormgust.str，40 層、4.2 秒）。左邊在轉檔時先畫好存成一張合圖；右邊只帶貼圖和關鍵格資料，由瀏覽器當場畫。</p>
+<div class="bar">
+  <button id="play">播放一次</button>
+  <button id="loop">連續播放：關</button>
+  <label><input type="checkbox" id="snd" checked> 音效</label>
+  <span id="fps" class="note" style="margin:0"></span>
+</div>
+<div class="row">
+  <div class="col">
+    <p class="title">A　預先轉圖（每秒 20 格）</p>
+    <div class="stage" id="stageA">
+      <img class="mob b" src="../images/monsters/1002.png" alt=""><img class="mob" src="../images/monsters/1002.png" alt=""><img class="mob c" src="../images/monsters/1002.png" alt="">
+      <div class="baked" id="baked"></div>
+    </div>
+    <table id="tA"></table>
+  </div>
+  <div class="col">
+    <p class="title">B　程式即時畫（跟螢幕更新率同步）</p>
+    <div class="stage" id="stageB">
+      <img class="mob b" src="../images/monsters/1002.png" alt=""><img class="mob" src="../images/monsters/1002.png" alt=""><img class="mob c" src="../images/monsters/1002.png" alt="">
+    </div>
+    <table id="tB"></table>
+  </div>
+</div>
+<script src="fx_demo_data.js"></script>
+<script src="../js/str_player.js"></script>
+<script>
+const D = FX_DEMO, B = D.baked, R = D.runtime;
+StrPlayer.base = '../';
+StrPlayer.preload(D.name);
+const kb = n => n >= 1e6 ? (n / 1e6).toFixed(2) + ' MB' : Math.round(n / 1024) + ' KB';
+const bakedEl = document.getElementById('baked');
+bakedEl.style.width = B.w + 'px'; bakedEl.style.height = B.h + 'px';
+bakedEl.style.backgroundImage = `url("../${B.file}")`;
+let looping = false, statA = { frames: 0, ms: 0 }, hB = null, bakedRaf = 0;
+// 特效原點＝中間那隻怪的腳下
+const origin = stage => { const r = stage.getBoundingClientRect(); return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.62, lx: r.width * 0.5, ly: r.height * 0.62 }; };
+
+function playBaked() {
+  cancelAnimationFrame(bakedRaf);
+  const o = origin(document.getElementById('stageA'));
+  bakedEl.style.left = (o.lx - B.ax) + 'px'; bakedEl.style.top = (o.ly - B.ay) + 'px';
+  bakedEl.style.display = 'block';
+  const t0 = performance.now(); let last = -1;
+  const step = now => {
+    const s = performance.now();
+    let i = Math.floor((now - t0) / B.ms);
+    if (i >= B.n) {
+      if (looping) { playBaked(); return; }
+      bakedEl.style.display = 'none'; return;
+    }
+    if (i !== last) { bakedEl.style.backgroundPosition = `${-(i % B.cols) * B.w}px ${-Math.floor(i / B.cols) * B.h}px`; last = i; }
+    statA.frames++; statA.ms += performance.now() - s;
+    bakedRaf = requestAnimationFrame(step);
+  };
+  bakedRaf = requestAnimationFrame(step);
+}
+function playRuntime() {
+  if (hB) hB.stop();
+  const o = origin(document.getElementById('stageB'));
+  hB = StrPlayer.play(D.name, o.x, o.y, { scale: D.scale, loop: looping });
+}
+function playBoth() {
+  statA = { frames: 0, ms: 0 }; StrPlayer.stats.frames = 0; StrPlayer.stats.ms = 0;
+  playBaked(); playRuntime();
+  if (document.getElementById('snd').checked) { const a = new Audio('../WAV/skill/effect/wizard_stormgust.ogg'); a.volume = 0.5; a.play().catch(() => {}); }
+}
+document.getElementById('play').onclick = playBoth;
+document.getElementById('loop').onclick = e => { looping = !looping; e.target.textContent = '連續播放：' + (looping ? '開' : '關'); if (looping) playBoth(); else if (hB) { hB.stop(); cancelAnimationFrame(bakedRaf); bakedEl.style.display = 'none'; } };
+
+const rows = (el, list) => { el.innerHTML = list.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join(''); };
+let fpsN = 0, fpsT = performance.now(), fps = 0;
+(function tick() {
+  fpsN++; const now = performance.now();
+  if (now - fpsT >= 500) { fps = Math.round(fpsN * 1000 / (now - fpsT)); fpsN = 0; fpsT = now; }
+  requestAnimationFrame(tick);
+})();
+setInterval(() => {
+  document.getElementById('fps').textContent = '頁面更新率 ' + fps + ' fps';
+  rows(document.getElementById('tA'), [
+    ['下載大小', kb(B.bytes)],
+    ['檔案數', '1 張合圖'],
+    ['解壓後佔的記憶體', kb(B.memBytes)],
+    ['動畫格數', B.n + ' 格（每秒 ' + B.fps + ' 格）'],
+    ['每幀程式耗時', statA.frames ? (statA.ms / statA.frames).toFixed(3) + ' ms' : '—'],
+  ]);
+  rows(document.getElementById('tB'), [
+    ['下載大小', kb(R.strBytes + R.texBytes) + '（壓縮傳輸約 ' + kb(R.strGzip + R.texBytes) + '）'],
+    ['檔案數', '1 份關鍵格＋' + R.texCount + ' 張貼圖'],
+    ['解壓後佔的記憶體', kb(R.memBytes + R.strBytes * 3)],
+    ['動畫格數', '每幀即時計算（' + D.layers + ' 層）'],
+    ['每幀程式耗時', StrPlayer.stats.frames ? (StrPlayer.stats.ms / StrPlayer.stats.frames).toFixed(3) + ' ms' : '—'],
+  ]);
+}, 500);
+window.addEventListener('scroll', () => { if (looping) playRuntime(); });
+window.addEventListener('resize', () => { if (looping) playBoth(); });
+</script>
+</body>
+</html>

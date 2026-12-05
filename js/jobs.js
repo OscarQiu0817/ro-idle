@@ -43,7 +43,7 @@ const JOB_TREE = {
        （官方那列叫 `x_超級初心者`），所以攻速一路退回空手值 154，
        而且 `jobCanUseWeapon()` 查不到表時一律放行——超級新手拿得動拳刃、矛、樂器、鞭、槍械。 */
     aspdFrom: 'x_超級初心者',
-    next: [],
+    next: ['supernovice_e'],   // 2026-12-04：Lv99／JOB99 可轉進階終極初學者（不用轉生）
     // 官方 BonusStats（rAthena job_stats.yml 的 Supernovice）
     bonusLevels: { str:[1,13,25,37,49], agi:[3,15,27,39,52], vit:[5,17,29,41,56], int:[7,19,31,43,60], dex:[9,21,33,45,64], luk:[11,23,35,47,68] },
     skills: [],   // 自己沒有專屬技能，全部靠下面借
@@ -811,6 +811,21 @@ const JOB_TREE = {
     bonusLevels: { str:[1,9,17,27,37,48,59,65,66], agi:[4,12,20,21,29,45,52,62,70], vit:[3,15,24,39,42,58,68], int:[2,11,33,47,56,64,69], dex:[6,16,22,30,38,44,50,53,60,67], luk:[13,34,46] },
     skills: THIRD_JOB_SKILLS.sura,
     desc: '拳頭之後不需要解釋。'
+  },
+  /* 進階終極初學者（官方 Expanded Super Novice，2026-12-04）：超級初心者 Lv99／JOB99 直接轉，不用轉生。
+     素質加成、JOB 上限 70：rAthena job_stats／job_exp 的 Super_Novice_E；JOB 經驗表與三轉同一張（job3）。
+     HP／SP 沿用超級初心者的表（跟其他三轉一樣借母職的表）；外觀用超級初心者的紙娃娃（官方同一套身體，SPRITE_ALIAS）。 */
+  supernovice_e: {
+    id: 'supernovice_e', name: '進階終極初學者', tier: 3, icon: '🌟', parent: 'supernovice',
+    baseLevelReq: 99, jobLevelReq: 99, jobLevelMax: 70,
+    atkMod: 1.0, matkMod: 1.0,
+    hpSpFrom: 'supernovice', aspdFrom: 'x_超級初心者_等級突破_',
+    baseAspd: {"dagger":138,"sword":137,"tsword":null,"bow":null,"rod":129,"mace":144,"katar":null,"spear":null,"knuckle":null}, shieldPenalty: -6,
+    borrowSkillsFrom: ['supernovice'],
+    next: [], nextLocked: [],
+    bonusLevels: { str:[1,11,21,31,41,51,61,66], agi:[2,12,22,32,42,52,62,67], vit:[4,14,24,34,44,54], int:[6,16,26,36,46,56,63,68], dex:[7,17,27,37,47,57,64,70], luk:[9,19,29,39,49,59] },
+    skills: THIRD_JOB_SKILLS.supernovice_e,
+    desc: '把六條路都走過一遍之後，又往前多走了一步。'
   }
 };
 

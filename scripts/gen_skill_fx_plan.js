@@ -1,8 +1,8 @@
 /* 技能特效計畫（T24，2026-11-14）：從 roBrowser 的 SkillEffect.js／EffectTable.js（當純文字解析，不執行）
    算出每個技能要播哪些特效圖層、播在施法者還是目標，給 scripts/gen_skill_fx.py 轉檔用。
 
-   node scripts/gen_skill_fx_plan.js <roBrowser 的 src/DB 資料夾或放那四個檔的資料夾>
-     需要：SkillEffect.js、EffectTable.js（MrAntares/roBrowserLegacy）
+   node scripts/gen_skill_fx_plan.js [roBrowser 的 src/DB 資料夾]
+     需要：SkillEffect.js、EffectTable.js（MrAntares/roBrowserLegacy）；不給資料夾就讀 grf_ex/robrowser_db（2026-12-05 放進去，免得每次重抓）
      → scripts/out/skill_fx_plan.json
 
    只收「轉得出來」的圖層：STR（.str 動畫）、SPR（特效精靈圖）、3D／2D（精靈圖或單張貼圖的光點）。
@@ -10,8 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const SRC = process.argv[2];
-if (!SRC) { console.error('用法：node scripts/gen_skill_fx_plan.js <roBrowser 資料夾>'); process.exit(1); }
+const SRC = process.argv[2] || path.join(__dirname, '..', 'grf_ex', 'robrowser_db');
 const find = f => [path.join(SRC, f), path.join(SRC, 'Skills', f), path.join(SRC, 'Effects', f)].find(p => fs.existsSync(p));
 const SE = fs.readFileSync(find('SkillEffect.js'), 'utf8');
 const ET = fs.readFileSync(find('EffectTable.js'), 'utf8');
@@ -45,7 +44,9 @@ for (const m of SE.matchAll(/^SkillEffect\[SK\.(\w+)\]\s*=\s*(\{[^\n]*?\}|SkillE
 /* ---- 特效 id → 圖層 ---- */
 const effects = {};
 const marks = [...ET.matchAll(/^\t(\d+|'[\w-]+'|\w+)\s*:\s*\[/gm)];
-const VAL = /^\s*(\w+)\s*:\s*('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)?|true|false|\[[^\]\n]*\])\s*,?\s*$/;
+const VAL = /^\s*(\w+)\s*:\s*('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)?|true|false|\[[^\]\n]*\]|[-+*\/(). \d]+)\s*,?\s*(\/\/.*)?$/;
+// 純四則運算的值（PRIM 的 radiusAccel: -(1.75 / 30) * 0.5）：只含數字與 + - * / ( ) 才算
+const arith = v => (/^[-+*\/(). \d]+$/.test(v) && /\d/.test(v) ? Function('"use strict";return (' + v + ')')() : NaN);
 marks.forEach((m, i) => {
   const key = m[1].replace(/'/g, '');
   const body = ET.slice(m.index, i + 1 < marks.length ? marks[i + 1].index : ET.length);
@@ -58,8 +59,9 @@ marks.forEach((m, i) => {
       if (/^['"]/.test(v)) v = kname(v.slice(1, -1));
       else if (v === 'true' || v === 'false') v = v === 'true';
       else if (/^\[/.test(v)) { try { v = JSON.parse(v.replace(/'/g, '"')); } catch (e) { return; } }
-      else if (v.includes('/')) { const [a, c] = v.split('/').map(Number); v = a / c; }
+      else if (!/^-?\d+(\.\d+)?$/.test(v)) { try { v = arith(v); } catch (e) { return; } }
       else v = Number(v);
+      if (typeof v === 'number' && !Number.isFinite(v)) return;
       if (!(x[1] in L)) L[x[1]] = v;
     });
     return L;
@@ -67,10 +69,14 @@ marks.forEach((m, i) => {
 });
 
 /* ---- 圖層轉成轉檔／播放計畫 ---- */
-const strFile = f => { const n = f.replace('%d', '1').toLowerCase(); return texSet.has(n + '.str') ? f : null; };
+/* 新式特效放在子資料夾（new_comet/new_comet/new_comet.str），舊的只看最上層會全部判成沒有（2026-12-05 補三轉時發現） */
+const strExists = f => texSet.has(f.toLowerCase() + '.str') || (f.includes('/') && fs.existsSync(path.join(TEX, f + '.str')));
+const strFile = f => (strExists(f.replace('%d', '1')) ? f : null);
 const sprFile = f => (f && sprSet.has(f.toLowerCase() + '.spr') ? f : null);
 const texFile = f => { if (!f) return null; const n = f.replace(/^effect\//i, ''); return texSet.has(n.toLowerCase()) ? n : null; };
 const sheets = {};   // 要轉的素材：name → {kind, file, ...}
+const glName = f => 'gl_' + (/[^ -~]/.test(f) ? 'k' + Buffer.from(f).toString('hex').slice(0, 12) : safe(f));
+const pick = (L, keys) => { const o = {}; keys.forEach(k => { if (L[k] !== undefined) o[k] = L[k]; }); return o; };
 const safe = s => s.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_|_$/g, '') || 'k' + Buffer.from(s).toString('hex').slice(0, 12);
 // 音效（官方 data\wav\<路徑>.wav）：%d 照 rand 展開；只留 grf_ex/wav 裡找得到的
 function wavList(L) {
@@ -91,9 +97,25 @@ function layerPlan(L) {
   const common = { wav: wavs.length ? wavs : undefined, wavDelay: L.delayWav || 0, delay: L.delayOffset || L.delayFrame ? (L.delayOffset || 0) + (L.delayFrame ? L.delayFrame * 0 : 0) : 0,
     head: !!L.head, yOffset: L.yOffset || 0, alphaMax: L.alphaMax != null ? L.alphaMax : 1 };
   if (L.func) return null;
+  /* 程式畫的圓柱（CYLINDER）與官方圖元（PRIM：環、球、方塊）：參數原樣帶過去，js/fx_mesh.js 照 roBrowser 的
+     Cylinder.js／EffectPrimSim.js 即時算頂點（2026-12-05）。貼圖轉成 images/effects/tex/ 的 WebP（kind gltex） */
+  if (L.type === 'CYLINDER' && L.textureName && texFile(L.textureName + '.tga')) {
+    const f = texFile(L.textureName + '.tga'), n = glName(f);
+    sheets[n] = { kind: 'gltex', file: f };
+    return Object.assign({ play: 'cyl', fx: [n], duration: L.duration || 1000, dup: Math.min(8, L.duplicate || 1), gap: L.timeBetweenDupli || 0,
+      cyl: pick(L, ['bottomSize', 'topSize', 'height', 'animation', 'fade', 'rotate', 'alphaMax', 'angleX', 'angleY', 'angleZ', 'posX', 'posY', 'posZ',
+        'red', 'green', 'blue', 'blendMode', 'totalCircleSides', 'circleSides', 'rotateWithCamera']) }, common);
+  }
+  if (L.type === 'PRIM' && L.texture && texFile(L.texture + '.tga')) {
+    const f = texFile(L.texture + '.tga'), n = glName(f);
+    sheets[n] = { kind: 'gltex', file: f };
+    return Object.assign({ play: 'prim', fx: [n], prim: pick(L, ['prim', 'frames', 'radius', 'radiusSpeed', 'radiusAccel', 'width', 'segments', 'bands',
+      'uStep', 'yaw', 'spin', 'alpha', 'alphaSpeed', 'alphaMax', 'fadeOutFrame', 'color', 'size', 'sizeSpeed', 'sizeAccel', 'sizeChangeFrame',
+      'sizeChangeSpeed', 'sizeChangeAccel', 'height']) }, common);
+  }
   if (L.type === 'STR' && L.file && strFile(L.file)) {
     const variants = L.rand ? Array.from({ length: L.rand[1] - L.rand[0] + 1 }, (_, i) => L.file.replace('%d', L.rand[0] + i)) : [L.file];
-    const names = variants.filter(v => texSet.has(v.toLowerCase() + '.str')).map(v => { const n = 'str_' + safe(v); sheets[n] = { kind: 'str', file: v }; return n; });
+    const names = variants.filter(strExists).map(v => { const n = 'str_' + safe(v); sheets[n] = { kind: 'str', file: v }; return n; });
     return names.length ? Object.assign({ play: 'anim', fx: names }, common) : null;
   }
   if (L.type === 'SPR' && sprFile(L.file)) {
@@ -137,4 +159,5 @@ for (const n of Object.keys(sheets)) if (!Object.values(plan).some(l => l.some(p
 const OUT = path.join(ROOT, 'scripts', 'out', 'skill_fx_plan.json');
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify({ sheets, plan }, null, 0));
+if (process.env.FX_DUMP) fs.writeFileSync(process.env.FX_DUMP, JSON.stringify({ skills, effects }));
 console.log('技能', Object.keys(plan).length, '圖層', nLayers, '略過', nSkip, '素材', Object.keys(sheets).length, '→', OUT);

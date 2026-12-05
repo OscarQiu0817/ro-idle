@@ -26,6 +26,7 @@ JOB_KR = {
     'creator': '크리에이터', 'clown': '클라운', 'runeknight': '룬나이트', 'warlock': '워록', 'ranger': '레인져', 'archbishop': '아크비숍',
     'mechanic': '미케닉', 'guillotinecross': '길로틴크로스', 'royalguard': '가드', 'sorcerer': '소서러', 'minstrel': '민스트럴',
     'sura': '슈라', 'geneticist': '제네릭', 'shadowchaser': '쉐도우체이서',
+    'supernovice': '슈퍼노비스',   # 2026-12-04（js/paperdoll_jobs.js）
     'dancer': '무희', 'gypsy': '집시', 'wanderer': '원더러',
     'knight_mount': '페코페코_기사', 'crusader_mount': '신페코크루세이더', 'lordknight_mount': '로드페코', 'paladin_mount': '페코팔라딘',
 }

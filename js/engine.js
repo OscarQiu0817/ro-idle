@@ -1394,6 +1394,8 @@ function recomputeDerivedInner(fullHeal) {
   state.doubleCastBonusPct = 0; // 速讀術：雙倍投擲的機率加成
   state.tarotCard = null;       // 命運的塔羅牌（#77）
   state.skillMaxHpFlat = 0;     // 信任：最大HP 固定值
+  state.skillMaxSpFlat = 0;     // 超越極限／心靈超越：最大SP 固定值
+  state.skillHealRecvPct = 0;   // 超越極限：受到的治癒量 %
   /* 信任的聖屬性耐性、神祐之光的惡魔種族減傷：**不要另開消費點**。
      卡片那兩桶（cardEleDmgReduce / cardRaceDmgReduce）已經有八個消費者了，
      這裡先收進來，等卡片那邊建好表再合併進去（見下面的「技能來源的減傷併桶」）。 */
@@ -1945,6 +1947,18 @@ function recomputeDerivedInner(fullHeal) {
           state.shrinkStunSec = Array.isArray(sk.stunSec) ? sk.stunSec[lv - 1] : (sk.stunSec || 1);
           break;
         }
+        /* 進階終極初學者的超越極限／心靈超越：固定 ATK（熟練度，不吃體型屬性修正）或 MATK、MHP、MSP、治癒量 */
+        case 'nvLimitBreak': {
+          const at = k => (Array.isArray(sk[k]) ? sk[k][lv - 1] : sk[k]) || 0;
+          state.atk += at('atkFlat');
+          state._atkMastery += at('atkFlat');
+          state.matk += at('matkFlat');
+          state.skillMaxHpFlat += at('hpFlat');
+          state.skillMaxSpFlat += at('spFlat');
+          state.healBonusPct += at('healPct');
+          state.skillHealRecvPct += at('healRecvPct');
+          break;
+        }
         case 'trustPassive': {
           state.skillMaxHpFlat += Math.round(val);
           const hr = Array.isArray(sk.holyResist) ? sk.holyResist[lv - 1] : (sk.holyResist || 0);
@@ -2337,7 +2351,7 @@ function recomputeDerivedInner(fullHeal) {
     + buffMult('perfectdodge').flatBonus;
   // 信任（#66）跟卡片的固定值 HP 走同一行——後面那道 %HP 加成兩者一起吃，官方也是這個順序
   state.maxHp += getCardBonus('hp') + equippedStatBonus('hp') + (state.skillMaxHpFlat || 0);
-  state.maxSp += getCardBonus('sp') + equippedStatBonus('sp');
+  state.maxSp += getCardBonus('sp') + equippedStatBonus('sp') + (state.skillMaxSpFlat || 0);
   // 操控樂器／練習舞蹈（#68）的最大SP +N%（被動，跟下面的 buff 版分開算）
   if (state.songMaxSpPct) state.maxSp = Math.round(state.maxSp * (1 + state.songMaxSpPct / 100));
   /* 伊登的蘋果／為您服務（#68）的最大HP・最大SP 百分比。
@@ -7997,6 +8011,7 @@ function monsterCastSkillInner(mon, monDef, sk) {
     if (blockedBy) {
       logMsg(`🛡️ 你擋下了 ${nameOf()}！`);
       if (typeof showPlayerFloat === 'function') showPlayerFloat('GUARD', 'miss');
+      if (typeof playBlockFx === 'function') playBlockFx(blockedBy);   // 擋下時閃一次護盾（施放時另外播一次，中間不常駐）
       tryShrinkStun(mon, monDef, blockedBy);
       return;
     }
@@ -8215,6 +8230,7 @@ function monsterAttackSingle(mon) {
   if (blockedBy) {
     logMsg(`🛡️ 你擋下了 ${monDef.name} 的攻擊！`);
     if (typeof showPlayerFloat === 'function') showPlayerFloat('GUARD', 'miss');
+    if (typeof playBlockFx === 'function') playBlockFx(blockedBy);   // 擋下時閃一次護盾（施放時另外播一次，中間不常駐）
     tryShrinkStun(mon, monDef, blockedBy);
     return;
   }
@@ -13237,6 +13253,12 @@ function monsterDebuffStillUp(sk) {
   const now = gameNow();
   if (sk.type === 'debuff_def') return !!ms[0] && (ms[0].debuffDefEnd || 0) > now;
   if (sk.type === 'debuff_def_aoe') return ms.length > 0 && ms.every(m => (m.debuffDefEnd || 0) > now);
+  /* 範圍異常（絕望之歌、混沌恐慌、電擊陷阱）：範圍內沒有「沒免疫又還沒中招」的怪就不放。
+     以前沒擋，每次後延遲一過就重放，一場放兩三百次、還吃陷阱與牆面漆（T50 三轉盤查 2026-12-04） */
+  if (sk.type === 'ailment_aoe') {
+    const area = skillAoeArea(sk, skillLv(sk.id));
+    return !ms.some(m => m.hp > 0 && (!area || inAoeArea(area, m)) && !ailImmune(MONSTERS[m.defId], sk.ailment) && !ailActive(m, sk.ailment));
+  }
   // 改歸輔助清單的單體減益：效果還在、或放了也沒用就不放（不然每次冷卻好就白扣礦石）
   if (sk.type === 'debuff_single' && ms[0]) {
     const t = ms[0];
@@ -15329,7 +15351,7 @@ function healOutputMult() {
 /* 受到的治癒量（T41，2026-11-11）：收治療那個人身上的加成——裝備 bHealPower2（healRecvPct）
    與聖母之祈福（buff 'healrecv'）。以前聖母之祈福算在施術者那邊，等於「誰身上有就讓自己補別人更多」。 */
 function healRecvMult(tgt) {
-  const calc = () => (1 + (getCardBonus('healRecvPct') || 0) / 100) * buffMult('healrecv').mult;
+  const calc = () => (1 + ((getCardBonus('healRecvPct') || 0) + (state.skillHealRecvPct || 0)) / 100) * buffMult('healrecv').mult;
   if (!tgt || tgt === state) return calc();
   if (tgt === allyOwnerState()) return withOwner(calc);
   return withAlly(tgt, calc);

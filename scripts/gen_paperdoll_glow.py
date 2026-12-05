@@ -22,7 +22,7 @@ def main():
     os.makedirs(OUT_IMG, exist_ok=True)
     N.OUT_IMG = OUT_IMG   # atlas() 寫到 glow 資料夾
     data = json.loads(subprocess.check_output(['node', '-e',
-        "global.window={};require('./js/paperdoll_layers.js');const P=window.PAPERDOLL;const o={};"
+        "global.window={};require('./js/paperdoll_layers.js');require('./js/paperdoll_jobs.js');const P=window.PAPERDOLL;const o={};"
         "for(const k in P.clip){if(!k.startsWith('weapon/'))continue;o[k]=Object.fromEntries(Object.entries(P.clip[k]).map(([a,f])=>[a,f.length]));}"
         "console.log(JSON.stringify(o))"], cwd=ROOT))
     img, clip, trim = {}, {}, {}

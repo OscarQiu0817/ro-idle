@@ -1560,6 +1560,30 @@ const THIRD_SKILLS = {
     ],
     desc: 'HP 全滿，持續時間內全素質 +20%、每秒消耗 MaxSP 6/4/3/2/1%。冷卻 50 分鐘。（官方結束後的疲勞減速本作不做）',
   },
+
+  /* ================= 進階終極初學者（2026-12-04） =================
+     數值：rAthena battle.cpp（ATK）、status.cpp（MHP／MSP／MATK）、skill.cpp（治癒量），Lv5 多一段加成。 */
+  nv_breakthrough: {
+    id: 'nv_breakthrough', name: '超越極限 Break Through', maxLv: 5,
+    type: 'passive', passiveStat: 'nvLimitBreak', spCost: [0], cooldown: [0], mult: [1],
+    atkFlat: [15, 30, 45, 60, 100], hpFlat: [350, 700, 1050, 1400, 2000], spFlat: [30, 60, 90, 120, 200], healRecvPct: [2, 4, 6, 8, 10],
+    desc: '被動技能。ATK +15～+100、MHP +350～+2000、MSP +30～+200、受到的治癒量 +2～10%（Lv5 數值較高）。',
+  },
+  nv_transcendence: {
+    id: 'nv_transcendence', name: '心靈超越 Transcendence', maxLv: 5,
+    type: 'passive', passiveStat: 'nvLimitBreak', spCost: [0], cooldown: [0], mult: [1],
+    matkFlat: [15, 30, 45, 60, 100], hpFlat: [350, 700, 1050, 1400, 2000], spFlat: [30, 60, 90, 120, 200], healPct: [3, 6, 9, 12, 15],
+    desc: '被動技能。MATK +15～+100、MHP +350～+2000、MSP +30～+200、治癒量 +3～15%（Lv5 數值較高）。',
+  },
+  nv_helpangel: {
+    id: 'nv_helpangel', name: '救援天使 Help Angel', maxLv: 1, type: 'buff_list', party: true, autoSlot: 'support',
+    spCost: [1], cooldown: [300], duration: [20], mult: [1],
+    buffList: [
+      { type: 'hpflat_sec', val: [1000], label: '每秒回復 {v} HP' },
+      { type: 'spgain_sec', val: [350], label: '每秒回復 {v} SP' },
+    ],
+    desc: '全隊 20 秒內每秒回復 HP 1000、SP 350。冷卻 300 秒。',
+  },
 };
 // 短陣列補滿到 maxLv（engine 有地方直接讀 sk.mult[lv - 1]、sk.spCost[lv - 1]）
 Object.values(THIRD_SKILLS).forEach(sk => ['mult', 'spCost', 'cooldown', 'duration'].forEach(k => {
@@ -1624,4 +1648,12 @@ const THIRD_JOB_SKILLS = {
     'nc_neutralbarrier', 'nc_stealthfield', 'nc_repair', 'nc_trainingaxe', 'nc_researchfe', 'nc_axeboomerang',
     'nc_powerswing', 'nc_axetornado', 'nc_silversniper', 'nc_magicdecoy', 'nc_disjoint', 'nc_magma_eruption',
     'all_full_throttle'],
+  /* 進階終極初學者：官方技能樹（rAthena skill_tree Super_Novice_E）＝各二轉挑一部分＋三招專屬；沒有烈火戰車 */
+  supernovice_e: ['pr_impositio', 'pr_aspersio', 'pr_sanctuary', 'pr_strecovery', 'pr_magnificat', 'pr_gloria',
+    'wz_firepillar', 'wz_sightrasher', 'wz_meteor', 'wz_jupitel', 'wz_vermilion', 'wz_waterball', 'wz_icewall', 'wz_frostnova',
+    'wz_stormgust', 'wz_earthspike', 'wz_heavendrive', 'wz_quagmire', 'wz_estimation', 'bs_hiltbinding', 'bs_weaponresearch',
+    'bs_repairweapon', 'ht_skidtrap', 'ht_landmine', 'ht_beastbane', 'as_enchantpoison', 'as_poisonreact', 'as_venomdust',
+    'as_splasher', 'rg_snatcher', 'rg_stealcoin', 'rg_backstap', 'rg_tunneldrive', 'rg_raid', 'am_axemastery', 'cr_trust',
+    'cr_autoguard', 'cr_shieldcharge', 'cr_shieldboomerang', 'cr_holycross', 'mo_ironhand', 'mo_callspirits', 'mo_absorbspirits',
+    'mo_explosionspirits', 'hw_magiccrasher', 'ch_soulcollect', 'nv_breakthrough', 'nv_helpangel', 'nv_transcendence'],
 };
