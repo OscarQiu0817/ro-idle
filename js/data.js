@@ -25200,10 +25200,12 @@ function mapSceneryOf(mapId) {
   return MAP_SCENERY_BY_BG[m.bg] || 'field';
 }
 
-/* 地板素材（images/maps/floor/，scripts/gen_floor_tiles.py 從 ro_idle_terrain_atlas_v1 產生）。
+/* 自製地板（images/maps/floor/）。2026-12-05 起大部分地圖改用官方地板（mapImgSrc 先查 MAP_FLOOR_GRF），
+   這裡只剩對不到官方地面檔的地圖在用；用不到的圖與圖集、scripts/gen_floor_tiles.py 已刪（使用者 2026-12-05）。
+   tools/test_map_floors.js 檢查每張地圖的背景檔都存在——改下面的表要確認檔案還在。
    比上面 4 類細：城鎮各自指定、野外依地名分類型；對不上的退回 mapSceneryOf 的 4 張舊圖。
    分類參考 docs/MAP_FLOORS.md；洞窟／水道／礦坑沒有新素材，維持 cave.jpg */
-// 第二批地板（2026-11-17，images/maps/ro_idle_floor_atlas_v2_no_text）：各城自己的地板
+// 第二批地板（2026-11-17）：各城自己的地板
 const MAP_FLOOR_TOWN = {
   prontera: 'stone_plaza', izlude: 'stone_plaza',
   geffen: 'town_geffen', aldebaran: 'town_aldebaran', yuno: 'town_yuno', lighthalzen: 'town_lighthalzen',
@@ -25256,7 +25258,13 @@ function mapFloorOf(mapId) {
   return old === 'field' ? 'grass' : null;
 }
 
+/* 官方地板（使用者 2026-12-05）：js/map_floors_grf.js 有列的地圖用官方用戶端的主要地板材質，其他照上面的規則 */
+function mapGrfFloor(mapId) {
+  return typeof MAP_FLOOR_GRF !== 'undefined' && MAP_FLOOR_GRF[mapId] || null;
+}
 function mapImgSrc(mapId) {
+  const grf = mapGrfFloor(mapId);
+  if (grf) return resolveImgPath(`maps/grf_floor/${grf}.jpg`);
   const floor = mapFloorOf(mapId);
   if (floor === 'cave') return resolveImgPath('maps/cave.jpg');
   return resolveImgPath(floor ? `maps/floor/${floor}.jpg` : `maps/${mapSceneryOf(mapId)}.jpg`);

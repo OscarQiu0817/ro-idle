@@ -25,7 +25,7 @@
 **Covers:** [S3, S6]
 
 **Files:**
-- Modify: `D:\mimo\ro-idle\js\data.js` (skill objects in JOB_TREE)
+- Modify: `js\data.js` (skill objects in JOB_TREE)
 
 **Interfaces:**
 - Consumes: 無
@@ -168,7 +168,7 @@ git commit -m "feat: redesign skill data structure with per-level arrays for all
 **Covers:** [S4, S5, S7, S9]
 
 **Files:**
-- Modify: `D:\mimo\ro-idle\js\engine.js`
+- Modify: `js\engine.js`
 
 **Interfaces:**
 - Consumes: `JOB_TREE` (new skill format), `state.learnedSkills`, `state.skillPoints`
@@ -436,8 +436,8 @@ git commit -m "feat: update engine for leveled skill system with quest/normal ca
 **Covers:** [S8]
 
 **Files:**
-- Modify: `D:\mimo\ro-idle\js\ui.js` (renderSkillsTab, renderSkillBar)
-- Modify: `D:\mimo\ro-idle\css\style.css` (skill list styles)
+- Modify: `js\ui.js` (renderSkillsTab, renderSkillBar)
+- Modify: `css\style.css` (skill list styles)
 
 **Interfaces:**
 - Consumes: `JOB_TREE` (new skill format), `state.learnedSkills`, `state.skillPoints`, `levelUpSkill()`, `resetSkills()`
@@ -531,7 +531,7 @@ function renderSkillBar() {
 
 - [ ] **Step 3: Add CSS styles for new skill UI**
 
-Add to `D:\mimo\ro-idle\css\style.css`:
+Add to `css\style.css`:
 
 ```css
 /* Skills tab */
@@ -569,8 +569,8 @@ git commit -m "feat: rebuild skills UI with level display and respec"
 **Covers:** [S9, S11]
 
 **Files:**
-- Modify: `D:\mimo\ro-idle\js\engine.js` (minor fixes)
-- Modify: `D:\mimo\ro-idle\js\data.js` (verify all classes)
+- Modify: `js\engine.js` (minor fixes)
+- Modify: `js\data.js` (verify all classes)
 
 **Interfaces:**
 - Consumes: All previous tasks

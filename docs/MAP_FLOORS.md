@@ -1,5 +1,8 @@
 # 地板素材清單
 
+> **已停用（2026-12-05）**：地圖背景改用官方地板（`scripts/gen_map_floors.js`、`images/maps/grf_floor/`）。本文提到的圖集與 `scripts/gen_floor_tiles.py` 已刪，`images/maps/floor/` 只留對不到官方地面檔的地圖用的 12 張。
+
+
 **現況（2026-11-07）**：已接上 `images/maps/ro_idle_terrain_atlas_v1` 的 16 張素材。
 `scripts/gen_floor_tiles.py` 切邊＋漸層疊接成可平鋪圖 → `images/maps/floor/<key>.jpg`；
 `mapFloorOf`（js/data.js）照下面分類選圖：城鎮查 `MAP_FLOOR_TOWN`，野外依地名查 `MAP_FLOOR_RULES`。

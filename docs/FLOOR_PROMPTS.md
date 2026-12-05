@@ -1,5 +1,8 @@
 # 地板素材：生圖 prompt
 
+> **已停用（2026-12-05）**：地圖背景改用官方地板（`scripts/gen_map_floors.js`、`images/maps/grf_floor/`）。本文提到的圖集與 `scripts/gen_floor_tiles.py` 已刪，`images/maps/floor/` 只留對不到官方地面檔的地圖用的 12 張。
+
+
 ## 現況（2026-11-17，v2 已接入）
 
 - 原圖：`images/maps/ro_idle_floor_atlas_v2_no_text/<key>.png`（不進 git，只當轉換來源）

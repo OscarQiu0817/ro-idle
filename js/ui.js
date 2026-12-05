@@ -9335,13 +9335,17 @@ function confirmRebirth() {
 }
 
 /* ---------------- 地圖背景圖 ---------------- */
+const MAP_GRF_TILE_PX = 160;   // 官方地板一張材質在畫面上的邊長
 function renderMapBackground() {
   const img = document.getElementById('map-bg-img');
   if (!img) return;
   img.src = mapImgSrc(state.mapId);
   // 拼貼背景：載入失敗時這層沒有圖，露出下面那張 img（含預設圖）
   const scroll = document.getElementById('map-bg-scroll');
-  if (scroll) { scroll.style.backgroundImage = `url("${mapImgSrc(state.mapId)}")`; bfBg.x = 0; bfBg.y = 0; scroll.style.backgroundPosition = '0px 0px'; }
+  if (scroll) {
+    scroll.style.backgroundImage = `url("${mapImgSrc(state.mapId)}")`; bfBg.x = 0; bfBg.y = 0; scroll.style.backgroundPosition = '0px 0px';
+    scroll.style.backgroundSize = mapGrfFloor(state.mapId) ? `${MAP_GRF_TILE_PX}px ${MAP_GRF_TILE_PX}px` : '';   // 官方材質是小塊平鋪
+  }
   /* 兩層都半透明：下面那張固定的 img 會透出來，看起來像一層跟著玩家的背景。
      拼貼層的圖載得到就藏掉 img，載不到才露出 img（預設圖） */
   img.style.visibility = '';

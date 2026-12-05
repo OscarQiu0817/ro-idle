@@ -32,7 +32,7 @@
 **Covers:** 武器 ASPD 基礎值
 
 **Files:**
-- Modify: `D:\mimo\ro-idle\js\data.js`
+- Modify: `js\data.js`
 
 **Interfaces:**
 - Consumes: 無
@@ -74,7 +74,7 @@ git commit -m "feat: add weapon ASPD base values to items"
 **Covers:** 攻速相關技能
 
 **Files:**
-- Modify: `D:\mimo\ro-idle\js\data.js`
+- Modify: `js\data.js`
 
 **Interfaces:**
 - Consumes: 無
@@ -122,7 +122,7 @@ git commit -m "feat: add ASPD skills to job tree"
 **Covers:** 裝備 ASPD 加成
 
 **Files:**
-- Modify: `D:\mimo\ro-idle\js\data.js`
+- Modify: `js\data.js`
 
 **Interfaces:**
 - Consumes: 無
@@ -163,7 +163,7 @@ git commit -m "feat: add ASPD equipment items"
 **Covers:** ASPD 計算公式、查找表
 
 **Files:**
-- Modify: `D:\mimo\ro-idle\js\engine.js`
+- Modify: `js\engine.js`
 
 **Interfaces:**
 - Consumes: `state.stats`, `state.equip`, `state.buffs`, `currentJob()`
@@ -263,7 +263,7 @@ git commit -m "feat: implement ASPD calculation with lookup table"
 **Covers:** 攻擊頻率系統
 
 **Files:**
-- Modify: `D:\mimo\ro-idle\js\engine.js`
+- Modify: `js\engine.js`
 
 **Interfaces:**
 - Consumes: `state.attackInterval`
@@ -330,7 +330,7 @@ git commit -m "feat: update combat loop to use ASPD-based attack interval"
 **Covers:** ASPD 資訊顯示
 
 **Files:**
-- Modify: `D:\mimo\ro-idle\js\ui.js`
+- Modify: `js\ui.js`
 
 **Interfaces:**
 - Consumes: `state.aspd`, `state.attackInterval`
