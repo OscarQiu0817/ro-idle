@@ -448,3 +448,88 @@ function cloudOnUnload() {
   });
   window.addEventListener('beforeunload', cloudOnUnload);
 })();
+
+/* ---------------- 意見回饋（T22）----------------
+   POST /feedback（world-chat src/feedback.ts）：分類＋內容（最多 1000 字），每次都要過 Turnstile。
+   有登入雲端存檔就帶 token（記下帳號）；附上版本、職業、等級、地圖，方便對照問題。 */
+const FEEDBACK_MAX = 1000;
+const feedback = { category: 'bug', text: '', token: null, widget: null, busy: false, msg: '', sent: false };
+function openFeedbackModal() {
+  const m = document.getElementById('feedback-modal');
+  if (!m) return;
+  feedback.msg = ''; feedback.sent = false;
+  renderFeedback();
+  m.classList.remove('hidden');
+}
+function closeFeedbackModal() {
+  const m = document.getElementById('feedback-modal');
+  if (m) m.classList.add('hidden');
+}
+function renderFeedback() {
+  const el = document.getElementById('feedback-modal-body');
+  if (!el) return;
+  if (feedback.sent) {
+    el.innerHTML = `<div class="empty-hint">已收到，謝謝你的回饋！</div>
+      <div class="cloud-btns"><button class="btn-small" onclick="feedback.sent=false;feedback.text='';renderFeedback()">再寫一則</button></div>`;
+    return;
+  }
+  const opt = (v, t) => `<option value="${v}" ${feedback.category === v ? 'selected' : ''}>${t}</option>`;
+  el.innerHTML = `<div class="empty-hint">遇到問題、有想法都可以寫在這裡。作者會看，但不一定會個別回覆。</div>
+    <div class="cloud-form">
+      <select id="feedback-cat" class="ab-select" onchange="feedback.category=this.value">${opt('bug', '🐞 問題回報')}${opt('idea', '💡 建議')}${opt('other', '💬 其他')}</select>
+      <textarea id="feedback-text" class="feedback-text ab-select" maxlength="${FEEDBACK_MAX}" placeholder="發生了什麼事？怎麼重現？（最多 ${FEEDBACK_MAX} 字）"
+        oninput="feedback.text=this.value;document.getElementById('feedback-count').textContent=[...this.value].length+' / ${FEEDBACK_MAX}'">${shopEsc(feedback.text)}</textarea>
+      <div id="feedback-count" class="feedback-count">${[...feedback.text].length} / ${FEEDBACK_MAX}</div>
+      <div id="feedback-turnstile"></div>
+    </div>${feedback.msg ? `<div class="cloud-msg">${shopEsc(feedback.msg)}</div>` : ''}
+    <div class="cloud-btns"><button class="btn btn-primary" ${feedback.busy ? 'disabled' : ''} onclick="sendFeedback()">送出</button></div>`;
+  feedbackRenderTurnstile();
+}
+function feedbackRenderTurnstile() {
+  feedback.token = null;
+  const render = () => {
+    if (!window.turnstile || !document.getElementById('feedback-turnstile')) return;
+    feedback.widget = window.turnstile.render('#feedback-turnstile', {
+      sitekey: CLOUD_TURNSTILE_KEY,
+      callback: t => { feedback.token = t; },
+      'expired-callback': () => { feedback.token = null; },
+    });
+  };
+  if (window.turnstile) { render(); return; }
+  let s = document.getElementById('cloud-turnstile-script');
+  if (!s) {
+    s = document.createElement('script');
+    s.id = 'cloud-turnstile-script';
+    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    s.async = true;
+    document.head.appendChild(s);
+  }
+  s.addEventListener('load', render);
+}
+function feedbackMeta() {
+  const m = { page: location.pathname, ua: navigator.userAgent.slice(0, 120) };
+  if (typeof state !== 'undefined' && state && cloudInGame()) {
+    Object.assign(m, { job: state.jobId, lv: state.baseLevel, map: state.mapId });
+  }
+  return m;
+}
+async function sendFeedback() {
+  const text = feedback.text.trim();
+  if (!text) { feedback.msg = '請先寫一點內容。'; renderFeedback(); return; }
+  if ([...text].length > FEEDBACK_MAX) { feedback.msg = `最多 ${FEEDBACK_MAX} 字。`; renderFeedback(); return; }
+  if (!feedback.token) { feedback.msg = '請先完成人機驗證。'; renderFeedback(); return; }
+  const c = cloudConf();
+  feedback.busy = true;
+  try {
+    const r = await cloudPost('/feedback', { category: feedback.category, text, turnstile: feedback.token, token: c ? c.token : undefined, meta: feedbackMeta() });
+    if (r.status === 200) { feedback.sent = true; feedback.text = ''; feedback.msg = ''; }
+    else feedback.msg = r.data.error === 'RATE_LIMITED' ? '送太快了，請稍等一分鐘再送。'
+      : r.data.error === 'CHALLENGE_FAILED' ? '人機驗證失敗，請重新驗證。'
+      : r.data.error === 'TOO_LONG' ? `最多 ${FEEDBACK_MAX} 字。` : cloudErr(r.data.error);
+  } catch (e) {
+    feedback.msg = cloudErr();
+  } finally {
+    feedback.busy = false;
+    renderFeedback();
+  }
+}

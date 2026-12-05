@@ -159,6 +159,7 @@
           <button id="btn-mute" class="hud-menu-row" onclick="toggleMute()" title="靜音/取消靜音">🔊 靜音</button>
           <button id="btn-idle-report" class="hud-menu-row" onclick="toggleIdleReport()" title="最近 3 筆離線／切分頁的結算">掛機收益</button>
           <button class="hud-menu-row cloud-status" onclick="openCloudModal();closeHudMenu()">☁ 雲端存檔</button>
+          <button class="hud-menu-row" onclick="openFeedbackModal();closeHudMenu()">💬 意見回饋</button>
           <button class="hud-menu-row" onclick="openAboutModal();closeHudMenu()">關於本作</button>
         </div>
       </div>
@@ -300,6 +301,14 @@
     <h3 class="modal-title">☁ 雲端存檔</h3>
     <div id="cloud-modal-body"></div>
     <button class="btn btn-primary modal-confirm" onclick="closeCloudModal()">關閉</button>
+  </div>
+</div>
+
+<div id="feedback-modal" class="modal-overlay hidden" onclick="if(event.target===this)closeFeedbackModal()">
+  <div class="modal-box">
+    <h3 class="modal-title">💬 意見回饋</h3>
+    <div id="feedback-modal-body"></div>
+    <button class="btn btn-primary modal-confirm" onclick="closeFeedbackModal()">關閉</button>
   </div>
 </div>
 

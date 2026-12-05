@@ -2637,6 +2637,8 @@ img.shop-item-icon { object-fit: contain; image-rendering: pixelated; }
 .cloud-form input { max-width: none; width: 100%; box-sizing: border-box; }
 .cloud-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .cloud-msg { margin-top: 8px; color: #f5c46a; font-size: 13px; }
+.feedback-text { width: 100%; box-sizing: border-box; min-height: 120px; resize: vertical; font: inherit; padding: 8px 10px; }
+.feedback-count { font-size: 12px; opacity: .7; text-align: right; }
 
 /* 遇怪列表可收合 */
 summary.map-preview-title { cursor: pointer; list-style: none; }
