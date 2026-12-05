@@ -5644,6 +5644,7 @@ function openTownNpc(id) {
   const n = typeof townNpc === 'function' ? townNpc(id) : null;
   if (!n) return;
   if (n.role === 'shop') { switchTab('map'); openNpcShop(n.shop); scrollTabIntoView('tab-map'); return; }
+  if (n.role === 'market') { openMarketModal(); return; }
   if (n.role === 'soon') { showToast(`${n.name}：${n.soon || '還沒開放。'}`); return; }
   switchTab('map');
   const el = document.getElementById('tab-map');

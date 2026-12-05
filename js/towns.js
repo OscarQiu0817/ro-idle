@@ -127,7 +127,7 @@ const TOWN_TEMPLATE = {
 /* ---- T61 獨立主城（使用者 2026-11-19）----
    比照私服：主城不在世界地圖上，只能找各城卡普拉「前往主城」（免費）進來，
    出去找主城傳送師（傳到各城，費用照原本）。
-   放攻城／副本／附魔／精煉／小遊戲／商人／活動／交易所。交易所要雲端（T12），小遊戲、活動還沒內容，先放佔位 NPC。 */
+   放攻城／副本／附魔／精煉／小遊戲／商人／活動／交易所。交易所 NPC 開 ☰ 那個交易所（T12）；小遊戲、活動還沒內容，先放佔位 NPC。 */
 /* 特殊地區傳送（使用者 2026-11-24）：副本、夢魘版、任務地圖沒有傳送點連得到，放進城鎮傳送 NPC 的「特殊地區」分頁。
    town＝在那邊倒下或回城回哪個城；lv＝隊伍最高等級要到多少才開放（地圖怪物平均等級 −10）。
    名字是 id 的四張客戶端沒有中文名，這裡先給暫定名稱 */
@@ -185,7 +185,7 @@ const HUB_LAYOUT = {
     { id: 'dojo', name: '道館館主', bubble: '道館挑戰', role: 'dojo', district: 'dungeon', x: -19.5, y: -1, spr: '2_m_swordmaster' },
     { id: 'gvg', name: '攻城戰管理員', bubble: '攻城戰', role: 'gvg', district: 'dungeon', x: -16.5, y: -2, spr: '1_m_knightmaster' },
     { id: 'gmt', name: '吉芬魔法大賽報名處', bubble: '魔法大賽報名', role: 'gmt', district: 'dungeon', x: -13.5, y: -1, spr: '2_f_magicmaster' },
-    { id: 'exchange', name: '交易所', bubble: '交易所', role: 'soon', district: 'trade', x: 0, y: 13, spr: '1_f_merchant_02', soon: '交易所要連線伺服器，還在準備中。' },
+    { id: 'exchange', name: '交易所', bubble: '交易所', role: 'market', district: 'trade', x: 0, y: 13, spr: '1_f_merchant_02' },
     { id: 'minigame', name: '小遊戲管理員', bubble: '小遊戲', role: 'soon', district: 'fun', x: 15, y: -15, spr: '4w_f_01', soon: '小遊戲還在準備中。' },
   ],
 };
