@@ -2220,7 +2220,7 @@ function playFxParticle(name, x, y, L, delay) {
       el.style.opacity = a.toFixed(3);
       const i = m.n > 1 ? Math.floor(t / m.ms) % m.n : 0;
       el.style.backgroundPosition = `${-(i % m.cols) * m.w}px ${-Math.floor(i / m.cols) * m.h}px`;
-      el.style.transform = `translateY(${-(L.rise || 0) * FX_CELL_PX * 0.5 * k}px) scale(${sc})`;
+      el.style.transform = `translateY(${-(L.rise || 0) * FX_CELL_PX * 0.5 * k}px) scale(${sc * (L.sx || 1)}, ${sc * (L.sy || 1)})`;
       requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -2244,6 +2244,14 @@ function playFxMeshLayer(L, gx, gy, delay) {
 function skillSfxUrl(w) { return 'WAV/skill/' + w.split('/').map(encodeURIComponent).join('/') + '.ogg'; }
 /* 這招有沒有官方音效（有的話 playSkillSound 就不再放通用的屬性音效，免得響兩聲） */
 const SKILL_FX_CUSTOM = ['mg_firebolt', 'mg_coldbolt', 'mg_lightningbolt', 'mg_fireball'];   // 手調特效的四招沿用原本的連發音效
+/* 加速術（使用者 2026-12-06 對照正版截圖）：白色光條細長、很淡、往上飄；AGI UP! 字樣從頭上往上浮。
+   轉檔沒帶到官方的長寬比與上升，這裡補：sx／sy 是光點的橫／直向倍率（playFxParticle） */
+if (typeof SKILL_FX_PLAN !== 'undefined' && SKILL_FX_PLAN.al_incagi) {
+  SKILL_FX_PLAN.al_incagi.forEach(L => {
+    if (L.fx[0] === 'tex_ac_center2_tga') Object.assign(L, { sx: 0.22, sy: 2.2, rx: 1, ry: 0.6, rise: 3.5, fadeIn: true, alphaMax: Math.min(L.alphaMax, 0.45) });
+    else if (L.fx[0] === 'tex_agi_up_bmp') Object.assign(L, { size: 135, yAt: 0.15, rise: 2.4, duration: 1400, alphaMax: 1.33 });
+  });
+}
 function skillHasPlanSfx(id) { return !SKILL_FX_CUSTOM.includes(id) && typeof SKILL_FX_PLAN !== 'undefined' && !!SKILL_FX_PLAN[id] && SKILL_FX_PLAN[id].some(L => L.wav && L.wav.length); }
 /* 角色身體的中心：外框比人物大很多，改量紙娃娃畫布裡實際有畫到的範圍（使用者 2026-11-27：音速投擲要在角色中心） */
 function fxBodyCenter(el) {
@@ -2286,6 +2294,7 @@ function playSkillPlanFx(sk, at, quiet) {
     const x = r.left + r.width / 2;
     let y = L.at === 'ground' ? r.top + r.height * 0.9 : r.top + r.height * 0.55;
     if (L.head) y = r.top + r.height * 0.45;   // 精靈圖本身已畫在角色上方，不再加官方的 yOffset
+    if (L.yAt != null) y = r.top + r.height * L.yAt;   // 手調的起點高度（加速術字樣從頭上出來）
     // 程式畫的圓柱／PRIM（js/fx_mesh.js）：照官方是以腳下為原點往上長
     if (L.play === 'cyl' || L.play === 'prim') { playFxMeshLayer(L, x, r.top + r.height * 0.9, L.delay || 0); continue; }
     if (L.play === 'anim') {
