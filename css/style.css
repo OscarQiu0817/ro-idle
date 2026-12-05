@@ -2264,6 +2264,7 @@ img.shop-item-icon { object-fit: contain; image-rendering: pixelated; }
   background: var(--bg-panel-2); border: 1px solid transparent; border-radius: 6px; font-size: 12px;
 }
 .wh-row:hover { border-color: var(--gold); background: #2a2f4e; }
+.wh-row-all { padding: 1px 6px; font-size: 11px; flex-shrink: 0; }
 .wh-row img { width: 20px; height: 20px; object-fit: contain; image-rendering: pixelated; flex-shrink: 0; }
 .wh-row-name { flex: 1; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wh-row-qty { color: var(--gold-soft); font-variant-numeric: tabular-nums; flex-shrink: 0; }
@@ -2555,7 +2556,8 @@ img.shop-item-icon { object-fit: contain; image-rendering: pixelated; }
 .bf-sign { position: absolute; transform: translate(-50%, -50%); padding: 2px 10px; border-radius: 10px; background: rgba(20, 16, 11, .55); border: 1px solid rgba(201, 162, 74, .5); color: #f0d68a; font-size: 12px; white-space: nowrap; pointer-events: none; }
 .town-here { font-size: 12px; color: var(--ink-dim); font-weight: normal; }
 .town-district { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px 0; border-top: 1px solid rgba(255,255,255,.06); }
-.town-district.here .town-district-name { border-color: var(--gold); color: var(--gold); }
+.town-district-label { color: var(--ink-dim); font-size: 12px; min-width: 5.5em; }
+.town-district.here .town-district-label { color: var(--gold); font-weight: 700; }
 .town-npc-say { margin: 6px 0 10px; padding: 8px 10px; border-radius: 6px; background: rgba(0,0,0,.25); font-size: 13px; }
 
 /* 城內區域移動按鈕、商店切換列 */

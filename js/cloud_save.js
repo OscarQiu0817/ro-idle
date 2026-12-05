@@ -57,25 +57,28 @@ const CLOUD_ERRORS = {
 };
 const cloudErr = code => CLOUD_ERRORS[code] || ('連不上雲端（' + (code || '網路錯誤') + '）');
 
-/* 裝備分享到世界頻道（T21，world-chat POST /share/equip）：先上傳存檔，雲端從存檔讀出這件裝備再發到聊天室 */
+/* 分享到世界頻道（T21，world-chat POST /share/equip、/share/item）：先上傳存檔，雲端從存檔讀出這樣道具再發到聊天室 */
 const SHARE_ERRORS = {
-  ACCOUNT_FLAGGED: '帳號沒有通過雲端存檔檢查，不能分享裝備。',
-  NOT_FOUND: '雲端存檔裡找不到這件裝備，請稍後再試。',
+  ACCOUNT_FLAGGED: '帳號沒有通過雲端存檔檢查，不能分享。',
+  NOT_FOUND: '雲端存檔裡找不到這樣道具，請稍後再試。',
   SESSION_EXPIRED: '世界頻道連線已過期，請重新進入世界頻道。',
   CHAT_CLOSED: '世界頻道今天已關閉。',
   RATE_LIMITED: '分享太頻繁，請稍後再試。',
 };
-async function shareEquipToChat(equipSlot) {
+/* 背包裡的道具（材料、卡片、沒穿的裝備）也能分享（使用者 2026-12-05） */
+function shareItemToChat(item, instanceId) { return shareToChat('/share/item', { item, instanceId: instanceId || null }); }
+function shareEquipToChat(equipSlot) { return shareToChat('/share/equip', { equipSlot }); }
+async function shareToChat(path, what) {
   const toast = m => { if (typeof showToast === 'function') showToast(m); };
   const c = cloudConf();
-  if (!c) { toast('要先登入雲端存檔才能分享裝備。'); return; }
+  if (!c) { toast('要先登入雲端存檔才能分享。'); return; }
   const chat = window._worldChat;
   const chatToken = chat && chat.status === 'connected' ? chat.sessionToken : null;
-  if (!chatToken) { toast('要先進入世界頻道才能分享裝備。'); return; }
+  if (!chatToken) { toast('要先進入世界頻道才能分享。'); return; }
   for (let i = 0; i < 20 && cloud.busy; i++) await new Promise(r => setTimeout(r, 250));
   if (!(await cloudUpload())) { toast(cloud.msg || '上傳存檔失敗，無法分享。'); return; }
   try {
-    const r = await cloudPost('/share/equip', { token: c.token, chatToken, slot: Number(currentSlot), equipSlot });
+    const r = await cloudPost(path, Object.assign({ token: c.token, chatToken, slot: Number(currentSlot) }, what));
     if (r.status === 200) toast('已分享到世界頻道');
     else toast(SHARE_ERRORS[r.data.error] || cloudErr(r.data.error));
   } catch (e) {

@@ -24,3 +24,15 @@
   }
   console.log('[data] LATE-CARDNOTE 拿掉過時的「尚未實作」註記 ' + n + ' 張');
 })();
+
+/* 洞數統一寫在名稱裡（使用者 2026-12-05）：大部分有洞的裝備名稱本來就是「短劍 [3]」，
+   少數沒寫的在這裡補上，介面就不用另外畫黃色的洞數。 */
+(function () {
+  if (typeof ITEMS === 'undefined') return;
+  let n = 0;
+  for (const id in ITEMS) {
+    const d = ITEMS[id];
+    if (d && d.slots > 0 && typeof d.name === 'string' && !/\[\d+\]\s*$/.test(d.name)) { d.name += ` [${d.slots}]`; n++; }
+  }
+  console.log('[data] SLOTNAME 名稱補上洞數 ' + n + ' 件');
+})();

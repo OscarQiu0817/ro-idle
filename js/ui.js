@@ -5484,7 +5484,7 @@ function openTownNpc(id) {
   if (!el) return;
   const back = '<button class="btn-small" onclick="renderMapTab()">← 返回地圖</button>';
   if (n.role === 'job') { el.innerHTML = guildNpcPanelHtml(n, back); scrollTabIntoView('tab-map'); return; }
-  if (n.role === 'gmt' || n.role === 'gmtshop') { el.innerHTML = gmtNpcPanelHtml(n, back); scrollTabIntoView('tab-map'); return; }
+  if (n.role === 'gmt') { el.innerHTML = gmtNpcPanelHtml(n, back); scrollTabIntoView('tab-map'); return; }
   if (n.role === 'gvg') { el.innerHTML = gvgNpcPanelHtml(n, back); scrollTabIntoView('tab-map'); return; }
   if (n.role === 'dojo') { el.innerHTML = dojoNpcPanelHtml(n, back); scrollTabIntoView('tab-map'); return; }
   if (n.role === 'enchant') { el.innerHTML = enchantNpcPanelHtml(n, back); return; }
@@ -5538,18 +5538,26 @@ function townNpcPanelHtml() {
   }
   const here = townDistrictHere();
   const icon = n => n.role === 'shop' ? ((NPC_SHOPS[n.shop] || {}).icon || '🏪')
-    : n.role === 'kafra' ? '💁' : n.role === 'warper' ? '🌀' : n.role === 'vendor' ? '🛒' : n.role === 'buyer' ? '💰' : n.role === 'refine' ? '🔨' : n.role === 'job' ? '🎓' : n.role === 'soon' ? '🔒' : n.role === 'gmt' ? '🏟️' : n.role === 'gmtshop' ? '🪙' : n.role === 'gvg' ? '🏰' : n.role === 'dojo' ? '🥋' : n.role === 'enchant' ? '💠' : n.role === 'peco' ? '🐤' : '🧑';
-  return `<div class="town-npcs">
-    <h4 class="town-npc-title">🏙️ 城內　<span class="town-here">目前在：${here ? shopEsc(here.name) : '—'}</span></h4>
+    : n.role === 'kafra' ? '💁' : n.role === 'warper' ? '🌀' : n.role === 'vendor' ? '🛒' : n.role === 'buyer' ? '💰' : n.role === 'refine' ? '🔨' : n.role === 'job' ? '🎓' : n.role === 'soon' ? '🔒' : n.role === 'gmt' ? '🏟️' : n.role === 'gvg' ? '🏰' : n.role === 'dojo' ? '🥋' : n.role === 'enchant' ? '💠' : n.role === 'peco' ? '🐤' : '🧑';
+  /* NPC 列表（使用者 2026-12-05）：拿掉各區的 📍 按鈕，改成跟遇怪列表一樣可收合；區名只當分組標題 */
+  return `<details class="map-preview-box town-npcs" ${townNpcListOpen ? 'open' : ''} ontoggle="setTownNpcListOpen(this.open)">
+    <summary class="map-preview-title">🧑 NPC 列表　<span class="town-here">目前在：${here ? shopEsc(here.name) : '—'}</span></summary>
     ${L.districts.map(d => {
       const list = townNpcList(L).filter(n => n.district === d.id);
+      if (!list.length) return '';
       return `<div class="town-district${here && here.id === d.id ? ' here' : ''}">
-        <button class="btn-chip town-district-name" onclick="walkToTownDistrict('${d.id}')" title="走過去">📍 ${shopEsc(d.name)}</button>
+        <span class="town-district-label">${shopEsc(d.name)}</span>
         ${list.map(n => `<button class="btn-chip town-npc-chip${state.townTarget === n.id ? ' active' : ''}" onclick="${n.fake ? 'openFakeVendor' : 'walkToTownNpc'}('${n.id}')">${icon(n)} ${shopEsc(n.name)}</button>`).join('')}
       </div>`;
     }).join('')}
     <div class="town-npc-hint">點 NPC 會走過去，到了才開功能；戰鬥畫面上的 NPC 也可以直接點。</div>
-  </div>`;
+  </details>`;
+}
+let townNpcListOpen = true;
+try { townNpcListOpen = localStorage.getItem('roTownNpcOpen') !== '0'; } catch (_) {}
+function setTownNpcListOpen(v) {
+  townNpcListOpen = !!v;
+  try { localStorage.setItem('roTownNpcOpen', v ? '1' : '0'); } catch (_) {}
 }
 
 function renderMapTab() {
@@ -8184,7 +8192,7 @@ function equipSlotActionsHtml(slotKey) {
 
 /* 世界頻道的裝備分享（T21，chat/game-world-chat.js 呼叫）。item = { item, refine, cards }，由雲端從存檔讀出 */
 function sharedItemLabel(it) {
-  if (!it || !ITEMS[it.item]) return '［未知裝備］';
+  if (!it || !ITEMS[it.item]) return '［未知道具］';
   const cards = (it.cards || []).length;
   return `［${it.refine > 0 ? '+' + it.refine + ' ' : ''}${getItemDisplayName(it.item)}${cards ? ` ◆${cards}` : ''}］`;
 }
@@ -8426,7 +8434,7 @@ function renderEquipTab() {
       return `<div class="equip-pick-row" onclick="${action};renderEquipTab();renderTopBar();">
         <img src="${itemImgSrc(r.item)}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(d))}'">
         <div class="equip-pick-info">
-          <div class="equip-pick-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="event.stopPropagation();showBagInfo(event,'${r.item}','${r.instanceId || ''}')">ⓘ</button>${refine > 0 ? `<span class="slot-refine">+${refine}</span> ` : ''}${getItemDisplayName(r.item)}${d.slots ? ` <span class="inv-slots">[${d.slots}]</span>` : ''}</div>
+          <div class="equip-pick-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="event.stopPropagation();showBagInfo(event,'${r.item}','${r.instanceId || ''}')">ⓘ</button>${refine > 0 ? `<span class="slot-refine">+${refine}</span> ` : ''}${getItemDisplayName(r.item)}</div>
           <div class="equip-pick-stats">${bits.join('　')}</div>
           ${cards.length ? `<div class="equip-pick-cards">${socketedCardsHtml(cards)}</div>` : ''}
           ${renderCompareBadge(r.item, refine, r.instanceId, true)}
@@ -8557,7 +8565,7 @@ function renderInventoryTab() {
           <div class="inv-row-main">
             <div class="inv-icon"><img src="${itemImgSrc(row.item)}" alt="${displayName}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(def))}'"></div>
             <div class="inv-info">
-              <div class="inv-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showBagInfo(event,'${row.item}','${row.instanceId}')">ⓘ</button>${iLocked ? '<span class="inv-lock-tag">🔒</span> ' : ''}${refTag}${displayName}${def.slots ? ` <span class="inv-slots">[${def.slots}]</span>` : ''}${elemTag}</div>
+              <div class="inv-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showBagInfo(event,'${row.item}','${row.instanceId}')">ⓘ</button>${iLocked ? '<span class="inv-lock-tag">🔒</span> ' : ''}${refTag}${displayName}${elemTag}</div>
               <div class="inv-desc">${shopEsc(def.desc || '')}</div>
               ${cardsHtml}
               ${renderCompareBadge(row.item, inst.refine, row.instanceId)}
@@ -8568,7 +8576,7 @@ function renderInventoryTab() {
               onclick="toggleItemLock('${row.item}');renderInventoryTab();">${iLocked ? '🔒' : '🔓'}</button>
             <button class="btn-small" onclick="equipInstance('${row.instanceId}');renderInventoryTab();renderTopBar();">裝備</button>
             ${iLocked ? '' : `<button class="btn-small ghost" onclick="sellItemInstance('${row.instanceId}');renderInventoryTab();renderTopBar();">賣出(${def.sell})</button>`}
-            <button class="btn-small ghost" onclick="depositInstanceToWarehouse('${row.instanceId}');renderInventoryTab();renderTopBar();">存倉庫</button>
+            <button class="btn-small ghost" onclick="shareItemToChat('${row.item}','${row.instanceId}')">分享</button>
             ${iCards.length ? `<button class="btn-small ghost danger" onclick="doDestroyInstance('${row.instanceId}')">拆卸取回卡片</button>` : ''}
           </div>
         </div>`;
@@ -8582,7 +8590,6 @@ function renderInventoryTab() {
         const bits = describeCardBonus(cd);
         cardBonus = bits.length ? bits.join('、') : (cd.desc || '');
       }
-      const slotTag = def.slots ? ` <span class="inv-slots">[${def.slots}]</span>` : '';
       const locked = isItemLocked(row.item);
       // 只有能穿的裝備才做比較，素材消耗品沒有比較的意義
       const compareHtml = (def.type === 'weapon' || def.type === 'armor') ? renderCompareBadge(row.item) : '';
@@ -8590,7 +8597,7 @@ function renderInventoryTab() {
         <div class="inv-row-main">
           <div class="inv-icon"><img src="${itemImgSrc(row.item)}" alt="${displayName}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(def))}'"></div>
           <div class="inv-info">
-            <div class="inv-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showBagInfo(event,'${row.item}')">ⓘ</button>${locked ? '<span class="inv-lock-tag">🔒</span> ' : ''}${displayName} x${row.qty}${slotTag}${elemTag}</div>
+            <div class="inv-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showBagInfo(event,'${row.item}')">ⓘ</button>${locked ? '<span class="inv-lock-tag">🔒</span> ' : ''}${displayName} x${row.qty}${elemTag}</div>
             <div class="inv-desc">${shopEsc(cardBonus || def.desc || '')}</div>
             ${isCard ? `<div class="inv-cardslot">插槽：${cardSlotLabel(CARDS[row.item])}</div>` : ''}
             ${compareHtml}
@@ -8615,9 +8622,8 @@ function renderInventoryTab() {
           ${canUse ? `<button class="btn-small" onclick="useItem('${row.item}');renderInventoryTab();">${(def.type === 'weapon' || def.type === 'armor') ? '裝備' : '使用'}</button>` : ''}
           ${def.boxOpen && row.qty > 1 ? `<button class="btn-small" onclick="openAllBoxesAsync('${row.item}', function(){renderInventoryTab();renderTopBar();});" title="手上這 ${row.qty} 個一次開完（每 100 個一批，不卡畫面）">全部開啟(${row.qty})</button>` : ''}
           ${locked ? '' : `<button class="btn-small ghost" onclick="sellItem('${row.item}',1);renderInventoryTab();renderTopBar();">賣出(${def.sell})</button>`}
-          ${!locked && row.qty > 1 ? `<button class="btn-small ghost" onclick="sellItemAll('${row.item}');renderInventoryTab();renderTopBar();">全部賣出</button>` : ''}
-          <button class="btn-small ghost" onclick="depositToWarehouse('${row.item}',1);renderInventoryTab();renderTopBar();">存倉庫</button>
-          ${row.qty > 1 ? `<button class="btn-small ghost" onclick="depositToWarehouseAll('${row.item}');renderInventoryTab();renderTopBar();">全部存倉</button>` : ''}
+          ${locked ? '' : `<button class="btn-small ghost" onclick="sellItemAll('${row.item}');renderInventoryTab();renderTopBar();">全部賣出</button>`}
+          <button class="btn-small ghost" onclick="shareItemToChat('${row.item}','')">分享</button>
         </div>
       </div>`;
     }).join('');
@@ -10920,7 +10926,7 @@ function keepListScroll(rootId, redraw) {
 let whCategory = 'weapon';
 let whSub = 'all';
 let whSearch = '';
-let whQty = '';          // 空字串＝整疊
+let whQty = '';          // 空字串＝一次 1 個（整疊用每列的「全部」）
 
 function setWhCategory(c) { whCategory = INV_CATEGORIES.some(x => x.key === c) ? c : INV_CATEGORIES[0].key; whSub = 'all'; renderWarehouse(); }
 function setWhSub(s) { whSub = s; renderWarehouse(); }
@@ -10931,12 +10937,14 @@ function onWhSearch(v, ev) {
   renderWarehouse();
   refocusSearch('wh-search');
 }
-// 數量欄留空＝整疊，否則取指定數量（夾在 1~持有數之間）
+// 點一下搬多少：數量欄留空＝1 個，否則取指定數量（夾在 1~持有數之間）。整疊用每列的「全部」（使用者 2026-12-05）
 function whAmount(have) {
   const n = parseInt(whQty, 10);
-  if (!whQty || isNaN(n) || n < 1) return have;
+  if (!whQty || isNaN(n) || n < 1) return Math.min(1, have);
   return Math.min(n, have);
 }
+function whDepositAll(itemId, have) { depositToWarehouse(itemId, have); markListRecent('wh', itemId); renderWarehouse(); renderTopBar(); }
+function whWithdrawAll(itemId, have) { withdrawFromWarehouse(itemId, have); markListRecent('bag', itemId); renderWarehouse(); renderTopBar(); }
 // 搬完把東西標在**對面那一欄**，重畫時它會排到最上面（#139）
 function whDeposit(itemId, have) { depositToWarehouse(itemId, whAmount(have)); markListRecent('wh', itemId); renderWarehouse(); renderTopBar(); }
 function whWithdraw(itemId, have) { withdrawFromWarehouse(itemId, whAmount(have)); markListRecent('bag', itemId); renderWarehouse(); renderTopBar(); }
@@ -11158,18 +11166,20 @@ function renderWarehouseInner() {
             <img src="${itemImgSrc(r.item)}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(d))}'">
             <span class="wh-row-name">${locked ? '🔒 ' : ''}${refine > 0 ? `+${refine} ` : ''}${getItemDisplayName(r.item)}${cards.length ? `　🃏${cards.length}` : ''}</span>
             <span class="wh-row-qty">×1</span>
+            <button type="button" class="btn-small ghost wh-row-all" disabled>全部</button>
           </div>`;
         }
         return `<div class="wh-row" onclick="${side === 'bag' ? `whDeposit('${r.item}',${r.qty})` : `whWithdraw('${r.item}',${r.qty})`}">
           <img src="${itemImgSrc(r.item)}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(d))}'">
           <span class="wh-row-name">${locked ? '🔒 ' : ''}${getItemDisplayName(r.item)}</span>
           <span class="wh-row-qty">×${r.qty}</span>
+          <button type="button" class="btn-small ghost wh-row-all" ${r.qty > 1 ? '' : 'disabled'} onclick="event.stopPropagation();${side === 'bag' ? `whDepositAll('${r.item}',${r.qty})` : `whWithdrawAll('${r.item}',${r.qty})`}">全部</button>
         </div>`;
       }).join('')
     : `<div class="empty-hint">這個分類${side === 'bag' ? '背包' : '倉庫'}沒有東西。</div>`;
 
   body.innerHTML = `
-    <div class="wh-hint">點背包物品＝存入　▶　　◀　點倉庫物品＝取出。數量欄留空＝整疊全部。</div>
+    <div class="wh-hint">點背包物品＝存入　▶　　◀　點倉庫物品＝取出。一次搬「數量」欄的數量（留空＝1 個），整疊按「全部」。</div>
 
     <div class="wh-gold">
       <span>鋅幣　背包 <b>${state.gold.toLocaleString()}</b>　倉庫 <b>${(wh.gold || 0).toLocaleString()}</b></span>
@@ -11187,7 +11197,7 @@ function renderWarehouseInner() {
     <div class="wh-toolbar">
       <input id="wh-search" class="codex-search" type="text" placeholder="🔍 搜尋名稱…（存入取出共用）"
         value="${whSearch.replace(/"/g, '&quot;')}" oninput="onWhSearch(this.value, event)">
-      <label class="wh-qty-label">數量 <input type="number" min="1" class="wh-qty" value="${whQty}" placeholder="全部" oninput="setWhQty(this.value)"></label>
+      <label class="wh-qty-label">數量 <input type="number" min="1" class="wh-qty" value="${whQty}" placeholder="1" oninput="setWhQty(this.value)"></label>
     </div>
 
     ${subKeys.length > 1 ? `<div class="inv-subs">
@@ -12013,19 +12023,15 @@ function gmtNpcPanelHtml(n, back) {
   const coin = getItemQty(GMT_COIN);
   const last = state.gmtLast;
   const why = gmtBlockReason();
-  if (n.role === 'gmtshop') {
-    const rows = GMT_SHOP.map(e => {
-      const it = ITEMS[e.item];
-      return `<div class="town-npc-card">
-        <img class="shop-item-icon" src="${itemImgSrc(e.item)}" alt="" onerror="this.onerror=null;this.src='${placeholderImgSrc('item')}'">
-        <div class="town-npc-name">${shopEsc(it.name)}</div>
-        <div class="gmt-price">🪙 ${e.price}</div>
-        <button class="btn-small" ${coin < e.price ? 'disabled' : ''} onclick="gmtBuy('${e.item}');openTownNpc('gmt_shop')">兌換</button></div>`;
-    }).join('');
-    return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🪙 ${shopEsc(n.name)}</h3></div>
-      <div class="town-npc-say">用吉芬魔法大賽硬幣兌換獎品。你有 <b>${coin}</b> 枚。12 精煉方塊：穿著吉芬魔法袍或披肩時使用，直接精煉到 +12。</div>
-      <div class="town-npc-list">${rows}</div></div>`;
-  }
+  /* 兌換併進報名處（使用者 2026-12-05：兌換是大賽的一部分，不另外一位 NPC） */
+  const rows = GMT_SHOP.map(e => {
+    const it = ITEMS[e.item];
+    return `<div class="town-npc-card">
+      <img class="shop-item-icon" src="${itemImgSrc(e.item)}" alt="" onerror="this.onerror=null;this.src='${placeholderImgSrc('item')}'">
+      <div class="town-npc-name">${shopEsc(it.name)}</div>
+      <div class="gmt-price">🪙 ${e.price}</div>
+      <button class="btn-small" ${coin < e.price ? 'disabled' : ''} onclick="gmtBuy('${e.item}');openTownNpc('${n.id}')">兌換</button></div>`;
+  }).join('');
   return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🏟️ ${shopEsc(n.name)}</h3></div>
     <div class="town-npc-say">歡迎參加吉芬魔法大賽！一輪一場，連續打贏 13 輪就是冠軍。</div>
     <ul class="gmt-rules">
@@ -12037,7 +12043,10 @@ function gmtNpcPanelHtml(n, back) {
     </ul>
     <div class="gmt-stat">最佳紀錄：第 ${state.gmtBest || 0} 輪　硬幣：${coin} 枚${last ? `　上次：第 ${last.cleared} 輪、${last.coins} 枚` : ''}</div>
     <button class="btn-small" ${why ? `disabled title="${shopEsc(why)}"` : ''} onclick="gmtEnter();renderMapTab()">報名參加</button>
-    ${why ? `<div class="ab-info-text">${shopEsc(why)}</div>` : ''}</div>`;
+    ${why ? `<div class="ab-info-text">${shopEsc(why)}</div>` : ''}
+    <h4 class="town-npc-title">🪙 硬幣兌換</h4>
+    <div class="town-npc-say">你有 <b>${coin}</b> 枚。12 精煉方塊：穿著吉芬魔法袍或披肩時使用，直接精煉到 +12。</div>
+    <div class="town-npc-list">${rows}</div></div>`;
 }
 /* 攻城戰管理員（T55 單機版）：三座城的城主、戰力、攻城、守城隊伍、戰報 */
 function gvgNpcPanelHtml(n, back) {

@@ -184,7 +184,6 @@ const HUB_LAYOUT = {
     { id: 'dojo', name: '道館館主', bubble: '道館挑戰', role: 'dojo', district: 'dungeon', x: -19.5, y: -1, spr: '2_m_swordmaster' },
     { id: 'gvg', name: '攻城戰管理員', bubble: '攻城戰', role: 'gvg', district: 'dungeon', x: -16.5, y: -2, spr: '1_m_knightmaster' },
     { id: 'gmt', name: '吉芬魔法大賽報名處', bubble: '魔法大賽報名', role: 'gmt', district: 'dungeon', x: -13.5, y: -1, spr: '2_f_magicmaster' },
-    { id: 'gmt_shop', name: '大賽兌換員', bubble: '大賽硬幣兌換', role: 'gmtshop', district: 'dungeon', x: -10.5, y: -2, spr: '1_f_01' },
     { id: 'exchange', name: '交易所', bubble: '交易所', role: 'soon', district: 'trade', x: 0, y: 13, spr: '1_f_merchant_02', soon: '交易所要連線伺服器，還在準備中。' },
     { id: 'minigame', name: '小遊戲管理員', bubble: '小遊戲', role: 'soon', district: 'fun', x: 15, y: -15, spr: '4w_f_01', soon: '小遊戲還在準備中。' },
   ],
