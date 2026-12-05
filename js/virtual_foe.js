@@ -81,8 +81,30 @@ let _vfoeSeq = 0;
             name（自訂名字，冠軍用）, extraSkills（額外招式）, windMult（預警時間倍率，<1＝更快）,
             displayLevel（畫面上顯示的等級；數值仍照 level 算）, like（照這隻怪的屬性與屬性抗性，官方參賽者用）,
             skillList（整份換掉招式）, lookJob（紙娃娃用的職業，沒有外觀的職業換成現有的）, weapon, range, isMvp } */
+/* 官方怪物版（吉芬魔法大賽，使用者 2026-12-05）：opts.real＋like → 名稱、外觀（怪物圖）、數值照 MONSTERS[like]，
+   招式照 skillList、射程照 range；drops＝打倒時掉落（照一般怪的掉寶倍率） */
+function makeRealFoe(o) {
+  const src = MONSTERS[o.like];
+  if (!src) return null;
+  const id = 'vfoe_' + (++_vfoeSeq) + '_' + o.like;
+  MONSTERS[id] = Object.assign({}, src, {
+    id, hp: Math.round(src.hp * (o.hpMult || 1)), atk: Math.round(src.atk * (o.atkMult || 1)),
+    isBoss: true, isMvp: !!o.isMvp, isVirtual: true, exp: 0, jobExp: 0, drops: [], vfoeDrops: (o.drops || []).slice(), vfoeJob: o.job,
+  });
+  if (typeof MOB_MOVE !== 'undefined') {
+    MOB_MOVE[id] = Object.assign({}, MOB_MOVE[o.like] || {}, o.range ? { range: o.range } : {}, { aggressive: true, immobile: false, drops: undefined });
+  }
+  const wm = o.windMult || 1;
+  BOSS_PATTERNS[id] = (o.skillList || []).map(s => {
+    const e = Object.assign({}, s);
+    if (wm !== 1) e.wind = Math.round((e.wind || (BOSS_SKILL_LIB[e.use || e.shape] || {}).wind || 1500) * wm);
+    return e;
+  });
+  return id;
+}
 function makeVirtualFoe(opts) {
   const o = opts || {};
+  if (o.real) return makeRealFoe(o);
   const base = vfoeJobInfo(o.job) || vfoeJobInfo(o.lookJob) || VFOE_JOBS.knight;
   const info = Object.assign({}, base, o.weapon ? { weapon: o.weapon } : {}, o.range ? { range: o.range } : {}, o.skillList ? { skills: o.skillList } : {});
   const level = Math.max(1, Math.round(o.level || 50));
@@ -182,6 +204,10 @@ function endVirtualDuel(win, why) {
 function onVirtualFoeKilled(def, mon) {
   const v = state.vDuel || (typeof _allyActing !== 'undefined' && _allyActing && allyOwnerState().vDuel);
   logMsg(`💥 打倒了 ${def.name}！`);
+  (def.vfoeDrops || []).forEach(d => {   // 官方怪物版的掉落（卡片），跟一般怪同一套掉寶倍率
+    const mult = farmMult('drop') * (1 + getCardBonus('dropPct') / 100) * candyMult('dropboost');
+    if (rng() < Math.min(1, d.chance * mult)) { addItem(d.item, 1); logDrop(def, d.item, d.chance); }
+  });
   if (!v) { if (!def.dojo) removeVirtualFoe(mon.defId); return; }   // 道館的怪同一種會出好幾隻，定義留著
   const left = (allyOwnerState().monsters || []).filter(m => m.id !== mon.id && v.foes.includes(m.id) && m.hp > 0);
   if (!left.length) withOwner(() => endVirtualDuel(true));

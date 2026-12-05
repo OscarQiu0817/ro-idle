@@ -1,12 +1,12 @@
 /* 吉芬魔法大賽（T51 第 6 期，使用者 2026-11-12 規劃、2026-11-13 實作；建議值照用）
    只借官方的名稱與形式：吉芬「副本」區報名 → 競技場一輪一場、13 輪 → 照打到的輪數給硬幣 → 兌換員換裝備。
-   對手是虛擬角色（js/virtual_foe.js），照官方 13 關名單（GMT_LINEUP）。
-     入場 Base Lv30；每個角色每天 1 次；只能單人（比照官方，使用者 2026-11-13），隊友留在吉芬
+   對手是官方大賽怪物（使用者 2026-12-05：名稱、外觀、數值、卡片掉落照官方），招式走虛擬對手的紅圈（js/virtual_foe.js），照官方 13 關名單（GMT_LINEUP）。
+     入場 Base Lv90；每個角色每天 1 次；只能單人（比照官方，使用者 2026-11-13），隊友留在吉芬
      第 3、6、9、12 輪結束後治療師補滿 HP／SP（倒地的隊友扶起）；總時限 30 分鐘
      對手比照官方 13 輪名單（全部 1 對 1，見 GMT_LINEUP）；每輪限時 3 分鐘、準決賽與決賽 5 分鐘
      硬幣照官方每輪 1～20 枚（全破 110 枚）×組隊倍率；第一次打完送 100 商城點數
    這個檔案在 virtual_foe.js 之後載入。 */
-const GMT_ENTRY_LV = 30;   // 使用者 2026-11-13：Lv30 就能報名（對手數值照玩家等級造）
+const GMT_ENTRY_LV = 90;   // 使用者 2026-12-05：對手改成官方怪物（官方數值），Lv90 才能報名
 const GMT_ROUNDS = 13;
 const GMT_TOTAL_MS = 30 * 60 * 1000;
 const GMT_HEAL_AFTER = [3, 6, 9, 12];
@@ -50,8 +50,8 @@ function gmtPartySize() { return 1 + allyList().filter(a => a && allyOnThisMap(a
    名字、職業、技能、屬性（念 2：第 6、12、13 關）、第 3 關三選一（沒觸發城內支線＝盜賊）、第 12 關二選一照表；
    沒有外觀的職業用現有的（超級初心者→初心者、忍者→刺客；使用者 2026-11-13），生命體不做。
    表上只列輔助技能的對手補一招同職業的攻擊技（不然打不出傷害）。
-   官方等級只顯示；數值以玩家等級的一般怪為底，乘「官方血量／攻擊相對第 1 關的比例」再乘 GMT_HP_K／GMT_ATK_K。
-   like＝遊戲資料裡那位官方參賽者（屬性與屬性抗性照抄）。 */
+   like＝遊戲資料裡那位官方參賽者：名稱、怪物圖、等級、HP／ATK／DEF 等全照 MONSTERS[like]（使用者 2026-12-05）；
+   name／job／lookJob／weapon／hp／atk 是舊版紙娃娃對手留下的，只剩說明用途。卡片掉落見 js/gmt_cards.js 的 GMT_CARD_DROPS。 */
 const HEAL = (name, heal) => ({ shape: 'burst', name, r: 0.6, wind: 900, dmg: 0, heal });
 const GMT_LINEUP = [
   { like: 'geffen_mage_1', name: '阿爾西', job: 'supernovice', lookJob: 'novice', weapon: 'dagger', range: 1, hp: 1, atk: 237, skills: [
@@ -98,7 +98,7 @@ const GMT_LINEUP = [
      { shape: 'spot', name: '精神波動', r: 3, wind: 1800, dmg: 0.40, kind: 'magic' },
      { shape: 'beam', name: '雷神之槍', w: 1.4, len: 10, wind: 1300, dmg: 0.45, kind: 'magic' },
      { use: 'nova', name: '鑽石星塵', dmg: 0.18 }] },
-   { like: 'geffen_mage_12', name: '飛依・卡娜比昂', job: 'geneticist', lookJob: 'geneticist', weapon: 'axe1', range: 1, hp: 80, atk: 1500, skills: [
+   { like: 'fei_kanabian', name: '飛依・卡娜比昂', job: 'geneticist', lookJob: 'geneticist', weapon: 'axe1', range: 1, hp: 80, atk: 1500, skills: [
      { shape: 'spot', name: '強酸攻擊', r: 1.2, wind: 1000, dmg: 0.45 },
      { shape: 'beam', name: '手推車加農砲', w: 1.6, len: 9, wind: 1400, dmg: 0.40 },
      { use: 'sweep', name: '手推車迴旋', wind: 1200, dmg: 0.35 }] }],
@@ -110,21 +110,17 @@ const GMT_LINEUP = [
 ];
 // 官方每輪硬幣（累計 110）
 const GMT_COINS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 20];
-/* 第 7 期模擬（2026-11-13，tools 的 sim：Lv99 一般／重生、只穿商店裝備、單人 9 職業）：
-   攻擊照官方比例線性爬升（第 1 關→決賽約 ×9.5），係數 1.2 時沒人在前 10 關倒、1.6 時第 11、12 關開始倒 → 取 1.4。
-   血量照官方比例 ×1：一般角色多停在第 6～8 關（時間不夠）、重生 8～12 關，決賽留給練好裝備的人（使用者：不必弱化到一定打得完）。 */
-let GMT_HP_K = 1.0, GMT_ATK_K = 1.4;
-// 前兩關血量打折（讓前面好上手；第 7 期模擬：純輔助職業單人 3 分鐘打不完第 1 關）
-const GMT_EARLY_HP = [0.5, 0.75];
+/* 數值照官方（使用者 2026-12-05）；GMT_HP_K／GMT_ATK_K 留給模擬工具調 */
+let GMT_HP_K = 1.0, GMT_ATK_K = 1.0;
 function gmtTune(hpK, atkK) { if (hpK) GMT_HP_K = hpK; if (atkK) GMT_ATK_K = atkK; }   // 模擬工具用
 function gmtRoundFoes(r, seed, level) {
   let e = GMT_LINEUP[r - 1];
   if (Array.isArray(e)) e = r === 3 ? e[0] : e[Math.floor(vfoeRand(seed + r * 7919)() * e.length)];   // 第 3 關：沒有城內支線＝盜賊
-  const off = MONSTERS[e.like] || {};
+  const card = typeof GMT_CARD_DROPS !== 'undefined' && GMT_CARD_DROPS[e.like];
   return [{
-    level, seed: seed + r * 131, job: e.job, lookJob: e.lookJob, weapon: e.weapon, range: e.range, skillList: e.skills,
-    like: e.like, name: e.name, displayLevel: off.level, isMvp: !!e.mvp,
-    hpMult: GMT_HP_K * e.hp * (GMT_EARLY_HP[r - 1] || 1), atkMult: GMT_ATK_K * (e.atk / 237), windMult: r >= 11 ? 0.85 : 1,
+    real: true, like: e.like, level, seed: seed + r * 131, job: e.job, range: e.range, skillList: e.skills, isMvp: !!e.mvp,
+    hpMult: GMT_HP_K, atkMult: GMT_ATK_K, windMult: r >= 11 ? 0.85 : 1,
+    drops: card && ITEMS[card.card] ? [{ item: card.card, chance: card.chance }] : [],
   }];
 }
 // 每輪時限：官方 3 分鐘、準決賽與決賽 5 分鐘（也不超過大賽剩餘時間）
