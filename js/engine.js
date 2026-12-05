@@ -16202,7 +16202,7 @@ const WEAPON_CRAFT_RECIPES = {
 const CRAFT_CATEGORY_NAMES = { dagger: '短劍', sword: '劍', axe: '斧頭', knuckle: '拳套', mace: '鈍器', spear: '長矛' };
 
 /* 道具商人「製作材料」（使用者 2026-12-05）：製作技能的材料商人也賣，定價＝回收價×10；成品照樣要用技能做。
-   已在其他商店上架的保持原價；配方產物（鐵、鋼）不賣；回收價只有 1 的是佔位值（珍貴以上盧恩原石），不上架。
+   已在其他商店上架的保持原價；配方產物（鐵、鋼）不賣；回收價只有 1 的是佔位值（珍貴以上盧恩原石），不上架；神之金屬這類精煉材料也不賣（使用者 2026-12-05）。
    盧恩石材料由 runes.js 呼叫。 */
 const CRAFT_MATERIAL_PRICE_MULT = 10;
 const CRAFT_MATERIAL_IDS = new Set();
@@ -16210,7 +16210,7 @@ function stockCraftMaterials(ids, outputs) {
   const sold = new Set(Object.values(NPC_SHOPS).flatMap(s => s.items || []));
   ids.forEach(id => {
     const it = ITEMS[id];
-    if (!it || !(it.sell > 1) || sold.has(id) || (outputs && outputs.has(id))) return;
+    if (!it || !(it.sell > 1) || REFINEMENT_MATERIALS[id] || sold.has(id) || (outputs && outputs.has(id))) return;
     it.buyPrice = it.sell * CRAFT_MATERIAL_PRICE_MULT;
     NPC_SHOPS.item.items.push(id);
     sold.add(id);
