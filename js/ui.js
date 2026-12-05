@@ -5497,6 +5497,7 @@ function openTownNpc(id) {
     el.innerHTML = `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">💁 ${shopEsc(n.name)}</h3></div>
       <div class="town-npc-say">歡迎光臨卡普拉服務，今天需要什麼服務呢？</div>
       <div class="town-npc-list">
+        <div class="town-npc-card" onclick="setSavePoint();renderAll();"><div class="town-npc-icon">💾</div><div class="town-npc-name">設置儲存點</div><div class="town-npc-hint">${state.savePoint === state.mapId ? '目前的儲存點' : '倒地、回城回這裡'}</div></div>
         <div class="town-npc-card" onclick="openTownWarp()"><div class="town-npc-icon">🌀</div><div class="town-npc-name">傳送服務</div></div>
         ${hub ? '' : `<div class="town-npc-card" onclick="doTownWarp(HUB_TOWN)"><div class="town-npc-icon">🏰</div><div class="town-npc-name">前往主城</div><div class="town-npc-hint">免費</div></div>`}
       </div></div>`;
@@ -5563,7 +5564,9 @@ function renderMapTab() {
     <h3 class="panel-title">📍 ${shopEsc(currentMapObj.name)} <span class="map-here-lv">${isCity ? '（安全區）' : mapLvText(currentMapObj)}</span></h3>
     <div class="map-actions">
       <button class="btn-small" onclick="openWorldMap()">🗺️ 世界地圖</button>
-      <button class="btn-small" onclick="goNearestSafeZone()" title="沿傳送點最近的城鎮">🏠 回最近的城鎮</button>
+      ${typeof savePointId === 'function' && savePointId()
+        ? `<button class="btn-small" onclick="goNearestSafeZone()" title="先走回最近的城，再用傳送 NPC 傳回儲存點">🏠 回儲存點（${shopEsc(townName(savePointId()))}）</button>`
+        : `<button class="btn-small" onclick="goNearestSafeZone()" title="沿傳送點最近的城鎮；到卡普拉職員設置儲存點後改回儲存點">🏠 回最近的城鎮</button>`}
       ${currentMapObj.town ? `<button class="btn-small" onclick="${typeof townLayout === 'function' && townLayout() ? 'walkToTownKafra()' : 'openTownWarp()'}">🌀 傳送 NPC</button>`
         : ferriesFrom(currentMapObj.id).length ? `<button class="btn-small" onclick="openTownWarp('ferry')">⛵ 坐船</button>` : ''}
       ${skillLv('al_warp') ? `<button class="btn-small" onclick="memoWarpPoint(); renderMapTab();" title="傳送之陣的記錄點（${(state.warpMemos || []).length}/${warpMemoMax()}）">📌 記錄此地</button>
@@ -8512,7 +8515,7 @@ function renderInventoryTab() {
       const isCard = !!CARDS[row.item];
       // 消耗品要真的有效果才給「使用」鈕——沒有效果的按下去只會得到一句警告
       const usableConsumable = def.type === 'consumable' &&
-        !!(def.heal || def.restoreSp || def.healPct || def.restoreSpPct || def.boxOpen || def.aspdPct || def.hairPick || def.reviveAlly);
+        !!(def.heal || def.restoreSp || def.healPct || def.restoreSpPct || def.boxOpen || def.aspdPct || def.hairPick || def.reviveAlly || def.warpToSave);
       const effectUse = (typeof TAME_TO_PET !== 'undefined' && TAME_TO_PET[row.item])
         || (typeof EXP_DROP_CANDY !== 'undefined' && EXP_DROP_CANDY[row.item]);
       const canUse = usableConsumable || effectUse || def.type === 'weapon' || def.type === 'armor';
@@ -9462,7 +9465,7 @@ function wmBuild() {
     else if (act === 'backsel') wmSelect(b.dataset.id);
     else if (act === 'ferry') { closeWorldMap(); doFerry(b.dataset.id); }
     else if (act === 'townwarp') { closeWorldMap(); openTownWarp(); }
-    else if (act === 'hometown') { closeWorldMap(); goNearestSafeZone(); renderMapTab(); }
+    else if (act === 'hometown') { closeWorldMap(); goNearestTown(); renderMapTab(); }
     else if (act === 'floor') wmSelect(b.dataset.id);
     else if (act === 'back') wmSelectDungeon(WM.dun);
     else if (act === 'dun') wmSelectDungeon(WM.r.dungeons[+b.dataset.i]);

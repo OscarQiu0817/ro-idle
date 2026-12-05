@@ -6897,7 +6897,11 @@ function tickTravel(dt) {
     logMsg(`🧭 抵達「${(MAPS.find(m => m.id === next) || {}).name || next}」。`);
     // 要去主城（每日任務「前往」從野外出發）：走回城後接著找傳送 NPC 傳過去
     const goal = state.townGoal;
-    if (goal && typeof HUB_TOWN !== 'undefined' && goal.map === HUB_TOWN && next !== HUB_TOWN && !npcWarp(HUB_TOWN)) state.townGoal = goal;
+    // 回城到儲存點（goNearestSafeZone）同一條：走到最近的城後接著傳。沒 npc 的目標傳完就結束
+    if (goal && goal.map && next !== goal.map) {
+      const fail = npcWarp(goal.map);
+      state.townGoal = !fail && goal.npc ? goal : null;
+    }
   } else {
     placeTravelPortal();
   }
@@ -9059,7 +9063,7 @@ function tryAutoRevive() {
 function offlineDownToTown() {
   state.deaths = (state.deaths || 0) + 1;
   const downMap = state.mapId;
-  state.mapId = nearestTownId(downMap);
+  state.mapId = respawnMapId(downMap);
   if (typeof townEnter === 'function') townEnter(state.mapId);
   const pf = state.partyFollow; state.partyFollow = true;
   movePartyWith(downMap);
@@ -9083,7 +9087,8 @@ function onPlayerDown() {
   cancelTravel(true);
   // 抬回沿傳送點最近的城鎮（D1b），走不到城鎮就回普隆德拉
   // 主城報名的副本（魔法大賽、道館、攻城）倒下回主城（使用者 2026-11-25）
-  const safeMap = instanceArena(state.mapId) ? HUB_TOWN : nearestTownId(state.mapId);
+  // 設了儲存點就一律回儲存點（使用者 2026-12-05）
+  const safeMap = respawnMapId(state.mapId);
   const downMap = state.mapId;
   state.mapId = safeMap;
   if (typeof townEnter === 'function') townEnter(safeMap);
@@ -13833,6 +13838,7 @@ const NPC_SHOPS = {
     // 補HP藥水、精煉材料、攻速藥水；SP 只賣藍水（1000z），其餘回SP道具靠打怪掉
     items: ['red_potion', 'orange_potion', 'yellow_potion', 'white_potion',
             'blue_potion',
+            'wing_of_butterfly',   // 回儲存點（使用者 2026-12-05）
             'phracon', 'emveretarcon',   // 武器 Lv1／Lv2 精煉（官方強化武器金屬）
             // 技能觸媒：魔力礦石（藍／紅／黃）、陷阱道具（官方 NPC 有賣）
             'blue_gemstone', 'red_gemstone', 'yellow_gemstone', 'booby_trap',
@@ -14315,14 +14321,71 @@ function isInTown() {
 /* ---- 回最近的城鎮（#120）----
    沿傳送點連線最近的城鎮（D1b），跟 onPlayerDown() 被抬回城同一套。 */
 function nearestSafeMapId() { return nearestTownId(state.mapId); }
+
+/* ---- 儲存點（使用者 2026-12-05）----
+   卡普拉「設置儲存點」記下目前城鎮（state.savePoint）。之後倒地復活、回城、蝴蝶翅膀都回這裡。
+   沒設過＝沿用舊規則（最近的城鎮）。只收傳送 NPC 傳得到的城（WORLD.towns），回城才能接著傳 */
+function savePointValid(id) { return !!id && WORLD.towns.some(t => t.id === id) && MAPS.some(m => m.id === id && m.town); }
+function savePointId() { return savePointValid(state.savePoint) ? state.savePoint : null; }
+function setSavePointReason() {
+  if (!(currentMap() || {}).town) return '要在城鎮找卡普拉職員。';
+  if (!savePointValid(state.mapId)) return '這座城鎮不能設置儲存點。';
+  return null;
+}
+function setSavePoint() {
+  const why = setSavePointReason();
+  if (why) { logMsg('⚠️ ' + why); return why; }
+  state.savePoint = state.mapId;
+  logMsg(`💾 已將儲存點設在「${(MAPS.find(m => m.id === state.mapId) || {}).name || state.mapId}」。倒地復活、回城、蝴蝶翅膀都會回到這裡。`);
+  saveGame();
+  return null;
+}
+/* 倒地被抬回哪裡：有儲存點回儲存點；沒有就照舊（主城副本回主城、其他回最近的城） */
+function respawnMapId(fromMap) {
+  return savePointId() || (instanceArena(fromMap) ? HUB_TOWN : nearestTownId(fromMap));
+}
+/* 世界地圖「先回最近的城再找傳送 NPC」路線用：不管儲存點，只走回最近的城 */
+function goNearestTown() {
+  const near = nearestSafeMapId();
+  if (!near || state.mapId === near) return false;
+  return startTravel(near, { flee: true });
+}
+/* 回城：沒儲存點＝走回最近的城。有儲存點：走得到最近的城就是儲存點→直接走；
+   否則先走回最近的城，抵達後由 tickTravel 用傳送 NPC 傳到儲存點（townGoal，付一般傳送費）。
+   人已經在別的城鎮→直接傳 */
 function goNearestSafeZone() {
-  const id = nearestSafeMapId();
-  if (!id) return false;
-  if (state.mapId === id) {
-    logMsg('🏠 你已經在城鎮了。');
-    return false;
+  const sp = savePointId();
+  const near = nearestSafeMapId();
+  if (!near) return false;
+  if (!sp || sp === near) {
+    if (state.mapId === near) { logMsg(sp ? '🏠 你已經在儲存點了。' : '🏠 你已經在城鎮了。'); return false; }
+    return startTravel(near, { flee: true });     // 走回去（D1b）；戰鬥中也立刻動身，不停下來打
   }
-  return startTravel(id, { flee: true });     // 走回去（D1b）；戰鬥中也立刻動身，不停下來打
+  if (state.mapId === sp) { logMsg('🏠 你已經在儲存點了。'); return false; }
+  if ((currentMap() || {}).town) return !npcWarp(sp);
+  state.townGoal = { map: sp };
+  if (startTravel(near, { flee: true })) return true;
+  state.townGoal = null;
+  return false;
+}
+/* 蝴蝶翅膀：瞬間回儲存點（沒設＝最近的城），全隊一起。攻城、道館、主城副本裡不能用 */
+function butterflyWingReason() {
+  if (state.gvg || state.dojo || instanceArena(state.mapId)) return '這裡不能使用蝴蝶翅膀。';
+  if (state.mapId === (savePointId() || nearestSafeMapId())) return savePointId() ? '你已經在儲存點了。' : '你已經在城鎮了。';
+  return null;
+}
+function useButterflyWing(itemId) {
+  const why = butterflyWingReason();
+  if (why) { logMsg('⚠️ ' + why); return false; }
+  const dest = savePointId() || nearestSafeMapId();
+  removeItem(itemId, 1);
+  cancelTravel(true);
+  logMsg(`🦋 使用了${ITEMS[itemId].name}，回到「${(MAPS.find(m => m.id === dest) || {}).name || dest}」。`);
+  changeMap(dest, { party: true });
+  if (typeof renderMapBackground === 'function') renderMapBackground();
+  if (typeof playMapMusic === 'function') playMapMusic();
+  if (typeof renderMapTab === 'function') renderMapTab();
+  return true;
 }
 
 function townRestore() {
@@ -14487,6 +14550,7 @@ function useItem(itemId) {
     }
     // 吉芬魔法大賽 12 精煉方塊（T51 第 6 期）
     if (itemId === 'geffen_refine_cube' && typeof useGmtRefineCube === 'function') return useGmtRefineCube();
+    if (def.warpToSave) return useButterflyWing(itemId);   // 蝴蝶翅膀：回儲存點
     /* 天地樹葉子（#83）：扶起倒地的隊友。沒有人倒地就不消耗——
        這條要放在最前面，因為它沒有 heal/restoreSp 那些欄位，
        走到下面會被當成「沒有可以使用的效果」擋掉。 */

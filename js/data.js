@@ -223,7 +223,7 @@ const ITEMS = {
   "prickly_fruit_": {"id":"prickly_fruit_","imgId":587,"name":"紅色榴槤","type":"consumable","icon":"📦","weight":6,"sell":440,"desc":"有著香噴噴的香氣非常好吃般的榴槤，可以恢復少量的HP和SP 重量: 6 ","buyPrice":880,"heal":300,"restoreSp":25},
   "mushroom_pancake": {"id":"mushroom_pancake","imgId":595,"name":"蘑菇蛋餅","type":"consumable","icon":"📦","weight":15,"sell":1,"desc":"有著洋菇的烙餅，純味的味道是它的魅力 把所有狀態異常恢復和 HP及SP一起恢復 _ 重量: 15 ","heal":365,"restoreSp":50},
   "wing_of_fly": {"id":"wing_of_fly","imgId":601,"name":"蒼蠅翅膀","type":"consumable","icon":"📦","weight":1,"sell":125,"desc":"將蒼蠅的翅膀剪下後，製作出的具有魔法力量的物品，可移動至當前地圖隨機位置。 _ 【此物品無法交易、露天販賣、露天收購】 重量: 0 ","buyPrice":250},
-  "wing_of_butterfly": {"id":"wing_of_butterfly","imgId":602,"name":"蝴蝶翅膀","type":"consumable","icon":"📦","weight":1,"sell":500,"desc":"將蝴蝶的翅膀剪下後，製作出的具有魔法力量的物品，可在地圖上移動至儲存的位置上。 【此物品無法交易、露天販賣、露天收購】 重量: 0 ","buyPrice":1000},
+  "wing_of_butterfly": {"id":"wing_of_butterfly","imgId":602,"name":"蝴蝶翅膀","type":"consumable","icon":"📦","weight":1,"sell":500,"warpToSave":true,"desc":"將蝴蝶的翅膀剪下後，製作出的具有魔法力量的物品，可在地圖上移動至儲存的位置上。 【此物品無法交易、露天販賣、露天收購】 重量: 0 ","buyPrice":1000},
   "old_blue_box": {"id":"old_blue_box","imgId":603,"name":"神秘箱子","type":"consumable","icon":"📦","weight":20,"sell":5000,"desc":"會散發出神秘藍色光芒的舊箱子，打開的話好像有什麼東西會跑出來似的。 _ 重量: 20 ","buyPrice":10000,"boxOpen":"any"},
   "branch_of_dead_tree": {"id":"branch_of_dead_tree","imgId":604,"name":"枯樹枝","type":"material","icon":"📦","weight":5,"sell":25,"desc":"經過極為長久歲月帶有魔力的樹枝，它的神秘力量可以召喚來任何有生命的東西。 (此物品限定部分地圖使用) _ 重量: 5 ","buyPrice":50},
   "anodyne": {"id":"anodyne","imgId":605,"name":"曼特療傷藥","type":"material","icon":"📦","weight":10,"sell":1000,"desc":"以名為曼特的植物為原料製作而成的藥品，可以讓人暫時忘卻苦痛的鎮痛劑。 _ 重量: 10 ","buyPrice":2000},
