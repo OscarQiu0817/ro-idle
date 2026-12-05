@@ -2248,8 +2248,8 @@ const SKILL_FX_CUSTOM = ['mg_firebolt', 'mg_coldbolt', 'mg_lightningbolt', 'mg_f
    轉檔沒帶到官方的長寬比與上升，這裡補：sx／sy 是光點的橫／直向倍率（playFxParticle） */
 if (typeof SKILL_FX_PLAN !== 'undefined' && SKILL_FX_PLAN.al_incagi) {
   SKILL_FX_PLAN.al_incagi.forEach(L => {
-    if (L.fx[0] === 'tex_ac_center2_tga') Object.assign(L, { sx: 0.22, sy: 2.2, rx: 1, ry: 0.6, rise: 3.5, fadeIn: true, alphaMax: Math.min(L.alphaMax, 0.45) });
-    else if (L.fx[0] === 'tex_agi_up_bmp') Object.assign(L, { size: 135, yAt: 0.15, rise: 2.4, duration: 1400, alphaMax: 1.33 });
+    if (L.fx[0] === 'tex_ac_center2_tga') Object.assign(L, { sx: 0.22, sy: 2.2, rx: 1, ry: 0.4, yAt: 0.85, rise: 3, fadeIn: true, alphaMax: Math.min(L.alphaMax, 0.45) });
+    else if (L.fx[0] === 'tex_agi_up_bmp') Object.assign(L, { size: 135, yAt: 0.6, rise: 2.4, duration: 1400, alphaMax: 1.33 });
   });
 }
 function skillHasPlanSfx(id) { return !SKILL_FX_CUSTOM.includes(id) && typeof SKILL_FX_PLAN !== 'undefined' && !!SKILL_FX_PLAN[id] && SKILL_FX_PLAN[id].some(L => L.wav && L.wav.length); }
