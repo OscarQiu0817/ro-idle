@@ -320,7 +320,7 @@ const ITEMS = {
   "bluish_green_jewel": {"id":"bluish_green_jewel","imgId":729,"name":"青綠寶石","type":"material","icon":"📦","weight":10,"sell":2250,"desc":"呈現出青綠色之光芒的寶石。 _ 重量: 10 ","buyPrice":4500},
   "crystal_jewel": {"id":"crystal_jewel","imgId":730,"name":"1克拉鑽石","type":"material","icon":"📦","weight":10,"sell":3750,"desc":"透明且晶瑩剔透的寶石。 _ 重量: 10 ","buyPrice":7500},
   "crystal_jewel_": {"id":"crystal_jewel_","imgId":731,"name":"2克拉鑽石","type":"material","icon":"📦","weight":10,"sell":12500,"desc":"透明且晶瑩剔透的寶石。 _ 重量: 10 ","buyPrice":25000},
-  "crystal_jewel__": {"id":"crystal_jewel__","imgId":733,"name":"受損的鑽石","type":"material","icon":"📦","weight":10,"sell":5,"desc":"透明且晶瑩剔透的寶石。 _ 重量: 10 ","buyPrice":10},
+  "crystal_jewel__": {"id":"crystal_jewel__","imgId":732,"name":"3克拉鑽石","type":"material","icon":"📦","weight":10,"sell":27500,"desc":"透明且晶瑩剔透的寶石。 _ 重量: 10 ","buyPrice":55000},
   "red_frame": {"id":"red_frame","imgId":734,"name":"紅色相框","type":"material","icon":"📦","weight":20,"sell":1125,"desc":"紅色的相框。 _ 重量: 20 ","buyPrice":2250},
   "white_platter": {"id":"white_platter","imgId":736,"name":"白色盤子","type":"material","icon":"📦","weight":30,"sell":375,"desc":"純白乾淨的盤子。 _ 重量: 30 ","buyPrice":750},
   "black_ladle": {"id":"black_ladle","imgId":737,"name":"黑色杓子","type":"material","icon":"📦","weight":5,"sell":150,"desc":"黑色的杓子，因為用特殊材質製造的關係，所以相當輕巧耐用。 _ 重量: 5 ","buyPrice":300},
