@@ -25,6 +25,7 @@ function cloudConf() {
   try { return JSON.parse(localStorage.getItem(CLOUD_KEY) || 'null'); } catch (e) { return null; }
 }
 function cloudSetConf(c) {
+  if (c && typeof gameClockOffset === 'number') c.clockOffset = gameClockOffset;   // 雲端時差一起存
   if (c) localStorage.setItem(CLOUD_KEY, JSON.stringify(c)); else localStorage.removeItem(CLOUD_KEY);
 }
 function cloudDeviceId() {
@@ -41,6 +42,7 @@ async function cloudPost(path, body, keepalive) {
   });
   let data = null;
   try { data = await res.json(); } catch (e) { /* 沒有內容 */ }
+  if (data && typeof data.serverNow === 'number') cloudNoteClock(data.serverNow);
   return { status: res.status, data: data || {} };
 }
 const CLOUD_ERRORS = {
@@ -55,6 +57,37 @@ const CLOUD_ERRORS = {
 };
 const cloudErr = code => CLOUD_ERRORS[code] || ('連不上雲端（' + (code || '網路錯誤') + '）');
 
+/* 裝備分享到世界頻道（T21，world-chat POST /share/equip）：先上傳存檔，雲端從存檔讀出這件裝備再發到聊天室 */
+const SHARE_ERRORS = {
+  ACCOUNT_FLAGGED: '帳號沒有通過雲端存檔檢查，不能分享裝備。',
+  NOT_FOUND: '雲端存檔裡找不到這件裝備，請稍後再試。',
+  SESSION_EXPIRED: '世界頻道連線已過期，請重新進入世界頻道。',
+  CHAT_CLOSED: '世界頻道今天已關閉。',
+  RATE_LIMITED: '分享太頻繁，請稍後再試。',
+};
+async function shareEquipToChat(equipSlot) {
+  const toast = m => { if (typeof showToast === 'function') showToast(m); };
+  const c = cloudConf();
+  if (!c) { toast('要先登入雲端存檔才能分享裝備。'); return; }
+  const chat = window._worldChat;
+  const chatToken = chat && chat.status === 'connected' ? chat.sessionToken : null;
+  if (!chatToken) { toast('要先進入世界頻道才能分享裝備。'); return; }
+  for (let i = 0; i < 20 && cloud.busy; i++) await new Promise(r => setTimeout(r, 250));
+  if (!(await cloudUpload())) { toast(cloud.msg || '上傳存檔失敗，無法分享。'); return; }
+  try {
+    const r = await cloudPost('/share/equip', { token: c.token, chatToken, slot: Number(currentSlot), equipSlot });
+    if (r.status === 200) toast('已分享到世界頻道');
+    else toast(SHARE_ERRORS[r.data.error] || cloudErr(r.data.error));
+  } catch (e) {
+    toast(cloudErr());
+  }
+}
+/* 雲端時鐘：記下跟本機的差，存起來；下次開遊戲還沒問到雲端前也先用上次的差 */
+function cloudNoteClock(serverNow) {
+  if (typeof setGameClockOffset === 'function') setGameClockOffset(serverNow - Date.now());
+  const c = cloudConf();
+  if (c) cloudSetConf(c);
+}
 /* 本機有沒有任何角色存檔 */
 function cloudLocalHasData() {
   for (let i = 0; i < MAX_SLOTS; i++) if (localStorage.getItem(getSlotKey(i))) return true;
@@ -300,6 +333,7 @@ async function cloudClaim() {
 function cloudLogout() {
   if (!confirm('登出後這台裝置不再同步（存檔仍留在這台與雲端）。確定登出？')) return;
   cloudSetConf(null);
+  if (typeof setGameClockOffset === 'function') setGameClockOffset(0);
   cloud.status = 'off'; cloud.msg = '已登出。';
   cloudRefreshUi();
   const scr = document.getElementById('screen-title');
@@ -428,6 +462,8 @@ function cloudOnUnload() {
 }
 (function cloudStart() {
   if (!CLOUD_HAS_DOM || location.protocol === 'file:') return;   // 測試治具／本機直接開檔案時不同步
+  const conf0 = cloudConf();
+  if (conf0 && typeof conf0.clockOffset === 'number' && typeof setGameClockOffset === 'function') setGameClockOffset(conf0.clockOffset);
   window.addEventListener('load', () => { cloudBootPromise = cloudBoot(); });
   // 進角色前等開遊戲時的雲端檢查（最多 8 秒，連不上就照本機存檔玩）
   if (typeof continueGame === 'function') {

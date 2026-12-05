@@ -72,7 +72,7 @@ function getElementMultiplier(atkElement, defElement) {
    不能寫進 `MONSTERS[defId]`——那是同種怪共用的定義，改下去整張地圖一起變。 */
 function monElementOverride(mon) {
   if (!mon || !mon.eleOverride) return null;
-  if (Date.now() >= (mon.eleOverrideEnd || 0)) { mon.eleOverride = null; return null; }
+  if (gameNow() >= (mon.eleOverrideEnd || 0)) { mon.eleOverride = null; return null; }
   return mon.eleOverride;
 }
 // 怪物當下的屬性（吃過覆寫）。UI 與訊息要顯示屬性時走這支
@@ -97,9 +97,9 @@ function getElementMultiplierVsMonster(atkElement, monDef, mon) {
      **攻擊屬性**與**怪物實體**的地方；燒掉網子是副作用，所以只在真的是火屬性時發生。 */
   // 祈禱文（大主教）聖屬性、毒耐性弱化（十字斬首者）毒屬性：耐性下降
   const ec = mon && mon.eleCut && mon.eleCut[atkElement];
-  if (ec && Date.now() < ec.end) m *= 1 + ec.pct / 100;
+  if (ec && gameNow() < ec.end) m *= 1 + ec.pct / 100;
   if (mon && mon.webUntil && atkElement === 'fire') {
-    if (Date.now() < mon.webUntil) {
+    if (gameNow() < mon.webUntil) {
       mon.webUntil = 0;
       if (mon.debuffFlee) { delete mon.debuffFlee; delete mon.debuffFleeEnd; }
       if (typeof logMsg === 'function' && monDef) logMsg(`🔥 ${monDef.name} 身上的蜘蛛網被燒掉了！（這一擊傷害加倍）`);

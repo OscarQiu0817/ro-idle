@@ -276,6 +276,8 @@ export function createWorldChat(options) {
     get status() { return status; },
     get online() { return online; },
     get me() { return session && { playerId: session.playerId, playerName: session.playerName }; },
+    /** 聊天 session token（裝備分享 POST /share/equip 用）；還沒進聊天室是 null */
+    get sessionToken() { return session && Date.now() < session.expiresAt ? session.token : null; },
   };
 }
 

@@ -235,7 +235,7 @@ function readSlotSummary(i) {
 }
 function relTimeText(t) {
   if (!t) return '—';
-  const sec = Math.max(0, (Date.now() - t) / 1000);
+  const sec = Math.max(0, (gameNow() - t) / 1000);
   const rel = sec < 60 ? '剛剛' : sec < 3600 ? `${Math.floor(sec / 60)} 分鐘前`
     : sec < 86400 ? `${Math.floor(sec / 3600)} 小時前` : `${Math.floor(sec / 86400)} 天前`;
   const d = new Date(t);
@@ -751,7 +751,7 @@ function renderAllySprites() {
         const nm = sk ? skillDisplayName(sk) : c.skillId;
         const nameEl = castEl.querySelector('.ally-cast-name');
         if (nameEl.textContent !== nm) nameEl.textContent = nm;
-        const pct = Math.min(100, Math.max(0, (Date.now() - c.startAt) / Math.max(1, c.endAt - c.startAt) * 100));
+        const pct = Math.min(100, Math.max(0, (gameNow() - c.startAt) / Math.max(1, c.endAt - c.startAt) * 100));
         castEl.querySelector('i').style.width = pct.toFixed(0) + '%';
       }
     }
@@ -794,7 +794,7 @@ function syncAllyDoll(i, ally, fig) {
     doll.parts = parts;
     doll.act = '';
     doll.once = 0;
-    doll.t0 = Date.now();
+    doll.t0 = gameNow();
     layoutPaperdoll(canvas, parts, ALLY_CHAR_H, 16);
     canvas.style.display = '';
     canvas._plFrame = -1;
@@ -809,7 +809,7 @@ function syncAllyDoll(i, ally, fig) {
   else if (fieldSide && paperdollFrameCount(parts[0], 'ready_s')) doll.rest = 'ready_s';
   else if (fieldSide && paperdollFrameCount(parts[0], 'idle_s')) doll.rest = 'idle_s';
   else doll.rest = 'idle';
-  if (doll.once && (Date.now() - doll.t0) < doll.once) return;
+  if (doll.once && (gameNow() - doll.t0) < doll.once) return;
   doll.once = 0;
   doll.atkFrom = 0;
   doll.atkDelay = 0;
@@ -820,7 +820,7 @@ function syncAllyDoll(i, ally, fig) {
     if (n) {
       const swing = paperdollSwingTiming(act, n, ally.attackInterval);
       doll.act = act;
-      doll.t0 = Date.now();
+      doll.t0 = gameNow();
       doll.atkFrom = swing.from;
       doll.atkDelay = swing.delay;
       doll.once = swing.once;
@@ -830,7 +830,7 @@ function syncAllyDoll(i, ally, fig) {
   }
   if (doll.act !== doll.rest) {
     doll.act = doll.rest;
-    doll.t0 = Date.now();
+    doll.t0 = gameNow();
     canvas._plFrame = -1;
   }
 }
@@ -846,12 +846,12 @@ function drawAllyDolls() {
     const doll = allyDolls[i];
     const canvas = document.querySelector('#ally-sprite-' + i + ' .ally-paper');
     if (!doll || !doll.parts || !canvas || canvas.style.display === 'none') continue;
-    const swinging = doll.once > 0 && doll.atkDelay > 0 && (Date.now() - doll.t0) < doll.once;
+    const swinging = doll.once > 0 && doll.atkDelay > 0 && (gameNow() - doll.t0) < doll.once;
     const act = swinging ? (doll.act || 'attack') : (doll.rest || 'idle');
     const parts = doll.parts;
     const nFrames = paperdollFrameCount(parts[0], act) || 1;
     const delay = swinging ? doll.atkDelay : ((window.PAPERDOLL.delay && window.PAPERDOLL.delay[act]) || 100);
-    const n0 = ((Date.now() - doll.t0) / delay) | 0;
+    const n0 = ((gameNow() - doll.t0) / delay) | 0;
     const from = swinging ? (doll.atkFrom || 0) : 0;
     const n = swinging ? Math.min(from + n0, nFrames - 1) : (n0 % nFrames);
     if (!paperdollFrame(parts[0], act, n)) continue;
@@ -1425,7 +1425,7 @@ function buffChipLabel(group) {
 function pdebuffChipRemain(key) {
   const b = state.pdebuff && state.pdebuff[key];
   if (!b) return 0;
-  return Math.max(0, Math.ceil((b.until - Date.now()) / 1000));
+  return Math.max(0, Math.ceil((b.until - gameNow()) / 1000));
 }
 function pdebuffChipLabel(key) {
   return (PLAYER_DEBUFF_META[key] && PLAYER_DEBUFF_META[key].name) || key;
@@ -1505,7 +1505,7 @@ function updateBuffCountdown() {
     const remain = buffChipRemain(g);
     return key + ':' + remain + ':' + g.map(b => b.type).join(',');
   }).join('|') + '|D:' + debKeys.map(k => k + ':' + pdebuffChipRemain(k)).join(',')
-    + '|A:' + ailKeys.map(t => t + ':' + Math.ceil((state.playerAil[t] - Date.now()) / 1000)).join(',') + '|S:' + spirits;
+    + '|A:' + ailKeys.map(t => t + ':' + Math.ceil((state.playerAil[t] - gameNow()) / 1000)).join(',') + '|S:' + spirits;
   if (el.dataset.sig === sig) return;
   el.dataset.sig = sig;
   let html = groups.map(g => {
@@ -1526,7 +1526,7 @@ function updateBuffCountdown() {
   const esc = t => t.replace(/&/g, '＆').replace(/"/g, '＂').replace(/</g, '＜');
   html = ailKeys.map(t => {
     const a = PLAYER_AILMENTS[t];
-    const sec = Math.max(0, Math.ceil((state.playerAil[t] - Date.now()) / 1000));
+    const sec = Math.max(0, Math.ceil((state.playerAil[t] - gameNow()) / 1000));
     return `<button type="button" class="buff-chip ailment" data-key="a:${t}" data-tip="${esc(a.name)}（剩 ${sec} 秒）" onclick="openBuffTip(this, true)" onmouseenter="openBuffTip(this, false)" onmouseleave="leaveBuffTip()">${a.icon}<span class="buff-chip-t">${sec}</span></button>`;
   }).join('') + html;
   if (spirits >= 0) {
@@ -2632,7 +2632,7 @@ function playSfx(url, minGapMs) {
   const owner = typeof allyOwnerState === 'function' ? allyOwnerState() : state;
   if (owner && owner.muted) return;
   if (typeof _allyActing !== 'undefined' && _allyActing && allySfxVolume() <= 0) return;
-  const now = Date.now();
+  const now = gameNow();
   if (minGapMs && now - (_sfxLastPlayed[url] || 0) < minGapMs) return;
   _sfxLastPlayed[url] = now;
 
@@ -2858,7 +2858,7 @@ const _monSlotRects = new Map();
 function rememberMonSlot(id, slot) {
   if (!slot) return;
   const r = slot.getBoundingClientRect();
-  if (r.width || r.height) _monSlotRects.set(String(id), { rect: r, at: Date.now() });
+  if (r.width || r.height) _monSlotRects.set(String(id), { rect: r, at: gameNow() });
   if (_monSlotRects.size > 40) _monSlotRects.delete(_monSlotRects.keys().next().value);
 }
 function monSlotAnchor(id) {
@@ -2866,7 +2866,7 @@ function monSlotAnchor(id) {
   const slot = document.getElementById('monster-slot-' + id);
   if (slot) return slot;
   const c = _monSlotRects.get(String(id));
-  if (!c || Date.now() - c.at > 3000) return null;
+  if (!c || gameNow() - c.at > 3000) return null;
   return { getBoundingClientRect: () => c.rect, ghost: true };
 }
 function showDamageFloatAt(monsterInstanceId, dmg, type, element) {
@@ -3058,7 +3058,7 @@ function showDamageFloat(dmg, type, element) {
     } else {
       el.style.left = (rect.left + rect.width * 0.55 + offsetX) + 'px';
       el.style.top = (rect.top + rect.height * 0.28) + 'px';
-      _lastFloatAnchor = { left: parseFloat(el.style.left), top: parseFloat(el.style.top), at: Date.now() };
+      _lastFloatAnchor = { left: parseFloat(el.style.left), top: parseFloat(el.style.top), at: gameNow() };
     }
     appendFloatLater(el, _floatDelayMs % FLOAT_STAGGER_SLOTS);
     _floatDelayMs++;
@@ -3261,7 +3261,7 @@ function mobAnimPlay(img, act, force) {
   }
   if (!force && img._maAct === act) return;
   img._maAct = act;
-  img._maT0 = Date.now();
+  img._maT0 = gameNow();
   img._maFrame = -1;
 }
 function mobAnimDraw(img, d, idx) {
@@ -3273,7 +3273,7 @@ function mobAnimDraw(img, d, idx) {
   img.style.backgroundPosition = (-(col * cw)).toFixed(1) + 'px ' + (-(row * ch)).toFixed(1) + 'px';
 }
 function mobAnimTickSprites() {
-  const now = Date.now();
+  const now = gameNow();
   document.querySelectorAll('.monster-slot img').forEach(img => {
     const d = img._maDef;
     if (!d) return;
@@ -3379,7 +3379,7 @@ function bfRefitCells() {
 const bfBg = { x: 0, y: 0 };
 /* 引擎有沒有在讓玩家走（走向目標或漫遊），看 playerMoveBy 留下的時間戳 */
 function bfPlayerWalking() {
-  return !!state && Date.now() - (state._walkAt || 0) < 250;
+  return !!state && gameNow() - (state._walkAt || 0) < 250;
 }
 /* 朝下走（使用者 2026-11-22）：往下（畫面 y 增加）為主就播正面走路 walk，其餘照舊側面 walk_s。朝上之後再做 */
 function walkFacesDown(ang) {
@@ -3426,7 +3426,7 @@ function bfScrollBackground() {
   const scene = document.getElementById('battle-scene');
   if (!el || !scene || !state) return;
   const ex = state.worldX || 0, ey = state.worldY || 0;
-  const w = bfLerp(bfWorldIp, ex, ey, Date.now(), 30);
+  const w = bfLerp(bfWorldIp, ex, ey, gameNow(), 30);
   bfWorldLag = { x: ex - w.x, y: ey - w.y };
   const wx = w.x, wy = w.y;
   if (!bfWorldSeen) bfWorldSeen = { x: wx, y: wy };
@@ -3448,7 +3448,7 @@ let bfAllyLast = 0;
 function layoutAllySprites(faceRight) {
   bfAllyFaceRight = !!faceRight;
   const sign = faceRight ? 1 : -1;
-  const now = Date.now();
+  const now = gameNow();
   const dt = bfAllyLast ? Math.min(0.12, (now - bfAllyLast) / 1000) : 0;
   bfAllyLast = now;
   const list = (state && state.allies) || [];
@@ -3479,7 +3479,7 @@ function layoutAllySprites(faceRight) {
    圓變成橢圓、扇形和直線照點換算。 */
 function bossZonesSvg(casts) {
   if (!casts.length) return '';
-  const now = Date.now();
+  const now = gameNow();
   const P = (x, y) => [bfPlayer.x + (x + bfWorldLag.x) * BF_CELL_X, bfPlayer.y + (y + bfWorldLag.y) * BF_CELL_Y];
   const pt = (x, y) => P(x, y).map(v => v.toFixed(2)).join(',');
   const ell = (z, r) => { const [cx, cy] = P(z.x, z.y); return { cx, cy, rx: r * BF_CELL_X, ry: r * BF_CELL_Y }; };
@@ -3542,7 +3542,7 @@ function syncGroundUnits() {
   syncLiveEvents(scene, at);
   /* T24：場地魔法（暴風雪、隕石術、十字驅魔…）的範圍圈，半徑照 fieldRadius；
      中心存在 activeFieldEffects[].center，玩家走動時 engine 會一起平移 */
-  const fields = ownerFields(owners).filter(e => e.f.center && e.f.radius > 0 && Date.now() < e.f.endsAt);
+  const fields = ownerFields(owners).filter(e => e.f.center && e.f.radius > 0 && gameNow() < e.f.endsAt);
   // 詠唱中的場地魔法：開始詠唱就鎖定的落點（casting.ground），畫成閃爍的預告圈
   const casts = owners.filter(o => o.casting && o.casting.ground && !(o !== state && o._downed))
     .map(o => ({ f: { center: o.casting.ground, sk: SKILLS[o.casting.skillId] }, o: o === state ? null : o }))
@@ -3552,7 +3552,7 @@ function syncGroundUnits() {
   if (!units.length && !fields.length && !casts.length && !bossCasts.length && !hunt) { if (layer.innerHTML) { layer.innerHTML = ''; layer._html = ''; } return; }
   let html = bossZonesSvg(bossCasts);
   if (hunt && MONSTERS[hunt.defId]) {
-    const k = Math.min(1, (Date.now() - hunt.startAt) / Math.max(1, hunt.endAt - hunt.startAt));
+    const k = Math.min(1, (gameNow() - hunt.startAt) / Math.max(1, hunt.endAt - hunt.startAt));
     html += `<div class="bf-hunt">🗡️ 討伐 ${MONSTERS[hunt.defId].name} 中…<i style="width:${(k * 100).toFixed(1)}%"></i></div>`;
   }
   for (const e of casts) {
@@ -3626,7 +3626,7 @@ function syncCastBar(ps) {
   bar.style.bottom = 'auto';
   bar.style.top = (ps.offsetHeight - BATTLE_CHAR_H - 26) + 'px';
   bar.querySelector('.pcb-name').textContent = sk ? skillDisplayName(sk) : c.skillId;
-  const pct = Math.min(100, Math.max(0, (Date.now() - c.startAt) / Math.max(1, c.endAt - c.startAt) * 100));
+  const pct = Math.min(100, Math.max(0, (gameNow() - c.startAt) / Math.max(1, c.endAt - c.startAt) * 100));
   bar.querySelector('.pcb-track i').style.width = pct.toFixed(0) + '%';
 }
 /* 不夾在邊框：畫面外的東西就是在畫面外（off＝超出可見範圍，呼叫端隱藏） */
@@ -3703,7 +3703,7 @@ function layoutBattlefield() {
 }
 function layoutBattlefieldInner() {
   bfRefitCells();
-  const now = Date.now();
+  const now = gameNow();
   const dt = bfLast ? Math.min(0.12, (now - bfLast) / 1000) : 0;
   bfLast = now;
   const ps = document.getElementById('player-sprite');
@@ -3973,7 +3973,7 @@ function syncPaperdoll(img, parts, moving) {
     _pd.act = '';
     _pd.once = 0;
     _pd.frame = -1;
-    _pd.t0 = Date.now();
+    _pd.t0 = gameNow();
     layoutPaperdoll(canvas, parts);
     if (typeof animCanvas !== 'undefined' && animCanvas) animCanvas.style.display = 'none';
     img.style.display = 'none';
@@ -3982,7 +3982,7 @@ function syncPaperdoll(img, parts, moving) {
     if (!mobAnimTimer) mobAnimTimer = setInterval(mobAnimTick, 33);
   }
   // 要走路時立刻中斷揮擊：傷害在揮擊開頭就結算，目標常在揮擊途中已經死了（docs/GAMEPLAY_DIRECTION.md 待辦 T1）
-  if (_pd.once && !moving && (Date.now() - _pd.t0) < _pd.once) return;
+  if (_pd.once && !moving && (gameNow() - _pd.t0) < _pd.once) return;
   _pd.once = 0;
   _pd.atkFrom = 0;
   _pd.atkDelay = 0;
@@ -3994,7 +3994,7 @@ function syncPaperdoll(img, parts, moving) {
   else if (side && paperdollFrameCount(parts[0], act + '_s')) act += '_s';
   if (_pd.act !== act) {
     _pd.act = act;
-    _pd.t0 = Date.now();
+    _pd.t0 = gameNow();
     _pd.frame = -1;
   }
 }
@@ -4006,7 +4006,7 @@ function drawPaperdoll() {
   const nFrames = paperdollFrameCount(parts[0], act) || 1;
   const swinging = _pd.once > 0 && _pd.atkDelay > 0;
   const delay = swinging ? _pd.atkDelay : ((window.PAPERDOLL.delay && window.PAPERDOLL.delay[act]) || 100);
-  const n0 = ((Date.now() - _pd.t0) / delay) | 0;
+  const n0 = ((gameNow() - _pd.t0) / delay) | 0;
   const from = swinging ? (_pd.atkFrom || 0) : 0;
   const n = _pd.once ? Math.min(from + n0, nFrames - 1) : (n0 % nFrames);
   if (!paperdollFrame(parts[0], act, n)) return;
@@ -4044,7 +4044,7 @@ function playPlayerSheet(img, act) {
   if (!d.actions[act] || img._plAct === act) return;
   img._plOnce = 0;
   img._plAct = act;
-  img._plT0 = Date.now();
+  img._plT0 = gameNow();
   img._plFrame = -1;
 }
 /* T1：給引擎的揮擊長度＝動畫播完的時間點，算法跟 playPlayerSheetAttack 相同 */
@@ -4066,7 +4066,7 @@ function playPlayerSheetAttack(intervalMs) {
     if (!n) return false;
     const swing = paperdollSwingTiming(act, n, intervalMs || state.attackInterval);
     _pd.act = act;
-    _pd.t0 = Date.now();
+    _pd.t0 = gameNow();
     _pd.frame = -1;
     _pd.atkFrom = swing.from;
     _pd.atkDelay = swing.delay;
@@ -4083,7 +4083,7 @@ function playPlayerSheetAttack(intervalMs) {
   if (!act) return false;
   const a = d.actions[act];
   img._plAct = act;
-  img._plT0 = Date.now();
+  img._plT0 = gameNow();
   img._plFrame = -1;
   img._plOnce = a.frames * (a.delay || 100);
   return true;
@@ -4092,7 +4092,7 @@ function drawPlayerSheet(img) {
   const d = bfPl && bfPl.d;
   const a = d && d.actions[img._plAct];
   if (!a) return;
-  const n0 = ((Date.now() - img._plT0) / a.delay) | 0;
+  const n0 = ((gameNow() - img._plT0) / a.delay) | 0;
   const n = img._plOnce ? Math.min(n0, a.frames - 1) : (n0 % a.frames);
   const idx = a.start + n;
   if (img._plFrame === idx) return;
@@ -4186,7 +4186,7 @@ function showCritEffect(dmgText, targetEl) {
   const step = _floatDelayMs % 5;
   wrap.style.left = (cx + (Math.random() - 0.5) * CRIT_JITTER_X) + 'px';
   wrap.style.top = cy + 'px';
-  _lastFloatAnchor = { left: parseFloat(wrap.style.left), top: parseFloat(wrap.style.top), at: Date.now() };
+  _lastFloatAnchor = { left: parseFloat(wrap.style.left), top: parseFloat(wrap.style.top), at: gameNow() };
   _floatDelayMs++;
   wrap._resetTimer = setTimeout(() => { _floatDelayMs = 0; }, 200);
 
@@ -4401,10 +4401,10 @@ function refreshMapTravelBox() {
   if (el._html !== html) { el.outerHTML = html; const n = document.getElementById('map-travel-box'); if (n) n._html = html; }
 }
 function refreshMapYieldBox() {
-  if (Date.now() - _yieldBoxAt < 10000) return;
+  if (gameNow() - _yieldBoxAt < 10000) return;
   const el = document.getElementById('map-yield-box');
   if (!el || !el.offsetParent) return;
-  _yieldBoxAt = Date.now();
+  _yieldBoxAt = gameNow();
   el.outerHTML = renderMapYieldBox();
 }
 
@@ -4856,7 +4856,7 @@ function renderPetsTab() {
 }
 function renderAttendanceCard() {
   if (typeof ATTENDANCE_REWARDS === 'undefined' || !ATTENDANCE_REWARDS.length || !state) return '';
-  const day = Math.floor((Date.now() + 8 * 3600 * 1000) / 86400000);
+  const day = Math.floor((gameNow() + 8 * 3600 * 1000) / 86400000);
   const at = state.attendance || { day: 0, n: 0 };
   const len = ATTENDANCE_REWARDS.length;
   const nextIdx = at.n % len;
@@ -6100,7 +6100,7 @@ function autoSkillTiming(sk, lv) {
 function updateAutoSkillLive() {
   const box = document.getElementById('ab-cast-status');
   if (!box) return;
-  const now = Date.now();
+  const now = gameNow();
   const o = abOwner();
   const c = o.casting;
   let label = '待命', pct = 0, kind = 'idle';
@@ -6212,7 +6212,7 @@ function bossChallengeBox(map, mini, mvp) {
   const h = state.bossHunt;
   if (h) {
     const hd = MONSTERS[h.defId];
-    head += `<div class="boss-ch-live hunt">🗡️ 討伐中：<b>${shopEsc(hd.name)}</b>　剩 <span id="boss-hunt-left">${fmtMs(Math.max(0, h.endAt - Date.now()))}</span>
+    head += `<div class="boss-ch-live hunt">🗡️ 討伐中：<b>${shopEsc(hd.name)}</b>　剩 <span id="boss-hunt-left">${fmtMs(Math.max(0, h.endAt - gameNow()))}</span>
       <span class="boss-ch-sub">（用最佳擊殺紀錄結算，時間到拿經驗與掉落；換圖、趕路會中斷）</span></div>`;
   }
   const hp = state.bossHuntPaused;
@@ -6220,7 +6220,7 @@ function bossChallengeBox(map, mini, mvp) {
       <span class="boss-ch-sub">（打贏同一隻就直接完成討伐；其他情況挑戰結束、還在這張圖就接著討伐）</span></div>`;
   if (c) {
     const def = MONSTERS[c.defId];
-    const left = Math.max(0, c.limitMs - (Date.now() - c.startAt));
+    const left = Math.max(0, c.limitMs - (gameNow() - c.startAt));
     const boss = (state.monsters || []).find(m => m.id === c.monId);
     const hpPct = boss ? Math.max(0, boss.hp / boss.maxHp * 100) : 0;
     head += `<div class="boss-ch-live">⚔️ 挑戰中：<b>${shopEsc(def.name)}</b>　剩 <span id="boss-ch-left">${fmtMs(left)}</span>　王 HP <span id="boss-ch-hp">${hpPct.toFixed(1)}%</span>
@@ -6263,11 +6263,11 @@ function refreshBossChallengeBox() {
     return;
   }
   const hl = document.getElementById('boss-hunt-left');
-  if (h && hl) hl.textContent = fmtMs(Math.max(0, h.endAt - Date.now()));
+  if (h && hl) hl.textContent = fmtMs(Math.max(0, h.endAt - gameNow()));
   if (!c) return;
   const boss = (state.monsters || []).find(m => m.id === c.monId);
   const left = document.getElementById('boss-ch-left'), hp = document.getElementById('boss-ch-hp');
-  if (left) left.textContent = fmtMs(Math.max(0, c.limitMs - (Date.now() - c.startAt)));
+  if (left) left.textContent = fmtMs(Math.max(0, c.limitMs - (gameNow() - c.startAt)));
   if (hp) hp.textContent = (boss ? Math.max(0, boss.hp / boss.maxHp * 100) : 0).toFixed(1) + '%';
 }
 function doToggleMiniMode(checked) {
@@ -8178,8 +8178,29 @@ function equipSlotActionsHtml(slotKey) {
     ${maxSlots > cards.length ? `<button type="button" class="btn-small ghost" onclick="equipSlotActionCards('${slotKey}')">插卡</button>` : ''}
     ${cards.length ? `<button type="button" class="btn-small ghost danger" onclick="equipSlotActionRemoveCard('${slotKey}')">取出卡片</button>` : ''}
     <button type="button" class="btn-small ghost" onclick="equipSlotActionRefine('${slotKey}')">精煉</button>
+    ${typeof cloudConf === 'function' && cloudConf() ? `<button type="button" class="btn-small ghost" onclick="closeEquipSlotPanel();shareEquipToChat('${slotKey}')">分享到世界頻道</button>` : ''}
   </div>`;
 }
+
+/* 世界頻道的裝備分享（T21，chat/game-world-chat.js 呼叫）。item = { item, refine, cards }，由雲端從存檔讀出 */
+function sharedItemLabel(it) {
+  if (!it || !ITEMS[it.item]) return '［未知裝備］';
+  const cards = (it.cards || []).length;
+  return `［${it.refine > 0 ? '+' + it.refine + ' ' : ''}${getItemDisplayName(it.item)}${cards ? ` ◆${cards}` : ''}］`;
+}
+function showSharedItem(it, anchor) {
+  const tt = document.getElementById('ro-equip-tooltip');
+  if (!tt || !it || !ITEMS[it.item]) return;
+  equipSlotTipPinned = true;
+  bagTipPinned = false;
+  tt.innerHTML = itemTooltipHtml(it.item, { refine: it.refine || 0, cards: it.cards || [], maxSlots: ITEMS[it.item].slots || 0 })
+    + `<div class="tt-note">玩家分享（雲端存檔裡的真實資料）</div>`
+    + `<div class="tt-actions"><button type="button" class="btn-small" onclick="closeEquipSlotPanel()">關閉</button></div>`;
+  placeEquipTooltip(tt, anchor);
+  tt.classList.add('interactive');
+}
+window.sharedItemLabel = sharedItemLabel;
+window.showSharedItem = showSharedItem;
 
 function openEquipSlotPanel(event, slotKey) {
   if (event) { event.stopPropagation(); event.preventDefault(); }
@@ -8628,7 +8649,7 @@ function renderInventoryTab() {
       const itemNames = cfg.items.length
         ? cfg.items.map(id => ITEMS[id] ? ITEMS[id].name : id).join('、')
         : '尚未選擇';
-      const readyIn = Math.max(0, Math.ceil(((state.vendingReadyAt || 0) - Date.now()) / 1000));
+      const readyIn = Math.max(0, Math.ceil(((state.vendingReadyAt || 0) - gameNow()) / 1000));
       vendingHtml = `<div class="vending-panel">
         <h3 class="panel-title">🏪 露天商店</h3>
         <div class="vending-info">已選擇：${itemNames}${readyIn > 0 ? `（下次販售倒數 ${readyIn}s）` : ''}</div>
@@ -10025,7 +10046,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     stopLoop();
     if (typeof stampPlayedClocks === 'function') stampPlayedClocks();
-    else state.lastActiveAt = Date.now();
+    else state.lastActiveAt = gameNow();
     saveGame();
   } else if (!loopRunning()) {
     /* 雲端存檔（2026-11-09）：登入時先確認還是由這台同步，確認了才結算。
@@ -10045,11 +10066,11 @@ function resumeFromHidden() {
        不重設的話 gameTick 會看到「距離上次攻擊 4.9 秒」，一口氣把那些刀補完，
        正是要修掉的爆衝畫面。 */
     if (!off) {
-      state.lastAttackTime = Date.now();
+      state.lastAttackTime = gameNow();
       state.attackAccumulator = 0;
-      state.lastMonsterAttackTime = Date.now();
-      (state.monsters || []).forEach(m => { m.lastAttackTime = Date.now(); });
-      state._lastSlowTick = Date.now();
+      state.lastMonsterAttackTime = gameNow();
+      (state.monsters || []).forEach(m => { m.lastAttackTime = gameNow(); });
+      state._lastSlowTick = gameNow();
     }
     startLoop();
     deliverOfflineResult(off);
@@ -10551,7 +10572,7 @@ function renderVendingWindowInner() {
   const sellMult = (sk && sk.sellMultiplier) || 10;
   const cdSec = (sk && sk.internalCooldown) || 60;
   const picked = vendingList();
-  const readyIn = Math.max(0, Math.ceil(((state.vendingReadyAt || 0) - Date.now()) / 1000));
+  const readyIn = Math.max(0, Math.ceil(((state.vendingReadyAt || 0) - gameNow()) / 1000));
 
   /* 左邊：背包裡賣得掉、而且還沒上架的。
      個體裝備（精煉過／插過卡）一律不列——那一件被賣掉等於連卡帶精煉一起消失。 */
@@ -11334,7 +11355,7 @@ function renderAutoSellWindowInner() {
   if (!body || !state) return;
   if (!state.autoSellConfig) state.autoSellConfig = { enabled: false, items: [] };
   const cfg = state.autoSellConfig;
-  const readyIn = Math.max(0, Math.ceil(((state.autoSellReadyAt || 0) - Date.now()) / 1000));
+  const readyIn = Math.max(0, Math.ceil(((state.autoSellReadyAt || 0) - gameNow()) / 1000));
 
   // 左邊：背包裡可賣、而且**不在**自動賣清單的道具（還留著）
   const all = state.inventory.filter(r => !r.instanceId && ITEMS[r.item] && (ITEMS[r.item].sell || 0) > 0);
@@ -11854,7 +11875,7 @@ function falconFrameStyle(act, t, key) {
 function syncFalcons(faceRight) {
   const scene = document.getElementById('battle-scene');
   if (!scene || !state) return;
-  const now = Date.now();
+  const now = gameNow();
   const W = scene.clientWidth, H = scene.clientHeight;   // 偏移用像素算，畫面高度不同（手機 280px）時位置才一致
   const members = [{ k: 'p', m: state, pos: bfPlayer }];
   (state.allies || []).forEach((a, i) => { if (a && !a._downed && allyOnThisMap(a) && bfAllyPos[i]) members.push({ k: 'a' + i, m: a, pos: bfAllyPos[i] }); });
@@ -11919,7 +11940,7 @@ function syncPet(faceRight, playerWalking) {
   const pname = (rec && rec.name) || ((typeof PETS_BY_ID !== 'undefined' && PETS_BY_ID[ps.active]) || def).name;
   const nameEl = el.lastChild;
   if (nameEl.textContent !== pname) nameEl.textContent = pname;
-  const now = Date.now();
+  const now = gameNow();
   const dt = bfPet.last ? Math.min(0.12, (now - bfPet.last) / 1000) : 0;
   bfPet.last = now;
   const side = faceRight ? 1 : -1;
@@ -11973,7 +11994,7 @@ function vfoeDollDraw(canvas, mon, moved, arrived) {
   const n = paperdollFrameCount(parts[0], act) || 1;
   const delay = attacking ? Math.max(60, (d.atkInterval || 1.5) * 1000 / n)
     : ((window.PAPERDOLL.delay && window.PAPERDOLL.delay[act]) || 100);
-  const frame = Math.floor(Date.now() / delay) % n;
+  const frame = Math.floor(gameNow() / delay) % n;
   const rel = mon.bx - bfPlayer.x;
   if (Math.abs(rel) > 2 || canvas._faceRight == null) canvas._faceRight = rel < 0;   // 玩家在左邊就朝左
   const faceRight = canvas._faceRight;
@@ -12137,7 +12158,7 @@ function syncDojoHud() {
   if (!d) { if (el) el.remove(); closeDojoIntro(); return; }
   if (!el) { el = document.createElement('div'); el.id = 'bf-dojo-hud'; el.className = 'bf-gmt-hud'; bfTopStack(scene).appendChild(el); }
   const t = dojoTier(d.tier);
-  const down = !(state.hp > 0) && d.downAt ? `　💀 倒下 ${Math.floor((Date.now() - d.downAt) / 1000)} 秒（${DOJO_REVIVE_WAIT_MS / 1000} 秒後隊友扶你）` : '';
+  const down = !(state.hp > 0) && d.downAt ? `　💀 倒下 ${Math.floor((gameNow() - d.downAt) / 1000)} 秒（${DOJO_REVIVE_WAIT_MS / 1000} 秒後隊友扶你）` : '';
   /* 館主 NPC 拿掉（使用者 2026-11-18）：關卡之間 HUD 上直接一顆「挑戰」，先看王的介紹再開打 */
   const go = d.phase === 'talk'
     ? `<button class="bf-hud-btn dojo-go" ${state.hp > 0 ? '' : 'disabled'} onclick="event.stopPropagation();openDojoIntro()">⚔️ 挑戰第 ${d.floor + 1} 關</button>` : '';
@@ -12145,7 +12166,7 @@ function syncDojoHud() {
   const html = `<span>🥋 ${t.name}　${Math.max(1, d.floor)}／${DOJO_FLOORS} 關　<span class="dojo-clock"></span></span>${go}
     <button class="bf-hud-btn" onclick="event.stopPropagation();if(confirm('確定放棄？打完的關獎勵已經發了。'))dojoAbandon()">放棄</button>`;
   if (el._html !== html) { el.innerHTML = html; el._html = html; el._clock = el.querySelector('.dojo-clock'); }
-  const clock = fmtMs(Math.max(0, Date.now() - d.startAt)) + down;
+  const clock = fmtMs(Math.max(0, gameNow() - d.startAt)) + down;
   if (el._clock.textContent !== clock) el._clock.textContent = clock;
   if (d.phase !== 'talk') closeDojoIntro();
 }
@@ -12247,7 +12268,7 @@ function syncGvgHud() {
   if (!g) { if (el) el.remove(); return; }
   if (!el) { el = document.createElement('div'); el.id = 'bf-gvg-hud'; el.className = 'bf-gmt-hud'; bfTopStack(scene).appendChild(el); }
   const v = state.vDuel;
-  const phase = g.phase === 'defenders' ? `打倒城主隊伍${v ? '　剩 ' + fmtMs(Math.max(0, v.startAt + v.limitMs - Date.now())) : ''}`
+  const phase = g.phase === 'defenders' ? `打倒城主隊伍${v ? '　剩 ' + fmtMs(Math.max(0, v.startAt + v.limitMs - gameNow())) : ''}`
     : g.phase === 'emperium' ? '打破華麗金屬' : '';
   const html = `🏰 ${(gvgCastleDef(g.castleId) || {}).name || '攻城戰'}　${phase}
     <button class="bf-hud-btn" onclick="event.stopPropagation();if(confirm('確定離開城堡？'))gvgLeave()">離開</button>`;
@@ -12261,8 +12282,8 @@ function syncGmtHud() {
   const g = state && state.gmt;
   if (!g) { if (el) el.remove(); return; }
   if (!el) { el = document.createElement('div'); el.id = 'bf-gmt-hud'; el.className = 'bf-gmt-hud'; bfTopStack(scene).appendChild(el); }
-  const left = Math.max(0, g.endAt - Date.now());
-  const wait = g.nextAt && !state.vDuel ? `　下一輪 ${Math.max(0, Math.ceil((g.nextAt - Date.now()) / 1000))} 秒` : '';
+  const left = Math.max(0, g.endAt - gameNow());
+  const wait = g.nextAt && !state.vDuel ? `　下一輪 ${Math.max(0, Math.ceil((g.nextAt - gameNow()) / 1000))} 秒` : '';
   const html = `🏟️ 吉芬魔法大賽　第 ${Math.max(1, g.round)}／${GMT_ROUNDS} 輪　剩 ${fmtMs(left)}${wait}
     <button class="bf-hud-btn" onclick="event.stopPropagation();if(confirm('確定放棄？會照已打贏的輪數給硬幣。'))gmtAbandon()">放棄</button>`;
   if (el._html !== html) { el.innerHTML = html; el._html = html; }

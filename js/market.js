@@ -1,0 +1,210 @@
+/* 交易所（T12，伺服器 world-chat src/market.ts，說明見 world-chat docs/API.md）。
+   決定（使用者 2026-12-05）：鋅幣交易、成交收 5%、每帳號最多 10 筆、7 天沒賣出退回；雲端直接改存檔。
+   改存檔的動作（掛單、購買、取消、領取）：先暫停遊戲、上傳存檔，雲端改好回傳新存檔，
+   把這個角色的鋅幣／背包／個體換成雲端那份，再繼續遊戲（不用重新整理頁面）。 */
+const MARKET_FEE = 0.05;
+const market = { tab: 'browse', query: '', listings: [], mine: [], mail: { gold: 0, count: 0 }, msg: '', busy: false, sell: null };
+
+const MARKET_ERRORS = {
+  ACCOUNT_FLAGGED: '帳號沒有通過雲端存檔檢查，不能使用交易所。',
+  NOT_FOUND: '找不到這筆（可能已經賣掉或下架）。',
+  EQUIPPED: '穿在身上的裝備不能掛單。',
+  OWN_LISTING: '不能買自己的東西。',
+  NOT_ENOUGH_GOLD: '鋅幣不夠。',
+  TOO_MANY_LISTINGS: '同時最多掛 10 筆。',
+  VERSION_CONFLICT: '存檔版本不同步，請稍後再試。',
+  OTHER_DEVICE: '已經在其他裝置登入。',
+};
+const marketErr = code => MARKET_ERRORS[code] || cloudErr(code);
+
+function openMarketModal() {
+  const m = document.getElementById('market-modal');
+  if (!m) return;
+  market.msg = '';
+  m.classList.remove('hidden');
+  if (!cloudConf()) { market.msg = '交易所要先登入雲端存檔（☰ → 雲端存檔）。'; renderMarket(); return; }
+  marketTab(market.tab);
+}
+function closeMarketModal() {
+  const m = document.getElementById('market-modal');
+  if (m) m.classList.add('hidden');
+}
+function marketTab(tab) {
+  market.tab = tab; market.msg = '';
+  if (tab === 'browse') marketBrowse();
+  else if (tab === 'mine') marketMine();
+  else renderMarket();
+}
+
+function marketItemLabel(item, detail, qty) {
+  const d = detail || {};
+  const name = typeof getItemDisplayName === 'function' && ITEMS[item] ? getItemDisplayName(item) : item;
+  const ref = d.refine > 0 ? `+${d.refine} ` : '';
+  const cards = (d.cards || []).length ? `（🃏${d.cards.map(id => CARDS[id] ? CARDS[id].name : id).join('、')}）` : '';
+  return `${ref}${name}${cards}${qty > 1 ? ` ×${qty.toLocaleString()}` : ''}`;
+}
+/* 名稱搜尋 → 道具 id（伺服器沒有道具名稱，最多 50 個） */
+function marketQueryIds(q) {
+  q = q.trim().toLowerCase();
+  if (!q) return null;
+  return Object.keys(ITEMS).filter(id => {
+    const n = (ITEMS[id].name || '').toLowerCase();
+    return n.includes(q) || id === q;
+  }).slice(0, 50);
+}
+
+async function marketBrowse() {
+  const ids = marketQueryIds(market.query);
+  if (ids && !ids.length) { market.listings = []; market.msg = '沒有符合的道具。'; renderMarket(); return; }
+  market.busy = true; renderMarket();
+  try {
+    const r = await cloudPost('/market/browse', ids ? { items: ids } : {});
+    if (r.status === 200) market.listings = r.data.listings || [];
+    else market.msg = marketErr(r.data.error);
+  } catch (e) { market.msg = cloudErr(); }
+  market.busy = false; renderMarket();
+}
+async function marketMine() {
+  const c = cloudConf();
+  if (!c) return;
+  market.busy = true; renderMarket();
+  try {
+    const r = await cloudPost('/market/mine', { token: c.token });
+    if (r.status === 200) { market.mine = r.data.listings || []; market.mail = r.data.mail || { gold: 0, count: 0 }; }
+    else market.msg = marketErr(r.data.error);
+  } catch (e) { market.msg = cloudErr(); }
+  market.busy = false; renderMarket();
+}
+
+/* 改存檔的共同流程：暫停 → 上傳 → 呼叫 → 換上雲端改好的角色資料 → 繼續 */
+async function marketAct(path, body, doneMsg) {
+  const c = cloudConf();
+  if (!c || !state) return null;
+  if (market.busy) return null;
+  market.busy = true; market.msg = ''; renderMarket();
+  const wasRunning = typeof loopRunning === 'function' && loopRunning();
+  if (wasRunning) stopLoop();
+  let result = null;
+  try {
+    for (let i = 0; i < 20 && cloud.busy; i++) await new Promise(r => setTimeout(r, 250));
+    if (!(await cloudUpload())) { market.msg = cloud.msg || '上傳存檔失敗。'; return null; }
+    const conf = cloudConf();
+    const r = await cloudPost(path, Object.assign({ token: conf.token, baseVersion: conf.version || 0, slot: Number(currentSlot) }, body));
+    if (r.status !== 200) { market.msg = marketErr(r.data.error); return null; }
+    if (r.data.save) marketApplySave(r.data.save);
+    market.msg = typeof doneMsg === 'function' ? doneMsg(r.data) : doneMsg;
+    result = r.data;
+  } catch (e) {
+    market.msg = cloudErr();
+  } finally {
+    if (wasRunning && !loopRunning()) startLoop();
+    market.busy = false;
+    if (typeof renderAll === 'function') renderAll();
+    renderMarket();
+  }
+  return result;
+}
+/* 雲端只改了這個角色的鋅幣、背包、個體：換上去、存檔，版本跟雲端對齊 */
+function marketApplySave(save) {
+  const data = JSON.parse(save.data);
+  const s = data.slots && data.slots[String(currentSlot)];
+  if (!s) return;
+  state.gold = s.gold;
+  state.inventory = s.inventory || [];
+  state.instances = s.instances || {};
+  if (typeof recomputeDerived === 'function') recomputeDerived(true);
+  saveGame();
+  const c = cloudConf();
+  Object.assign(c, { version: save.version, lastSyncAt: Date.now(), lastHash: cloudHash(JSON.stringify(buildFullBackup())) });
+  cloudSetConf(c);
+}
+
+function marketBuy(id) {
+  const l = market.listings.find(x => x.id === id);
+  if (!l) return;
+  if (!confirm(`用 ${l.price.toLocaleString()} 鋅幣購買 ${marketItemLabel(l.item, l.detail, l.qty)}？`)) return;
+  marketAct('/market/buy', { id }, '購買成功，已放進背包。').then(r => { if (r) marketBrowse(); });
+}
+function marketCancel(id) {
+  if (!confirm('下架這筆？道具會退回背包。')) return;
+  marketAct('/market/cancel', { id }, '已下架，道具退回背包。').then(r => { if (r) marketMine(); });
+}
+function marketCollect() {
+  marketAct('/market/collect', {}, d => d.gold || d.returned
+    ? `領到 ${(d.gold || 0).toLocaleString()} 鋅幣${d.returned ? `、退回 ${d.returned} 件過期道具` : ''}。` : '沒有可以領的。')
+    .then(r => { if (r) marketMine(); });
+}
+function marketSellPick(key) {
+  const row = (state.inventory || [])[Number(key)];
+  if (!row) return;
+  market.sell = { item: row.item, instanceId: row.instanceId || null, max: row.qty, qty: row.instanceId ? 1 : row.qty, price: '' };
+  renderMarket();
+}
+function marketSellSubmit() {
+  const s = market.sell;
+  if (!s) return;
+  const qty = Math.floor(Number(document.getElementById('market-sell-qty').value) || 0);
+  const price = Math.floor(Number(document.getElementById('market-sell-price').value) || 0);
+  if (qty < 1 || qty > s.max) { market.msg = `數量要在 1～${s.max}。`; renderMarket(); return; }
+  if (price < 1) { market.msg = '請輸入價格。'; renderMarket(); return; }
+  const inst = s.instanceId && state.instances ? state.instances[s.instanceId] : null;
+  const label = marketItemLabel(s.item, inst, qty);
+  if (!confirm(`掛單：${label}，價格 ${price.toLocaleString()} 鋅幣（賣出後實拿 ${Math.floor(price * (1 - MARKET_FEE)).toLocaleString()}）？\n掛單後道具交給交易所保管，7 天沒賣出可以領回。`)) return;
+  marketAct('/market/sell', { item: s.item, instanceId: s.instanceId, qty, price }, '已掛單。').then(r => { if (r) { market.sell = null; marketTab('mine'); } });
+}
+
+function renderMarket() {
+  const el = document.getElementById('market-modal-body');
+  if (!el) return;
+  const esc = typeof shopEsc === 'function' ? shopEsc : (x => String(x));
+  const tabBtn = (k, t) => `<button class="btn-small ${market.tab === k ? '' : 'ghost'}" onclick="marketTab('${k}')">${t}</button>`;
+  let html = `<div class="cloud-btns market-tabs">${tabBtn('browse', '🔎 瀏覽')}${tabBtn('mine', '📋 我的掛單')}${tabBtn('sell', '💰 掛單')}</div>`;
+  if (cloudFlagged()) html += `<div class="cloud-msg">⚠ 帳號沒有通過雲端存檔檢查，不能買賣。</div>`;
+  if (market.tab === 'browse') {
+    html += `<div class="cloud-form market-search"><input id="market-q" class="ab-select" placeholder="道具名稱" value="${esc(market.query)}"
+        onkeydown="if(event.key==='Enter'){market.query=this.value;marketBrowse()}">
+      <button class="btn-small" onclick="market.query=document.getElementById('market-q').value;marketBrowse()">搜尋</button></div>`;
+    html += market.listings.length ? `<div class="market-list">${market.listings.map(l => `<div class="market-row">
+        <span class="market-name">${esc(marketItemLabel(l.item, l.detail, l.qty))}</span>
+        <span class="market-seller">${esc(l.sellerName)}</span>
+        <span class="market-price">${l.price.toLocaleString()} z</span>
+        <button class="btn-small" ${market.busy ? 'disabled' : ''} onclick="marketBuy(${l.id})">購買</button></div>`).join('')}</div>`
+      : `<div class="empty-hint">${market.busy ? '讀取中…' : '目前沒有掛單。'}</div>`;
+  } else if (market.tab === 'mine') {
+    html += `<div class="market-mail">信箱：${market.mail.gold.toLocaleString()} 鋅幣（${market.mail.count} 筆）
+      <button class="btn-small" ${market.busy ? 'disabled' : ''} onclick="marketCollect()">領取（含過期退回）</button></div>`;
+    const st = { open: '掛單中', sold: '已賣出', cancelled: '已下架', returned: '已退回' };
+    const now = typeof gameNow === 'function' ? gameNow() : Date.now();
+    html += market.mine.length ? `<div class="market-list">${market.mine.map(l => {
+      const expired = l.status === 'open' && l.expiresAt <= now;
+      return `<div class="market-row">
+        <span class="market-name">${esc(marketItemLabel(l.item, l.detail, l.qty))}</span>
+        <span class="market-seller">${expired ? '過期（領取時退回）' : st[l.status] || l.status}</span>
+        <span class="market-price">${l.price.toLocaleString()} z</span>
+        ${l.status === 'open' && !expired ? `<button class="btn-small ghost" ${market.busy ? 'disabled' : ''} onclick="marketCancel(${l.id})">下架</button>` : '<span></span>'}</div>`;
+    }).join('')}</div>` : `<div class="empty-hint">${market.busy ? '讀取中…' : '還沒有掛單。'}</div>`;
+  } else {
+    const s = market.sell;
+    if (s) {
+      const inst = s.instanceId && state.instances ? state.instances[s.instanceId] : null;
+      html += `<div class="cloud-form">
+        <div>${esc(marketItemLabel(s.item, inst, 1))}</div>
+        <label>數量（最多 ${s.max.toLocaleString()}）<input id="market-sell-qty" class="ab-select" type="number" min="1" max="${s.max}" value="${s.qty}" ${s.instanceId ? 'disabled' : ''}></label>
+        <label>整筆價格（鋅幣，成交收 5%）<input id="market-sell-price" class="ab-select" type="number" min="1" value="${s.price}"></label>
+        <div class="cloud-btns"><button class="btn btn-primary" ${market.busy ? 'disabled' : ''} onclick="marketSellSubmit()">掛單</button>
+          <button class="btn-small ghost" onclick="market.sell=null;renderMarket()">換一件</button></div></div>`;
+    } else if (!state) {
+      html += `<div class="empty-hint">進入角色後才能掛單。</div>`;
+    } else {
+      const rows = (state.inventory || []).map((r, i) => ({ r, i })).filter(x => ITEMS[x.r.item]);
+      html += `<div class="empty-hint">選一件背包裡的道具（穿在身上的要先卸下）。</div>`
+        + `<div class="market-list">${rows.map(({ r, i }) => {
+          const inst = r.instanceId && state.instances ? state.instances[r.instanceId] : null;
+          return `<div class="market-row"><span class="market-name">${esc(marketItemLabel(r.item, inst, r.qty))}</span><span></span><span></span>
+            <button class="btn-small" onclick="marketSellPick(${i})">選擇</button></div>`;
+        }).join('')}</div>`;
+    }
+  }
+  if (market.msg) html += `<div class="cloud-msg">${esc(market.msg)}</div>`;
+  el.innerHTML = html;
+}

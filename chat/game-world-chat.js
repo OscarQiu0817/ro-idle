@@ -1,8 +1,10 @@
 // 世界頻道：掛在戰鬥訊息欄「世界」分頁，協議見 client/world-chat.js
 import { createWorldChat } from './client/world-chat.js';
 
-const WORLD_CHAT_BASE = 'https://world-chat.oq-ro-idle.workers.dev';
-const TURNSTILE_SITE_KEY = '0x4AAAAAAFqwdmZg7-wjGQnZ';
+// 本機（localhost／127.0.0.1）連本機的 wrangler dev，Turnstile 用官方測試金鑰（跟 js/cloud_save.js 一樣）
+const WORLD_CHAT_LOCAL = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+const WORLD_CHAT_BASE = WORLD_CHAT_LOCAL ? 'http://localhost:8787' : 'https://world-chat.oq-ro-idle.workers.dev';
+const TURNSTILE_SITE_KEY = WORLD_CHAT_LOCAL ? '1x00000000000000000000AA' : '0x4AAAAAAFqwdmZg7-wjGQnZ';
 const LOG_BOTTOM_SLACK = 24;
 
 const STATUS_TEXT = {
@@ -75,6 +77,17 @@ function renderChatLine(m) {
   const body = document.createElement('span');
   body.className = 'world-chat-text';
   body.textContent = `：${m.message}`;
+
+  /* 裝備分享（T21）：內容是 server 從雲端存檔讀的；名稱用自己的道具資料查，點了看詳細 */
+  if (m.item && typeof window.sharedItemLabel === 'function') {
+    body.textContent = '：分享了 ';
+    const link = document.createElement('a');
+    link.href = '#';
+    link.className = 'world-chat-item';
+    link.textContent = window.sharedItemLabel(m.item);
+    link.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); window.showSharedItem(m.item, link); });
+    body.append(link);
+  }
 
   row.append(prefix, name, body);
   return row;

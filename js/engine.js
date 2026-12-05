@@ -24,7 +24,10 @@ const TICK_MS = 100;
 /* 統一時間與亂數（T55 前置，2026-11-13）：引擎與戰鬥檔一律走 gameNow()／rng()。
    之後要重播、驗證一場戰鬥（同一份快照＋同一個種子），只要換掉這兩支。
    setRngSeed(0) 回到 Math.random。 */
-function gameNow() { return Date.now(); }
+/* 遊戲時鐘：登入雲端時加上跟雲端時鐘的差（cloud_save.js 設定），改電腦時間騙不到離線時數 */
+let gameClockOffset = 0;
+function setGameClockOffset(ms) { gameClockOffset = Number.isFinite(ms) ? ms : 0; }
+function gameNow() { return Date.now() + gameClockOffset; }
 let _rngState = 0;
 function rng() {
   if (!_rngState) return Math.random();
@@ -5921,7 +5924,7 @@ function gameTick() {
     tickAttendance();
     tickPetFeed();
     if (typeof tickLiveEvents === 'function') tickLiveEvents(gameNow());
-    if (typeof tickGuild === 'function') tickGuild(Date.now());   // 公會招募成員的經驗（js/guild.js，照真實時間）   // T66 上線隨機事件（js/live_events.js）
+    if (typeof tickGuild === 'function') tickGuild(gameNow());   // 公會招募成員的經驗（js/guild.js，照真實時間）   // T66 上線隨機事件（js/live_events.js）
     // 攻擊技能欄改到 gameTick 每拍檢查（見 tickCasting 之後），這裡只剩輔助技能
     // 輔助技能獨立控制，不受自動施放技能開關影響
     tryAutoCastSupportSkills();
@@ -11851,7 +11854,7 @@ function castSkillInner(skillId, opts) {
         state.monsters.forEach(m => {
           if (m !== target && rng() * 100 >= lvArr(sk.successChance, lv)) return;
           m.eleCut = m.eleCut || {};
-          m.eleCut[sk.cutElement] = { pct: lvArr(sk.eleCutPct, lv), end: Date.now() + dur * 1000 }; n++;
+          m.eleCut[sk.cutElement] = { pct: lvArr(sk.eleCutPct, lv), end: gameNow() + dur * 1000 }; n++;
         });
         logMsg(`🙏 「${sk.name}」：${n} 隻敵人的${ELEMENT_NAMES[sk.cutElement] || sk.cutElement}屬性耐性 −${lvArr(sk.eleCutPct, lv)}%（${dur} 秒）。`);
       } else if (sk.effect === 'dispel') {
@@ -13269,7 +13272,7 @@ function monsterDebuffStillUp(sk) {
     const t = ms[0];
     if (sk.effect === 'mindbreaker') return (t.debuffMdefEnd || 0) > now;
     if (sk.effect === 'dispel') return monBuffList(t).length === 0;
-    if (sk.effect === 'oratio') return ((t.eleCut && t.eleCut[sk.cutElement]) || {}).end > Date.now();
+    if (sk.effect === 'oratio') return ((t.eleCut && t.eleCut[sk.cutElement]) || {}).end > gameNow();
     if (sk.effect === 'ailment') return ailActive(t, sk.ailment);
     if (sk.effect === 'elementChange') return autoSkillWasted(sk);
     if (sk.effect === 'strip') return (sk.strips || []).every(st => { const x = t.strip && t.strip[st.key || sk.id]; return x && x.end > now; });
