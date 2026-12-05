@@ -14175,7 +14175,9 @@ function openNpcShop(shopId) {
   items.forEach(id => {
     const item = ITEMS[id];
     let category = '其他';
-    if (item.type === 'weapon') {
+    if (CRAFT_MATERIAL_IDS.has(id)) {
+      category = '製作材料';
+    } else if (item.type === 'weapon') {
       const cat = item.weaponCat || item.weaponType || 'sword';
       const typeNames = { dagger: '短劍', sword: '劍', sword1: '劍', sword2: '雙手劍', tsword: '雙手劍', bow: '弓', rod: '法杖', rod1: '法杖', rod2: '雙手杖', mace: '鈍器', axe: '斧', axe1: '單手斧', axe2: '雙手斧', katar: '拳刃', spear: '長矛', spear1: '長矛', spear2: '雙手矛', knuckle: '拳套', instrument: '樂器', whip: '鞭子', book: '書', gun: '槍' };
       category = typeNames[cat] || cat;
@@ -16198,6 +16200,27 @@ const WEAPON_CRAFT_RECIPES = {
   lance: { cat: 'spear', wlv: 3, mats: [['oridecon', 12], ['cardinal_jewel', 3], ['evil_horn', 2]] },
 };
 const CRAFT_CATEGORY_NAMES = { dagger: '短劍', sword: '劍', axe: '斧頭', knuckle: '拳套', mace: '鈍器', spear: '長矛' };
+
+/* 道具商人「製作材料」（使用者 2026-12-05）：製作技能的材料商人也賣，定價＝回收價×10；成品照樣要用技能做。
+   已在其他商店上架的保持原價；配方產物（鐵、鋼）不賣；回收價只有 1 的是佔位值（珍貴以上盧恩原石），不上架。
+   盧恩石材料由 runes.js 呼叫。 */
+const CRAFT_MATERIAL_PRICE_MULT = 10;
+const CRAFT_MATERIAL_IDS = new Set();
+function stockCraftMaterials(ids, outputs) {
+  const sold = new Set(Object.values(NPC_SHOPS).flatMap(s => s.items || []));
+  ids.forEach(id => {
+    const it = ITEMS[id];
+    if (!it || !(it.sell > 1) || sold.has(id) || (outputs && outputs.has(id))) return;
+    it.buyPrice = it.sell * CRAFT_MATERIAL_PRICE_MULT;
+    NPC_SHOPS.item.items.push(id);
+    sold.add(id);
+    CRAFT_MATERIAL_IDS.add(id);
+  });
+}
+stockCraftMaterials(
+  Object.values(MATERIAL_CRAFT_RECIPES).flatMap(r => r.consume.map(c => c.item))
+    .concat(Object.values(WEAPON_CRAFT_RECIPES).flatMap(r => r.mats.map(m => m[0]))),
+  new Set(Object.values(MATERIAL_CRAFT_RECIPES).map(r => r.result)));
 
 function getCraftingSuccessChance() {
   const st = state.stats || {};

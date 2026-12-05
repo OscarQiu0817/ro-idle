@@ -38,6 +38,8 @@ if (typeof ITEMS !== 'undefined') {
 if (typeof NPC_SHOPS !== 'undefined' && NPC_SHOPS.item) {
   ['runstone_ordinary', 'runstone_quality'].forEach(id => { if (!NPC_SHOPS.item.items.includes(id)) NPC_SHOPS.item.items.push(id); });
 }
+// 盧恩石材料進道具商人「製作材料」（回收價×10，見 engine.js stockCraftMaterials）
+if (typeof stockCraftMaterials === 'function') stockCraftMaterials(RUNE_STONES.flatMap(r => r.mats.map(m => m[0])));
 
 /* ---------------- 盧恩石技能 ----------------
    runeStone：消耗的盧恩石（走 costItems，背包 → 倉庫；沒有就不放）。等級固定 1。 */
