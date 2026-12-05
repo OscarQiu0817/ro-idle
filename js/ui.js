@@ -618,7 +618,6 @@ function onTickUI() {
     refreshMapTravelBox();
     refreshBossChallengeBox();
     updatePlayerSprite();   // 換武器要即時換騎乘圖；key 沒變時這個函式會直接 return
-    renderGmPanel();
     applyFarmModeTheme();     // 打寶模式的介面染色（#111）
     syncForgeTabBtn();        // 轉職／學會鍛造技能後，分頁列上的「🔨 鍛造」要自己出現
     if (forgeIsOpen()) refreshForgeIfChanged();   // 掛機中材料與鋅幣會變，數字要跟著走
@@ -638,24 +637,6 @@ function onTickUI() {
       renderPetsTab();
     }
   }
-}
-
-/* GM 測試面板（v1.0 起預設關閉）。
-
-   那幾顆鈕直接給等級、鋅幣——正式版留著等於把遊戲的進度整段跳過。
-   **不刪掉是因為測試還要用**：加上 `?gm=1` 就會開回來
-   （例如 index.html?gm=1），一般玩家不會碰到。
-
-   只在安全區顯示的規則照舊；掛在每秒的 UI 心跳上，
-   換地圖就自己跟著開關，不用在 changeMap() 那邊另外埋一次呼叫。 */
-function gmEnabled() {
-  try { return new URLSearchParams(location.search).get('gm') === '1'; }
-  catch (e) { return false; }
-}
-function renderGmPanel() {
-  const el = document.getElementById('gm-panel');
-  if (!el) return;
-  el.classList.toggle('hidden', !(gmEnabled() && inSafeZone()));
 }
 
 /* ---------------- 隊友（#83）----------------

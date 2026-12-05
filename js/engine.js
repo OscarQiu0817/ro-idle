@@ -10414,62 +10414,6 @@ function monsterAttackAlly(mon, monDef, ally) {
   if (typeof renderLog === 'function') renderLog();
 }
 
-/* ---------------- GM 測試（只在安全區的面板上按得到）----------------
-   經驗曲線改成 1/2/3 小時之後，要驗個高等的東西得先掛機半天，
-   所以開兩個直接跳關的按鈕。**不是給玩家的功能**，按鈕本身
-   由 renderGmPanel() 控制成只有在安全區才出現。
-   等級走的是跟 gainExp() 同一條升級路徑（素質點照 statPointsAtLevel 給），
-   直接把 baseLevel 設過去的話素質點會漏發。 */
-const GM_LEVEL_STEP = 50;
-const GM_GOLD_STEP = 1000000;
-function gmAddLevels(n) {
-  const cap = baseLevelCapOf();   // 進階二轉是 200（#110）
-  let gained = 0, got = 0;
-  const want = n || GM_LEVEL_STEP;
-  while (gained < want && state.baseLevel < cap) {
-    state.baseLevel++; gained++;
-    got += statPointsAtLevel(state.baseLevel);
-  }
-  state.statPoints += got;
-  state.baseExp = 0;
-  recomputeDerived(true);
-  state.hp = state.maxHp; state.sp = state.maxSp;
-  logMsg(gained
-    ? `🛠️ GM：基礎等級 +${gained} → ${state.baseLevel}，獲得 ${got} 點屬性點。`
-    : `🛠️ GM：已經是最高等級 ${cap} 了。`);
-  saveGame();
-  if (typeof renderAll === 'function') renderAll();
-  return gained;
-}
-/* 職業等級直接拉滿（#98）。技能點走跟 gainExp() 同一條路徑——
-   直接把 jobLevel 設過去的話技能點會漏發，那才是拉滿最想要的東西。 */
-function gmMaxJobLevel() {
-  const job = currentJob();
-  const cap = job.jobLevelMax || 50;
-  if (!state.jobSkillPoints) state.jobSkillPoints = {};
-  let got = 0;
-  while (state.jobLevel < cap) {
-    state.jobLevel++;
-    got++;
-    state.jobSkillPoints[state.jobId] = (state.jobSkillPoints[state.jobId] || 0) + 1;
-  }
-  state.skillPoints = Object.values(state.jobSkillPoints).reduce((a, b) => a + b, 0);
-  state.jobExp = 0;
-  recomputeDerived(true);
-  logMsg(`🛠️ GM：${job.name} 職業等級 → ${state.jobLevel}（+${got} 點技能點）。`);
-  saveGame();
-  if (typeof renderAll === 'function') renderAll();
-  return state.jobLevel;
-}
-
-function gmAddGold(n) {
-  const amount = n || GM_GOLD_STEP;
-  state.gold += amount;
-  logMsg(`🛠️ GM：鋅幣 +${amount.toLocaleString()} → ${state.gold.toLocaleString()}。`);
-  saveGame();
-  if (typeof renderAll === 'function') renderAll();
-  return state.gold;
-}
 /* ---------------- 屬性加點 ----------------
    兩條公式皆採用 RO 正式版對照表（巴哈姆特/RO Wiki 公開資料）換算：
      每級獲得素質點 = floor((等級-1)/5) + 3   （36~40級每級10點、41~45級每級11點...，與官方對照表一致）

@@ -404,19 +404,6 @@ html, body { margin: 0; padding: 0; height: 100%; background: var(--bg-deep); co
   background: rgba(18,20,28,0.65); border: 1px solid var(--gold);
   color: var(--gold-soft); font-size: 15px; cursor: pointer;
 }
-/* GM 測試面板：疊在靜音鈕下面，只有安全區才出現 */
-.gm-panel {
-  position: absolute; top: 10px; right: 12px; z-index: 40;
-  display: flex; flex-direction: column; gap: 4px; width: 116px;
-  padding: 6px; border-radius: 8px;
-  background: rgba(18,20,28,0.78); border: 1px solid var(--gold);
-}
-.gm-title { font-size: 10px; letter-spacing: 1px; color: var(--gold-soft); text-align: center; }
-.gm-btn {
-  font-size: 11px; padding: 4px 6px; border-radius: 6px; cursor: pointer;
-  background: rgba(212,175,55,0.12); border: 1px solid var(--gold-soft); color: var(--ink);
-}
-.gm-btn:hover { background: rgba(212,175,55,0.28); }
 
 .btn-ally {
   font-size: 13px; font-weight: 700; padding: 6px 14px; border-radius: 8px; cursor: pointer; white-space: nowrap;
