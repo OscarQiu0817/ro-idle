@@ -7,7 +7,7 @@
 
    NPC 角色（role）：
      shop    商店，shop＝NPC_SHOPS 的 key
-     kafra   卡普拉職員：倉庫、傳送服務
+     kafra   卡普拉職員：傳送服務（倉庫 2026-12-05 起隨時可開，不用找 NPC）
      refine  精煉師
      job     轉職官
      enchant 附魔師（D7：開附魔孔、裝附魔石、隨機附魔）
@@ -112,7 +112,7 @@ const TOWN_NPC_SPRITE = {
 // 沒有分區資料時的通用商店（道具、寵物一律用這兩家）
 const GENERIC_TOWN_SHOPS = ['weapon', 'item', 'armor', 'pet'];
 
-/* ---- 一般城鎮（T61 起）：只剩卡普拉（倉庫、傳送、前往主城）＋職業公會 ----
+/* ---- 一般城鎮（T61 起）：只剩卡普拉（傳送、前往主城）＋職業公會 ----
    商店、精煉、附魔、副本全部搬到主城。 */
 const TOWN_TEMPLATE = {
   spawn: [0, 1.5],
@@ -171,7 +171,7 @@ const HUB_LAYOUT = {
   ],
   // 同一區的 NPC 排一列、間隔 2 格：站在最左那位也看得到最右那位（畫面一屏約 ±7 格）
   npcs: [
-    { id: 'kafra', name: '卡普拉職員', bubble: '倉庫・傳送', role: 'kafra', district: 'gate', x: 1.8, y: -0.5, spr: '4_f_kafra6' },
+    { id: 'kafra', name: '卡普拉職員', bubble: '傳送服務', role: 'kafra', district: 'gate', x: 1.8, y: -0.5, spr: '4_f_kafra6' },
     { id: 'warper', name: '主城傳送師', bubble: '傳送到各城', role: 'warper', district: 'gate', x: -1.8, y: -0.5, spr: '4_m_teleporter' },
     { id: 'peco', name: '大嘴鳥・獵鷹飼育員', bubble: '大嘴鳥・獵鷹租借', role: 'peco', district: 'gate', x: 4, y: 1, spr: '4_m_knight_silver' },
     { id: 'event', name: '活動 NPC', bubble: '活動', role: 'soon', district: 'gate', x: 0, y: -2.5, spr: '4_f_jpn2', soon: '目前沒有舉辦中的活動。' },
@@ -355,7 +355,7 @@ function buildTownLayout(mapId) {
 
 const TOWN_NPC_REACH = 1.6;   // 走到幾格內算到達（開功能）
 const TOWN_NPC_FRONT = 1.2;   // 停在 NPC 正前方（畫面下方）幾格，不要跟 NPC 疊在一起
-const TOWN_NPC_NEAR = 3;      // 幾格內算「在 NPC 旁邊」（倉庫、精煉、轉職的使用條件）
+const TOWN_NPC_NEAR = 3;      // 幾格內算「在 NPC 旁邊」（精煉、轉職的使用條件）
 
 function townLayout(mapId) {
   const id = mapId || (state && state.mapId);

@@ -5492,12 +5492,11 @@ function openTownNpc(id) {
   if (n.role === 'peco') { el.innerHTML = pecoNpcPanelHtml(n, back); return; }
   if (n.role === 'vendor' || n.role === 'buyer') { el.innerHTML = fakeVendorPanelHtml(n, back); return; }
   if (n.role === 'kafra') {
-    // T61：一般城鎮的卡普拉多「前往主城」（免費）；主城的卡普拉只管倉庫，傳送找傳送師
+    // T61：一般城鎮的卡普拉多「前往主城」（免費）。倉庫已不經卡普拉（隨時可開）
     const hub = typeof isHubTown === 'function' && isHubTown();
     el.innerHTML = `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">💁 ${shopEsc(n.name)}</h3></div>
       <div class="town-npc-say">歡迎光臨卡普拉服務，今天需要什麼服務呢？</div>
       <div class="town-npc-list">
-        <div class="town-npc-card" onclick="openWarehouse()"><div class="town-npc-icon">📦</div><div class="town-npc-name">使用倉庫</div></div>
         <div class="town-npc-card" onclick="openTownWarp()"><div class="town-npc-icon">🌀</div><div class="town-npc-name">傳送服務</div></div>
         ${hub ? '' : `<div class="town-npc-card" onclick="doTownWarp(HUB_TOWN)"><div class="town-npc-icon">🏰</div><div class="town-npc-name">前往主城</div><div class="town-npc-hint">免費</div></div>`}
       </div></div>`;
@@ -10934,9 +10933,7 @@ function whWithdrawInstance(whInstanceId) {
 function showWarehousePanel() { openWarehouse(); }
 
 function openWarehouse() {
-  // T27：倉庫要找卡普拉職員
-  const whWhy = typeof townServiceBlockReason === 'function' ? townServiceBlockReason('kafra') : null;
-  if (whWhy) { showToast('📦 倉庫：' + whWhy); return; }
+  // 倉庫隨時可開（使用者 2026-12-05：拿掉 T27「要找卡普拉職員」限制與卡普拉的倉庫選項）
   let win = document.getElementById('warehouse-window');
   if (!win) {
     win = document.createElement('div');

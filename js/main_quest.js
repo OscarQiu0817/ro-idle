@@ -30,7 +30,7 @@ const MAIN_QUEST = [
   { ch: 1, title: '城裡的商店', desc: '回到主城（各城鎮的卡普拉職員「前往主城」免費），到主城商店街跟商人買一樣東西。',
     check: () => [mqFlag('buy'), 1], go: 'map',
     reward: { points: 10, items: [['wing_of_fly', 5]] } },
-  { ch: 1, title: '卡普拉服務', desc: '每座城鎮（含主城）的卡普拉職員都可以保管道具，存一樣東西到倉庫試試。',
+  { ch: 1, title: '使用倉庫', desc: '倉庫隨時都能用，所有角色共用：背包分頁按「開啟倉庫」，或物品旁的「存倉庫」，存一樣東西進去試試。',
     check: () => [mqFlag('deposit'), 1], go: 'map',
     reward: { points: 10, zeny: 1000, items: [['wing_of_butterfly', 2]] } },
   { ch: 1, title: '初心者畢業', desc: '把職業等級練到 10，就能選擇第一個職業。',
