@@ -3046,3 +3046,13 @@ body.watch-play .battle-buffs { bottom: 12px; }
 .market-seller { color: var(--ink-dim); font-size: 12px; }
 .market-price { color: var(--gold-soft); font-variant-numeric: tabular-nums; }
 .market-mail { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin: 6px 0; }
+
+/* 冒險指南員面板（使用者 2026-12-05） */
+.guide-pick select { width: 100%; margin: 6px 0; padding: 4px; }
+.guide-row { border: 1px solid var(--line, #445); border-radius: 6px; padding: 6px 8px; margin: 6px 0; font-size: 0.8rem; line-height: 1.6; }
+.guide-row-head { font-weight: bold; font-size: 0.9rem; margin-bottom: 2px; }
+.guide-row small { color: var(--ink-dim); }
+.guide-gear { padding-left: 4px; }
+.guide-slot { display: inline-block; min-width: 3em; color: var(--ink-dim); }
+.bf-hunter em small { color: #b8c8e8; font-size: 9px; }
+.bf-hunter-say { font-size: 10px; white-space: nowrap; }

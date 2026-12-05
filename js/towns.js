@@ -174,6 +174,7 @@ const HUB_LAYOUT = {
     { id: 'kafra', name: '卡普拉職員', bubble: '傳送服務', role: 'kafra', district: 'gate', x: 1.8, y: -0.5, spr: '4_f_kafra6' },
     { id: 'warper', name: '主城傳送師', bubble: '傳送到各城', role: 'warper', district: 'gate', x: -1.8, y: -0.5, spr: '4_m_teleporter' },
     { id: 'peco', name: '大嘴鳥・獵鷹飼育員', bubble: '大嘴鳥・獵鷹租借', role: 'peco', district: 'gate', x: 4, y: 1, spr: '4_m_knight_silver' },
+    { id: 'guide', name: '冒險指南員', bubble: '練功指南', role: 'guide', district: 'gate', x: -4, y: 1, spr: '1_m_jobguider' },   // 練功指南（js/job_guide.js，使用者 2026-12-05）
     { id: 'event', name: '活動 NPC', bubble: '活動', role: 'soon', district: 'gate', x: 0, y: -2.5, spr: '4_f_jpn2', soon: '目前沒有舉辦中的活動。' },
     { id: 'weapon', name: '武器商人', role: 'shop', shop: 'hub_weapon', district: 'shops', x: -3, y: -15, spr: '1_m_merchant' },
     { id: 'armor', name: '防具商人', role: 'shop', shop: 'hub_armor', district: 'shops', x: -1, y: -15, spr: '1_f_merchant_01' },

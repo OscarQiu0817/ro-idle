@@ -2264,7 +2264,8 @@ function fxBodyCenter(el) {
 /* 官方特效表標成播在目標、但原作畫面是在施法者身上的（使用者 2026-11-27 回報）。打中的火花（hitEffectId）照舊播在怪身上 */
 const SKILL_FX_ON_CASTER = ['as_sonicblow'];
 // at：指定施法者＝目標的位置（打王的自身行為播在王身上）；不給就照玩家／隊友施法
-function playSkillPlanFx(sk, at) {
+// quiet：不放音效（野外練功假人，使用者 2026-12-05）
+function playSkillPlanFx(sk, at, quiet) {
   if (typeof SKILL_FX_PLAN === 'undefined' || !SKILL_FX_PLAN[sk.id]) return;
   const cr = at || fxRectOf(fxCasterEl());
   // 對怪放的就播在怪身上，不看它歸在攻擊欄還是輔助清單（天使之怒、挑釁這類減益以前播在自己身上，使用者 2026-11-27）
@@ -2275,7 +2276,7 @@ function playSkillPlanFx(sk, at) {
   const onCaster = SKILL_FX_ON_CASTER.includes(sk.id);
   for (const L of SKILL_FX_PLAN[sk.id]) {
     // 官方音效（scripts/gen_skill_sfx.py 轉成 WAV/skill/<路徑>.ogg）：照官方延遲，幾個版本隨機挑一個
-    if (L.wav && L.wav.length) {
+    if (L.wav && L.wav.length && !quiet) {
       const w = L.wav[Math.floor(Math.random() * L.wav.length)];
       setTimeout(() => playSfx(skillSfxUrl(w), 40), (L.delay || 0) + (L.wavDelay || 0));
     }
@@ -3520,6 +3521,7 @@ function syncGroundUnits() {
   syncTravelPortal(scene, at);
   syncTownNpcs(scene, at);
   syncPassers(scene, at);
+  syncFieldHunters(scene, at);
   syncLiveEvents(scene, at);
   /* T24：場地魔法（暴風雪、隕石術、十字驅魔…）的範圍圈，半徑照 fieldRadius；
      中心存在 activeFieldEffects[].center，玩家走動時 engine 會一起平移 */
@@ -5238,6 +5240,143 @@ function syncPassers(scene, at) {
     _passerNext = now + 40000 + Math.random() * 50000;
   }
 }
+/* 野外練功假人（使用者 2026-12-05）：照練功指南（js/job_guide.js）挑「推薦地圖包含這張圖」的流派與等級段，
+   穿指南裡的裝備、打自己的怪、輪流放攻擊格的技能（特效照官方、不出聲）、偶爾放輔助技；1～3 人一組，最多 3 組。
+   純畫面：不碰 state、不搶玩家的怪。同一張圖同一個小時內出現的人一樣（亂數種子＝地圖＋第幾個小時）。
+   玩家走遠了（13 格外），那組就換到玩家附近另一個位置繼續練。 */
+let _hunters = null;
+function huntersClear() {
+  if (!_hunters) return;
+  _hunters.groups.forEach(gp => { gp.members.forEach(m => m.el.remove()); if (gp.mobEl) gp.mobEl.remove(); });
+  _hunters = null;
+}
+function huntersBuild(scene, map) {
+  const cands = typeof guideHuntersFor === 'function' ? guideHuntersFor(map.id) : [];
+  const hour = Math.floor(Date.now() / 3600000);
+  let seed = hour * 31;
+  for (const ch of map.id) seed = (seed * 33 + ch.charCodeAt(0)) >>> 0;
+  const r = fakeRand(seed);
+  const mobs = map.monsters.map(m => m.id).filter(id => MONSTERS[id] && !MONSTERS[id].isBoss);
+  const groups = [];
+  const names = FAKE_NAMES.slice();
+  const nGroups = !cands.length || !mobs.length ? 0 : Math.min(3, 1 + Math.floor(r() * 3));
+  for (let gi = 0; gi < nGroups; gi++) {
+    const lead = cands[Math.floor(r() * cands.length)];
+    const size = r() < 0.6 ? 1 : r() < 0.75 ? 2 : 3;
+    const picks = [lead];
+    const near = cands.filter(c => c !== lead && Math.abs(c.L - lead.L) <= 15 && c.route !== lead.route);
+    while (picks.length < size && near.length) picks.push(near.splice(Math.floor(r() * near.length), 1)[0]);
+    const members = picks.map((c, k) => {
+      const kit = guideHunterKit(c.route, c.phase, c.L);
+      if (!kit) return null;
+      const gender = kit.gender || (r() < 0.5 ? 'male' : 'female');
+      const who = { jobId: kit.job, gender, hairStyle: 1 + Math.floor(r() * 20), hairColor: Math.floor(r() * 9), equip: kit.equip };
+      const name = names.splice(Math.floor(r() * names.length), 1)[0] || '冒險者';
+      const el = document.createElement('div');
+      el.className = 'bf-passer bf-hunter';
+      el.innerHTML = `<div class="bf-fake-body" style="height:${ALLY_CHAR_H}px"><canvas></canvas></div>`
+        + `<span class="bf-npc-bubble bf-hunter-say" style="bottom:${ALLY_CHAR_H + 28}px;display:none"></span>`
+        + `<em>${shopEsc(name)} <small>Lv${c.L} ${shopEsc((JOB_TREE[kit.job] || {}).name || '')}</small></em>`;
+      scene.appendChild(el);
+      const cv = el.querySelector('canvas');
+      cv._parts = typeof paperdollLookParts === 'function' ? paperdollLookParts(who) : null;
+      if (cv._parts) layoutPaperdoll(cv, cv._parts, ALLY_CHAR_H, 0); else { cv.style.display = 'none'; }
+      return { el, cv, kit, ox: (k - (picks.length - 1) / 2) * 1.3, oy: (k % 2) * 0.8, act: 'idle', actT: 0, nextAct: 0, nextBuff: 0, sayT: 0 };
+    }).filter(Boolean);
+    if (members.length) groups.push({ idx: groups.length, members, mobs, ax: null, ay: null, mobEl: null, mob: null, mobEnd: 0, mobNext: 0, r });
+  }
+  return { mapId: map.id, hour, groups };
+}
+function huntersPlace(gp, now) {
+  // 擺在玩家左右兩側（上下太遠會貼到畫面邊緣）；各組輪流左右，避免疊在一起
+  const side = gp.side = gp.side ? -gp.side : (gp.idx % 2 ? -1 : 1);
+  gp.ax = (state.worldX || 0) + side * (5.5 + gp.r() * 1.5);   // 玩家自己的怪多在 5 格內，擺遠一點才不會混在一起
+  gp.ay = (state.worldY || 0) + (gp.r() * 2 - 1) * 2.5 + (gp.idx - 1) * 1.2;
+  if (gp.mobEl) { gp.mobEl.remove(); gp.mobEl = null; }
+  gp.mobNext = now + 600 + gp.r() * 1500;
+}
+function huntersSay(m, text, now) {
+  const b = m.el.querySelector('.bf-hunter-say');
+  b.textContent = text; b.style.display = '';
+  m.sayT = now + 1100;
+}
+function syncFieldHunters(scene, at) {
+  const now = performance.now();
+  const map = currentMap();
+  const field = map && (map.monsters || []).length && !map.arena && !state.dojo && !state.gmt && !state.bossChallenge;
+  if (!field) { huntersClear(); return; }
+  const hour = Math.floor(Date.now() / 3600000);
+  if (!_hunters || _hunters.mapId !== map.id || _hunters.hour !== hour) { huntersClear(); _hunters = huntersBuild(scene, map); }
+  const place = (el, x, y) => {
+    const dx = x - (state.worldX || 0), dy = y - (state.worldY || 0);
+    const pt = at(Math.hypot(dx, dy), Math.atan2(dy, dx));
+    const off = pt.off || pt.y > 97 || pt.y < 8 || pt.x < 2 || pt.x > 98;   // 腳在畫面邊緣外就算看不到
+    el.style.display = off ? 'none' : '';
+    el.style.left = pt.x + '%';
+    el.style.top = pt.y + '%';
+    return !off;
+  };
+  for (const gp of _hunters.groups) {
+    // 第一次、或整組已經在畫面外超過 3 秒（玩家走開、換圖後座標重設）：換到玩家附近
+    if (gp.ax == null || (gp.offSince && now - gp.offSince > 3000)) { huntersPlace(gp, now); gp.offSince = 0; }
+    const dir = gp.ax > (state.worldX || 0) ? -1 : 1;   // 面向玩家那側打怪，看得到正面
+    const mx = gp.ax + dir * 1.8, my = gp.ay;
+    // 怪：打 5～10 秒倒下淡出，休息一下換下一隻
+    if (!gp.mobEl && now >= gp.mobNext) {
+      gp.mob = gp.mobs[Math.floor(gp.r() * gp.mobs.length)];
+      const img = document.createElement('img');
+      img.className = 'bf-passer-mob';
+      img.src = monsterImgSrc(gp.mob);
+      img.onload = () => townNpcImgLoad(img);
+      if (dir > 0) img.style.transform = 'translate(-50%, -100%) scaleX(-1)';
+      scene.appendChild(img);
+      gp.mobEl = img;
+      gp.mobEnd = now + 5000 + gp.r() * 5000;
+    }
+    const fighting = gp.mobEl && now < gp.mobEnd;
+    if (gp.mobEl && now >= gp.mobEnd) {
+      gp.mobEl.style.opacity = '0';
+      if (now >= gp.mobEnd + 700) { gp.mobEl.remove(); gp.mobEl = null; gp.mobNext = now + 1500 + gp.r() * 2000; }
+    }
+    const mobShown = gp.mobEl ? place(gp.mobEl, mx, my) : false;
+    let anyShown = mobShown;
+    gp.members.forEach(m => {
+      const shown = place(m.el, gp.ax + m.ox, gp.ay + m.oy);
+      if (shown) anyShown = true;
+      if (m.sayT && now > m.sayT) { m.sayT = 0; m.el.querySelector('.bf-hunter-say').style.display = 'none'; }
+      if (fighting && now >= m.nextAct) {
+        m.nextAct = now + 1000 + gp.r() * 1200;
+        const sk = m.kit.slots.length && gp.r() < 0.45 ? m.kit.slots[Math.floor(gp.r() * m.kit.slots.length)] : null;
+        if (sk) {
+          m.act = 'cast'; m.actT = now + 600;
+          huntersSay(m, (SKILLS[sk] ? SKILLS[sk].name.replace(/\s+[A-Za-z].*$/, '') : '') + '！', now);
+          if (shown && mobShown) setTimeout(() => { if (gp.mobEl) playSkillPlanFx({ id: sk }, fxRectOf(gp.mobEl), true); }, 450);
+        } else { m.act = 'attack'; m.actT = now + 700; }
+      }
+      // 輔助技：每 25～45 秒放一次在自己身上
+      if (m.kit.buffs.length && now >= m.nextBuff) {
+        if (m.nextBuff && shown) {
+          const b = m.kit.buffs[Math.floor(gp.r() * m.kit.buffs.length)];
+          m.act = 'cast'; m.actT = now + 600;
+          huntersSay(m, (SKILLS[b] ? SKILLS[b].name.replace(/\s+[A-Za-z].*$/, '') : '') + '！', now);
+          setTimeout(() => playSkillPlanFx({ id: b }, fxRectOf(m.el), true), 450);
+        }
+        m.nextBuff = now + 25000 + gp.r() * 20000;
+      }
+      if (now > m.actT) m.act = fighting ? 'attack_idle' : 'idle';
+      let act = m.act;
+      if (act === 'attack') {
+        const wpart = m.cv._parts && m.cv._parts.find(x => x.indexOf('weapon/') === 0);
+        act = (wpart && window.PAPERDOLL.atk && window.PAPERDOLL.atk[wpart]) || 'attack';
+      }
+      if (act === 'attack_idle') act = 'idle';
+      if (!m.cv._parts || !shown) return;
+      const n = paperdollFrameCount(m.cv._parts[0], act) || paperdollFrameCount(m.cv._parts[0], 'idle') || 1;
+      drawFakeDoll(m.cv, null, act, Math.floor(now / (act === 'idle' ? 200 : 110)) % n, facingFlip(act, dir > 0));
+    });
+    if (anyShown) gp.offSince = 0; else if (!gp.offSince) gp.offSince = now;
+  }
+}
 /* 大嘴鳥飼育員（使用者 2026-11-21）：學過騎乘術的騎士系、十字軍系可以租大嘴鳥，騎上去整套騎乘動畫 */
 function pecoNpcPanelHtml(n, back) {
   const falconJob = FALCON_JOBS.includes(state.jobId);
@@ -5454,6 +5593,52 @@ function guildNpcPanelHtml(n, back) {
     ${cards ? `<div class="town-npc-list">${cards}</div>` : ''}
     ${g.rebirth ? renderRebirthPanel() : ''}</div>`;
 }
+/* 冒險指南員（使用者 2026-12-05）：選流派、階段，看各等級段的推薦地圖、素質、技能、裝備（資料見 js/job_guide.js） */
+const guideSel = { route: null, phase: 'base' };
+function guidePick(k, v) { guideSel[k] = v; openTownNpc('guide'); }
+function guideNpcPanelHtml(n, back) {
+  if (!guideSel.route) guideSel.route = guideRouteForJob(state.jobId).id;
+  const route = guideRoute(guideSel.route) || JOB_GUIDE_ROUTES[0];
+  const rows = guideRows(route.id, guideSel.phase);
+  const nm = id => (ITEMS[id] ? ITEMS[id].name : id);
+  const skn = id => (SKILLS[id] ? SKILLS[id].name.replace(/\s+[A-Za-z].*$/, '') : id);
+  const jobn = id => (JOB_TREE[id] ? JOB_TREE[id].name : id);
+  const STAT = { str: 'STR', agi: 'AGI', vit: 'VIT', int: 'INT', dex: 'DEX', luk: 'LUK' };
+  const SLOT = { weapon: '武器', head_top: '頭上', head_mid: '頭中', armor: '身體', shield: '左手', garment: '披風', footgear: '鞋子', accessory1: '飾品', accessory2: '飾品' };
+  const opts = JOB_GUIDE_ROUTES.map(r => `<option value="${r.id}"${r.id === route.id ? ' selected' : ''}>${shopEsc(r.name)}</option>`).join('');
+  const phases = Object.entries(GUIDE_PHASES).map(([k, p]) => `<button class="btn-chip${k === guideSel.phase ? ' active' : ''}" onclick="guidePick('phase','${k}')">${p.name}</button>`).join('');
+  const body = rows.map(r => {
+    const stats = Object.keys(STAT).filter(k => r.stats[k] > 1).map(k => `${STAT[k]} ${r.stats[k]}`).join('　');
+    const maps = r.maps.length ? r.maps.map(m => `${shopEsc(m.name)}<small>（Lv${m.lv}）</small>`).join('、') : '沒有合適的地圖';
+    const ns = r.newSkills.length ? r.newSkills.map(s => `${shopEsc(skn(s.id))} ${s.lv}`).join('、') : '—';
+    const slots = r.slots.length ? r.slots.map(id => shopEsc(skn(id))).join('、') : '普攻';
+    const gear = Object.entries(r.gear).filter(([slot]) => slot !== 'accessory2').map(([slot, g]) => {
+      const cards = slot === 'accessory1' && r.gear.accessory2 ? g.cards.concat(r.gear.accessory2.cards) : g.cards;
+      const cnt = {};
+      cards.forEach(c => { cnt[c] = (cnt[c] || 0) + 1; });
+      const cs = Object.keys(cnt).map(c => nm(c) + (cnt[c] > 1 ? `×${cnt[c]}` : '')).join('＋');
+      const two = slot === 'accessory1' && r.gear.accessory2 ? '×2' : '';
+      return `<div><span class="guide-slot">${SLOT[slot]}</span>${shopEsc(nm(g.item))}${two}${cs ? `<small>（${shopEsc(cs)}）</small>` : ''}</div>`;
+    }).join('');
+    return `<div class="guide-row">
+      <div class="guide-row-head">Lv${r.L}　${shopEsc(jobn(r.job))}<small>（Job 約 ${r.jobLv}）</small></div>
+      <div><b>練功地圖</b>　${maps}</div>
+      <div><b>素質</b>　${stats}</div>
+      <div><b>這段新學</b>　${ns}</div>
+      <div><b>攻擊格</b>　${slots}</div>
+      <details><summary><b>裝備</b>　商店最多洞的版本＋卡片</summary><div class="guide-gear">${gear}</div></details>
+    </div>`;
+  }).join('');
+  const rebornNote = guideSel.phase === 'reborn' ? '<div class="town-npc-hint">轉生後 1～69 級照一次職那段重練，這裡從轉二轉進階開始。</div>' : '';
+  const thirdNote = guideSel.phase === 'third' ? '<div class="town-npc-hint">Lv100 以上的裝備商店沒賣，主要靠三轉裝備轉蛋；這裡列的是商店裝當底。</div>' : '';
+  return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">📖 ${shopEsc(n.name)}</h3></div>
+    <div class="town-npc-say">想知道去哪裡練、點什麼、穿什麼嗎？選一條流派看看吧。野外常看到的冒險者，很多就是照這份指南在練的。</div>
+    <div class="guide-pick"><select onchange="guidePick('route',this.value)">${opts}</select></div>
+    <div class="shop-cat-chips">${phases}</div>
+    <div class="town-npc-hint">${shopEsc(route.note || '')}</div>${rebornNote}${thirdNote}
+    ${body}
+    <div class="town-npc-hint">職業等級、地圖是照規則估的；素質照流派比例、技能點完前面的才往後點，點數用完就停。卡片照老 RO 小資通用配置，圓盾的卡照推薦地圖最多的種族換。</div></div>`;
+}
 /* 到達 NPC：開對應功能 */
 function openTownNpc(id) {
   const n = typeof townNpc === 'function' ? townNpc(id) : null;
@@ -5471,6 +5656,7 @@ function openTownNpc(id) {
   if (n.role === 'enchant') { el.innerHTML = enchantNpcPanelHtml(n, back); return; }
   if (n.role === 'warper') { openTownWarp('warp'); return; }
   if (n.role === 'peco') { el.innerHTML = pecoNpcPanelHtml(n, back); return; }
+  if (n.role === 'guide') { el.innerHTML = guideNpcPanelHtml(n, back); scrollTabIntoView('tab-map'); return; }
   if (n.role === 'vendor' || n.role === 'buyer') { el.innerHTML = fakeVendorPanelHtml(n, back); return; }
   if (n.role === 'kafra') {
     // T61：一般城鎮的卡普拉多「前往主城」（免費）。倉庫已不經卡普拉（隨時可開）
