@@ -28,6 +28,8 @@ INDEX_JSON = os.path.join(OUT_DIR, 'index.json')
 INDEX_JS = os.path.join(ROOT, 'js', 'mob_anim_index.js')
 ACTIONS = [('idle', 0), ('walk', 1), ('attack', 2), ('hit', 3), ('die', 4)]
 MAX_SHEET_W = 1024
+# 用戶端是 3D 模型（.gr2）、沒有 2D 圖的：改用外觀相同的 2D 圖（華麗金屬 → 公會副本的 S_EMPEL_1，使用者 2026-12-06 回報沒圖）
+SPRITE_FIX = {'1288': 's_empel_1'}
 
 
 def sprite_names():
@@ -104,6 +106,7 @@ def main():
     args = sys.argv[1:]
     ids = missing_ids() if args == ['--missing'] else [int(a) for a in args]
     names = sprite_names()
+    names.update(SPRITE_FIX)
     table = json.load(open(INDEX_JSON, encoding='utf8'))
     done, failed = [], []
     for mid in ids:

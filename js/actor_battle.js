@@ -101,7 +101,8 @@ function setMonDamageRule(mon, rule) {
     enumerable: true, configurable: true,
     get() { return this._hp; },
     set(v) {
-      if (v < this._hp) v = rule.fixed != null ? this._hp - rule.fixed : this._hp - (this._hp - v) * (rule.rate != null ? rule.rate : 1);
+      // 打折後取整數、至少扣 1（以前直接乘 0.3，血量與跳出的數字會帶一長串小數，使用者 2026-12-06）
+      if (v < this._hp) v = rule.fixed != null ? this._hp - rule.fixed : this._hp - Math.max(1, Math.round((this._hp - v) * (rule.rate != null ? rule.rate : 1)));
       this._hp = v;
     },
   });
@@ -163,10 +164,13 @@ if (typeof onVirtualDuelEnd === 'function') {
 }
 
 function actorBattleHurtFoe(W, actor, dmg) {
+  dmg = Math.round(dmg);
   actor.hp = Math.max(0, (actor.hp || 0) - dmg);
   if (actor !== W && actor.hp <= 0) actor._downed = true;
 }
 function actorBattleHurtMine(member, dmg) {
+  dmg = Math.round(dmg);
+  if (!(dmg > 0)) return;
   if (member === state) {
     state.hp -= dmg;
     if (typeof showPlayerFloat === 'function') showPlayerFloat('-' + dmg, 'element-bad');
@@ -185,6 +189,9 @@ function runActorWorldTick(B, now) {
   const saved = state, sa = _allyActing, so = _allyOwnerState, sp = _pendingSwing, ss = _suppressSave;
   const muted = {};
   ACTOR_FX_MUTE.forEach(k => { if (typeof globalThis[k] === 'function') { muted[k] = globalThis[k]; globalThis[k] = _noop; } });
+  // 隊長揮擊、放技能時記時間（隊友的 _swingAt 引擎本來就會記）
+  globalThis.playAttackAnim = () => { W._swingAt = gameNow(); };
+  if (muted.showSkillCastEffect) globalThis.showSkillCastEffect = () => { W._swingAt = gameNow(); };
   state = W; _allyActing = null; _allyOwnerState = null; _pendingSwing = B.pend; _suppressSave = true;
   try {
     tickCooldowns(); tickBuffs(); tickAllyBuffs(); tickAllyCooldowns();
@@ -258,7 +265,11 @@ function tickActorBattle(now) {
     const mon = state.monsters.find(m => m.id === f.monId);
     if (!mon) return;
     mon.maxHp = f.actor.maxHp;
-    setRawHp(mon, Math.min(mon.maxHp, Math.max(1, f.actor.hp)));
+    setRawHp(mon, Math.min(mon.maxHp, Math.max(1, Math.round(f.actor.hp))));   // 守城方血量取整數（回血會帶小數）
     f.syncHp = mon.hp;
+    // 出手動作：敵方世界真的揮擊／放技能時，代理怪照他自己的攻速播一輪（ui.js vfoeDollDraw；使用者 2026-12-06：守城方都不動）
+    mon._swingAt = f.actor._swingAt || 0;
+    mon._swingMs = Math.max(150, Math.min(1500, f.actor.attackInterval || 1000));
+    mon._casting = !!f.actor.casting;
   });
 }

@@ -786,7 +786,8 @@ function syncAllyDoll(i, ally, fig) {
   // 玩家在走（追怪、漫遊）時隊友跟著播走路
   // 跟玩家一樣用側面走路（walk_s），面向由 layoutAllySprites 翻轉
   const walking = !ally._downed && bfPlayerWalking();
-  if (walking && (paperdollFrameCount(parts[0], 'walk_s') || paperdollFrameCount(parts[0], 'walk'))) doll.rest = walkActFor(parts, state._walkDir);   // 跟玩家同方向（朝下＝正面）
+  if (ally._downed && paperdollFrameCount(parts[0], 'die')) doll.rest = 'die';   // 倒下的隊友躺著（使用者 2026-12-06）
+  else if (walking && (paperdollFrameCount(parts[0], 'walk_s') || paperdollFrameCount(parts[0], 'walk'))) doll.rest = walkActFor(parts, state._walkDir);   // 跟玩家同方向（朝下＝正面）
   else if (fieldSide && paperdollFrameCount(parts[0], 'ready_s')) doll.rest = 'ready_s';
   else if (fieldSide && paperdollFrameCount(parts[0], 'idle_s')) doll.rest = 'idle_s';
   else doll.rest = 'idle';
@@ -834,7 +835,7 @@ function drawAllyDolls() {
     const delay = swinging ? doll.atkDelay : ((window.PAPERDOLL.delay && window.PAPERDOLL.delay[act]) || 100);
     const n0 = ((gameNow() - doll.t0) / delay) | 0;
     const from = swinging ? (doll.atkFrom || 0) : 0;
-    const n = swinging ? Math.min(from + n0, nFrames - 1) : (n0 % nFrames);
+    const n = swinging || act === 'die' ? Math.min(from + n0, nFrames - 1) : (n0 % nFrames);
     if (!paperdollFrame(parts[0], act, n)) continue;
     // 隊友跟著玩家轉向（layoutAllySprites 設 bfAllyFaceRight）；同一格但方向變了也要重套
     if (canvas._plFrame === n && canvas._plAct === act) {
@@ -3974,6 +3975,12 @@ function syncPaperdoll(img, parts, moving) {
     if (!mobAnimTimer) mobAnimTimer = setInterval(mobAnimTick, 33);
   }
   // 要走路時立刻中斷揮擊：傷害在揮擊開頭就結算，目標常在揮擊途中已經死了（docs/GAMEPLAY_DIRECTION.md 待辦 T1）
+  // 血量歸零（攻城、道館倒下但隊友還在打）：躺在地上（使用者 2026-12-06）
+  if (!(state.hp > 0)) {
+    _pd.once = 0;
+    if (_pd.act !== 'die') { _pd.act = 'die'; _pd.t0 = gameNow(); _pd.frame = -1; }
+    return;
+  }
   if (_pd.once && !moving && (gameNow() - _pd.t0) < _pd.once) return;
   _pd.once = 0;
   _pd.atkFrom = 0;
@@ -4000,7 +4007,7 @@ function drawPaperdoll() {
   const delay = swinging ? _pd.atkDelay : ((window.PAPERDOLL.delay && window.PAPERDOLL.delay[act]) || 100);
   const n0 = ((gameNow() - _pd.t0) / delay) | 0;
   const from = swinging ? (_pd.atkFrom || 0) : 0;
-  const n = _pd.once ? Math.min(from + n0, nFrames - 1) : (n0 % nFrames);
+  const n = _pd.once || act === 'die' ? Math.min(from + n0, nFrames - 1) : (n0 % nFrames);   // 倒地播一次停在最後一格
   if (!paperdollFrame(parts[0], act, n)) return;
   if (canvas._plFrame === n && canvas._plAct === act) return;
   const ctx = canvas.getContext('2d');
@@ -12209,12 +12216,17 @@ function vfoeDollDraw(canvas, mon, moved, arrived) {
   const parts = canvas._parts;
   const pick = (...acts) => acts.find(a => paperdollFrameCount(parts[0], a)) || 'idle';
   const atkAct = allyAttackAct(parts);
-  const attacking = !moved && (arrived || !!mon._bossCast);
+  // 隊伍對戰的代理怪（攻城守城方）：只在敵方世界真的出手時播一輪，照他的攻速（actor_battle.js 帶 _swingAt／_swingMs）
+  const now = gameNow();
+  const swingMs = mon._swingMs || 600;
+  const proxySwing = d.actorProxy && (mon._casting || now - (mon._swingAt || 0) < swingMs);
+  const attacking = !moved && (d.actorProxy ? proxySwing : (arrived || !!mon._bossCast));
   const act = moved ? pick('walk_s', 'walk') : attacking ? atkAct : pick('ready_s', 'idle_s', 'idle');
   const n = paperdollFrameCount(parts[0], act) || 1;
-  const delay = attacking ? Math.max(60, (d.atkInterval || 1.5) * 1000 / n)
+  const delay = attacking ? Math.max(60, (d.actorProxy ? swingMs / 1000 : (d.atkInterval || 1.5)) * 1000 / n)
     : ((window.PAPERDOLL.delay && window.PAPERDOLL.delay[act]) || 100);
-  const frame = Math.floor(gameNow() / delay) % n;
+  const frame = attacking && d.actorProxy && !mon._casting ? Math.min(n - 1, Math.floor((now - (mon._swingAt || 0)) / delay))
+    : Math.floor(now / delay) % n;
   const rel = mon.bx - bfPlayer.x;
   if (Math.abs(rel) > 2 || canvas._faceRight == null) canvas._faceRight = rel < 0;   // 玩家在左邊就朝左
   const faceRight = canvas._faceRight;
