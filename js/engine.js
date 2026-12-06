@@ -16,8 +16,23 @@ const SAVE_KEY_PREFIX = 'ro_idle_save_slot_';
 let currentSlot = 0; // 目前使用的存檔欄位 (0 ~ MAX_SLOTS-1)
 /* 存檔欄位數（#104：9 → 12；#137：12 → 15）。所有掃全帳號的地方都讀這個常數
    （選擇畫面、跨角色倉庫、鐵匠名字、隊友雇傭名單、整包備份），加欄位只要改這一個數。
-   選擇畫面每頁 SLOTS_PER_PAGE 格，頁數是算出來的，不必跟著動。 */
-const MAX_SLOTS = 15;
+   選擇畫面每頁 SLOTS_PER_PAGE 格，頁數是算出來的，不必跟著動。
+   使用者 2026-12-06：15 → 10，壓低雲端整包大小（上限 1.5MB）。
+   以前建在 11～15 格的角色由 compactSlots 搬進空格；沒空格就留在本機原位（不上傳、不刪），騰出空格後再搬。 */
+const MAX_SLOTS = 10;
+const LEGACY_SLOTS = 15;   // 舊版最多用到的格數：還原備份、套用雲端時照讀，避免舊角色被丟掉
+function compactSlots() {
+  let free = 0, left = 0;
+  for (let i = MAX_SLOTS; i < LEGACY_SLOTS; i++) {
+    const raw = localStorage.getItem(getSlotKey(i));
+    if (!raw) continue;
+    while (free < MAX_SLOTS && localStorage.getItem(getSlotKey(free))) free++;
+    if (free >= MAX_SLOTS) { left++; continue; }
+    localStorage.setItem(getSlotKey(free), raw);
+    localStorage.removeItem(getSlotKey(i));
+  }
+  return left;   // 沒地方放、還留在舊格的角色數
+}
 
 function getSlotKey(slot) { return SAVE_KEY_PREFIX + slot; }
 const TICK_MS = 100;
@@ -126,7 +141,7 @@ function importFullBackup(obj) {
   Object.keys(obj.slots).forEach(k => {
     const idx = parseInt(k, 10);
     const v = obj.slots[k];
-    if (!Number.isInteger(idx) || idx < 0 || idx >= MAX_SLOTS) return;
+    if (!Number.isInteger(idx) || idx < 0 || idx >= LEGACY_SLOTS) return;
     if (v === null) { localStorage.removeItem(getSlotKey(idx)); return; }
     if (typeof v !== 'object' || typeof v.name !== 'string' || typeof v.jobId !== 'string') return;
     localStorage.setItem(getSlotKey(idx), JSON.stringify(v));
@@ -137,6 +152,7 @@ function importFullBackup(obj) {
     try { localStorage.setItem(MERC_LEDGER_KEY, JSON.stringify(obj.mercLedger)); } catch (e) { /* 略過 */ }
   }
   applyBackupGuild(obj);
+  compactSlots();
   return { ok: true, wrote: wrote };
 }
 function depositToWarehouse(itemId, qty) {

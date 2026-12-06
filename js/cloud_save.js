@@ -102,11 +102,12 @@ function cloudApply(save) {
   let obj;
   try { obj = JSON.parse(save.data); } catch (e) { return false; }
   if (!obj || obj.app !== 'ro-idle' || obj.type !== 'backup' || !obj.slots) return false;
-  for (let i = 0; i < MAX_SLOTS; i++) {
+  for (let i = 0; i < LEGACY_SLOTS; i++) {   // 舊版雲端可能有 11～15 格，照寫回再搬進空格
     const v = obj.slots[i];
     if (v && typeof v === 'object') localStorage.setItem(getSlotKey(i), JSON.stringify(v));
     else localStorage.removeItem(getSlotKey(i));
   }
+  compactSlots();
   localStorage.setItem(WAREHOUSE_KEY, JSON.stringify(obj.warehouse || { items: [], gold: 0 }));
   if (obj.mercLedger) localStorage.setItem(MERC_LEDGER_KEY, JSON.stringify(obj.mercLedger));
   else localStorage.removeItem(MERC_LEDGER_KEY);

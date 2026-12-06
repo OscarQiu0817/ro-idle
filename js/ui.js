@@ -201,6 +201,8 @@ function showSlotSelect() {
   document.getElementById('title-login').classList.add('hidden');
   document.getElementById('title-login-body').innerHTML = '';   // 雲端彈窗也有同一組 id，隱藏的這份要清掉
   document.getElementById('slot-select').classList.remove('hidden');
+  const left = compactSlots();
+  if (left) showToast(`⚠️ 角色格改成 ${MAX_SLOTS} 格，還有 ${left} 個舊角色放不下（留在本機、不會上傳雲端）。刪掉角色空出位子後會自動搬回來。`);
   // 預設選最近玩的角色，並翻到它那一頁
   let best = null, bestAt = -1;
   for (let i = 0; i < MAX_SLOTS; i++) {
@@ -401,6 +403,7 @@ async function forceUpdateGame(btn) {
 function deleteSlotConfirm(slot) {
   if (confirm('確定要刪除欄位 ' + (slot + 1) + ' 的存檔嗎？')) {
     localStorage.removeItem(getSlotKey(slot));
+    compactSlots();   // 有空格了：舊版留在 11～15 格的角色搬進來
     renderSlotList();
   }
 }
