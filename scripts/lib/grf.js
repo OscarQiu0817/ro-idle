@@ -60,13 +60,23 @@ function parseGnd(buf) {
   const surfTex = [];
   for (let i = 0; i < nSurf; i++) { surfTex.push(buf.readInt16LE(p + 32)); p += 40; }
   const topCount = new Array(nTex).fill(0);
+  const grid = new Int16Array(w * h).fill(-1);   // 每格頂面的材質索引（-1＝沒有頂面）
   for (let i = 0; i < w * h && p + 28 <= buf.length; i++) {
     const top = buf.readInt32LE(p + 16);
     const t = top >= 0 ? surfTex[top] : -1;
-    if (t >= 0 && t < nTex) topCount[t]++;
+    if (t >= 0 && t < nTex) { topCount[t]++; grid[i] = t; }
     p += 28;
   }
-  return { textures, topCount };
+  return { textures, topCount, w, h, grid };
 }
 
-module.exports = { open, parseGnd };
+// 地圖格子檔（.gat）：每格能不能走（type 0＝可走）。解析度是地面檔的 2 倍
+function parseGat(buf) {
+  if (!buf || buf.toString('latin1', 0, 4) !== 'GRAT') return null;
+  const w = buf.readUInt32LE(6), h = buf.readUInt32LE(10);
+  const walk = new Uint8Array(w * h);
+  for (let i = 0, p = 14; i < w * h && p + 20 <= buf.length; i++, p += 20) walk[i] = buf.readUInt32LE(p + 16) === 0 ? 1 : 0;
+  return { w, h, walk };
+}
+
+module.exports = { open, parseGnd, parseGat };
