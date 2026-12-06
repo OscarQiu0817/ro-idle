@@ -436,6 +436,7 @@ function thirdDupleLight(target, def) {
   if (rng() * 100 < rate) {
     const em = getElementMultiplierVsMonster('holy', def, target);
     const dmg = Math.max(1, Math.round(mitigateDamage(skillBaseDamage(true, def, em) * (400 + 40 * lv) / 100, ...defOf(def, 1, true, target))));
+    noteMonsterDamage(target, dmg);
     target.hp -= dmg;
     if (typeof showDamageFloatAt === 'function') showDamageFloatAt(target.id, '-' + dmg, 'normal', 'holy');
     logMsg(`✨ 「二道聖光（魔法）」造成 ${dmg} 點傷害！`);

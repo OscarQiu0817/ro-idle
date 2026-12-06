@@ -3106,6 +3106,7 @@ function liveRateTick(dtSec) {
   let r = state.liveRate;
   if (!r || r.mapId !== state.mapId) r = state.liveRate = { mapId: state.mapId, buckets: [], cur: liveEmptyBucket() };
   r.cur.sec += dtSec;
+  r.at = gameNow();
   if (r.cur.sec >= LIVE_BUCKET_SEC) {
     r.buckets.push(r.cur);
     r.cur = liveEmptyBucket();
@@ -3114,12 +3115,14 @@ function liveRateTick(dtSec) {
 }
 // 記在玩家身上（隊友補刀時 state 是隊友，所以由呼叫端傳 owner 進來）
 function liveRateAdd(who, exp, jobExp, gold) {
+  if (_offlineSampling) return;   // 離線結算的 3 秒試打不算實測，否則每結算一次速度就灌水一次
   const r = who.liveRate;
   if (!r || r.mapId !== who.mapId) return;
   r.cur.kills++; r.cur.exp += exp; r.cur.jobExp += jobExp; r.cur.gold += gold;
 }
 // 自動喝掉的藥水記在玩家身上（隊友喝的也是玩家背包），離線結算照這個速度扣
 function liveRateUse(itemId) {
+  if (_offlineSampling) return;
   const o = allyOwnerState();
   const r = o.liveRate;
   if (!r || r.mapId !== o.mapId) return;
@@ -3127,15 +3130,26 @@ function liveRateUse(itemId) {
   r.cur.use[itemId] = (r.cur.use[itemId] || 0) + 1;
 }
 // 最近這段的合計；沒有資料回 null
-function liveRateStats() {
-  const r = state.liveRate;
-  if (!r || r.mapId !== state.mapId) return null;
+function liveRateStats(who = state) {
+  const r = who.liveRate;
+  if (!r || r.mapId !== who.mapId) return null;
   const sum = liveEmptyBucket();
   [...r.buckets, r.cur].forEach(b => {
     for (const k in sum) if (k !== 'use') sum[k] += b[k] || 0;
     for (const id in (b.use || {})) sum.use[id] = (sum.use[id] || 0) + b.use[id];
   });
   return sum.sec > 0 ? sum : null;
+}
+/* 離線擊殺速度：自己的實測，或隊長掛機時抄過來的隊伍實測（partyLiveRate），取比較新的。
+   以前只看自己的：沒當過隊長的輔助先上線，全隊經驗照原地估算 ×0.1；後上線領掉落也一樣偏低。 */
+function offlineKillRate() {
+  const own = liveRateStats();
+  const rows = [];
+  if (own && own.sec >= LIVE_RATE_MIN_SEC) rows.push({ kills: own.kills, sec: own.sec, at: (state.liveRate && state.liveRate.at) || 0 });
+  const p = state.partyLiveRate;
+  if (p && p.mapId === state.mapId && p.sec >= LIVE_RATE_MIN_SEC) rows.push({ kills: p.kills, sec: p.sec, at: p.at || 0 });
+  rows.sort((a, b) => b.at - a.at);
+  return rows[0] || null;
 }
 /* 離線藥水模擬（使用者 2026-11-05）：照實測的喝水速度，先扣背包、再用錢自動補貨（錢照實測速度進帳）。
    紅水那組喝完又買不起＝倒地，收益只算到那一刻，之後全隊回城。藍水、攻速藥水用完只是不喝，不停止。 */
@@ -4227,6 +4241,7 @@ function tryTrapProcs(target, monDef) {
       const mult = Array.isArray(sk.mult) ? sk.mult[lv - 1] : sk.mult;
       const elemMult = getElementMultiplierVsMonster(sk.element || 'none', monDef, target);
       const dmg = mitigateDamage(skillBaseDamage(false, monDef, elemMult) * mult, ...defOf(monDef));
+      noteMonsterDamage(target, dmg);
       target.hp -= dmg;
       logMsg(`💥 「${sk.name}」觸發！對 ${monDef.name} 造成 ${dmg} 點傷害！`);
       if (target.hp <= 0) killMonster(monDef, target);
@@ -4302,6 +4317,7 @@ function tryOnAttackStrikes(target, monDef) {
     const dmg = mitigateDamage(
       skillBaseDamage(false, monDef, elemMult) * e.mult * cardTargetDmgMult(monDef) * ailDmgTakenMult(target),
       ...defOf(monDef, 1, false, target)) + raceFlatBonus(monDef);
+    noteMonsterDamage(target, dmg);
     target.hp -= dmg;
     if (typeof showDamageFloatAt === 'function') showDamageFloatAt(target.id, '-' + dmg, 'normal');
     logMsg(`⚔️ 「${e.name.split(' ')[0]}」發動！追加 ${dmg} 點傷害！`);
@@ -4629,6 +4645,7 @@ function tryRogueProcs(target, monDef) {
       const dmg = mitigateDamage(
         weaponChainDamage(monDef, em, false) * p.mult * cardTargetDmgMult(monDef) * ailDmgTakenMult(target),
         ...defOf(monDef, 1, false, target)) + raceFlatBonus(monDef);
+      noteMonsterDamage(target, dmg);
       target.hp -= dmg;
       logMsg(`🤝 「${p.name}」！對 ${monDef.name} 造成 ${dmg} 點傷害。`);
       if (typeof showDamageFloatAt === 'function') showDamageFloatAt(target.id, '-' + dmg, 'normal');
@@ -4697,6 +4714,7 @@ function monkStrike(target, monDef, mult, opts) {
   const dmg = (o.ignoreDef
     ? Math.max(1, Math.round(raw))
     : mitigateDamage(raw, ...defOf(monDef, 1, false, target))) + raceFlatBonus(monDef) + (o.flat || 0);
+  noteMonsterDamage(target, dmg);
   target.hp -= dmg;
   ailBreakOnDamage(target, monDef);
   if ((o.hits || 1) > 1 && typeof showSkillHitNumbers === 'function') {
@@ -5154,6 +5172,7 @@ function trySageProcs(target, monDef) {
       logMsg(`📕 「${sb.name}」！${monDef.name} 是首領階級，不受傷害（官方規則），但仍被震住了。回復 ${sb.spGain} SP。`);
     } else {
       const dmg = Math.max(1, Math.round((target.maxHp || monDef.hp || 1) * sb.hpPct / 100));
+      noteMonsterDamage(target, dmg);
       target.hp -= dmg;
       if (typeof showDamageFloatAt === 'function') showDamageFloatAt(target.id, '-' + dmg, 'normal');
       logMsg(`📕 「${sb.name}」！對 ${monDef.name} 造成 ${dmg} 點傷害（最大HP 的 ${sb.hpPct}%）並回復 ${sb.spGain} SP。`);
@@ -5219,6 +5238,7 @@ function tryPaladinProcs(target, monDef) {
      不走 weaponChainDamage——官方這招的數值來源是 HP 不是武器，
      所以屬性、體型、武器浮動一概不參與，只有卡片對種族的加成照舊。 */
   const dmg = Math.max(1, Math.round(cost * (b.dmgMult || 1) * cardTargetDmgMult(monDef) * ailDmgTakenMult(target)));
+  noteMonsterDamage(target, dmg);
   target.hp -= dmg;
   ailBreakOnDamage(target, monDef);
   if (typeof showDamageFloatAt === 'function') showDamageFloatAt(target.id, '-' + dmg, 'normal');
@@ -5267,6 +5287,7 @@ const GOSPEL_CURSES = [
       let total = 0;
       mons.forEach(m => {
         const amt = 1 + Math.floor(rng() * GOSPEL_RANDOM_MAX);
+        noteMonsterDamage(m, amt);
         m.hp -= amt; total += amt;
         wakeIfFrozen(m);
         if (typeof showDamageFloatAt === 'function') showDamageFloatAt(m.id, '-' + amt, 'normal');
@@ -5336,6 +5357,7 @@ function tryProfessorProcs(target, monDef) {
     const em = getElementMultiplierVsMonster(sb.element, monDef, target);
     const dmg = mitigateDamage(state.matk * sb.dmgMult * em * ailDmgTakenMult(target),
       ...defOf(monDef, 1, true, target));
+    noteMonsterDamage(target, dmg);
     target.hp -= dmg;
     if (typeof showDamageFloatAt === 'function') showDamageFloatAt(target.id, '-' + dmg, 'normal', sb.element);
     logMsg(`🧠 「精神耗弱術」造成 ${dmg} 點傷害！`);
@@ -5515,6 +5537,7 @@ function tryMagicCrasher(target, monDef) {
   const dmg = mitigateDamage(
     state.matk * state.magicCrasherMult * elemMult * cardTargetDmgMult(monDef) * ailDmgTakenMult(target),
     ...defOf(monDef, 1, false, target));
+  noteMonsterDamage(target, dmg);
   target.hp -= dmg;
   if (typeof showDamageFloatAt === 'function') showDamageFloatAt(target.id, '-' + dmg, 'normal');
   logMsg(`💫 魔擊術發動！追加 ${dmg} 點傷害！`);
@@ -7720,6 +7743,7 @@ function playerAttackInner() {
     return;
   }
   dmg = absorb.dmg;
+  noteMonsterDamage(target, dmg);
   target.hp -= dmg;
   state._lastNormalDmg = dmg;   // 吸血植物（基因學者）用
   logMsg(`你對 ${monDef.name} 造成 ${dmg} 點傷害${isCrit ? '（暴擊！無視閃避與防禦）' : ''}`);
@@ -7776,6 +7800,7 @@ function playerAttackInner() {
   // 所以 raw 裡已經含 ×1.5，這裡只要讓飄字與音效也用暴擊那一套。
   if (state._katarEquipped) {
     const katarDmg = mitigateDamage(raw * (KATAR_BONUS_DMG_PCT / 100), monDefVal, monSoftVal);
+    noteMonsterDamage(target, katarDmg);
     target.hp -= katarDmg;
     logMsg(`🗡️ 拳刃附加了 ${katarDmg} 點傷害！${isCrit ? '（暴擊）' : ''}`);
     showExtraHitFloat(katarDmg, isCrit, target.id);
@@ -7791,6 +7816,7 @@ function playerAttackInner() {
   if (magnumBuff) {
     const fireMult = getElementMultiplierVsMonster('fire', monDef, target);
     const bonusDmg = mitigateDamage(skillBaseDamage(false, monDef, fireMult) * magnumBuff.flatBonus, monDefVal, monSoftVal);
+    noteMonsterDamage(target, bonusDmg);
     target.hp -= bonusDmg;
     logMsg(`🔥 怒爆之火附加了 ${bonusDmg} 點火屬性傷害！`);
     // 這段是獨立的火屬性傷害，不吃主攻擊的暴擊
@@ -7820,6 +7846,7 @@ function playerAttackInner() {
          暴擊時第二段跟第一段一樣無視防禦。 */
       const daDmg = isCrit ? Math.max(1, Math.round(daRaw)) : mitigateDamage(daRaw, monDefVal, monSoftVal);
       if (isCrit) noteDealtDamage(daDmg);
+      noteMonsterDamage(target, daDmg);
       target.hp -= daDmg;
       logMsg(`⚔️ 二刀連擊！對 ${monDef.name} 造成 ${daDmg} 點傷害！${isCrit ? '（暴擊）' : ''}`);
       showExtraHitFloat(daDmg, isCrit, target.id);
@@ -7843,6 +7870,7 @@ function playerAttackInner() {
     leftRaw *= ailDmgTakenMult(target);
     const leftDmg = isCrit ? Math.max(1, Math.round(leftRaw)) : mitigateDamage(leftRaw, monDefVal, monSoftVal);
     if (isCrit) noteDealtDamage(leftDmg);
+    noteMonsterDamage(target, leftDmg);
     target.hp -= leftDmg;
     logMsg(`🗡️ 左手攻擊對 ${monDef.name} 造成 ${leftDmg} 點傷害！${isCrit ? '（暴擊）' : ''}`);
     const leftShown = leftDmg;
@@ -7937,6 +7965,7 @@ function playerAttackInner() {
       let bbDmg = mitigateDamage(skillBaseDamage(false, monDef, bbElemMult) * passiveMultVal, ...defOf(monDef));
       if (state.falconFlatBonus) bbDmg += state.falconFlatBonus;
       state._falconStrike = { at: gameNow(), monId: target.id };   // T52：畫面上獵鷹飛出去
+      noteMonsterDamage(target, bbDmg);
       target.hp -= bbDmg;
       logMsg(`🦅 獵鷹突襲！對 ${monDef.name} 造成 ${bbDmg} 點傷害！`);
       if (target.hp <= 0) killMonster(monDef, target);
@@ -9510,7 +9539,13 @@ function writeAllyProgress(ally) {
   if (ally.expPrepaid && ((ally.expPrepaid.base || 0) > 0 || (ally.expPrepaid.job || 0) > 0)) {
     raw.expPrepaid = { base: ally.expPrepaid.base || 0, job: ally.expPrepaid.job || 0, at: ally.expPrepaid.at || gameNow() };
   }
-  if (allyOnThisMap(ally)) raw.lastExpAt = gameNow();
+  if (allyOnThisMap(ally)) {
+    raw.lastExpAt = gameNow();
+    // 隊伍實測抄給同圖隊友：誰先上線、後上線領掉落，都用同一份擊殺速度
+    const o = allyOwnerState();
+    const st = liveRateStats(o);
+    if (st && st.sec >= LIVE_RATE_MIN_SEC) raw.partyLiveRate = { mapId: o.mapId, sec: st.sec, kills: st.kills, at: gameNow() };
+  }
   writeSaveSlot(ally._slot, raw);
 }
 function noteExpPrepaid(obj, base, job) {
@@ -11086,6 +11121,7 @@ function applyPassiveSkillOnce(sk, lv, trigger, mon) {
       target.frozenByProc = true;
       const elemMult = getElementMultiplierVsMonster(sk.element || 'none', monDef, target);
       const dmg = mitigateDamage(state.matk * pick('mult', 0.5) * elemMult, ...defOf(monDef, 1, true));
+      noteMonsterDamage(target, dmg);
       target.hp -= dmg;
       logMsg(`❄️ ${monDef.name} 被凍結，並受到 ${dmg} 點魔法傷害！`);
       if (target.hp <= 0) killMonster(monDef, target);
@@ -11592,6 +11628,7 @@ function castSkillInner(skillId, opts) {
         skillBaseDamage(useMag || !!sk.matkVsDef, def, elemMult, sk) * skillMult * (1 + skEleDmgBonus)
           * elementDmgMult(skElement) * critFactor * ailDmgTakenMult(target),
         ...defOf(def, sk.ignoreDef ? 0 : 1, useMag, target)) + raceFlatBonus(def) + faExtraFlat;
+      noteMonsterDamage(target, dmg);
       target.hp -= dmg;
       thirdSkillOnHit(sk, lv, target, def);   // 三轉：致命爪痕的傷口…
       // 單體技能以前完全不飄字（logMsg 的飄字規則只認「你…造成N點傷害」那種普攻句型）
@@ -12418,6 +12455,7 @@ function castSkillInner(skillId, opts) {
       const elemMult = getElementMultiplierVsMonster(skElement, def, target);
       const dotEleDmgBonus = cardTargetDmgMult(def, useMag) - 1;
       const dmg = mitigateDamage(skillBaseDamage(useMag, def, elemMult) * mult * (1 + dotEleDmgBonus) * ailDmgTakenMult(target), ...defOf(def, 0.6, false, target));
+      noteMonsterDamage(target, dmg);
       target.hp -= dmg;
       logMsg(`☠️ 「${sk.name}」Lv${lv} 造成 ${dmg} 點持續傷害！`);
       if (target.hp <= 0) killMonster(def, target);
@@ -12435,6 +12473,7 @@ function castSkillInner(skillId, opts) {
       }
       const elemMult = getElementMultiplierVsMonster(skElement, def, target);
       const dmg = mitigateDamage(skillBaseDamage(useMag, def, elemMult) * mult * ailDmgTakenMult(target), ...defOf(def, 1, false, target));
+      noteMonsterDamage(target, dmg);
       target.hp -= dmg;
       logMsg(`⚡ 「${sk.name}」Lv${lv} 造成 ${dmg} 點傷害！`);
       if (target.hp <= 0) { killMonster(def, target); break; }
@@ -12849,6 +12888,7 @@ function castSkillInner(skillId, opts) {
       const mhEleDmgBonus = cardTargetDmgMult(def, useMag) - 1;
       // 第一段：單體傷害
       const dmg1 = mitigateDamage(skillBaseDamage(useMag, def, elemMult) * mult * (1 + mhEleDmgBonus) * ailDmgTakenMult(target), ...defOf(def, 1, false, target)) + raceFlatBonus(def);
+      noteMonsterDamage(target, dmg1);
       target.hp -= dmg1;
       if (typeof showDamageFloatAt === 'function') showDamageFloatAt(target.id, '-' + dmg1, 'normal');
       logMsg(`⚡ 「${sk.name}」Lv${lv} 第一段對 ${def.name} 造成 ${dmg1} 點傷害！`);
@@ -12902,6 +12942,7 @@ function castSkillInner(skillId, opts) {
         const dmg = mitigateDamage(skillBaseDamage(useMag, def, elemMult) * mult * (1 + multiEleDmgBonus) * ailDmgTakenMult(target), ...defOf(def, 1, false, target)) + raceFlatBonus(def);
         totalDmg += dmg;
         landed++;
+        noteMonsterDamage(target, dmg);
         target.hp -= dmg;
         if (typeof showDamageFloatAt === 'function') showDamageFloatAt(target.id, '-' + dmg, 'normal');
         // 怪倒下也打完全部段數（RO：二連矢 100＋100 打 50 血也顯示 200）
@@ -12921,6 +12962,7 @@ function castSkillInner(skillId, opts) {
         const elemMult = getElementMultiplierVsMonster(skElement, def, target);
         const scEleDmgBonus = cardTargetDmgMult(def, useMag) - 1;
         const dmg = mitigateDamage(skillBaseDamage(useMag, def, elemMult) * mult * (1 + scEleDmgBonus) * ailDmgTakenMult(target), ...defOf(def, 1, false, target));
+        noteMonsterDamage(target, dmg);
         target.hp -= dmg;
         logMsg(`⚡ 「${sk.name}」Lv${lv} 造成 ${dmg} 點傷害！`);
         if (target.hp <= 0) killMonster(def, target);
@@ -17181,8 +17223,8 @@ function computeOfflineProgress(minMs, opts) {
   /* 近戰殺得比補怪快時，線上會清場再等 spawnDelayMs(true)。
      地圖產出已經這樣算，離線以前是怪一死立刻滿血，秒殺會變成每一刀一場。 */
   /* 線上實測滿 1 分鐘就照實測（使用者 2026-11-05）：上面的原地抽樣沒算走路、挨打、被纏住的時間，會高估很多 */
-  const live = liveRateStats();
-  const rateFromLive = !!(live && live.sec >= LIVE_RATE_MIN_SEC);
+  const live = offlineKillRate();
+  const rateFromLive = !!live;
   if (rateFromLive) killsPerSec = live.kills / live.sec;
   else killsPerSec *= OFFLINE_SHORT_DATA_MULT;
   if (!rateFromLive && killsPerSec > 0 && isFinite(killsPerSec) && state.encounterMode === 'melee' && typeof spawnDelayMs === 'function') {
