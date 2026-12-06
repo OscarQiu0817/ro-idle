@@ -5967,7 +5967,7 @@ function abSkillSectionsHtml() {
           ${healCfgHtml}
         </span>
       </label>
-      ${abWho == null ? `<button class="btn-small support-cast-now" onclick="castSupportNow('${sk.id}')" title="不等效果結束，現在就放一次（身上的效果會刷新）">▶ 施放</button>` : ''}
+      <button class="btn-small support-cast-now" onclick="castSupportNow('${sk.id}', ${abWhoArg})" title="不等效果結束，現在就放一次（身上的效果會刷新）">▶ 施放</button>
     </div>`;
   }).join('');
 
@@ -6226,8 +6226,19 @@ function abAlly() {
   return a || null;
 }
 function abOwner() { return abAlly() || state; }
-/* 輔助技能立即施放（使用者 2026-12-06：測加速術不用等時效）。只給自己；身上同技能的效果會被刷新 */
-function castSupportNow(id) {
+/* 輔助技能立即施放（使用者 2026-12-06：測加速術不用等時效；隊友也要）。身上同技能的效果會被刷新。
+   who＝隊友的 _slot（null＝自己）：換成隊友身分再放，詠唱、SP、冷卻都算在他身上 */
+function castSupportNow(id, who) {
+  if (who != null) {
+    const a = allyBySlot(who);
+    if (!a) { showToast('找不到這位隊友'); return; }
+    if (!allyOnThisMap(a) || a._downed) { showToast(`${a.name}：要跟你在同一張圖、而且沒倒地才能放`); return; }
+    withAlly(a, () => castSupportNowSelf(id, a.name));
+    return;
+  }
+  castSupportNowSelf(id);
+}
+function castSupportNowSelf(id, whoName) {
   const sk = typeof findSkillForUse === 'function' ? findSkillForUse(id) : null;
   const lv = sk ? skillLv(id) : 0;
   let why = '';
@@ -6241,7 +6252,7 @@ function castSupportNow(id) {
     if (sk.type === 'heal') state._healTarget = healTargetBelow(1.01) || state;
     if (!castSkill(id)) why = '無法施放';
   }
-  if (why) showToast(`${sk ? skillDisplayName(sk) : id}：${why}`);
+  if (why) showToast(`${whoName ? whoName + ' 的' : ''}${sk ? skillDisplayName(sk) : id}：${why}`);
 }
 function selectAbWho(slot) { abWho = slot; abSelSlot = 0; renderAutoBattleTab(); }
 function openAllyAutoBattle(slot) { abWho = slot; abSelSlot = 0; switchTab('autobattle'); }
