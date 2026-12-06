@@ -4965,7 +4965,7 @@ function cashShopTabs() {
   if (typeof SHARD_SHOP !== 'undefined') {
     const n = getItemQty(GACHA_SHARD);
     tabs.push({ key: 'shard', icon: '🧩', name: '碎片兌換', shop: SHARD_SHOP, pts: n, buy: 'shardShopBuy',
-      hint: `持有 <b>🧩 ${n.toLocaleString()}</b> 片${ITEMS[GACHA_SHARD].name}。打倒魔物偶爾掉落（掛機、離線都算），MVP 1%；${GACHA_SHARD_COST} 片換一顆裝備轉蛋。` });
+      hint: `持有 <b>🧩 ${n.toLocaleString()}</b> 片${ITEMS[GACHA_SHARD].name}。打倒魔物偶爾掉落（掛機、離線都算），MVP 1%；${GACHA_SHARD_COST} 片換一顆轉蛋（商城轉蛋分類全部都能換）。` });
   }
   if (typeof MVP_SHOP !== 'undefined') tabs.push({ key: 'mvp', icon: '🏅', name: 'MVP 點數', shop: MVP_SHOP, pts: mvpPoints(), buy: 'mvpShopBuy',
     hint: `持有 <b>🏅 ${mvpPoints().toLocaleString()}</b> ${MVP_POINT_NAME}。打倒 MVP 得 1 點，每天最多 ${MVP_POINT_DAILY_CAP} 點（今天已得 ${mvpPointsToday()}）。` });

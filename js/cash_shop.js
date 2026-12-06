@@ -11,7 +11,8 @@ const CASH_SHOP = [
   // 封印王卡卡冊：必出一張封印 MVP 卡（41 張，engine SEALED_CARD_RATES）
   { cat: '卡冊', items: [['sealed_card_album', 100], ['old_card_album', 30], ['old_c_album_weapon', 40], ['old_c_album_armor', 40], ['old_c_album_shield', 40],
     ['old_c_album_helm', 40], ['old_c_album_garment', 40], ['old_c_album_shoes', 40], ['old_c_album_acc', 40], ['magic_card_album', 120]] },
-  { cat: '轉蛋', items: [['gift_box', 3], ['old_blue_box', 5], ['old_violet_box', 8]] },
+  // 禮物箱、古老的藍色箱子、古老的紫色箱子 2026-12-06 拿掉（使用者：打怪就會掉）
+  { cat: '轉蛋', items: [] },
   // 鐵匠的祝福 2026-11-14 移到 MVP 點數商店（50 點）
 ];
 
@@ -133,14 +134,14 @@ CASH_SHOP.find(c => c.cat === '轉蛋').items.push(...GEAR_GACHA.map(([id, , , p
 
 /* 轉蛋碎片（使用者 2026-11-18）：讓放置本身也拿得到轉蛋專屬裝備。
    一般怪（含迷你王）每隻 GACHA_SHARD_RATE 機率掉 1 片，MVP GACHA_SHARD_MVP_RATE（1%）；線上、離線同一套（離線照期望值）。
-   不吃打寶倍率、掉寶糖。商城「碎片兌換」GACHA_SHARD_COST 片換任一部位裝備轉蛋。道館複製體、虛擬對手不掉。 */
+   不吃打寶倍率、掉寶糖。商城「碎片兌換」GACHA_SHARD_COST 片換商城任一種轉蛋。道館複製體、虛擬對手不掉。 */
 const GACHA_SHARD = 'gacha_shard';
 const GACHA_SHARD_RATE = 0.0001;   // 每秒殺 1 隻掛一天約 8.6 片
 const GACHA_SHARD_MVP_RATE = 0.01;   // 使用者 2026-11-18：原本 MVP 必掉，改 1%
 const GACHA_SHARD_COST = 10;
 ITEMS[GACHA_SHARD] = {
   id: GACHA_SHARD, imgId: 7445, name: '轉蛋碎片', type: 'material', icon: '🧩', weight: 0, sell: 0,
-  desc: `打倒魔物偶爾掉落，MVP 掉率較高。集滿 ${GACHA_SHARD_COST} 片到商城「碎片兌換」換任一部位裝備轉蛋。`,
+  desc: `打倒魔物偶爾掉落，MVP 掉率較高。集滿 ${GACHA_SHARD_COST} 片到商城「碎片兌換」換任一種轉蛋。`,
 };
 // 每隻怪期望掉幾片（離線結算用）
 function gachaShardRate(def) {
@@ -155,10 +156,12 @@ function rollGachaShard(def) {
     logMsg(`🧩 掉落了${ITEMS[GACHA_SHARD].name}！（持有 ${getItemQty(GACHA_SHARD)}）`);
   }
 }
-const SHARD_SHOP = [{ cat: '碎片兌換', items: GEAR_GACHA.map(([id]) => [id, GACHA_SHARD_COST]) }];
+/* 使用者 2026-12-06：商城「轉蛋」分類裡的全部都能用碎片換（附魔、服飾、影子轉蛋在後面的檔案才加進去，所以每次現讀） */
+const shardShopIds = () => CASH_SHOP.find(c => c.cat === '轉蛋').items.map(([id]) => id);
+const SHARD_SHOP = [{ cat: '碎片兌換', get items() { return shardShopIds().map(id => [id, GACHA_SHARD_COST]); } }];
 function buyShardItem(itemId, qty) {
   const def = ITEMS[itemId];
-  if (!def || !GEAR_GACHA.some(([id]) => id === itemId)) return false;
+  if (!def || !shardShopIds().includes(itemId)) return false;
   const n = Math.min(qty || 1, Math.floor(getItemQty(GACHA_SHARD) / GACHA_SHARD_COST));
   if (n <= 0) { logMsg(`⚠️ ${ITEMS[GACHA_SHARD].name}不足，要 ${GACHA_SHARD_COST} 片。`); return false; }
   removeItem(GACHA_SHARD, GACHA_SHARD_COST * n);
