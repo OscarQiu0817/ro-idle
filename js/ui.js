@@ -5967,6 +5967,7 @@ function abSkillSectionsHtml() {
           ${healCfgHtml}
         </span>
       </label>
+      ${abWho == null ? `<button class="btn-small support-cast-now" onclick="castSupportNow('${sk.id}')" title="不等效果結束，現在就放一次（身上的效果會刷新）">▶ 施放</button>` : ''}
     </div>`;
   }).join('');
 
@@ -6225,6 +6226,23 @@ function abAlly() {
   return a || null;
 }
 function abOwner() { return abAlly() || state; }
+/* 輔助技能立即施放（使用者 2026-12-06：測加速術不用等時效）。只給自己；身上同技能的效果會被刷新 */
+function castSupportNow(id) {
+  const sk = typeof findSkillForUse === 'function' ? findSkillForUse(id) : null;
+  const lv = sk ? skillLv(id) : 0;
+  let why = '';
+  if (!lv) why = '還沒學會';
+  else if (!skillReady(id)) why = '冷卻中';
+  else if (!weaponReqMet(sk.requiresWeapon) || !equipReqMet(sk.requiresEquip)) why = '裝備不符';
+  else if (state.sp < skillSpCost(sk, lv)) why = 'SP 不足';
+  else if (skillNeedsMonster(sk) && !(state.monsters && state.monsters.length)) why = '要有怪才能放';
+  else if (state.casting || gameNow() < (state.acdUntil || 0)) why = '詠唱或後延遲中，稍等一下';
+  if (!why) {
+    if (sk.type === 'heal') state._healTarget = healTargetBelow(1.01) || state;
+    if (!castSkill(id)) why = '無法施放';
+  }
+  if (why) showToast(`${sk ? skillDisplayName(sk) : id}：${why}`);
+}
 function selectAbWho(slot) { abWho = slot; abSelSlot = 0; renderAutoBattleTab(); }
 function openAllyAutoBattle(slot) { abWho = slot; abSelSlot = 0; switchTab('autobattle'); }
 function abWhoBarHtml() {

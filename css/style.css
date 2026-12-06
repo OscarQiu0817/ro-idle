@@ -2489,6 +2489,7 @@ img.shop-item-icon { object-fit: contain; image-rendering: pixelated; }
 .wm-tab { flex: 1; min-height: 34px; border: 1px solid var(--ro-border); border-radius: 6px; background: transparent; color: var(--ro-text-dim); cursor: pointer; font-size: 14px; }
 .wm-tab.on { border-color: var(--ro-gold); color: var(--ro-gold); background: rgba(242, 199, 92, .12); }
 .support-skill-row { display: flex; align-items: flex-start; gap: 6px; }
+.support-cast-now { flex: none; align-self: center; white-space: nowrap; margin-left: auto; }
 .support-order { display: flex; flex-direction: column; gap: 2px; }
 .support-order .btn-small, .ally-sup-row .btn-small { padding: 0 6px; min-width: 24px; line-height: 18px; }
 .ally-sup-row { display: flex; align-items: center; gap: 4px; }
