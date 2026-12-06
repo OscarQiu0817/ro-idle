@@ -2659,9 +2659,19 @@ img.shop-item-icon { object-fit: contain; image-rendering: pixelated; }
 .bf-zone.bf-field.elem-ring-water { background: rgba(110, 190, 255, 0.08); border-color: rgba(150, 215, 255, 0.38); }
 .bf-zone.bf-field.elem-ring-holy { background: rgba(255, 240, 160, 0.07); border-color: rgba(255, 235, 150, 0.38); }
 .bf-zone.bf-field.elem-ring-wind { background: rgba(200, 255, 140, 0.06); border-color: rgba(210, 255, 150, 0.35); }
-/* 詠唱中的落點預告：邊框加粗閃爍，跟已放出的圈分得出來 */
-.bf-zone.bf-field.bf-field-cast { border-width: 2px; animation: bf-field-cast-blink 0.7s ease-in-out infinite alternate; }
-@keyframes bf-field-cast-blink { from { opacity: 0.35; } to { opacity: 1; } }
+/* 詠唱中的落點預告（使用者 2026-12-07）：官方 magic_target 魔法陣平貼地面旋轉，照屬性上色 */
+.bf-zone.bf-field.bf-field-cast { background: none; border: none; border-radius: 0; animation: bf-field-cast-in 0.25s ease-out; }
+.bf-cast-rune { position: absolute; left: 0; top: 50%; width: 100%; aspect-ratio: 1; pointer-events: none;
+  background: url('../images/effects/tex/magic_target.webp') center / contain no-repeat;
+  animation: bf-cast-rune-spin 6s linear infinite; }
+@keyframes bf-cast-rune-spin { from { transform: translateY(-50%) scaleY(0.5) rotate(0deg); } to { transform: translateY(-50%) scaleY(0.5) rotate(360deg); } }
+@keyframes bf-field-cast-in { from { opacity: 0; } to { opacity: 1; } }
+.elem-ring-fire .bf-cast-rune { filter: sepia(1) saturate(5) hue-rotate(-25deg); }
+.elem-ring-earth .bf-cast-rune { filter: sepia(1) saturate(2.5) hue-rotate(-5deg); }
+.elem-ring-wind .bf-cast-rune { filter: sepia(1) saturate(4) hue-rotate(45deg); }
+.elem-ring-holy .bf-cast-rune { filter: sepia(1) saturate(3) hue-rotate(5deg) brightness(1.15); }
+.elem-ring-poison .bf-cast-rune, .elem-ring-ghost .bf-cast-rune { filter: sepia(1) saturate(4) hue-rotate(230deg); }
+.elem-ring-shadow .bf-cast-rune, .elem-ring-dark .bf-cast-rune, .elem-ring-undead .bf-cast-rune { filter: sepia(1) saturate(3) hue-rotate(240deg) brightness(0.8); }
 .monster-slot.ail-stone img { filter: grayscale(1) contrast(0.85) brightness(0.95) drop-shadow(0 4px 10px rgba(0,0,0,0.4)) !important; }
 /* 冰凍（使用者 2026-11-16 加重）：整隻變冰藍——先轉灰再染成藍色，外圈冰藍光；腳下疊官方冰晶貼圖 */
 .monster-slot.ail-freeze img { filter: grayscale(1) sepia(1) hue-rotate(165deg) saturate(3.2) brightness(1.15) drop-shadow(0 0 4px #9fe0ff) drop-shadow(0 4px 10px rgba(0,0,0,0.4)) !important; }

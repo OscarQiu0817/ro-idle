@@ -3368,6 +3368,7 @@ const BF_SPEED = 20;
 let BF_CELL_X = 7;
 let BF_CELL_Y = 5;
 const BF_ISO = 0.5;
+const BF_RUNE_SPIN_MS = 6000;   // 詠唱魔法陣轉一圈（跟 css 的 bf-cast-rune 同步）
 function bfFitCells(w, h) {
   if (!(w > 0 && h > 0)) return;
   const px = Math.min(w * 0.07, h * 0.12);
@@ -3568,7 +3569,7 @@ function syncGroundUnits() {
   }
   for (const e of casts) {
     const sk = e.f.sk, c = fieldCenterOf(e), p = at(c.d, c.a), r = sk.fieldRadius;
-    html += `<span class="bf-gu bf-zone bf-field bf-field-cast elem-ring-${sk.element || 'neutral'}" title="${sk.name}（詠唱中）" style="left:${p.x}%;top:${p.y}%;width:${(r * 2 + 1) * BF_CELL_X}%;height:${(r * 2 + 1) * BF_CELL_Y}%"></span>`;
+    html += `<span class="bf-gu bf-zone bf-field bf-field-cast elem-ring-${sk.element || 'neutral'}" title="${sk.name}（詠唱中）" style="left:${p.x}%;top:${p.y}%;width:${(r * 2 + 1) * BF_CELL_X}%;height:${(r * 2 + 1) * BF_CELL_Y}%"><i class="bf-cast-rune"></i></span>`;
   }
   for (const e of fields) {
     const f = e.f, c = fieldCenterOf(e);
@@ -3596,7 +3597,12 @@ function syncGroundUnits() {
       html += `<span class="bf-gu bf-zone${u.poisonMult ? ' bf-poison' : ''}" style="left:${p.x}%;top:${p.y}%;width:${u.radius * 2 * BF_CELL_X}%;height:${u.radius * 2 * BF_CELL_Y}%"></span>`;
     }
   }
-  if (layer._html !== html) { layer.innerHTML = html; layer._html = html; }
+  if (layer._html !== html) {
+    layer.innerHTML = html; layer._html = html;
+    // 重建時接著原本的角度轉（不寫進 html，才不會每幀都重建）
+    const ph = -(performance.now() % BF_RUNE_SPIN_MS) + 'ms';
+    layer.querySelectorAll('.bf-cast-rune').forEach(el => { el.style.animationDelay = ph; });
+  }
 }
 /* 趕路的傳點（D1b）：ring_yellow 貼圖做成轉動的光柱。元素常駐、只改位置，動畫才不會每拍重來 */
 function syncTravelPortal(scene, at) {
