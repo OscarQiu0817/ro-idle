@@ -60,3 +60,48 @@ GODLY_MATS.forEach(([id]) => {
   const d = ITEMS[id];
   if (!/取得：攻城寶箱/.test(d.desc || '')) d.desc = (d.desc || '') + ' 取得：攻城寶箱（城主每天結算）、MVP／迷你王小機率掉落。';
 });
+
+/* 三轉信物（使用者 2026-12-06）：每個三轉職業要交的神器材料不同，各 3 種、每種 1 個，三轉時在朱諾女武神交出（轉職時扣掉）。
+   材料是一般道具，可以存倉、上交易所，換角色湊齊。已經三轉的角色不用補交。 */
+const THIRD_JOB_MATS = {
+  runeknight: ['tendon_of_bear', 'symbol_of_sun', 'anger_of_valkurye'],
+  royalguard: ['iron_glove', 'jewel_of_prayer', 'feather_of_angel'],
+  warlock: ['indication_of_tempest', 'breath_of_soul', 'crystal_of_snow'],
+  sorcerer: ['air_stream', 'slilince_wave', 'root_of_stone'],
+  ranger: ['saliva_of_bird', 'foot_step_of_cat', 'soul_of_fish'],
+  minstrel: ['rough_billows', 'breath_of_soul', 'silver_fancy'],
+  wanderer: ['beard_of_women', 'slilince_wave', 'silver_fancy'],
+  mechanic: ['mystery_wheel', 'iron_glove', 'root_of_stone'],
+  geneticist: ['soul_of_fish', 'crystal_of_snow', 'mystery_wheel'],
+  guillotinecross: ['iron_maiden', 'foot_step_of_cat', 'indication_of_tempest'],
+  shadowchaser: ['beard_of_women', 'iron_maiden', 'saliva_of_bird'],
+  archbishop: ['feather_of_angel', 'jewel_of_prayer', 'symbol_of_sun'],
+  sura: ['tendon_of_bear', 'anger_of_valkurye', 'rough_billows'],
+  supernovice_e: ['foot_step_of_cat', 'beard_of_women', 'root_of_stone'],
+};
+// 這個三轉還缺哪些（[{ id, name }]）；沒列到的職業不用交
+function thirdMatsMissing(targetId) {
+  return (THIRD_JOB_MATS[targetId] || []).filter(id => ITEMS[id] && getItemQty(id) < 1).map(id => ({ id, name: ITEMS[id].name }));
+}
+function consumeThirdMats(targetId) {
+  const list = (THIRD_JOB_MATS[targetId] || []).filter(id => ITEMS[id]);
+  list.forEach(id => removeItem(id, 1));
+  if (list.length) logMsg(`✨ 交給女武神：${list.map(id => ITEMS[id].name).join('、')}。`);
+}
+// 現在這個角色接下來要轉的三轉（主線用）：已經三轉回自己，還沒到進階二轉回 null
+function thirdTargetOf(jobId) {
+  const jd = JOB_TREE[jobId];
+  if (!jd) return null;
+  if (jd.tier >= 3) return jobId;
+  const t = Object.values(JOB_TREE).find(j => j.tier >= 3 && j.parent === jobId);
+  return t ? t.id : null;
+}
+// 道具說明補上「哪些三轉要用」
+(function () {
+  const use = {};
+  Object.entries(THIRD_JOB_MATS).forEach(([job, ids]) => ids.forEach(id => { if (JOB_TREE[job]) (use[id] = use[id] || []).push(JOB_TREE[job].name); }));
+  Object.entries(use).forEach(([id, jobs]) => {
+    const d = ITEMS[id];
+    if (d && !/三轉信物/.test(d.desc || '')) d.desc = (d.desc || '') + ` 三轉信物：${jobs.join('、')}三轉時要交 1 個（找朱諾女武神）。`;
+  });
+})();

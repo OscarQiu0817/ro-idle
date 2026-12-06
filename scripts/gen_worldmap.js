@@ -256,6 +256,27 @@ const EXTRA_BOSSES = { ice_dun04: ['ktullanux'], tha_t12: ['thanatos'] };
 const REPLACE_BOSSES = { lhz_dun03: ['b_seyren', 'b_eremes', 'b_harword', 'b_magaleta', 'b_katrinn', 'b_shecil'] };
 for (const [m, l] of Object.entries(EXTRA_BOSSES)) { const b = bosses[m] = bosses[m] || []; l.forEach(k => { if (!b.includes(k)) b.push(k); }); }
 for (const [m, l] of Object.entries(REPLACE_BOSSES)) bosses[m] = l.slice();
+/* 走不到的圖不收（使用者 2026-12-06）：從城鎮、船班、特殊地區傳送（js/towns.js SPECIAL_WARPS）沿連線走不到的圖
+   玩家去不了，卻會出現在圖鑑出沒地圖等處，一律刪掉 */
+{
+  const special = [...fs.readFileSync(path.join(ROOT, 'js', 'towns.js'), 'utf8').matchAll(/\{ id: '([^']+)', town: '/g)].map(m => m[1]);
+  const radj = {};
+  const link2 = (a, b) => { (radj[a] = radj[a] || []).push(b); (radj[b] = radj[b] || []).push(a); };
+  for (const l of links) link2(...l.split('|'));
+  FERRIES.forEach(f => link2(f.from, f.to));
+  const start = [...towns.map(t => t.id), ...maps.filter(m => m.town).map(m => m.id), ...special];
+  const seen = new Set(start), q = [...start];
+  while (q.length) { const x = q.shift(); for (const y of radj[x] || []) if (!seen.has(y)) { seen.add(y); q.push(y); } }
+  const gone = new Set(maps.filter(m => !seen.has(m.id)).map(m => m.id));
+  for (let i = maps.length - 1; i >= 0; i--) if (gone.has(maps[i].id)) maps.splice(i, 1);
+  for (const l of [...links]) if (l.split('|').some(x => gone.has(x))) links.delete(l);
+  for (const k of Object.keys(bosses)) if (gone.has(k)) delete bosses[k];
+  for (const r of REGIONS) {
+    r.tiles = r.tiles.filter(t => !gone.has(t.id));
+    r.dungeons = r.dungeons.map(d => ({ ...d, floors: d.floors.filter(f => !gone.has(f.id)) })).filter(d => d.floors.length);
+  }
+  console.log(`走不到、刪掉 ${gone.size} 張：${[...gone].join(' ')}`);
+}
 const game = {
   regions: REGIONS.map(({ key, name, img, w, h, tiles: t, dungeons: d }) => ({ key, name, img, w, h, tiles: t, dungeons: d })),
   links: [...links].map(l => l.split('|')),

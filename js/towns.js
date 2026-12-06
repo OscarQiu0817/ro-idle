@@ -394,7 +394,7 @@ function townEnter(mapId) {
   state.worldY = L.spawn[1];
   // 前往公會（goToJobGuild）到了目的城：接著走向那個 NPC
   const goal = state.townGoal;
-  if (goal && goal.map === mapId) {
+  if (goal && goal.map === mapId && !goal.dest) {   // 有 dest＝世界地圖一鍵出發，留給 tickTravel 接著走
     state.townGoal = null;
     if (L.npcs.some(n => n.id === goal.npc)) state.townTarget = goal.npc;
   }

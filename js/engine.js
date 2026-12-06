@@ -6919,7 +6919,11 @@ function tickTravel(dt) {
     // 回城到儲存點（goNearestSafeZone）同一條：走到最近的城後接著傳。沒 npc 的目標傳完就結束
     if (goal && goal.map && next !== goal.map) {
       const fail = npcWarp(goal.map);
-      state.townGoal = !fail && goal.npc ? goal : null;
+      state.townGoal = !fail && (goal.npc || goal.dest) ? goal : null;
+    } else if (goal && goal.map === next && goal.dest) {
+      // 世界地圖「出發」（travelViaWarp）：傳到城鎮後接著走到目的地
+      state.townGoal = null;
+      startTravel(goal.dest);
     }
   } else {
     placeTravelPortal();
@@ -13587,6 +13591,8 @@ function canJobChange(targetId, ignorePlace) {
   // 技能點檢查：當前職業的技能點必須花完
   if (!state.jobSkillPoints) state.jobSkillPoints = {};
   if (jobNeedsSkillPoints(job) && (state.jobSkillPoints[state.jobId] || 0) > 0) return false;
+  // 三轉信物（js/godly_mats.js）
+  if (target.tier >= 3 && typeof thirdMatsMissing === 'function' && thirdMatsMissing(targetId).length) return false;
   // T29：要站在公會 NPC 旁邊
   if (!ignorePlace && typeof jobGuildBlockReason === 'function' && jobGuildBlockReason(targetId)) return false;
   return true;
@@ -13629,6 +13635,11 @@ function jobChangeBlockReason(targetId, ignorePlace) {
   // 只有 3轉 才要求基礎等級；1/2/進階二轉只看 JOB 滿級
   if ((target.tier >= 3) && state.baseLevel < target.baseLevelReq) {
     return `基礎等級要達到 ${target.baseLevelReq}（目前 ${state.baseLevel}）。`;
+  }
+  // 三轉信物（js/godly_mats.js）：每個三轉要交的神器材料不同
+  if (target.tier >= 3 && typeof thirdMatsMissing === 'function') {
+    const miss = thirdMatsMissing(targetId);
+    if (miss.length) return `三轉要交神器材料，還缺：${miss.map(m => m.name).join('、')}（打 MVP／迷你王或攻城寶箱拿，可以交易、存倉）。`;
   }
   const left = jobNeedsSkillPoints(job) ? ((state.jobSkillPoints || {})[state.jobId] || 0) : 0;
   if (left > 0) {
@@ -13704,6 +13715,7 @@ function doJobChange(targetId) {
   if (!state.jobLevelHistory) state.jobLevelHistory = {};
   state.jobLevelHistory[state.jobId] = state.jobLevel;
 
+  if (target.tier >= 3 && typeof consumeThirdMats === 'function') consumeThirdMats(targetId);   // 三轉信物交出去
   const prevJobId = state.jobId;
   const oldBaseCap = baseLevelCapOf(prevJobId);
   state.jobId = targetId;
@@ -16356,6 +16368,20 @@ function specialWarp(id) {
   startWarpPortal(id);
   return null;
 }
+/* H3（使用者 2026-12-06）：世界地圖一鍵出發。在城鎮直接找傳送 NPC 傳；在野外先走回最近的城再傳；
+   傳到之後接著沿傳送點走到 dest（tickTravel 接手）。費用照一般傳送 */
+function travelViaWarp(townId, dest) {
+  const goal = { map: townId, dest: dest && dest !== townId ? dest : null };
+  if ((currentMap() || {}).town) {
+    if (npcWarp(townId)) return false;
+    state.townGoal = goal.dest ? goal : null;   // npcWarp 會清掉 townGoal，傳完再設
+    return true;
+  }
+  state.townGoal = goal;
+  if (startTravel(nearestTownId(state.mapId))) return true;
+  state.townGoal = null;
+  return false;
+}
 function npcWarp(townId) {
   const why = npcWarpBlockReason(townId);
   if (why) { logMsg('⚠️ ' + why); return why; }
@@ -16541,6 +16567,9 @@ function loadGame() {
     if (typeof gmtOnLoad === 'function') gmtOnLoad();   // 吉芬魔法大賽中斷：照打贏的輪數結算
     if (typeof gvgOnLoad === 'function') gvgOnLoad();   // 攻城中斷：放回主城
     if (typeof dojoOnLoad === 'function') dojoOnLoad();   // 道館中斷：照打完的關數給代幣
+    // 走不到的地圖已刪除（2026-12-06）：停在那裡的存檔放回主城
+    if (!currentMap()) { state.mapId = HUB_TOWN; state.travel = null; }
+    if (Array.isArray(state.warpMemos)) state.warpMemos = state.warpMemos.filter(id => MAPS.some(m => m.id === id));
     // 舊存檔沒有 DPS 統計，補一份空的（從讀檔當下開始算）
     if (!state.dpsTracker || typeof state.dpsTracker.damage !== 'number') {
       state.dpsTracker = { since: gameNow(), damage: 0, exp: 0, jobExp: 0, gold: 0, kills: 0 };

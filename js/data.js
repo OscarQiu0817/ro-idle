@@ -25056,6 +25056,19 @@ const MONSTER_CARD_DROPS = {
 
 // 地圖：scripts/gen_worldmap.js 從 rAthena 刷怪、傳送點與客戶端世界地圖表產生（js/world_data.js）
 const MAPS = WORLD_MAPS;
+/* 同名地圖加編號（M5，使用者 2026-12-06）：好幾張「普隆德拉區域」在相鄰地圖、圖鑑出沒地分不出來。
+   編號取地圖代號尾端的數字（prt_fild05 → 05），沒有數字或撞號就照代號排序給 1、2、3 */
+(() => {
+  const byName = {};
+  MAPS.forEach(m => (byName[m.name] = byName[m.name] || []).push(m));
+  Object.values(byName).forEach(list => {
+    if (list.length < 2) return;
+    list.sort((a, b) => (a.id < b.id ? -1 : 1));
+    const nums = list.map(m => (m.id.match(/(\d+)_?$/) || [])[1]);
+    const ok = nums.every(Boolean) && new Set(nums).size === nums.length;
+    list.forEach((m, i) => { m.name = `${m.name} ${ok ? nums[i] : i + 1}`; });
+  });
+})();
 // 首領出沒地圖（MVP／迷你王模式才出），同樣由刷怪資料產生
 const MVP_MAP_DATA = WORLD_BOSSES;
 

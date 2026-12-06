@@ -144,7 +144,7 @@
         <button class="hud-act" onclick="openAttendanceModal()" title="每日簽到">簽到</button>
         <button class="hud-act" onclick="openCashShopModal()" title="商城點數換加倍道具、卡冊、轉蛋">商城</button>
         <button id="btn-ally" class="hud-act" onclick="toggleAllyPanel()" title="隊友：雇傭、喝水、復活">隊伍</button>
-        <button class="hud-act" onclick="backToTitle()" title="回到標題，換一個存檔角色">換角色</button>
+        <button class="hud-act" onclick="openMarketModal()" title="交易所：跟其他冒險者買賣">交易所</button>
         <button id="btn-jobchange-alert" class="btn-jobchange hidden" onclick="switchTab('jobtree')">🔔 可以轉職了！</button>
       </div>
       <div class="hud-menu-slot">
@@ -159,9 +159,9 @@
           <button id="btn-mute" class="hud-menu-row" onclick="toggleMute()" title="靜音/取消靜音">🔊 靜音</button>
           <button id="btn-idle-report" class="hud-menu-row" onclick="toggleIdleReport()" title="最近 3 筆離線／切分頁的結算">掛機收益</button>
           <button class="hud-menu-row cloud-status" onclick="openCloudModal();closeHudMenu()">☁ 雲端存檔</button>
-          <button class="hud-menu-row" onclick="openMarketModal();closeHudMenu()">🏪 交易所</button>
           <button class="hud-menu-row" onclick="openFeedbackModal();closeHudMenu()">💬 意見回饋</button>
           <button class="hud-menu-row" onclick="openAboutModal();closeHudMenu()">關於本作</button>
+          <button class="hud-menu-row" onclick="closeHudMenu();backToTitle()" title="回到標題，換一個存檔角色">👥 換角色</button>
         </div>
       </div>
       <div id="hud-ail" class="hud-ail"></div>
@@ -228,6 +228,7 @@
 
       <section class="side-panel">
         <button type="button" class="manual-drawer-close" onclick="closeManualDrawer()">✕ 收起</button>
+        <div class="tab-nav-wrap">
         <nav class="tab-groups">
           <button type="button" class="tab-group-btn active" data-group="fight" onclick="openTabGroup('fight')">打怪</button>
           <button type="button" class="tab-group-btn" data-group="grow" onclick="openTabGroup('grow')">升級</button>
@@ -249,6 +250,7 @@
           <button class="tab-btn" data-tab="pets" data-group="social" onclick="switchTab('pets')">🐾 寵物</button>
           <button class="tab-btn" data-tab="guild" data-group="social" onclick="switchTab('guild')">🏰 公會</button>
         </nav>
+        </div>
         <div class="tab-content">
           <div id="tab-map" class="tab-panel active"></div>
           <div id="tab-autobattle" class="tab-panel"></div>

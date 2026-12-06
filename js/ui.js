@@ -908,7 +908,7 @@ function showNoticeModal(title, lines) {
   setTimeout(close, Math.min(NOTICE_MAX_MS, NOTICE_BASE_MS + lines.length * NOTICE_PER_LINE_MS));
 }
 /* 主動點開看的說明（例：詠唱明細）：維持置中彈窗，不自動消失 */
-function showInfoModal(title, lines) {
+function showInfoModal(title, lines, act) {
   let el = document.getElementById('info-modal');
   if (!el) {
     el = document.createElement('div');
@@ -920,7 +920,9 @@ function showInfoModal(title, lines) {
   }
   el.querySelector('.wm-modal-body').innerHTML = `<div class="wm-sheet-title">${shopEsc(title)}</div>`
     + lines.map(l => `<div class="notice-line">${shopEsc(l)}</div>`).join('')
-    + '<button class="btn-small wm-go" onclick="closeInfoModal()">確定</button>';
+    + (act ? `<div class="info-modal-acts"><button class="btn-small" onclick="closeInfoModal()">取消</button>`
+      + `<button class="btn-small wm-go" onclick="closeInfoModal();${act.run}">${shopEsc(act.label)}</button></div>`
+      : '<button class="btn-small wm-go" onclick="closeInfoModal()">確定</button>');
   el.classList.remove('hidden');
 }
 function closeInfoModal() { const el = document.getElementById('info-modal'); if (el) el.classList.add('hidden'); }
@@ -1543,8 +1545,10 @@ function setTabGroup(g) {
   }
   document.querySelectorAll('.tab-group-btn').forEach(b => b.classList.toggle('active', b.dataset.group === g));
 }
+/* 點大分類回到上次在這個分類開的分頁（M2，使用者 2026-12-06）；沒開過才用第一個 */
+const lastTabOfGroup = {};
 function openTabGroup(g) {
-  const first = TAB_GROUP_FIRST[g];
+  const first = lastTabOfGroup[g] || TAB_GROUP_FIRST[g];
   if (first) switchTab(first);
   else setTabGroup(g);
 }
@@ -1560,9 +1564,10 @@ function toggleHudMenu(ev) {
 }
 document.addEventListener('click', closeHudMenu);
 function switchTab(name) {
+  const prevTab = activeTab;
   activeTab = name;
   equipCardSlot = null;   // 換分頁就離開插卡模式
-  if (TAB_GROUP[name]) setTabGroup(TAB_GROUP[name]);
+  if (TAB_GROUP[name]) { setTabGroup(TAB_GROUP[name]); lastTabOfGroup[TAB_GROUP[name]] = name; }
   bagTipPinned = false;
   hideEquipTooltip();
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
@@ -1580,6 +1585,16 @@ function switchTab(name) {
   if (name === 'pets') renderPetsTab();
   if (name === 'guild') renderGuildTab();
   if (name !== 'equip') syncEquipStatFloat();
+  if (prevTab !== name) alignTabTop();
+}
+/* 手機：分頁列黏在頂端時換頁，捲回新分頁的開頭（不然會停在上一頁捲到的高度、看到新分頁中段） */
+function alignTabTop() {
+  if (window.innerWidth > 860 || document.body.classList.contains('manual-play')) return;
+  const wrap = document.querySelector('.tab-nav-wrap');
+  const box = document.querySelector('.tab-content');
+  if (!wrap || !box) return;
+  const gap = box.getBoundingClientRect().top - wrap.getBoundingClientRect().bottom;
+  if (wrap.getBoundingClientRect().top <= 0 && Math.abs(gap) > 1) window.scrollBy(0, gap);
 }
 
 function pct(a, b) { return Math.max(0, Math.min(100, (a / b) * 100)); }
@@ -4453,7 +4468,19 @@ function monTagText(m) {
 function mapMonsterChip(id, extra) {
   const m = MONSTERS[id];
   if (!m) return `<span class="monster-preview-chip">[${shopEsc(id)}]</span>`;
-  return `<span class="monster-preview-chip"><img class="mon-chip-img" src="${monsterImgSrc(id)}" alt="" onerror="this.onerror=null;this.src='${placeholderImgSrc('monster')}'"><span class="mon-chip-text"><b>${shopEsc(m.name)} Lv.${m.level || '?'}</b><small>${monTagText(m)}</small></span>${extra || ''}</span>`;
+  return `<span class="monster-preview-chip"><img class="mon-chip-img" src="${monsterImgSrc(id)}" alt="" onerror="this.onerror=null;this.src='${placeholderImgSrc('monster')}'"><span class="mon-chip-text"><b>${shopEsc(m.name)} Lv.${m.level || '?'}</b><small>${monTagText(m)}</small></span>${extra || ''}<button class="mon-chip-drop" onclick="openCodexMonster('${id}')" title="打開圖鑑看這隻怪的掉落">📕 掉落</button></span>`;
+}
+/* H4（使用者 2026-12-06）：地圖怪物清單的「掉落」鈕 → 圖鑑詳情。整張卡不可點，只有這顆鈕，避免誤觸 */
+function openCodexMonster(id) {
+  if (!MONSTERS[id]) return;
+  codexView = 'mon';
+  codexOpenId = id;
+  if (activeTab === 'codex') renderCodexTab(); else switchTab('codex');
+  const el = document.querySelector('#tab-codex .codex-detail');
+  if (!el) return;
+  if (window.innerWidth <= 860) { el.scrollIntoView({ block: 'start' }); return; }
+  const pane = document.querySelector('.tab-content');
+  if (pane) pane.scrollTop = Math.max(0, el.offsetTop - pane.offsetTop);
 }
 // 主動／被動標籤（rAthena AI，見 js/mob_move.js）
 function monAggroTag(id) {
@@ -4581,12 +4608,28 @@ function petsSig() {
   const ps = (state && state.pets) || { list: [] };
   const foodId = ps.active && typeof PETS_BY_ID !== 'undefined' && PETS_BY_ID[ps.active] && PETS_BY_ID[ps.active].food;
   const food = foodId ? getItemQty(foodId) : 0;
-  return (ps.active || '') + ':' + food + '|' + (ps.list || []).map(p => p.id + ':' + p.intim).join(',');
+  return (ps.active || '') + ':' + food + '|' + (ps.list || []).map(p => p.id + ':' + p.intim).join(',') + '|' + (state && state.mapId);
 }
 function petBonusText(def, tier) {
   const b = (def && def[tier]) || {};
   const bits = Object.keys(b).map(k => formatCardBonus(k, b[k], b)).filter(Boolean);
   return bits.length ? bits.join('、') : '—';
+}
+/* M3（使用者 2026-12-06）：手機背包每列只露主要按鈕，賣出／分享收進「更多」；全部賣出要按兩次 */
+function toggleInvMore(btn) {
+  const row = btn && btn.closest('.inv-row');
+  if (row) row.classList.toggle('more-open');
+}
+function armClick(btn, run) {
+  if (!btn) return;
+  if (btn.dataset.armed === '1') { clearTimeout(Number(btn.dataset.armTimer) || 0); run(); return; }
+  const label = btn.textContent;
+  btn.dataset.armed = '1';
+  btn.classList.add('danger');
+  btn.textContent = '⚠ 再按一次確定';
+  btn.dataset.armTimer = String(setTimeout(() => {
+    btn.dataset.armed = ''; btn.classList.remove('danger'); btn.textContent = label;
+  }, 3000));
 }
 function petReleaseClick(btn, id) {
   if (!btn) return;
@@ -4746,6 +4789,9 @@ function renderGuildTab() {
     <div class="guild-sks">${skills}</div>
     <div class="guild-danger"><button class="btn-small ghost" onclick="guildDisbandUi()">解散公會</button></div>`;
 }
+/* H5（使用者 2026-12-06）：可捕捉一覽 73 種全展開太長，加篩選；預設只看目前地圖抓得到的 */
+let petListFilter = 'here';
+function setPetListFilter(f) { petListFilter = f; renderPetsTab(); }
 function renderPetsTab() {
   const el = document.getElementById('tab-pets');
   if (!el || !state) return;
@@ -4821,14 +4867,29 @@ function renderPetsTab() {
         <div class="acv-bar"><div class="acv-bar-fill" style="width:${pcAll}%"></div></div>
         <div class="pet-progress-sub">可直接捕捉 ${nOwnedTame}/${nTame}　·　只能靠進化 ${nOwnedEvo}/${nEvo}${nReady > 0 ? `　·　<b class="pet-ready">現在就抓得到 ${nReady} 隻</b>` : ''}</div>
       </div>
-      <h3 class="panel-title">📖 可捕捉一覽（${nAll} 種）</h3><div class="acv-list">`;
-    PETS.forEach(def => {
+      <h3 class="panel-title">📖 可捕捉一覽（${nAll} 種）</h3>`;
+    const normId = id => String(id || '').replace(/_+$/, '');
+    const hereIds = new Set(((currentMap() || {}).monsters || []).map(x => normId(x.id)));
+    const keep = {
+      here: def => def.tame && hereIds.has(normId(def.id)),
+      ready: def => def.tame && !owned.has(def.id) && getItemQty(def.tame) > 0,
+      missing: def => !owned.has(def.id),
+      all: () => true,
+    };
+    const fLabel = { here: '這張地圖', ready: '道具已備妥', missing: '還沒收服', all: '全部' };
+    const shown = PETS.filter(keep[petListFilter] || keep.all);
+    html += `<div class="pet-filter">${Object.keys(fLabel).map(k => `<button class="btn-small ${petListFilter === k ? 'active' : ''}"
+      onclick="setPetListFilter('${k}')">${fLabel[k]} ${PETS.filter(keep[k]).length}</button>`).join('')}</div>`;
+    if (!shown.length) html += `<div class="empty-hint">${petListFilter === 'here' ? '這張地圖沒有可捕捉的寵物，換個篩選看看。' : '沒有符合的寵物。'}</div>`;
+    html += '<div class="acv-list">';
+    shown.forEach(def => {
       const mdef = MONSTERS[def.id] || {};
       const normalMaps = MAPS.filter(m => (m.monsters || []).some(x => x.id === def.id));
       const bossMaps = MAPS.filter(m => (mvp[m.id] || []).indexOf(def.id) >= 0);
+      const uniqNames = list => [...new Set(list.map(m => m.name))].slice(0, 2).join('、');   // 同名地圖（多張原野）只寫一次
       const spots = normalMaps.length
-        ? normalMaps.slice(0, 2).map(m => m.name).join('、')
-        : (bossMaps.length ? bossMaps.slice(0, 2).map(m => m.name).join('、') + '（要開迷你王／MVP 模式）' : '尚無已知出沒地');
+        ? uniqNames(normalMaps)
+        : (bossMaps.length ? uniqNames(bossMaps) + '（要開迷你王／MVP 模式）' : '尚無已知出沒地');
       const tameQty = def.tame ? getItemQty(def.tame) : 0;
       const canGo = !owned.has(def.id) && def.tame && (normalMaps.length || bossMaps.length);
       const catchTxt = def.tame
@@ -5702,6 +5763,11 @@ function openTownNpc(id) {
     el.innerHTML = `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🔨 ${shopEsc(n.name)}</h3></div>
       <div class="town-npc-say">要精煉哪一件裝備？</div>
       <div class="town-npc-list">${rows || '<div class="empty-hint">身上沒有裝備。</div>'}</div></div>`;
+    if (pendingRefineSlot) {
+      const k = pendingRefineSlot;
+      pendingRefineSlot = null;
+      if (getEquipBaseItemId(k)) { showRefinePanel(k); return; }
+    }
   }
   scrollTabIntoView('tab-map');
 }
@@ -6118,6 +6184,9 @@ function renderAutoBattleTab() {
     ` : ''}
 
     ${secs.support}
+    <!-- M1（使用者 2026-12-06）：補給類集中成一個可收合區塊，HP→SP→攻速藥水→箭矢→耗材 -->
+    <details class="ab-group" ${abSupplyOpen ? 'open' : ''} ontoggle="setAbSupplyOpen(this.open)">
+      <summary class="ab-group-title">🎒 補給（藥水、箭矢、耗材）</summary>
     <!-- 藥水設定 -->
     <div class="ab-section">
       <h4 class="ab-section-title">🧪 藥水設定</h4>
@@ -6145,30 +6214,6 @@ function renderAutoBattleTab() {
           ${potionOptions}
         </select>
       </div>
-    </div>
-
-    <!-- 箭矢自動購買（使用者 2026-11-06：跟藥水放一起，不用再去裝備欄找） -->
-    <div class="ab-section">
-      <h4 class="ab-section-title">🏹 箭矢</h4>
-      <div class="potion-toggles">
-        <label class="auto-toggle"><input type="checkbox" ${state.autoBuyArrow ? 'checked' : ''} onchange="setAutoBuyArrow(this.checked)"> 目前裝備的箭剩 ${AUTO_BUY_ARROW_THRESHOLD} 支以下自動買 ${AUTO_BUY_ARROW_QTY} 支</label>
-      </div>
-      <div class="ab-info-text">目前裝備：${state.equip.ammo && ITEMS[state.equip.ammo] ? `${ITEMS[state.equip.ammo].name} ×${getItemQty(state.equip.ammo)}` : '沒有（到裝備欄選擇箭矢）'}</div>
-    </div>
-
-    <!-- 技能耗材自動購買（使用者 2026-11-12） -->
-    <div class="ab-section">
-      <h4 class="ab-section-title">💎 技能耗材</h4>
-      <div class="potion-toggles">
-        <label class="auto-toggle"><input type="checkbox" ${state.autoBuyMats ? 'checked' : ''} onchange="setAutoBuyMats(this.checked)"> 技能用的魔力礦石／陷阱道具（含隊友）剩 ${AUTO_BUY_MAT_THRESHOLD} 個以下自動買 ${AUTO_BUY_MAT_QTY} 個</label>
-      </div>
-      <div class="ab-info-text">${(() => { const ids = matsInUseParty(); return ids.length ? '目前會用到：' + ids.map(id => `${ITEMS[id].name} ×${getItemQty(id)}`).join('、') : '目前沒有會用到耗材的技能。'; })()}</div>
-    </div>
-
-    <!-- 打王站姿（T51 第 4 期）；手動操控 2026-11-25 拿掉，改用手操 -->
-    <div class="ab-section">
-      <h4 class="ab-section-title">👑 打王</h4>
-      <div class="ab-info-text">各隊員要閃避還是硬扛，在「隊伍」面板設定。想自己走位閃招，開手操。</div>
     </div>
 
     <div class="ab-section">
@@ -6222,10 +6267,38 @@ function renderAutoBattleTab() {
       }).join('')}
       <div class="ab-config-hint" style="margin-top:4px">效果較高的優先使用。限制依道具敘述：覺醒需 40 級且服事／祭司不可，菠色克需 85 級且限法師系／劍士系／商人系。</div>
     </div>
+    <!-- 箭矢自動購買（使用者 2026-11-06：跟藥水放一起，不用再去裝備欄找） -->
+    <div class="ab-section">
+      <h4 class="ab-section-title">🏹 箭矢</h4>
+      <div class="potion-toggles">
+        <label class="auto-toggle"><input type="checkbox" ${state.autoBuyArrow ? 'checked' : ''} onchange="setAutoBuyArrow(this.checked)"> 目前裝備的箭剩 ${AUTO_BUY_ARROW_THRESHOLD} 支以下自動買 ${AUTO_BUY_ARROW_QTY} 支</label>
+      </div>
+      <div class="ab-info-text">目前裝備：${state.equip.ammo && ITEMS[state.equip.ammo] ? `${ITEMS[state.equip.ammo].name} ×${getItemQty(state.equip.ammo)}` : '沒有（到裝備欄選擇箭矢）'}</div>
+    </div>
+
+    <!-- 技能耗材自動購買（使用者 2026-11-12） -->
+    <div class="ab-section">
+      <h4 class="ab-section-title">💎 技能耗材</h4>
+      <div class="potion-toggles">
+        <label class="auto-toggle"><input type="checkbox" ${state.autoBuyMats ? 'checked' : ''} onchange="setAutoBuyMats(this.checked)"> 技能用的魔力礦石／陷阱道具（含隊友）剩 ${AUTO_BUY_MAT_THRESHOLD} 個以下自動買 ${AUTO_BUY_MAT_QTY} 個</label>
+      </div>
+      <div class="ab-info-text">${(() => { const ids = matsInUseParty(); return ids.length ? '目前會用到：' + ids.map(id => `${ITEMS[id].name} ×${getItemQty(id)}`).join('、') : '目前沒有會用到耗材的技能。'; })()}</div>
+    </div>
+
+    </details>
+    <!-- 打王站姿（T51 第 4 期）；手動操控 2026-11-25 拿掉，改用手操 -->
+    <div class="ab-section">
+      <h4 class="ab-section-title">👑 打王</h4>
+      <div class="ab-info-text">各隊員要閃避還是硬扛，在「隊伍」面板設定。想自己走位閃招，開手操。</div>
+    </div>
+
   `;
   updateAutoSkillLive();
 }
 
+let abSupplyOpen = true;
+try { abSupplyOpen = localStorage.getItem('roAbSupplyOpen') !== '0'; } catch (_) {}
+function setAbSupplyOpen(v) { abSupplyOpen = !!v; try { localStorage.setItem('roAbSupplyOpen', v ? '1' : '0'); } catch (_) {} }
 // 自動戰鬥配置設定
 let abSelSlot = 0;
 let abWho = null;   // null＝自己；否則是隊友的 _slot
@@ -8788,12 +8861,15 @@ function renderInventoryTab() {
             </div>
           </div>
           <div class="inv-actions">
+            <button class="btn-small" onclick="equipInstance('${row.instanceId}');renderInventoryTab();renderTopBar();">裝備</button>
+            <button class="btn-small ghost inv-more-btn" onclick="toggleInvMore(this)" title="鎖定、賣出、分享">⋯ 更多</button>
+            <span class="inv-more">
             <button class="btn-small ${iLocked ? '' : 'ghost'}" title="${iLocked ? '解除鎖定' : '鎖定後不會被賣出／自動販賣'}"
               onclick="toggleItemLock('${row.item}');renderInventoryTab();">${iLocked ? '🔒' : '🔓'}</button>
-            <button class="btn-small" onclick="equipInstance('${row.instanceId}');renderInventoryTab();renderTopBar();">裝備</button>
             ${iLocked ? '' : `<button class="btn-small ghost" onclick="sellItemInstance('${row.instanceId}');renderInventoryTab();renderTopBar();">賣出(${def.sell})</button>`}
             <button class="btn-small ghost" onclick="shareItemToChat('${row.item}','${row.instanceId}')">分享</button>
             ${iCards.length ? `<button class="btn-small ghost danger" onclick="doDestroyInstance('${row.instanceId}')">拆卸取回卡片</button>` : ''}
+            </span>
           </div>
         </div>`;
       }
@@ -8820,8 +8896,6 @@ function renderInventoryTab() {
           </div>
         </div>
         <div class="inv-actions">
-          <button class="btn-small ${locked ? '' : 'ghost'}" title="${locked ? '解除鎖定' : '鎖定後不會被賣出／自動販賣'}"
-            onclick="toggleItemLock('${row.item}');renderInventoryTab();">${locked ? '🔒' : '🔓'}</button>
           ${def.ammo ? `<button class="btn-small" onclick="equipAmmo('${row.item}');renderInventoryTab();renderTopBar();">裝備箭矢</button>` : ''}
           ${(() => {
             // 原石：湊滿 5 個就能合成
@@ -8837,9 +8911,14 @@ function renderInventoryTab() {
           })()}
           ${canUse ? `<button class="btn-small" onclick="useItem('${row.item}');renderInventoryTab();">${(def.type === 'weapon' || def.type === 'armor') ? '裝備' : '使用'}</button>` : ''}
           ${def.boxOpen && row.qty > 1 ? `<button class="btn-small" onclick="openAllBoxesAsync('${row.item}', function(){renderInventoryTab();renderTopBar();});" title="手上這 ${row.qty} 個一次開完（每 100 個一批，不卡畫面）">全部開啟(${row.qty})</button>` : ''}
+          <button class="btn-small ghost inv-more-btn" onclick="toggleInvMore(this)" title="鎖定、賣出、分享">⋯ 更多</button>
+          <span class="inv-more">
+          <button class="btn-small ${locked ? '' : 'ghost'}" title="${locked ? '解除鎖定' : '鎖定後不會被賣出／自動販賣'}"
+            onclick="toggleItemLock('${row.item}');renderInventoryTab();">${locked ? '🔒' : '🔓'}</button>
           ${locked ? '' : `<button class="btn-small ghost" onclick="sellItem('${row.item}',1);renderInventoryTab();renderTopBar();">賣出(${def.sell})</button>`}
-          ${locked ? '' : `<button class="btn-small ghost" onclick="sellItemAll('${row.item}');renderInventoryTab();renderTopBar();">全部賣出</button>`}
+          ${locked ? '' : `<button class="btn-small ghost" onclick="armClick(this, () => { sellItemAll('${row.item}'); renderInventoryTab(); renderTopBar(); })">全部賣出</button>`}
           <button class="btn-small ghost" onclick="shareItemToChat('${row.item}','')">分享</button>
+          </span>
         </div>
       </div>`;
     }).join('');
@@ -9712,6 +9791,7 @@ function wmBuild() {
     else if (act === 'backsel') wmSelect(b.dataset.id);
     else if (act === 'ferry') { closeWorldMap(); doFerry(b.dataset.id); }
     else if (act === 'townwarp') { closeWorldMap(); openTownWarp(); }
+    else if (act === 'warpgo') { closeWorldMap(); if (travelViaWarp(b.dataset.town, b.dataset.id)) renderMapTab(); }
     else if (act === 'hometown') { closeWorldMap(); goNearestTown(); renderMapTab(); }
     else if (act === 'floor') wmSelect(b.dataset.id);
     else if (act === 'back') wmSelectDungeon(WM.dun);
@@ -9873,10 +9953,20 @@ function wmPlan(id) {
     return {
       kind: 'npc', summary: `先用城鎮的傳送 NPC 到「${nm(nt)}」${nt === id ? '' : '，再走過去'}`,
       segs: [inTown ? null : worldPath(cur, home), worldPath(nt, id)],
-      confirm: inTown ? { act: 'townwarp', label: '🌀 打開傳送 NPC' } : { act: 'hometown', label: `🏠 出發（先回 ${nm(home)}）` },
+      confirm: warpGoConfirm(nt, id, inTown ? null : home),
     };
   }
   return { kind: 'none', summary: '走不到', segs: [] };
+}
+/* H3：要靠傳送 NPC 的路線也一鍵出發（engine travelViaWarp）；等級或錢不夠時按鈕停用並寫原因 */
+function warpGoConfirm(townId, dest, home) {
+  const t = WORLD.towns.find(x => x.id === townId) || {};
+  const cost = typeof npcWarpCost === 'function' ? npcWarpCost(townId) : 0;
+  const why = partyTopLevel() < (t.lv || 0) ? `${t.name}要 Lv${t.lv} 才開放`
+    : (state.gold || 0) < cost ? `鋅幣不足（傳送要 ${cost.toLocaleString()}z）` : '';
+  const via = home ? `先回 ${(wmMapOf(home) || {}).name || home}，` : '';
+  return { act: 'warpgo', id: dest, town: townId, why,
+    label: why ? `⚠️ ${why}` : `🧭 出發（${via}傳送${cost ? ' ' + cost.toLocaleString() + 'z' : '免費'}）` };
 }
 function wmSelect(id) {
   const m = wmMapOf(id);
@@ -9913,7 +10003,7 @@ function wmShowRoute(id) {
     <div class="wm-sheet-title">前往 ${shopEsc((wmMapOf(id) || {}).name || id)} <small>${shopEsc(plan.summary)}</small></div>
     ${plan.kind === 'ferry' ? '<div class="wm-legend"><i class="walk"></i>走路　<i class="ferry"></i>坐船</div>' : ''}
     ${partyFollowHtml()}
-    <button class="btn-small wm-go" data-act="${c.act}" data-id="${c.id || ''}">${shopEsc(c.label)}</button>`);
+    <button class="btn-small wm-go" data-act="${c.act}" data-id="${c.id || ''}" data-town="${c.town || ''}" ${c.why ? 'disabled' : ''}>${shopEsc(c.label)}</button>`);
   wmRefresh();
   wmFitPoints([state.mapId, ...plan.segs.flatMap(sg => (sg && sg.ids) || sg || [])].map(wmPos).filter(Boolean));
 }
@@ -10434,7 +10524,7 @@ function rfPlay(steps, loop, done) {
 function showRefinePanel(slotKey) {
   // T27：精煉要找精煉師
   const refWhy = typeof townServiceBlockReason === 'function' ? townServiceBlockReason('refine') : null;
-  if (refWhy) { showToast('🔨 精煉：' + refWhy); return; }
+  if (refWhy) { offerGoRefine(slotKey, refWhy); return; }
   hideEquipTooltip();
   if (_rf.slot !== slotKey) { _rf.bless = false; _rf.phase = 'ready'; }
   if (_rf.phase === 'proc') return;
@@ -10442,6 +10532,20 @@ function showRefinePanel(slotKey) {
   if (_rf.phase !== 'success' && _rf.phase !== 'fail') _rf.phase = 'ready';
   rfPreload();
   renderRefineWin();
+}
+/* H2（使用者 2026-12-06）：不在精煉師旁邊時問要不要走過去；到了直接開精煉視窗（openTownNpc 的 refine 分支接手） */
+let pendingRefineSlot = null;
+function hubRefineNpc() { return typeof HUB_LAYOUT !== 'undefined' ? HUB_LAYOUT.npcs.find(n => n.role === 'refine') : null; }
+function offerGoRefine(slotKey, why) {
+  if (!hubRefineNpc() || typeof goToHubNpc !== 'function') { showToast('🔨 精煉：' + why); return; }
+  const inHub = typeof isHubTown === 'function' && isHubTown(state.mapId);
+  showInfoModal('🔨 精煉', [why, inHub ? '要走到精煉師旁邊嗎？到了直接打開精煉視窗。'
+    : '要前往主城的精煉師嗎？會離開目前的地圖（在野外會先走回城，再免費傳到主城），到了直接打開精煉視窗。'],
+    { label: '走過去', run: `goRefineNpc('${slotKey}')` });
+}
+function goRefineNpc(slotKey) {
+  pendingRefineSlot = slotKey;
+  if (!goToHubNpc(hubRefineNpc().id)) { pendingRefineSlot = null; showToast('🔨 現在沒辦法前往精煉師。'); }
 }
 function closeRefineWin() {
   if (_rf.phase === 'proc') return;

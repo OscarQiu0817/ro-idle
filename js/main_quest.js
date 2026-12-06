@@ -13,7 +13,6 @@
 
 const mqTier = () => (JOB_TREE[state.jobId] || {}).tier || 0;
 const mqSN = () => /^supernovice/.test(state.jobId || '');
-const mqHasGodly = () => typeof GODLY_MATS !== 'undefined' && GODLY_MATS.some(([id]) => getItemQty(id) > 0);
 const mqFlag = k => (state.mainQuest && state.mainQuest.flags && state.mainQuest.flags[k]) ? 1 : 0;
 
 const MAIN_QUEST = [
@@ -77,12 +76,13 @@ const MAIN_QUEST = [
   { ch: 3, title: '進階二轉', desc: '照原本那條路重新一轉、二轉，二轉會變成進階職業（騎士→騎士領主…）。',
     check: () => [(mqTier() >= 2 && (state.rebirthCount || 0) > 0) || mqSN() ? 1 : 0, 1], go: 'jobtree',
     reward: { points: 100, zeny: 100000 } },
-  { ch: 3, title: '三轉', desc: '進階二轉職業等級 70（超級初心者 Lv99／JOB99）就能三轉，等級上限 175、素質上限 130。三轉裝備從 Lv100 起，三轉裝備轉蛋或打怪拿。',
+  { ch: 3, title: '三轉信物', desc: '三轉要交神器材料給朱諾女武神，每個三轉職業要的 3 種不同（道具說明有寫哪個職業要用）。攻城寶箱（城主每天結算）或打 MVP／迷你王有機會拿到，可以存倉、上交易所換。已經三轉的直接算過。',
+    check: () => { const t = typeof thirdTargetOf === 'function' && thirdTargetOf(state.jobId); const need = (typeof THIRD_JOB_MATS !== 'undefined' && t && THIRD_JOB_MATS[t]) || [];
+      return mqTier() >= 3 ? [1, 1] : [need.filter(id => getItemQty(id) > 0).length, need.length || 3]; }, go: 'map',
+    reward: { points: 50, zeny: 100000 } },
+  { ch: 3, title: '三轉', desc: '進階二轉職業等級 70（超級初心者 Lv99／JOB99）、交齊三轉信物就能三轉，等級上限 175、素質上限 130。三轉裝備從 Lv100 起，三轉裝備轉蛋或打怪拿。',
     check: () => [mqTier() >= 3 ? 1 : 0, 1], go: 'jobtree',
     reward: { points: 150, zeny: 200000 } },
-  { ch: 3, title: '神器材料', desc: '貓腳步聲音、女人的鬍鬚這類神器材料，攻城寶箱（城主每天結算）或打 MVP／迷你王有機會拿到。收集 1 個。',
-    check: () => [mqFlag('godly') || mqHasGodly() ? 1 : 0, 1], go: 'map',
-    reward: { points: 50, zeny: 100000 } },
 ];
 
 function mainQuestState() {
@@ -128,7 +128,7 @@ function questMark(flag) {
       return ok;
     };
   }
-  // 回傳值不是成功與否的：道館結束後看過了幾關、神器材料看實際拿到幾個
+  // 回傳值不是成功與否的：道館結束後看過了幾關
   const wrap = (fn, test, flag) => {
     const orig = g[fn];
     if (typeof orig !== 'function') return;
@@ -139,5 +139,4 @@ function questMark(flag) {
     };
   };
   wrap('dojoFinish', () => state.dojoLast && state.dojoLast.cleared > 0, 'dojo');
-  wrap('giveGodlyMat', r => r && Object.keys(r).length > 0, 'godly');
 })();
