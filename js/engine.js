@@ -6825,6 +6825,7 @@ function travelForcedThrough() {
   const t = state.travel;
   if (!t) return false;
   if (t.flee || (t.kills || 0) >= TRAVEL_FIGHT_MAX) return true;
+  if (state.mapId === (typeof TRAIN_MAP !== 'undefined' && TRAIN_MAP)) return true;   // 測傷區木樁打不死，停下來打就走不出去
   // 傳點就在眼前：不回頭打（隊友遠攻把怪打醒，會在傳點前走來走去，使用者 2026-11-19）
   const p = travelPortalPolar();
   return !!p && p.d <= TRAVEL_NEAR_PORTAL_CELLS;

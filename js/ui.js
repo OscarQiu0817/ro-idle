@@ -4321,7 +4321,7 @@ function renderLogNow() {
 function travelFightText(short) {
   const t = state.travel;
   if (!t || typeof TRAVEL_FIGHT_MAX === 'undefined') return '';
-  if (t.flee) return short ? '' : '・不停下來打';
+  if (t.flee || (typeof TRAIN_MAP !== 'undefined' && state.mapId === TRAIN_MAP)) return short ? '' : '・不停下來打';
   const k = Math.min(t.kills || 0, TRAVEL_FIGHT_MAX);
   if (k >= TRAVEL_FIGHT_MAX) return short ? '（直接走）' : `・本圖已打 ${k} 隻，直接走`;
   return short ? `（${k}/${TRAVEL_FIGHT_MAX}）` : `・本圖擋路的怪 ${k}／${TRAVEL_FIGHT_MAX}（打滿就直接走）`;
@@ -4428,7 +4428,7 @@ function refreshMapYieldBox() {
 /* 推薦等級（使用者 2026-11-10）：這張圖的怪依出現權重加權平均等級，首領不算。
    以前格子上的 Lv 是客戶端世界地圖的文字，有的圖沒有、有的只看得出某一隻怪的等級 */
 function mapRecommendLv(m) {
-  if (!m || m.town || !m.monsters || !m.monsters.length) return 0;
+  if (!m || m.town || m.training || !m.monsters || !m.monsters.length) return 0;
   let sum = 0, w = 0;
   m.monsters.forEach(o => {
     const md = MONSTERS[o.id];
@@ -4445,7 +4445,7 @@ function mapLvText(m) {
   return rl ? `推薦 Lv ${rl} ${mapLvRangeText(m)}` : mapLvRangeText(m);
 }
 function mapLvRangeText(m) {
-  if (!m || !m.monsters || !m.monsters.length) return '';
+  if (!m || m.training || !m.monsters || !m.monsters.length) return '';
   let lo = Infinity, hi = -Infinity;
   m.monsters.forEach(o => {
     const md = MONSTERS[o.id];
@@ -4486,6 +4486,7 @@ function openCodexMonster(id) {
 function monAggroTag(id) {
   const mv = typeof MOB_MOVE !== 'undefined' && MOB_MOVE[id];
   if (!mv) return '';
+  if (MONSTERS[id] && MONSTERS[id].passive) return '<b class="mon-chip-aggro" title="不會攻擊">不還手</b>';
   return mv.aggressive ? '<b class="mon-chip-aggro on" title="看到你就會主動攻擊">主動</b>'
     : '<b class="mon-chip-aggro" title="被打才會反擊">被動</b>';
 }

@@ -29,7 +29,8 @@ INDEX_JS = os.path.join(ROOT, 'js', 'mob_anim_index.js')
 ACTIONS = [('idle', 0), ('walk', 1), ('attack', 2), ('hit', 3), ('die', 4)]
 MAX_SHEET_W = 1024
 # 用戶端是 3D 模型（.gr2）、沒有 2D 圖的：改用外觀相同的 2D 圖（華麗金屬 → 公會副本的 S_EMPEL_1，使用者 2026-12-06 回報沒圖）
-SPRITE_FIX = {'1288': 's_empel_1'}
+# 1047 大嘴鳥蛋：jobname 給 Peco_egg，圖在 npc 資料夾（官方訓練木樁 DUMMY_10 也用這張）
+SPRITE_FIX = {'1288': 's_empel_1', '1047': '../npc/peco_egg'}
 
 
 def sprite_names():
