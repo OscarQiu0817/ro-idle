@@ -27,6 +27,12 @@ const mapId = rsw => rsw.replace(/\.rsw$/i, '');
 const NAME_FIX = {
   gw_fild01: '灰狼叢林', gw_fild02: '灰狼叢林', mag_dun03: '朱諾諾可羅德3樓',
   oz_dun01: '歐茲迷宮一樓', oz_dun02: '歐茲迷宮二樓', prt_mk: '普隆德拉市集',
+  // 使用者 2026-12-06 查的中文名（客戶端名稱表沒有）
+  amicitia1: '廢棄研究所阿米希提婭 一樓', amicitia2: '廢棄研究所阿米希提婭 二樓',
+  ba_2whs01: '塔耳塔羅斯儲藏室上層', ba_2whs02: '塔耳塔羅斯儲藏室下層', ba_bath: '冥想大浴池',
+  ba_in01: '霸肋門德大宅內部', ba_lib: '圖書館記憶迴廊', ba_lost: '失落的山谷飼養場',
+  ba_pw01: '第一魔力發電廠', ba_pw02: '污水處理廠', ba_pw03: '第二魔力發電廠', ecl_hub01: '埃克拉珠小徑',
+  nif_dun01: '尼芙菲姆密穴一樓', nif_dun02: '尼芙菲姆密穴二樓', sp_rudus4: '實驗體廢棄場魯杜斯四樓',
 };
 const names = {};
 for (const line of fs.readFileSync(path.join(SRC, '中文地圖.txt'), 'utf8').split(/\r?\n/)) {

@@ -2821,7 +2821,7 @@ body.manual-drawer .damage-float, body.manual-drawer .skill-name-float { visibil
 /* M4（使用者 2026-12-06）：彈窗開著時傷害數字別浮在彈窗上（數字是 fixed 最上層 z-index 9999） */
 body:has(.modal-overlay:not(.hidden), .wm-overlay:not(.hidden), .wm-modal:not(.hidden), .rf-overlay) :is(.damage-float, .element-float, .skill-name-float, .crit-burst, .crit-flash-overlay) { visibility: hidden; }
 @media (max-width: 860px) {
-  body:has(.wh-window:not(.hidden)) :is(.damage-float, .element-float, .skill-name-float, .crit-burst, .crit-flash-overlay) { visibility: hidden; }
+  body:has(.wh-window:not(.hidden), .ally-panel:not(.hidden), .idle-report-panel:not(.hidden)) :is(.damage-float, .element-float, .skill-name-float, .crit-burst, .crit-flash-overlay) { visibility: hidden; }
 }   /* 傷害數字是 fixed 最上層，抽屜打開時別浮在面板上 */
 body.manual-play .battle-buffs { bottom: 190px; max-width: 30%; grid-auto-columns: 28px; grid-template-rows: repeat(auto-fill, 28px); gap: 3px; }
 body.manual-play .battle-buffs .buff-chip { width: 28px; height: 28px; font-size: 11px; }
