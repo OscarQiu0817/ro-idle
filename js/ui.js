@@ -3897,7 +3897,7 @@ function paperdollParts(noMount) {
   if (weapon) parts.push(weapon);
   const robe = typeof costumeRobePart === 'function' ? costumeRobePart(state, who.job, who.gender) : null;
   if (robe) parts.push(robe);   // 披肩服飾
-  return parts;
+  return typeof paperdollUpperBody === 'function' ? paperdollUpperBody(parts, state) : parts;   // 轉生一轉換色
 }
 function paperdollActName(kind) {
   if (kind !== 'attack') return kind;

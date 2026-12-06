@@ -195,7 +195,8 @@ function paperdollLookParts(who) {
   const g = who.gender === 'female' ? 'female' : 'male';
   const look = who.riding && pd.clip['body/' + job + '_mount/' + g] ? job + '_mount' : job;   // 隊友租了大嘴鳥
   const robe = typeof costumeRobePart === 'function' ? costumeRobePart(who, look, g) : null;
-  return paperdollPartsFor({ job: look, gender: who.gender, hairStyle: who.hairStyle, hairColor: who.hairColor, hatViews, weaponCat, robe });
+  const parts = paperdollPartsFor({ job: look, gender: who.gender, hairStyle: who.hairStyle, hairColor: who.hairColor, hatViews, weaponCat, robe });
+  return typeof paperdollUpperBody === 'function' ? paperdollUpperBody(parts, who) : parts;   // 轉生一轉換色（js/paperdoll_upper.js）
 }
 function paperdollAlign(part, body, fr) {
   // 通用武器檔沒有錨點，圖層座標已經跟身體同一個原點。
