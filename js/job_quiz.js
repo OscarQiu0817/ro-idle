@@ -90,7 +90,7 @@ function quizMobPool() {
   const cap = Math.max(30, (state.baseLevel || 1) + 15);
   const ids = new Set();
   MAPS.forEach(m => (m.monsters || []).forEach(x => ids.add(x.id)));
-  return [...ids].map(id => MONSTERS[id]).filter(d => d && !d.isBoss && !d.isMvp && !d.isVirtual && d.level <= cap && d.element && d.race);
+  return [...ids].map(id => MONSTERS[id]).filter(d => d && !d.isBoss && !d.isMvp && !d.isVirtual && !d.training && d.level <= cap && d.element && d.race);
 }
 function quizMonster(rnd, used) {
   const pool = quizMobPool().filter(d => !used.has(d.id));

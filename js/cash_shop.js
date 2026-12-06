@@ -145,7 +145,7 @@ ITEMS[GACHA_SHARD] = {
 };
 // 每隻怪期望掉幾片（離線結算用）
 function gachaShardRate(def) {
-  if (!def || def.isVirtual || def.dojo) return 0;
+  if (!def || def.isVirtual || def.dojo || def.training) return 0;
   return def.isMvp ? GACHA_SHARD_MVP_RATE : GACHA_SHARD_RATE;
 }
 // 線上擊殺（killMonster 尾端呼叫）

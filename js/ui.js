@@ -5479,6 +5479,17 @@ function pecoNpcPanelHtml(n, back) {
   return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🐤 ${shopEsc(n.name)}</h3></div>${body}
     <div class="town-npc-hint">大嘴鳥租給學過騎乘術的騎士、十字軍（含進階）；獵鷹租給學過馴鷹術的獵人、神射手。只換外觀，技能效果照舊。</div></div>`;
 }
+/* 測傷員（js/training.js）：換木樁的屬性／種族／體型、走進測傷區 */
+function trainerNpcPanelHtml(n, back) {
+  const c = trainCfg();
+  const sel = (key, list, label) => `<select onchange="setTrainCfg('${key}',this.value);openTownNpc('trainer')">${list.map(v =>
+    `<option value="${v}" ${c[key] === v ? 'selected' : ''}>${shopEsc(label(v))}</option>`).join('')}</select>`;
+  return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🎯 ${shopEsc(n.name)}</h3></div>
+    <div class="town-npc-say">想試試新技能、新裝備打得多痛嗎？旁邊的測傷區擺了訓練木樁，打不壞、也不會還手。</div>
+    <div class="guide-pick">屬性 ${sel('element', TRAIN_ELEMENTS, v => (ELEMENT_NAMES[v] || v) + ' Lv1')}　種族 ${sel('race', TRAIN_RACES, v => RACE_LABELS[v] || v)}　體型 ${sel('size', TRAIN_SIZES, v => SIZE_LABELS[v] || v)}</div>
+    <button class="btn-small" onclick="if(enterTrainingGround()){renderAll();}">🎯 進入測傷區</button>
+    <div class="town-npc-hint">木樁照官方訓練木樁：HP 99,999,999、防禦 0、不動不打。沒有經驗和掉落。換了設定，場上的木樁馬上跟著變。離開走地圖分頁的「冒險者主城」或回城。</div></div>`;
+}
 function rentUi(kind) {
   const why = kind === 'falcon' ? rentFalcon() : rentPeco();
   showToast(why || (kind === 'falcon' ? '獵鷹停到你肩上了！' : '騎上大嘴鳥了！'));
@@ -5737,6 +5748,7 @@ function openTownNpc(id) {
   if (n.role === 'enchant') { el.innerHTML = enchantNpcPanelHtml(n, back); return; }
   if (n.role === 'warper') { openTownWarp('warp'); return; }
   if (n.role === 'peco') { el.innerHTML = pecoNpcPanelHtml(n, back); return; }
+  if (n.role === 'trainer') { el.innerHTML = trainerNpcPanelHtml(n, back); return; }
   if (n.role === 'guide') { el.innerHTML = guideNpcPanelHtml(n, back); scrollTabIntoView('tab-map'); return; }
   if (n.role === 'vendor' || n.role === 'buyer') { el.innerHTML = fakeVendorPanelHtml(n, back); return; }
   if (n.role === 'kafra') {
