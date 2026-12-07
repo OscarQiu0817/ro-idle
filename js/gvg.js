@@ -311,6 +311,7 @@ function gvgChangeOwner(castleId, owner, live) {
   gvgLogPush(text);
   if (live && typeof broadcast === 'function') broadcast(text, 'gvg');
   else logMsg(`🏰 ${text}`);
+  if (typeof gldCheckAccess === 'function') gldCheckAccess();
 }
 
 /* ---------------- 反攻（每 4 小時一輪，離線照算） ---------------- */
@@ -543,6 +544,107 @@ function gvgDownedTick() {
 function gvgOnLoad() {
   if (state.gvg) state.gvg = null;
   if (state.mapId === GVG_MAP) state.mapId = GVG_TOWN;
+  if (gldCastleOf(state.mapId) && !gldCanEnter(state.mapId)) state.mapId = GVG_TOWN;   // 城丟了：放回主城
   delete state.gvgRewardDay;
   if (state.gvgLocal) Object.values(state.gvgLocal.castles || {}).forEach(c => { delete c.rewardDay; });
+}
+
+/* ---------------- 公會地城（使用者 2026-12-07：把官方公會地城加回來，融入攻城）----------------
+   官方刷怪檔 gld_re.txt 四個領地（各 2 層＋深淵迴廊）與 gld_dunSE.txt 兩個二代攻城地城，三座城分管；佔著那座城，隊伍就能從攻城戰管理員進去。
+   城被反攻搶走時人在裡面就被送回主城。地城不接世界地圖的路，只能從管理員進、按「離開地城」出。
+   怪用 rAthena 編號對到 MONSTERS.imgId；boss_monster 放進 WORLD_BOSSES（首領挑戰那套），其他照數量當權重。 */
+const GLD_REALMS = [
+  { castle: 'castle_1', realm: '巴爾德', maps: [
+    ['gld_dun01', '公會地下密穴（巴爾德）', [[1311, 30], [1306, 55], [1307, 3]], [1150]],
+    ['gld_dun01_2', '公會地下密穴 2樓（巴爾德）', [[1290, 50], [1301, 15], [1309, 20]], [1115]],
+    ['gld2_pay', '深淵迴廊：太古之風', [[1290, 60], [1301, 25], [1309, 30], [2254, 1], [2288, 5]], [2253]],
+  ] },
+  { castle: 'castle_1', realm: '施瓦茲巴德', maps: [   // 二代攻城（gld_dunSE.txt）
+    ['schg_dun01', '公會地下密穴（施瓦茲巴德）', [[1978, 20], [1979, 20], [1977, 15], [1976, 15]], []],
+  ] },
+  { castle: 'castle_2', realm: '艾魯納斐斯', maps: [
+    ['arug_dun01', '公會地下密穴（艾魯納斐斯）', [[1974, 22], [1975, 22], [1796, 22], [1870, 18], [1797, 5]], []],
+  ] },
+  { castle: 'castle_2', realm: '盧恩', maps: [
+    ['gld_dun02', '公會地下密穴（盧恩）', [[1303, 30], [1305, 25], [1304, 15]], [1059]],
+    ['gld_dun02_2', '公會地下密穴 2樓（盧恩）', [[1294, 30], [2133, 40], [1289, 3]], [1147]],
+    ['gld2_ald', '深淵迴廊：英雄之淚', [[1294, 60], [2133, 70], [1289, 3], [2252, 1], [2288, 5]], [2251]],
+  ] },
+  { castle: 'castle_3', realm: '女武神', maps: [
+    ['gld_dun03', '公會地下密穴（女武神）', [[1300, 35], [1293, 35]], [1039]],
+    ['gld_dun03_2', '公會地下密穴 2樓（女武神）', [[2284, 13], [2285, 23], [2286, 23], [2287, 23], [1296, 1]], [1785]],
+    ['gld2_prt', '深淵迴廊：戰士之路', [[2284, 25], [2285, 35], [2286, 35], [2287, 35], [2250, 1], [2288, 5]], [2249]],
+  ] },
+  { castle: 'castle_3', realm: '布里頓尼亞', maps: [
+    ['gld_dun04', '公會地下密穴（布里頓尼亞）', [[1292, 10], [1298, 55], [1291, 25], [1120, 1]], [1046]],
+    ['gld_dun04_2', '公會地下密穴 2樓（布里頓尼亞）', [[2282, 15], [2283, 15], [2281, 45], [1302, 1]], [1272]],
+    ['gld2_gef', '深淵迴廊：亡者之丘', [[2282, 20], [2283, 20], [2281, 80], [1302, 1], [2256, 1], [2288, 5]], [2255]],
+  ] },
+];
+const GLD_MAP_CASTLE = {};
+(function buildGuildDungeons() {
+  if (typeof MAPS === 'undefined' || typeof MONSTERS === 'undefined') return;
+  const byImg = {};
+  for (const m of Object.values(MONSTERS)) {
+    if (!m || !m.imgId) continue;
+    const cur = byImg[m.imgId];
+    if (!cur || m.id.length < cur.id.length) byImg[m.imgId] = m;   // 同編號取本尊（變體 id 比較長：c1_、md_…）
+  }
+  const floorSrc = typeof MAP_FLOOR_GRF !== 'undefined' ? MAP_FLOOR_GRF : null;
+  // 深淵魔影／鏡妖／暗黑祭司沒有自己的圖：借原版（魔影借迅捷版那張）；鏡妖名稱原本跟魔影重複
+  if (typeof MON_IMG_FALLBACK !== 'undefined') Object.assign(MON_IMG_FALLBACK, { 2281: 2819, 2282: 1260, 2283: 1198 });
+  if (MONSTERS.gld_dark_frame) MONSTERS.gld_dark_frame.name = '深淵鏡妖';
+  GLD_REALMS.forEach(r => r.maps.forEach(([id, name, mobs, bosses]) => {
+    GLD_MAP_CASTLE[id] = r.castle;
+    if (MAPS.some(m => m.id === id)) return;
+    // 本作標成首領的（狂暴月夜貓、迷幻之王、行妖術者…）走首領清單，跟其他地圖一樣要開首領模式才出
+    const all = mobs.map(([rid, n]) => byImg[rid] && { id: byImg[rid].id, weight: n }).filter(Boolean);
+    const isBoss = x => MONSTERS[x.id].isBoss || MONSTERS[x.id].isMvp;
+    const monsters = all.filter(x => !isBoss(x));
+    bosses = bosses.map(rid => byImg[rid] && byImg[rid].id).filter(Boolean).concat(all.filter(isBoss).map(x => x.id));
+    const lvs = monsters.map(x => MONSTERS[x.id].level);
+    MAPS.push({ id, imgId: 0, name, monsters, bg: 'map-dungeon', guildDungeon: r.castle,
+      lv: lvs.length ? String(Math.round(lvs.reduce((a, b) => a + b, 0) / lvs.length)) : '' });
+    if (typeof WORLD_BOSSES !== 'undefined' && bosses.length) WORLD_BOSSES[id] = bosses;
+    // 地板與音樂借古城地下（官方公會地城也是城堡地下）；深淵迴廊借深淵湖
+    const like = id.startsWith('gld2_') ? 'abyss_01' : 'gl_dun01';
+    if (floorSrc && !floorSrc[id] && floorSrc[like]) floorSrc[id] = floorSrc[like];
+    if (typeof MAP_BGM !== 'undefined' && !MAP_BGM[id] && MAP_BGM[like]) MAP_BGM[id] = MAP_BGM[like];
+  }));
+})();
+function gldCastleOf(mapId) { return GLD_MAP_CASTLE[mapId] || null; }
+function gldCanEnter(mapId) { const c = gldCastleOf(mapId); return !!c && gvgIsMine(c); }
+function gldBlockReason(mapId) {
+  const c = gldCastleOf(mapId);
+  if (!c) return '沒有這個地城。';
+  if (!gvgIsMine(c)) return `要先佔領${(gvgCastleDef(c) || {}).name || '那座城'}。`;
+  if (state.mapId === mapId) return '你已經在這裡了。';
+  if (state.gvg || state.gmt || state.dojo || state.vDuel) return '正在進行其他活動。';
+  if (state.bossChallenge || state.bossHunt) return '正在挑戰或討伐首領。';
+  if (!(state.hp > 0)) return '倒下時不能進去。';
+  return null;
+}
+/* 進地城：在主城（管理員那裡）或已經在同區地城換樓層，整隊一起過去 */
+function gldEnter(mapId) {
+  const why = gldBlockReason(mapId);
+  if (why) { logMsg('⚠️ ' + why); return why; }
+  if (typeof cancelTravel === 'function') cancelTravel(true);
+  if (!changeMap(mapId, { party: true })) return '進不去。';
+  logMsg(`🏰 進入「${(MAPS.find(m => m.id === mapId) || {}).name}」。`);
+  if (typeof renderMapBackground === 'function') renderMapBackground();
+  if (typeof playMapMusic === 'function') playMapMusic();
+  return null;
+}
+function gldLeave(why) {
+  if (!gldCastleOf(state.mapId)) return false;
+  if (why) logMsg('🏰 ' + why);
+  changeMap(GVG_TOWN, { party: true });
+  if (typeof renderMapBackground === 'function') renderMapBackground();
+  if (typeof playMapMusic === 'function') playMapMusic();
+  if (typeof renderMapTab === 'function') renderMapTab();
+  return true;
+}
+/* 城被搶走：人在那座城的地城裡就送回主城（反攻結算 gvgChangeOwner 之後呼叫） */
+function gldCheckAccess() {
+  if (gldCastleOf(state.mapId) && !gldCanEnter(state.mapId)) gldLeave('城被搶走了，公會地城的門關上，你被送回主城。');
 }

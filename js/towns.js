@@ -131,23 +131,44 @@ const TOWN_TEMPLATE = {
 /* 特殊地區傳送（使用者 2026-11-24）：副本、夢魘版、任務地圖沒有傳送點連得到，放進城鎮傳送 NPC 的「特殊地區」分頁。
    town＝在那邊倒下或回城回哪個城；lv＝隊伍最高等級要到多少才開放（地圖怪物平均等級 −10）。
    名字是 id 的四張客戶端沒有中文名，這裡先給暫定名稱 */
+/* 開放等級上限 99（使用者 2026-12-07）：目前等級只開到 175，越級練法也要去得了；超過 99 的一律寫 99 */
 const SPECIAL_WARPS = [
   { id: 'treasure_n1', town: 'alberta', lv: 1 },
   { id: 'treasure_n2', town: 'alberta', lv: 5 },
   { id: 'pay_d03_i', town: 'payon', lv: 25 },
-  { id: 'gl_cas02_', town: 'geffen', lv: 55, name: '古城 2樓（夢魘）' },
+  { id: 'gl_cas02_', town: 'geffen', lv: 99, name: '古城 2樓（夢魘）' },
   { id: 'teg_dun01', town: 'lighthalzen', lv: 90, name: '闇之試煉 1樓（暫定名）' },
   { id: 'teg_dun02', town: 'lighthalzen', lv: 90, name: '闇之試煉 2樓（暫定名）' },
-  { id: 'nyd_dun01', town: 'splendide', lv: 100 },
-  { id: 'moc_prydn1', town: 'morocc', lv: 105 },
-  { id: 'gl_chyard_', town: 'geffen', lv: 110, name: '古城墓地（夢魘）' },
-  { id: 'prt_q', town: 'prontera', lv: 120 },
-  { id: 'moc_prydn2', town: 'morocc', lv: 120 },
-  { id: 'c_tower2_', town: 'aldebaran', lv: 145 },
-  { id: 'c_tower3_', town: 'aldebaran', lv: 150 },
-  { id: 'lhz_dun_n', town: 'lighthalzen', lv: 165 },
+  { id: 'nyd_dun01', town: 'splendide', lv: 99 },
+  { id: 'moc_prydn1', town: 'morocc', lv: 99 },
+  { id: 'gl_chyard_', town: 'geffen', lv: 99, name: '古城墓地（夢魘）' },
+  { id: 'prt_q', town: 'prontera', lv: 99 },
+  { id: 'moc_prydn2', town: 'morocc', lv: 99 },
+  { id: 'c_tower2_', town: 'aldebaran', lv: 99 },
+  { id: 'c_tower3_', town: 'aldebaran', lv: 99 },
+  { id: 'lhz_dun_n', town: 'lighthalzen', lv: 99 },
+  // 2026-12-07 補：官方有刷怪、遊戲也有怪物資料，但沒有傳送點走得到（原本被產生器當成走不到刪掉）
+  { id: 'bra_dun01', town: 'brasilis', lv: 52 },
+  { id: 'bra_dun02', town: 'brasilis', lv: 57 },
+  { id: 'slabw01', town: 'lighthalzen', lv: 90 },
+  { id: 'moro_vol', town: 'morocc', lv: 99 },
+  { id: 'gef_d01_i', town: 'geffen', lv: 99 },
+  { id: 'ice_d03_i', town: 'rachel', lv: 99 },
+  { id: 'iz_d04_i', town: 'izlude', lv: 99, name: '海盜地洞密穴 5樓（幻影，暫定名）' },
+  { id: 'tur_d03_i', town: 'alberta', lv: 99 },
+  { id: 'tur_d04_i', town: 'alberta', lv: 99 },
+  { id: 'ant_d02_i', town: 'morocc', lv: 99, name: '螞蟻地獄密穴 2樓（幻影，暫定名）' },
+  { id: 'oz_dun01', town: 'wolfvill', lv: 99 },
+  { id: 'gl_cas01_', town: 'geffen', lv: 99, name: '古城 1樓（夢魘）' },
+  { id: 'oz_dun02', town: 'wolfvill', lv: 99 },
+  { id: 'iz_d05_i', town: 'izlude', lv: 99, name: '海盜地洞密穴 6樓（幻影，暫定名）' },
+  { id: 'for_dun01', town: 'veins', lv: 99, name: '精靈地城 1樓（暫定名）' },
+  { id: 'for_dun02', town: 'veins', lv: 99, name: '精靈地城 2樓（暫定名）' },
 ];
 const SPECIAL_WARP_COST = 5000;
+/* 特殊地區沒有官方地板檔的，借同結構原版地圖的地板（夢魘古城 1 樓＝古城 1 樓、幻影海盜洞＝海盜洞、維爾納研究所＝研究所） */
+if (typeof MAP_FLOOR_GRF !== 'undefined') Object.entries({ gl_cas01_: 'gl_cas01', iz_d04_i: 'iz_dun04', iz_d05_i: 'iz_dun05', slabw01: 'lhz_dun01' })
+  .forEach(([m, src]) => { if (!MAP_FLOOR_GRF[m] && MAP_FLOOR_GRF[src]) MAP_FLOOR_GRF[m] = MAP_FLOOR_GRF[src]; });
 if (typeof MAPS !== 'undefined') SPECIAL_WARPS.forEach(s => { const m = MAPS.find(x => x.id === s.id); if (m && s.name && (!m.name || m.name === m.id)) m.name = s.name; });
 const HUB_TOWN = 'hub';
 const HUB_NAME = '冒險者主城';
@@ -305,9 +326,26 @@ function rebirthPlaceReason() {
 function goToJobGuildNpc(g) {
   if (!g) return false;
   if (state.mapId === g.town && isInTown()) return walkToTownNpc(g.id);
-  state.townGoal = { map: g.town, npc: g.id };
-  if (startTravel(g.town)) return true;
+  const goal = { map: g.town, npc: g.id };
+  /* 沿傳送點走不到（例：獵人公會在克魯格，跟主大陸沒有路連著）：改找傳送 NPC。
+     在城裡直接傳；在野外先走回最近的城，抵達後 tickTravel 接著傳。都不行就彈窗說原因（使用者 2026-12-07：
+     以前只在戰鬥訊息印一行，聊天視窗不在那一頁就看不到） */
+  const tell = why => {
+    if (typeof showInfoModal === 'function') showInfoModal(`前往${g.name}`, [`去不了${townName(g.town)}：${why}`]);
+    else logMsg('⚠️ ' + why);
+  };
+  if (worldPath(state.mapId, g.town)) { state.townGoal = goal; if (startTravel(g.town)) return true; state.townGoal = null; return false; }
+  if ((currentMap() || {}).town) {
+    const why = npcWarpBlockReason(g.town);
+    if (why) { tell(why); return false; }
+    npcWarp(g.town);
+    state.townGoal = goal;
+    return true;
+  }
+  state.townGoal = goal;
+  if (startTravel(nearestTownId(state.mapId))) return true;
   state.townGoal = null;
+  tell('附近沒有走得到的城鎮。');
   return false;
 }
 /* 前往主城的某個 NPC（每日任務的「前往」）：在主城直接走過去；在別的城找傳送 NPC 免費傳；

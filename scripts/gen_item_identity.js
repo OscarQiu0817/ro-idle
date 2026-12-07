@@ -99,7 +99,9 @@ function main() {
     const isEquip = raType === 'weapon' || raType === 'armor';
     const zhAll = info.get(ra.Id);
     // 台服同一組織有「樂園團」「伊甸園」兩種譯名，統一成伊甸園（使用者 2026-11-07）
-    const twName = zhAll && zhAll.name && zhAll.name.replace(/\\/g, '').replace(/樂園團/g, '伊甸園').trim();
+    const twName = zhAll && zhAll.name && zhAll.name.replace(/\\/g, '').replace(/樂園團/g, '伊甸園').trim()
+      // 台服原文錯字：鴞「裊」應為鴞「梟」（貓頭鷹）；附魔石名稱尾巴多一個句號
+      .replace(/鴞[裊嫋]/g, '鴞梟').replace(/。$/, '');
 
     /* 類型：只在雜物↔消耗品之間修；消耗品身上有效果欄位的不改 */
     if (it.type === 'material' && raType === 'consumable') put(it.id, 'type', 'consumable');
@@ -225,6 +227,8 @@ ${lines.join('\n')}
     const p = ITEM_IDENTITY[id];
     for (const k in p) { if (p[k] === null) delete it[k]; else it[k] = p[k]; }
   }
+  /* 卡片在 CARDS 另有一份名稱（插卡後裝備欄、卡片說明用）：跟道具名稱對齊，避免同一張卡兩個名字 */
+  if (typeof CARDS !== 'undefined') for (const id in CARDS) if (ITEMS[id] && ITEMS[id].name) CARDS[id].name = ITEMS[id].name;
 })();
 `;
   fs.writeFileSync(path.join(ROOT, 'js', 'item_identity.js'), src);

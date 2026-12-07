@@ -2541,7 +2541,7 @@ function recomputeDerivedInner(fullHeal) {
   state.cardAutoSpells = { attack: [], hit: [], chain: [], magic: [], hitMagic: [] };
   state.cardAilments = { attack: [], hit: [], magic: [], skill: [] };
   state.cardAutoBonus = { attack: [], hit: [], magic: [], skill: [] };
-  state.cardAttackBuffs = { attack: [], hit: [] };
+  state.cardAttackBuffs = { attack: [], hit: [], magic: [] };
   state.cardKillDrops = [];
   {
     const lo = buildLoadout();
@@ -2555,7 +2555,7 @@ function recomputeDerivedInner(fullHeal) {
         return condMet(e.when, host, lo);
       };
       (c.autoSpell || []).forEach(e => {
-        // 自動念咒也可以帶條件（例：鴞裊首領要跟鴞裊男爵一起裝備才會放雷擊術）
+        // 自動念咒也可以帶條件（例：鴞梟首領要跟鴞梟男爵一起裝備才會放雷擊術）
         if (!pass(e)) return;
         const bucket = state.cardAutoSpells[e.on];
         if (bucket) bucket.push(e);
@@ -2571,7 +2571,7 @@ function recomputeDerivedInner(fullHeal) {
         if (bucket) bucket.push(e);
       });
       (c.killDrop || []).forEach(e => { if (pass(e)) state.cardKillDrops.push(e); });
-      (c.autoBonus || []).forEach(e => { if (pass(e) && state.cardAutoBonus[e.on]) state.cardAutoBonus[e.on].push({ ...e, src: cardId }); });
+      (c.autoBonus || []).forEach(e => { if (pass(e) && state.cardAutoBonus[e.on]) state.cardAutoBonus[e.on].push(autoBonusAtRefine(e, ((lo.cardHosts[cardId] || [])[0] || {}).refine, cardId)); });
     });
     /* 裝備**自己**的觸發型特效（#127）。跟卡片走同一組籃子、同一套資料格式——
        官方有一整批武器寫著「攻擊時有一定機率施展○○」「機率讓敵人中毒」，
@@ -2598,7 +2598,7 @@ function recomputeDerivedInner(fullHeal) {
         if (bucket) bucket.push(e);
       });
       (def.killDrop || []).forEach(e => { if (pass(e)) state.cardKillDrops.push(e); });
-      (def.autoBonus || []).forEach(e => { if (pass(e) && state.cardAutoBonus[e.on]) state.cardAutoBonus[e.on].push({ ...e, src: d.itemId }); });
+      (def.autoBonus || []).forEach(e => { if (pass(e) && state.cardAutoBonus[e.on]) state.cardAutoBonus[e.on].push(autoBonusAtRefine(e, d.refine, d.itemId)); });
     });
   }
   state.cardHpRegenPct = 0;
@@ -5896,7 +5896,7 @@ function playerCombatStep(moveDt) {
     if (!state.casting && !dodging && !playerImmobile()) tickPassiveProcs(now);
     /* 目標不在普攻距離內：走過去（只縮短目標的距離），這段時間不累積攻擊 */
     const tgt = state.monsters[0];
-    const engage = partyEngageRange();
+    const engage = Math.min(partyEngageRange(), viewCapVs(state.monsters && state.monsters[0]));
     // 自由施法（官方 SA_FREECAST）：詠唱中照樣走向目標
     const freeMove = !!state.casting && skillLv('sa_freecast') > 0;
     if ((state.casting && !freeMove) || dodging) state.attackAccumulator = 0;   // 詠唱中、閃避中不普攻、不走路
@@ -5913,8 +5913,8 @@ function playerCombatStep(moveDt) {
       if (!playerImmobile() && !manualHold && !castHold) playerMoveBy(walkStep, tgt.a || 0);
       // 這一拍就追進普攻射程（目標慢慢退、例如節慶怪被隊友打到在逃）：攻擊計時不清，
       // 不然隊友一直打、怪一直退，玩家永遠在走（使用者 2026-11-26）
-      if (!(tgt.d <= engage + DIST_EPS && tgt.d <= playerAttackRange() + DIST_EPS)) state.attackAccumulator = 0;
-    } else if (tgt && Number.isFinite(tgt.d) && tgt.d > playerAttackRange() + DIST_EPS) {
+      if (!(tgt.d <= engage + DIST_EPS && targetInAttackRange(tgt))) state.attackAccumulator = 0;
+    } else if (tgt && Number.isFinite(tgt.d) && !targetInAttackRange(tgt)) {
       state.attackAccumulator = 0;   // 站在技能射程上，普攻打不到
     }
     if (state.casting) state.attackAccumulator = 0;   // 詠唱中不普攻（自由施法只放行走路）
@@ -6899,6 +6899,11 @@ function startTravel(destId, opt) {
   const path = worldPath(state.mapId, destId);
   const dest = MAPS.find(m => m.id === destId);
   if (!dest) return false;
+  // 公會地城沒有路接出去：先回主城再出發（回城、趕路、自動回補都走這條）
+  if (!path && typeof gldCastleOf === 'function' && gldCastleOf(state.mapId) && destId !== state.mapId) {
+    changeMap(HUB_TOWN, { party: true });
+    return destId === HUB_TOWN ? true : startTravel(destId, opt);
+  }
   if (!path) { logMsg(`⚠️ 從這裡沿傳送點走不到「${dest.name}」，可以到城鎮找傳送 NPC。`); return false; }
   if (path.length < 2) return false;
   state.travel = { dest: destId, path, flee: !!(opt && opt.flee) };
@@ -6990,6 +6995,19 @@ function monMove(mon) {
 /* 舊存檔的怪沒有 d：視為已在射程內，行為跟改版前一樣 */
 function monInRange(mon) {
   return !Number.isFinite(mon.d) || monTargetDist(mon) <= monMove(mon).range + DIST_EPS;
+}
+/* 畫面看得到的範圍（使用者 2026-12-07：弓 5+鷹眼 10 格會打到畫面外的怪）。
+   ui.js 依戰鬥畫面大小設定 VIEW_CELLS＝{ x: 左右可見格數, up: 往上, down: 往下 }；
+   普攻、技能、交戰距離都再夾到「目標那個方向還在畫面內」——怪在畫面外就先走近，進畫面才打。
+   沒設定（測試治具、離線結算）就不限制。 */
+let VIEW_CELLS = null;
+function setViewCells(v) { VIEW_CELLS = v; }
+function viewCapVs(mon) {
+  if (!VIEW_CELLS || !mon || !Number.isFinite(mon.a) || _allyActing) return Infinity;
+  const dx = Math.abs(Math.cos(mon.a)), dy = Math.sin(mon.a);
+  const cx = dx > 1e-6 ? VIEW_CELLS.x / dx : Infinity;
+  const cy = Math.abs(dy) > 1e-6 ? (dy > 0 ? VIEW_CELLS.down : VIEW_CELLS.up) / Math.abs(dy) : Infinity;
+  return Math.max(1, Math.min(cx, cy));
 }
 /* 玩家普攻距離：武器的 range（js/item_identity.js），弓再加鷹眼等級 */
 function playerAttackRange() {
@@ -7584,7 +7602,7 @@ let _swingResolving = false;
    下一下就打到新目標，不管它在幾格外（實測 80 下有 40 下打到 8 格外）。
    沒有位置的（離線結算抽樣）不擋。 */
 function targetInAttackRange(tgt) {
-  return !!tgt && (!Number.isFinite(tgt.d) || tgt.d <= playerAttackRange() + DIST_EPS);
+  return !!tgt && (!Number.isFinite(tgt.d) || tgt.d <= Math.min(playerAttackRange(), viewCapVs(tgt)) + DIST_EPS);
 }
 function startPlayerSwing(now, interval) {
   if (_pendingSwing) resolvePlayerSwing();   // 高攻速補拍：上一下還沒到點就輪到下一下，先結算，DPS 不掉
@@ -7593,6 +7611,7 @@ function startPlayerSwing(now, interval) {
   const ms = typeof attackSwingMs === 'function' ? attackSwingMs(interval) : Math.min(interval, SWING_HIT_MS);
   if (!(ms > 0)) { playerAttack(); return; }
   if (typeof playAttackAnim === 'function') playAttackAnim();
+  if (typeof playArrowShot === 'function') playArrowShot(tgt, ms);   // 拿弓：揮擊最後 0.2 秒箭飛到目標
   _pendingSwing = { at: now + ms, tgt };
 }
 function resolvePlayerSwing() {
@@ -8453,6 +8472,7 @@ function monsterAttackSingle(mon) {
   // 卡片的受擊反擊型異常狀態（惡魔女僕那一大類「受到物理傷害時讓敵人得到XX」）
   tryCardAilments('hit', mon);
   tryAutoBonus('hit');
+  tryAttackBuffs('hit');
   // 卡片自動念咒（受擊觸發）：放在最後，此時玩家確定還活著、傷害也結算完了
   tryAutoSpells('hit', mon);
   tryPassiveProcs('hit', mon);
@@ -8644,7 +8664,7 @@ function getItemFarmSpots(itemId) {
     /* MVP 的出沒地圖**已經包含在 getMonsterMaps() 裡了**（#108 那次補的）。
        這裡以前還有一段自己再掃一次 MVP_MAP_DATA 的程式，是 #108 之前寫的，
        後來沒跟著拿掉——結果同時掛在一般配怪表與 MVP 名單上的怪
-       （鴞嫋男爵那種）每張地圖會列兩行，一行普通一行 👑，看起來像資料錯了。 */
+       （鴞梟男爵那種）每張地圖會列兩行，一行普通一行 👑，看起來像資料錯了。 */
   });
   return out.sort((a, b) => b.spawnPct - a.spawnPct);
 }
@@ -9128,7 +9148,8 @@ function offlineDownToTown() {
 /* 主城副本區報名的場地：沒有連到任何城鎮，倒下一律回主城 */
 function instanceArena(mapId) {
   return [typeof GMT_ARENA !== 'undefined' && GMT_ARENA, typeof DOJO_MAP !== 'undefined' && DOJO_MAP,
-    typeof GVG_MAP !== 'undefined' && GVG_MAP].includes(mapId);
+    typeof GVG_MAP !== 'undefined' && GVG_MAP].includes(mapId)
+    || (typeof gldCastleOf === 'function' && !!gldCastleOf(mapId));   // 公會地城也不接世界地圖
 }
 function onPlayerDown() {
   if (state.gvg && typeof gvgOnPlayerDown === 'function' && gvgOnPlayerDown()) return;   // 攻城中：留在城裡，隊友繼續
@@ -10894,7 +10915,7 @@ function tryAttackBuffs(trigger, mon) {
     // 同名 buff 已在身上就不重複推
     if (state.buffs.some(b => b.buffName === e.buffName && b.msRemaining > 0)) continue;
     state.buffs.push({
-      type: e.buffType, mult: 1, flatBonus: e.buffFlat,
+      type: e.buffType, mult: 1, flatBonus: e.buffFlat, buffName: e.buffName,
       msRemaining: e.durSec * 1000, skillId: 'card_' + e.buffName,
     });
     recomputeDerived(false);
@@ -10906,6 +10927,25 @@ function tryAttackBuffs(trigger, mon) {
    資料：{ on:'attack'|'hit'|'magic', chance(%), durMs, bonus:{加成鍵…}, name }。
    觸發後推一個 type:'gearbonus' 的 buff，effectiveGearBonuses() 在持續期間把 bonus 併進來；
    同一件裝備／卡片的同一條觸發中不重複疊，到期由 tickBuffs 移除。 */
+/* 變身卡（rAthena active_transform，使用者 2026-12-07）：卡片 id → 變成哪隻怪的模樣。
+   卡片資料在 gmt_cards.js（比這支晚載入），所以對照表放這裡，觸發時才查 */
+/* 觸發加成依精煉換算（2026-12-07 變身裝備）：
+     chancePerRefine  每 +1 精煉多幾 %（官方「3+精煉」千分比那種）
+     bonusPerRefine   加成 × 精煉（minRefine1：精煉 0 也算 1，官方 max(1,getrefine())）
+   組合效果掛在其中一件上時，host 就是那一件（例：黑柴犬帽＋忠誠項圈看頭上精煉）。 */
+function autoBonusAtRefine(e, refine, src) {
+  const r = refine || 0;
+  const out = { ...e, src };
+  if (e.chancePerRefine) out.chance = (e.chance || 0) + e.chancePerRefine * r;
+  if (e.bonusPerRefine) {
+    const m = e.minRefine1 ? Math.max(1, r) : r;
+    out.bonus = { ...(e.bonus || {}) };
+    for (const [k, v] of Object.entries(e.bonusPerRefine)) out.bonus[k] = (out.bonus[k] || 0) + v * m;
+  }
+  return out;
+}
+const CARD_TRANSFORM = { fei_kanabian_card: 'golem', bitter_archer_sk_card: 'archer_skeleton',
+  anger_nine_tail_card: 'nine_tail', bitter_bon_gun_card: 'bon_gun', bitter_sohee_card: 'sohee' };
 function tryAutoBonus(trigger, skillId) {
   const list = state.cardAutoBonus && state.cardAutoBonus[trigger];
   if (!list || !list.length) return;
@@ -10915,7 +10955,10 @@ function tryAutoBonus(trigger, skillId) {
     const id = 'autobonus_' + e.src + '_' + trigger + '_' + i;
     const cur = state.buffs.find(b => b.skillId === id);
     if (cur) return;
-    state.buffs.push({ type: 'gearbonus', bonus: e.bonus, mult: 1, flatBonus: 0, msRemaining: e.durMs, skillId: id, buffName: (ITEMS[e.src] && ITEMS[e.src].name) || '裝備觸發' });
+    state.buffs.push({ type: 'gearbonus', bonus: e.bonus, mult: 1, flatBonus: 0, msRemaining: e.durMs, skillId: id, buffName: (ITEMS[e.src] && ITEMS[e.src].name) || '裝備觸發',
+      transform: e.transform || CARD_TRANSFORM[e.src] || undefined });   // 變身：畫面換成怪物外觀，見 ui.js updateTransformSprite
+    const tf = e.transform || CARD_TRANSFORM[e.src];
+    if (tf && MONSTERS[tf]) logMsg(`🗿 變身為${MONSTERS[tf].name}！持續 ${Math.round(e.durMs / 1000)} 秒。`);
     recomputeDerived(false);
   });
 }
@@ -11634,16 +11677,15 @@ function castSkillInner(skillId, opts) {
       // 單體技能以前完全不飄字（logMsg 的飄字規則只認「你…造成N點傷害」那種普攻句型）
       const visHits = skillVisHits(sk, lv);
       if (typeof showSkillHitNumbers === 'function') showSkillHitNumbers(target.id, dmg, visHits, useMag ? skElement : null, skCrit);
-      // 近戰物理的多段技（音速投擲、十字斬…）：角色照段數連揮
-      if (visHits > 1 && !useMag && !isBowWeapon(getEquipBaseItemId('weapon')) && !_allyActing
-        && typeof playPlayerMultiSwing === 'function') playPlayerMultiSwing(visHits);
-      else if (typeof showDamageFloatAt === 'function') showDamageFloatAt(target.id, '-' + dmg, skCrit ? 'crit' : 'normal', useMag ? skElement : null);
+      // 物理多段技（音速投擲、十字斬…）：角色照段數連揮。拿弓靠卡片自動念咒放出來的也一樣（使用者 2026-12-07：邪惡使者卡片）。
+      // 數字只由 showSkillHitNumbers 飄；以前這裡的 else 會在拿弓時再補一個總傷害白字
+      if (visHits > 1 && !useMag && !_allyActing && typeof playPlayerMultiSwing === 'function') playPlayerMultiSwing(visHits);
       logMsg(`⚡ 「${sk.name}」Lv${lv} 造成 ${dmg} 點傷害！${skCrit ? '（暴擊！）' : ''}`);
       // 物理技能也是拿武器打的，命中一樣放武器的命中音（法術有自己的音效）
       if (sk.type !== 'magic' && typeof playHitSound === 'function') playHitSound();
       ailBreakOnDamage(target, def);   // 睡眠被打就醒
       // 卡片的「魔法攻擊時對敵人施以XX」
-      if (useMag) { tryCardAilments('magic', target); tryAutoBonus('magic'); tryAutoSpells('magic', target); }
+      if (useMag) { tryCardAilments('magic', target); tryAutoBonus('magic'); tryAttackBuffs('magic', target); tryAutoSpells('magic', target); }
       tryCardSkillAilments(sk, target);
       // 冰凍術/石化術：魔法傷害命中會提前喚醒被反制暈眩的目標
       if (sk.type === 'magic') wakeIfFrozen(target);
@@ -13244,7 +13286,7 @@ function autoSkillWasted(sk) {
 function autoSkillInRange(sk, lv) {
   const tgt = state.monsters && state.monsters[0];
   const r = skillRangeCells(sk, lv);
-  return !tgt || !r || !Number.isFinite(tgt.d) || tgt.d <= r + DIST_EPS;
+  return !tgt || !r || !Number.isFinite(tgt.d) || tgt.d <= Math.min(r, viewCapVs(tgt)) + DIST_EPS;
 }
 // 隊上（含自己、不含倒地）有沒有人身上帶著 types 其中一種異常
 function partyAilPending(types) {
@@ -16346,6 +16388,18 @@ function changeMap(mapId, opt) {
   saveGame();
   return true;
 }
+/* 讀檔時被放回城（道館、攻城、魔法大賽中斷、地圖已刪除）的是玩家自己；當初一起進去的隊友存檔還寫著舊圖，
+   下次上線就變成隊伍散在兩張圖（使用者 2026-12-07）。跟著搬過來；存檔地圖已經不存在的隊友也一併放到玩家這裡。 */
+function relocatePartyOnLoad(prevMapId) {
+  const moved = state.mapId !== prevMapId;
+  partySlotList(state).forEach(slot => {
+    if (String(slot) === String(currentSlot)) return;
+    const raw = readSaveSlot(slot);
+    if (!raw || !raw.jobId) return;
+    const gone = !MAPS.some(m => m.id === raw.mapId);
+    if ((moved && raw.mapId === prevMapId) || gone) { raw.mapId = state.mapId; raw.travel = null; writeSaveSlot(slot, raw); }
+  });
+}
 /* 隊伍一起換圖（D1b）：趕路、傳送 NPC、坐船時，原本跟玩家同一張圖的隊友一起過去，
    連他們自己存檔裡的位置也改掉。state.partyFollow＝false（世界地圖可關）就只有玩家走。
    要在 prepaidArrivingAllies 之後：那支是給「本來就在新地圖等的人」結算經驗，跟著走的不算 */
@@ -16607,11 +16661,13 @@ function loadGame() {
     // 虛擬對手是臨時資料，不跨存檔：讀檔時對戰作廢、場上找不到定義的怪拿掉
     state.vDuel = null;
     if (Array.isArray(state.monsters)) state.monsters = state.monsters.filter(m => m && MONSTERS[m.defId]);
+    const loadMap0 = state.mapId;
     if (typeof gmtOnLoad === 'function') gmtOnLoad();   // 吉芬魔法大賽中斷：照打贏的輪數結算
     if (typeof gvgOnLoad === 'function') gvgOnLoad();   // 攻城中斷：放回主城
     if (typeof dojoOnLoad === 'function') dojoOnLoad();   // 道館中斷：照打完的關數給代幣
     // 走不到的地圖已刪除（2026-12-06）：停在那裡的存檔放回主城
     if (!currentMap()) { state.mapId = HUB_TOWN; state.travel = null; }
+    relocatePartyOnLoad(loadMap0);
     if (Array.isArray(state.warpMemos)) state.warpMemos = state.warpMemos.filter(id => MAPS.some(m => m.id === id));
     // 舊存檔沒有 DPS 統計，補一份空的（從讀檔當下開始算）
     if (!state.dpsTracker || typeof state.dpsTracker.damage !== 'number') {

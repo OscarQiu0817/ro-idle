@@ -144,9 +144,10 @@ for (const f of warpFiles) {
 const spawns = {};
 // 不收：訓練場測試魔物、攻城、公會地城、冠軍魔物
 const MOB_SKIP_FILES = /^(tra_fild.*|prt_cas|championmobs|gld_dunSE|gld_re)\.txt$/;
+// 沒寫座標的刷怪行（整張圖亂刷）也要算
 for (const f of walk(path.join(SRC, 'mobs')).filter(f => !MOB_SKIP_FILES.test(path.basename(f)))) {
   for (const line of fs.readFileSync(f, 'latin1').split('\n')) {
-    const m = line.match(/^([\w@-]+),\d+,\d+(?:,\d+,\d+)?\t(boss_)?monster\t[^\t]+\t(\d+),(\d+)/);
+    const m = line.match(/^([\w@-]+)(?:,\d+,\d+(?:,\d+,\d+)?)?\t(boss_)?monster\t[^\t]+\t(\d+),(\d+)/);
     if (!m) continue;
     const id = m[1].toLowerCase();
     const s = spawns[id] || (spawns[id] = {});
@@ -193,9 +194,11 @@ const warperTowns = [];
   const menu = big5.slice(big5.indexOf('\tTowns:'), big5.indexOf('\tFields:')).split(/T1:/)[0];
   [...menu.matchAll(/"([^"]+)",T\d+/g)].forEach((m, i) => { const id = warperTowns[i]; if (id && !names[id]) names[id] = m[1]; });
 }
+/* 開放等級上限 99（使用者 2026-12-07）：目前等級只開到 175，越級練法也要去得了 */
+const TOWN_LV_CAP = 99;
 const towns = warperTowns.filter(id => !TOWN_SKIP.includes(id)).map(id => {
   if (MAIN_TOWNS.includes(id)) return { id, name: names[id] || id, lv: 1, cost: 1000 };
-  if (TOWN_LV_FIX[id]) return { id, name: names[id] || id, lv: TOWN_LV_FIX[id], cost: 5000 };
+  if (TOWN_LV_FIX[id]) return { id, name: names[id] || id, lv: Math.min(TOWN_LV_CAP, TOWN_LV_FIX[id]), cost: 5000 };
   let ring = [id], lvs = [];
   const seen = new Set(ring);
   for (let depth = 0; depth < 2 && !lvs.length; depth++) {
@@ -203,7 +206,7 @@ const towns = warperTowns.filter(id => !TOWN_SKIP.includes(id)).map(id => {
     lvs = ring.map(x => lvOf[x]).filter(Boolean);
   }
   const lv = lvs.length ? Math.round(lvs.reduce((a, b) => a + b) / lvs.length) : null;
-  return { id, name: names[id] || id, lv, cost: 5000 };
+  return { id, name: names[id] || id, lv: lv == null ? null : Math.min(TOWN_LV_CAP, lv), cost: 5000 };
 });
 
 const data = { tiles, dungeons, links: [...links].map(l => l.split('|')), names: nameOut, mobs, towns };

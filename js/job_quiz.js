@@ -105,17 +105,30 @@ function quizMonster(rnd, used) {
   return quizMake('mob', `「${d.name}」是什麼體型？`, QUIZ_SIZE[d.size], Object.values(QUIZ_SIZE).concat(['不分體型']), rnd);
 }
 
+/* 屬性題照**怪物實際的屬性抗性**出（使用者 2026-12-07）：ELEMENT_CHART 只是等級 1 的備用表，
+   念屬性 2~4 級的怪被不死屬性打也是 125%~175%，以前「不死」會被當成錯誤選項。
+   正解要在該屬性所有等級都是唯一最高；錯誤選項要在所有等級都 ≤100%。 */
+function quizElementProfiles(def) {
+  const seen = new Set(), out = [];
+  for (const m of Object.values(MONSTERS)) {
+    if (m.element !== def || !m.elementResistance) continue;
+    const k = JSON.stringify(m.elementResistance);
+    if (!seen.has(k)) { seen.add(k); out.push(m.elementResistance); }
+  }
+  return out.length ? out : [Object.fromEntries(Object.keys(ELEMENT_CHART).map(a => [a, ELEMENT_CHART[a][def]]))];
+}
 function quizElement(rnd) {
-  const defs = Object.keys(ELEMENT_CHART.none).filter(def => {
-    const v = Object.keys(ELEMENT_CHART).map(a => ELEMENT_CHART[a][def]);
-    const top = Math.max(...v);
-    return top > 100 && v.filter(x => x === top).length === 1;   // 只問最有效的屬性唯一的
-  });
-  const def = quizPick(defs, rnd);
   const atks = Object.keys(ELEMENT_CHART);
-  const best = atks.reduce((b, a) => (ELEMENT_CHART[a][def] > ELEMENT_CHART[b][def] ? a : b));
-  const weak = atks.filter(a => ELEMENT_CHART[a][def] <= 100).map(a => ELEMENT_NAMES[a]);
-  return quizMake('element', `用哪個屬性攻擊「${ELEMENT_NAMES[def]}屬性」的魔物最有效？`, ELEMENT_NAMES[best], weak, rnd);
+  const qs = Object.keys(ELEMENT_CHART.none).map(def => {
+    const ps = quizElementProfiles(def);
+    // 正解：每個屬性等級都是最高（可並列，例如毒打水 1 級也是 150，但 3 級以上輸給風，就不算）
+    const best = atks.filter(a => ps.every(p => (p[a] || 0) > 100 && atks.every(b => (p[a] || 0) >= (p[b] || 0))));
+    if (!best.length) return null;
+    const weak = atks.filter(a => ps.every(p => (p[a] == null ? 100 : p[a]) <= 100)).map(a => ELEMENT_NAMES[a]);
+    return { def, best: best.length === 1 ? best[0] : quizPick(best, rnd), weak };
+  }).filter(Boolean);
+  const x = quizPick(qs, rnd);
+  return quizMake('element', `用哪個屬性攻擊「${ELEMENT_NAMES[x.def]}屬性」的魔物最有效？`, ELEMENT_NAMES[x.best], x.weak, rnd);
 }
 
 function quizRefineLabel(m) {

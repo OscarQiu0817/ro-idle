@@ -3125,3 +3125,13 @@ body.watch-play .battle-buffs { bottom: 12px; }
 .guide-slot { display: inline-block; min-width: 3em; color: var(--ink-dim); }
 .bf-hunter em small { color: #b8c8e8; font-size: 9px; }
 .bf-hunter-say { font-size: 10px; white-space: nowrap; }
+
+/* 變身卡：原本的立繪藏起來，只顯示怪物圖 */
+.player-sprite.transformed > #player-paper, .player-sprite.transformed > #player-img, .player-sprite.transformed > .player-anim-canvas { visibility: hidden; }
+#player-transform { position: absolute; left: 50%; bottom: 0; pointer-events: none; z-index: 2; }
+img#player-transform { transform: translateX(-50%); image-rendering: pixelated; }
+#player-transform .tf-img { width: 100%; height: 100%; }
+
+/* 箭矢飛行（ui.js playArrowShot，照原型）：原點在箭頭，往後拉一條 16px 淡金色線 */
+.bf-arrow { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 6; }
+.bf-arrow::before { content: ''; position: absolute; right: 0; top: -1px; width: 16px; height: 2px; background: #f3e2b0; border-radius: 1px; box-shadow: 0 0 1px #000; }

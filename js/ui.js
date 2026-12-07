@@ -603,6 +603,12 @@ function enterGame() {
 }
 
 /* ---------------- 主畫面渲染 ---------------- */
+if (typeof applyProbNotes === 'function') applyProbNotes();   // gmt_cards.js 的卡片也補上實際機率（late_fixes.js）
+let _charStatSig = '';
+function charStatSig() {
+  return [state.critRate, state.atk, state.matkMin, state.matkMax, state.hit, state.flee, state.aspd, state.defHard,
+    state.defSoft, state.mdefHard, state.mdefSoft, state.perfectDodge, state.statPoints, state.maxHp, state.maxSp].join('|');
+}
 function onTickUI() {
   if (document.getElementById('screen-game').classList.contains('active')) {
     /* 日誌的合併重畫（#117）。rAF 在背景分頁不會跑，所以這裡補一次——
@@ -621,6 +627,7 @@ function onTickUI() {
     refreshMapTravelBox();
     refreshBossChallengeBox();
     updatePlayerSprite();   // 換武器要即時換騎乘圖；key 沒變時這個函式會直接 return
+    updateTransformSprite();
     applyFarmModeTheme();     // 打寶模式的介面染色（#111）
     syncForgeTabBtn();        // 轉職／學會鍛造技能後，分頁列上的「🔨 鍛造」要自己出現
     if (forgeIsOpen()) refreshForgeIfChanged();   // 掛機中材料與鋅幣會變，數字要跟著走
@@ -628,6 +635,11 @@ function onTickUI() {
     renderAllySprites();
     updateAllyPanelLive();   // 只改數字，整個重畫會把展開中的下拉選單刪掉
     if (activeTab === 'autobattle') updateAutoSkillLive();
+    // 卡片／裝備機率觸發的暫時加成（CRI+100 這類）要即時反映在角色面板，不用切分頁
+    if (activeTab === 'character' && charStatSig() !== _charStatSig
+        && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#tab-character input, #tab-character select'))) {
+      renderCharacterTab();
+    }
     syncManualHud();
     if (activeTab === 'quests' && huntTabSig() !== _huntSig
         && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#tab-quests'))) {
@@ -1999,6 +2011,7 @@ function playPlayerMultiSwing(hits) {
   for (let i = 0; i < n; i++) setTimeout(() => playPlayerSheetAttack(FLOAT_STAGGER_MS), i * FLOAT_STAGGER_MS);
 }
 function playAttackAnim() {
+  playTransformAttack();
   if (castingAnim) return;
   if (playPlayerSheetAttack()) return;
   if (!currentAnimKey || !animFrameImages[currentAnimKey] || !animFrameImages[currentAnimKey].length) return;
@@ -3106,18 +3119,21 @@ function pinComboTotal(el) {
   node.style.left = (rect.left + rect.width / 2) + 'px';
   node.style.top = (rect.top - 4) + 'px';
 }
+/* 每一發各自排時間出黃字，出來時才換掉頭上那顆。
+   以前新的一發會把還沒出來的那顆取消：自動戰鬥放二連矢每 0.4 秒一發、黃字要等 0.44 秒，
+   結果一顆都出不來（使用者 2026-12-07）。 */
 function showComboTotal(monsterId, total, waitMs) {
   const n = Math.round(total);
   if (!(n > 0)) return;
   const key = monsterId != null ? monsterId : '_';
-  const cur = _comboTotals.get(key) || {};
-  clearTimeout(cur.timer);
-  _comboTotals.set(key, cur);
   // 等最後一段白字跳出來才出黃字
-  cur.timer = setTimeout(() => {
-    if (cur.el) { cur.el.remove(); cur.el = null; }
+  setTimeout(() => {
     const targetEl = monsterId != null ? monSlotAnchor(monsterId) : document.querySelector('.monster-slot.target');
     if (!targetEl) return;
+    const cur = _comboTotals.get(key) || {};
+    _comboTotals.set(key, cur);
+    if (cur.el) cur.el.remove();
+    clearTimeout(cur.timer);
     const el = document.createElement('div');
     el.className = 'damage-float combo-total';
     el.textContent = String(n);
@@ -3374,6 +3390,10 @@ function bfFitCells(w, h) {
   const px = Math.min(w * 0.07, h * 0.12);
   BF_CELL_X = px / w * 100;
   BF_CELL_Y = px * BF_ISO / h * 100;
+  // 畫面看得到幾格（引擎用來限制普攻／技能只打畫面內的怪，見 engine.js viewCapVs）；邊上留一點，怪的身體不會切一半
+  if (typeof setViewCells === 'function') setViewCells({
+    x: (BF_HOME.x - 5) / BF_CELL_X, up: (BF_HOME.y - 8) / BF_CELL_Y, down: (100 - BF_HOME.y - 6) / BF_CELL_Y,
+  });
 }
 // 每幀比對戰鬥畫面尺寸，變了才重算（ResizeObserver 在切換畫面時不一定會報）
 let _bfFitW = 0, _bfFitH = 0;
@@ -3763,6 +3783,7 @@ function layoutBattlefieldInner() {
   layoutAllySprites(faceRight);
   syncFalcons(faceRight);
   syncPet(faceRight, walking);
+  syncTransformSprite(faceRight);
   syncPlayerBattleAnim(walking || (stepped.moved && !town));
   pinComboTotal();
   faceBattlePlayer(faceRight);
@@ -4623,9 +4644,17 @@ function petBonusText(def, tier) {
   return bits.length ? bits.join('、') : '—';
 }
 /* M3（使用者 2026-12-06）：手機背包每列只露主要按鈕，賣出／分享收進「更多」；全部賣出要按兩次 */
+/* 2026-12-07：「更多」開一次就整個清單都展開，重畫後保持；連賣多種東西不用每列再點一次 */
+let invMoreAll = false;
 function toggleInvMore(btn) {
-  const row = btn && btn.closest('.inv-row');
-  if (row) row.classList.toggle('more-open');
+  invMoreAll = !invMoreAll;
+  document.querySelectorAll('#tab-inventory .inv-row').forEach(r => r.classList.toggle('more-open', invMoreAll));
+}
+/* 全部賣出：卡片或單價 ≥1000z 才要按兩次確認，其餘一按就賣 */
+function sellAllClick(btn, id) {
+  const d = ITEMS[id] || {};
+  const run = () => { sellItemAll(id); renderInventoryTab(); renderTopBar(); };
+  if (CARDS[id] || (d.sell || 0) >= 1000) armClick(btn, run); else run();
 }
 function armClick(btn, run) {
   if (!btn) return;
@@ -5837,6 +5866,7 @@ function renderMapTab() {
   const currentMapObj = currentMap() || MAPS.find(x => x.id === 'prontera');
   // 攻城地圖獨立（使用者 2026-11-21）：不顯示世界地圖、回城、城鎮 NPC，只能按離開
   if (state.gvg && currentMapObj.id === GVG_MAP) { el.innerHTML = gvgMapPanelHtml(); return; }
+  if (currentMapObj.guildDungeon) { el.innerHTML = gldMapPanelHtml(currentMapObj); return; }
   const isCity = currentMapObj.monsters.length === 0;
   const monsterPreview = isCity ? '' : renderMapMonsterChips(currentMapObj);
 
@@ -7710,6 +7740,21 @@ function describeCardBonus(card) {
     const cond = d.when ? describeCondition(d.when) + '，' : '';
     out.push(`${cond}${who}時 ${d.chance}% 額外${d.zeny ? '獲得' : '掉落'}：${what}`);
   });
+  /* 機率觸發的暫時加成（autobonus／onAttackBuff）：以前沒列，插卡後只看得到常駐素質 */
+  const trigWhen = e => ({ attack: '物理攻擊時', hit: '受到物理攻擊時', magic: '魔法攻擊時' }[e.on]
+    || (e.on === 'skill' ? `施放${skName(e.skill)}時` : '攻擊時'));
+  (card.autoBonus || []).forEach(e => {
+    const cond = e.when ? describeCondition(e.when) + '，' : '';
+    const inner = Object.entries(e.bonus || {}).map(([k, v]) => formatCardBonus(k, v, e.bonus)).filter(Boolean).join('、');
+    if (inner) out.push(`${cond}${trigWhen(e)} ${e.chance}% 觸發 ${e.durMs / 1000} 秒：${inner}`);
+  });
+  const BUFF_LABEL = { crit: v => `暴擊率 ${signed(v)}`, atkflat: v => `ATK ${signed(v)}`, flee: v => `FLEE ${signed(v)}`,
+    castcut: v => `變動詠唱 ${signed(-v, 1)}`, aspd: v => `攻擊速度 ${signed(v, 1)}` };
+  (card.onAttackBuff || []).forEach(e => {
+    const cond = e.when ? describeCondition(e.when) + '，' : '';
+    const what = (BUFF_LABEL[e.buffType] || (v => `${e.buffType} ${signed(v)}`))(e.buffFlat);
+    out.push(`${cond}${trigWhen(e)} ${e.chance}% 觸發 ${e.durSec} 秒：${what}`);
+  });
   (card.grantSkill || []).forEach(g => {
     const sk = (typeof findSkillAnywhere === 'function') ? findSkillAnywhere(g.id) : null;
     out.push(`🃏 可使用技能：${sk ? sk.name.split(' ')[0] : g.id} Lv${g.lv}`);
@@ -7751,7 +7796,8 @@ function socketedCardsHtml(cardIds) {
     const c = CARDS[id];
     if (!c) return `<div class="socket-card"><div class="socket-card-name">🃏 ${id}</div></div>`;
     const bits = describeCardBonus(c);
-    const fx = bits.length ? bits.join('、') : (c.desc || '');
+    const un = bits.length && c.unimplemented && c.unimplemented.length ? `（未實裝：${c.unimplemented.join(' ')}）` : '';
+    const fx = bits.length ? bits.join('、') + un : (c.desc || '');
     return `<div class="socket-card"><div class="socket-card-name">🃏 ${c.name}</div>${fx ? `<div class="socket-card-fx">${fx}</div>` : ''}</div>`;
   }).join('');
 }
@@ -8869,7 +8915,7 @@ function renderInventoryTab() {
         const cardsHtml = iCards.length
           ? `<div class="inv-cardslot"><div class="socket-card-count">插槽 ${iCards.length}/${maxSlots}</div>${socketedCardsHtml(iCards)}</div>`
           : '';
-        return `<div class="inv-row${iLocked ? ' locked' : ''}">
+        return `<div class="inv-row${iLocked ? ' locked' : ''}${invMoreAll ? ' more-open' : ''}">
           <div class="inv-row-main">
             <div class="inv-icon"><img src="${itemImgSrc(row.item)}" alt="${displayName}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(def))}'"></div>
             <div class="inv-info">
@@ -8904,7 +8950,7 @@ function renderInventoryTab() {
       const locked = isItemLocked(row.item);
       // 只有能穿的裝備才做比較，素材消耗品沒有比較的意義
       const compareHtml = (def.type === 'weapon' || def.type === 'armor') ? renderCompareBadge(row.item) : '';
-      return `<div class="inv-row${locked ? ' locked' : ''}">
+      return `<div class="inv-row${locked ? ' locked' : ''}${invMoreAll ? ' more-open' : ''}">
         <div class="inv-row-main">
           <div class="inv-icon"><img src="${itemImgSrc(row.item)}" alt="${displayName}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(def))}'"></div>
           <div class="inv-info">
@@ -8935,7 +8981,7 @@ function renderInventoryTab() {
           <button class="btn-small ${locked ? '' : 'ghost'}" title="${locked ? '解除鎖定' : '鎖定後不會被賣出／自動販賣'}"
             onclick="toggleItemLock('${row.item}');renderInventoryTab();">${locked ? '🔒' : '🔓'}</button>
           ${locked ? '' : `<button class="btn-small ghost" onclick="sellItem('${row.item}',1);renderInventoryTab();renderTopBar();">賣出(${def.sell})</button>`}
-          ${locked ? '' : `<button class="btn-small ghost" onclick="armClick(this, () => { sellItemAll('${row.item}'); renderInventoryTab(); renderTopBar(); })">全部賣出</button>`}
+          ${locked ? '' : `<button class="btn-small ghost" onclick="sellAllClick(this, '${row.item}')">全部賣出</button>`}
           <button class="btn-small ghost" onclick="shareItemToChat('${row.item}','')">分享</button>
           </span>
         </div>
@@ -9193,6 +9239,7 @@ function confirmHairPick(n) {
   if (typeof paintEquipDoll === 'function') paintEquipDoll();
 }
 function renderCharacterTab() {
+  _charStatSig = charStatSig();
   const job = currentJob();
   const el = document.getElementById('tab-character');
 
@@ -9542,6 +9589,11 @@ function jobTreeGoRebirth() {
 function confirmJobChange(jobId) {
   // T29：要站在公會 NPC 旁邊
   const jobWhy = jobChangeBlockReason(jobId);
+  // 條件都夠、只差人不在公會旁邊：直接出發去公會（使用者 2026-12-07：以前只跳一下提示，角色不動）
+  if (jobWhy && !jobChangeBlockReason(jobId, true) && typeof jobGuildBlockReason === 'function' && jobGuildBlockReason(jobId)) {
+    jobTreeGoGuild(jobId);
+    return;
+  }
   if (jobWhy) { showToast('🎓 轉職：' + jobWhy); return; }
   const jd = JOB_TREE[jobId];
   const p = jobPrunePreview(jobId);
@@ -11509,14 +11561,14 @@ function renderWarehouseInner() {
             <img src="${itemImgSrc(r.item)}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(d))}'">
             <span class="wh-row-name">${locked ? '🔒 ' : ''}${refine > 0 ? `+${refine} ` : ''}${getItemDisplayName(r.item)}${cards.length ? `　🃏${cards.length}` : ''}</span>
             <span class="wh-row-qty">×1</span>
-            <button type="button" class="btn-small ghost wh-row-all" disabled>全部</button>
+            <button type="button" class="btn-small ghost wh-row-all" onclick="event.stopPropagation();${action}">全部</button>
           </div>`;
         }
         return `<div class="wh-row" onclick="${side === 'bag' ? `whDeposit('${r.item}',${r.qty})` : `whWithdraw('${r.item}',${r.qty})`}">
           <img src="${itemImgSrc(r.item)}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(d))}'">
           <span class="wh-row-name">${locked ? '🔒 ' : ''}${getItemDisplayName(r.item)}</span>
           <span class="wh-row-qty">×${r.qty}</span>
-          <button type="button" class="btn-small ghost wh-row-all" ${r.qty > 1 ? '' : 'disabled'} onclick="event.stopPropagation();${side === 'bag' ? `whDepositAll('${r.item}',${r.qty})` : `whWithdrawAll('${r.item}',${r.qty})`}">全部</button>
+          <button type="button" class="btn-small ghost wh-row-all" onclick="event.stopPropagation();${side === 'bag' ? `whDepositAll('${r.item}',${r.qty})` : `whWithdrawAll('${r.item}',${r.qty})`}">全部</button>
         </div>`;
       }).join('')
     : `<div class="empty-hint">這個分類${side === 'bag' ? '背包' : '倉庫'}沒有東西。</div>`;
@@ -12268,6 +12320,45 @@ function syncFalcons(faceRight) {
   scene.querySelectorAll('.bf-falcon').forEach(el => { if (!keep.has(el.id.replace('bf-falcon-', ''))) el.remove(); });
 }
 
+/* 箭矢飛行（使用者 2026-12-07：照原型 proto/pvptower 那一版）：拿弓普攻時，一條淡金色短線
+   從角色胸口直線飛到目標身上，飛 0.2 秒，抵達時剛好結算傷害。目標在動就每幀追它的位置。 */
+const ARROW_FLY_MS = 200;
+function arrowAnchor(el, scene, upRatio) {
+  const r = el.getBoundingClientRect(), s = scene.getBoundingClientRect();
+  if (!r.width && !r.height) return null;
+  return { x: r.left + r.width / 2 - s.left, y: r.bottom - r.height * upRatio - s.top };
+}
+function playArrowShot(tgt, ms) {
+  if (typeof needsAmmo !== 'function' || !needsAmmo() || !(getAmmoCount() > 0)) return;
+  const scene = document.getElementById('battle-scene');
+  if (!scene || !tgt) return;
+  const fly = Math.min(ARROW_FLY_MS, ms);
+  setTimeout(() => {
+    // 從畫出來的角色身體中段射出（外框比角色高，用外框會變成從頭上飛）
+    const ps = ['player-transform', 'player-paper', 'player-img'].map(id => document.getElementById(id))
+      .find(e => e && e.getBoundingClientRect().height > 0 && getComputedStyle(e).visibility !== 'hidden') || document.getElementById('player-sprite');
+    const slotEl = () => { const sl = document.getElementById('monster-slot-' + tgt.id); return sl && (sl.querySelector('img') || sl); };
+    if (!ps || !slotEl()) return;
+    const from = arrowAnchor(ps, scene, ps.id === 'player-sprite' ? 0.3 : 0.45);
+    if (!from) return;
+    const el = document.createElement('div');
+    el.className = 'bf-arrow';
+    scene.appendChild(el);
+    const start = performance.now();
+    let to = from;
+    const step = now => {
+      const k = Math.min(1, (now - start) / fly);
+      const cur = slotEl();
+      to = (cur && arrowAnchor(cur, scene, 0.5)) || to;
+      const x = from.x + (to.x - from.x) * k, y = from.y + (to.y - from.y) * k;
+      const ang = Math.atan2(to.y - from.y, to.x - from.x);
+      el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${ang.toFixed(3)}rad)`;
+      if (k < 1) requestAnimationFrame(step); else el.remove();
+    };
+    requestAnimationFrame(step);
+  }, Math.max(0, ms - fly));
+}
+
 /* 寵物跟隨（使用者 2026-11-23：比照正版 RO，出戰的寵物實際跟在身邊）。
    只是外觀：不參戰、怪不打牠。用怪物的動畫圖集（images/mob_anim），站在角色身後稍低處；
    角色在走（背景在捲）或換邊時播走路，其餘待機。圖集是朝左的側面，朝右就水平翻轉。
@@ -12431,6 +12522,7 @@ function gvgNpcPanelHtml(n, back) {
       <li>角色互打的傷害 ×${GVG_DMG_RATE}；倒下就出局、沒有復活，三人全倒或 ${GVG_DEFENSE_LIMIT_MS / 60000} 分鐘到才算失敗</li>
       <li>戰力＝每人「有效血量 × 每秒輸出」開根號加總，只拿來估勝率</li>
     </ul>
+    ${gldNpcHtml()}
     <h4 class="town-npc-title">📜 戰報</h4><div class="gvg-log">${log}</div>
     <label class="auto-toggle"><input type="checkbox" ${state.broadcastOff ? '' : 'checked'} onchange="state.broadcastOff=!this.checked;saveGame()"> 畫面上方顯示公告跑馬燈</label>
   </div>`;
@@ -12447,6 +12539,45 @@ function gvgMapPanelHtml() {
       <div>目前：<b>${phase}</b></div>
       <div class="dim">城堡是獨立的地圖，不能用世界地圖或傳送離開；倒下不會復活，三人全倒或時間到就被送回主城。</div>
       <div class="gvg-castle-btns"><button class="btn-small" onclick="if(confirm('確定離開城堡？這次攻城就算放棄。'))gvgLeave()">🚪 離開城堡</button></div>
+    </div>`;
+}
+/* 公會地城入口（攻城戰管理員）：佔著哪座城，就開哪幾區 */
+function gldMapButtons(onlyCastle) {
+  return GLD_REALMS.filter(r => !onlyCastle || r.castle === onlyCastle).map(r => {
+    const d = gvgCastleDef(r.castle) || {};
+    const btns = r.maps.map(([id]) => {
+      const m = MAPS.find(x => x.id === id);
+      if (!m) return '';
+      const why = gldBlockReason(id);
+      return `<button class="btn-small" ${why ? `disabled title="${shopEsc(why)}"` : ''} onclick="gldEnterUi('${id}')">${shopEsc(m.name)} <span class="dim">Lv${m.lv}</span></button>`;
+    }).join(' ');
+    return `<div class="gvg-castle${gvgIsMine(r.castle) ? ' mine' : ''}"><div><b>${shopEsc(r.realm)}</b>　<span class="dim">${shopEsc(d.name || '')}的城主才能進</span></div><div class="gvg-castle-btns">${btns}</div></div>`;
+  }).join('');
+}
+function gldNpcHtml() {
+  return `<h4 class="town-npc-title">🕳️ 公會地城</h4>
+    <div class="town-npc-say">佔著城的公會可以帶隊進城底下的公會地城（含二代攻城的地城與深淵迴廊）。城被搶走時，人在裡面會被送回主城。</div>
+    ${gldMapButtons()}`;
+}
+function gldEnterUi(id) {
+  const why = gldEnter(id);
+  if (why) { showToast(why); return; }
+  if (typeof closeTownNpc === 'function') closeTownNpc();
+  renderMapTab();
+}
+/* 地圖分頁（人在公會地城）：怪物、換樓層、離開 */
+function gldMapPanelHtml(m) {
+  const r = GLD_REALMS.find(x => x.maps.some(y => y[0] === m.id));
+  const floors = r ? r.maps.filter(([id]) => id !== m.id).map(([id]) => {
+    const t = MAPS.find(x => x.id === id);
+    return t ? `<button class="btn-small" onclick="gldEnterUi('${id}')">前往 ${shopEsc(t.name)} <span class="dim">Lv${t.lv}</span></button>` : '';
+  }).join(' ') : '';
+  return `<h3 class="panel-title">🕳️ ${shopEsc(m.name)} <span class="map-here-lv">（Lv${m.lv}・公會地城）</span></h3>
+    ${renderMapMonsterChips(m)}
+    <div class="gvg-castle">
+      <div class="dim">公會地城不接世界地圖；回城、趕路會先送回主城。</div>
+      ${floors ? `<div class="gvg-castle-btns">${floors}</div>` : ''}
+      <div class="gvg-castle-btns"><button class="btn-small" onclick="gldLeave('離開了公會地城。')">🚪 離開地城</button></div>
     </div>`;
 }
 function gvgRenameUi() {
@@ -12675,4 +12806,69 @@ function playNextBroadcast() {
   bar.firstChild.style.animationDuration = sec + 's';
   clearTimeout(bar._t);
   bar._t = setTimeout(playNextBroadcast, sec * 1000);
+}
+
+/* 變身（培坎納比恩卡片 → 巨石怪）：身上有帶 transform 的觸發加成時，玩家立繪換成那隻怪，到期換回。
+   使用者 2026-12-07：大小比照戰場上的怪（mobBoxSize 同一套倍率），用怪物動畫圖集，
+   平常待機、玩家出手時播一次怪物攻擊動作；沒有圖集的怪才用靜態圖。圖集朝左，面向右時水平翻轉。 */
+let _transformShown = '';
+const bfTf = { atkT0: -1e9, act: '', t0: 0, key: '' };
+function updateTransformSprite() {
+  const box = document.getElementById('player-sprite');
+  if (!box || !state) return;
+  const b = (state.buffs || []).find(x => x && x.transform && x.msRemaining > 0 && MONSTERS[x.transform]);
+  const want = b ? b.transform : '';
+  if (want === _transformShown) return;
+  _transformShown = want;
+  let el = document.getElementById('player-transform');
+  if (!want) { box.classList.remove('transformed'); if (el) el.remove(); return; }
+  if (el) el.remove();
+  const def = MONSTERS[want];
+  const d = MOB_ANIM && MOB_ANIM[String(def.imgId)];
+  if (d && d.actions) {
+    el = document.createElement('div');
+    el.innerHTML = '<div class="tf-img"></div>';
+  } else {
+    el = document.createElement('img');
+    el.alt = '';
+    el.onload = () => mobStaticSize(el);
+    el.src = `images/monsters/${def.imgId}.png`;
+  }
+  el.id = 'player-transform';
+  el.title = def.name;
+  box.appendChild(el);
+  bfTf.key = ''; bfTf.act = '';
+  box.classList.add('transformed');
+  syncTransformSprite(bfFaceRight);
+}
+function playTransformAttack() { bfTf.atkT0 = gameNow(); }
+// 每幀由 layoutBattlefield 呼叫
+function syncTransformSprite(faceRight) {
+  const el = document.getElementById('player-transform');
+  if (!el || el.tagName === 'IMG' || !_transformShown) return;
+  const def = MONSTERS[_transformShown];
+  const d = def && MOB_ANIM && MOB_ANIM[String(def.imgId)];
+  if (!d || !d.actions) return;
+  mobAnimEnsureRows(d);
+  const now = gameNow();
+  const atk = d.actions.attack;
+  let act = mobLoopAct(d), t0 = bfTf.t0;
+  if (atk && now - bfTf.atkT0 < atk.frames * (atk.delay || 100)) { act = 'attack'; t0 = bfTf.atkT0; }
+  else if (act !== bfTf.act) t0 = bfTf.t0 = now;
+  bfTf.act = act;
+  const a = d.actions[act];
+  if (!a) return;
+  const f = a.start + Math.floor((now - t0) / (a.delay || 100)) % a.frames;
+  const k = Math.min(MOB_PX_SCALE, MOB_MAX_H / d.fit[1]);
+  const w = d.cell[0] * k, h = d.cell[1] * k, ax = d.anchor[0] * k, ay = d.anchor[1] * k;
+  const key = def.imgId + ':' + f + ':' + (faceRight ? 1 : 0);
+  if (bfTf.key === key) return;
+  bfTf.key = key;
+  const img = el.firstChild;
+  el.style.width = w.toFixed(1) + 'px'; el.style.height = h.toFixed(1) + 'px';
+  // 腳底錨點對準角色框的底部中央
+  el.style.left = 'calc(50% - ' + (faceRight ? w - ax : ax).toFixed(1) + 'px)';
+  el.style.bottom = (-(h - ay)).toFixed(1) + 'px';
+  img.style.transform = faceRight ? 'scaleX(-1)' : '';
+  img.style.background = `url(${MOB_ANIM_DIR}${def.imgId}.png?v=${d.v}) ${(-(f % d.cols) * w).toFixed(1)}px ${(-Math.floor(f / d.cols) * h).toFixed(1)}px / ${(d.cols * w).toFixed(1)}px ${(d._rows * h).toFixed(1)}px no-repeat`;
 }
