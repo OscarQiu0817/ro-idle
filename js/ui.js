@@ -631,7 +631,6 @@ function onTickUI() {
     applyFarmModeTheme();     // 打寶模式的介面染色（#111）
     syncForgeTabBtn();        // 轉職／學會鍛造技能後，分頁列上的「🔨 鍛造」要自己出現
     if (forgeIsOpen()) refreshForgeIfChanged();   // 掛機中材料與鋅幣會變，數字要跟著走
-    syncSkillScaleSlider();   // 換職業時滑桿要跳到那個職業記住的值
     renderAllySprites();
     updateAllyPanelLive();   // 只改數字，整個重畫會把展開中的下拉選單刪掉
     if (activeTab === 'autobattle') updateAutoSkillLive();
@@ -1783,81 +1782,11 @@ function updatePlayerSprite() {
    設 100 的話整體比原本大一號，使用者 2026-08-15 仍反映技能動畫太大——
    壓回 84，跟改動前的基本姿勢差不多，施放姿勢也跟著對齊。 */
 const SPRITE_BOX_W = 120;
-/* 立繪身高的基準值，以及玩家可調的百分比（#89）。
-
-   「太大／太小」是主觀的，而且同一組動作裡的落差本來就大，我改了三輪都還在猜。
-   拉出來變成一支滑桿，玩家自己拉到順眼為止。改動時要清掉 spriteMetrics
-   讓每個 key 重新量一次，不然舊的倍率會留著。 */
+/* 立繪身高的基準值（原本有玩家可調的大小滑桿 #89／#90，2026-12-08 移除：純外觀、不影響效能）。 */
 const SPRITE_CHAR_H_BASE = 84;
 /* 戰場上的紙娃娃。跟隊友同一身高，避免主角特別大。 */
 const BATTLE_CHAR_H = Math.round(150 * 0.75 * 0.75 * 0.82);
-function spriteScalePct() {
-  const s = (typeof allyOwnerState === 'function') ? allyOwnerState() : state;
-  return (s && s.spriteScalePct != null) ? s.spriteScalePct : 100;
-}
 function spriteCharH() { return SPRITE_CHAR_H_BASE; }
-/* 直接縮放 `#player-sprite` 這個外框，而不是去改畫布的 CSS 尺寸。
-
-   前一版是重新量邊界框、重算畫布尺寸——在我這邊實測有效（155px→233px），
-   但使用者那邊只有隊友會動、玩家完全沒反應。隊友走的是外框的
-   `transform: scale()`，那條路徑他看得到效果，所以玩家也改走同一條。
-   外框縮放不管裡面是畫布還是 <img> 都會跟著縮，沒有「量不到就失效」的問題。
-
-   **隊友維持原本大小**（使用者說 100% 剛好），這支滑桿只管玩家。 */
-/* 施放姿勢另外一支倍率（#90）。
-
-   量到的數字兩種姿勢是**一樣的**（都是 84px）：
-     基本 lordknight_male       邊界框 69×92 → 倍率 0.913 → 84px
-     施放 lordknight_male_skill 邊界框 54×91 → 倍率 0.923 → 84px
-   但**邊界框裡裝的東西不一樣**：基本姿勢那 92px 含了垂下來的劍，身體只佔一部分；
-   施放姿勢那 91px 幾乎全是身體。照邊界框對齊，施放時的「人」就會顯得比較大。
-   這件事量不出來（要知道身體佔多少才行），所以拉成一支獨立的滑桿。 */
-/* **每個職業各記一份**。合適的倍率跟美術怎麼畫有關，不同職業差很多——
-   使用者實測：領主騎士 55% 才剛好、十字刺客要 80%。一支全域滑桿蓋不住。
-   拉滑桿時存的是「目前這個職業」的值，換職業就換一組。 */
-const SKILL_SPRITE_SCALE_DEFAULT = { lordknight: 55, assassincross: 80 };
-const SKILL_SPRITE_SCALE_FALLBACK = 85;
-function skillSpriteScalePct() {
-  const s = (typeof allyOwnerState === 'function') ? allyOwnerState() : state;
-  if (!s) return SKILL_SPRITE_SCALE_FALLBACK;
-  const job = s.jobId || '';
-  const map = s.skillSpriteScaleByJob;
-  if (map && map[job] != null) return map[job];
-  return SKILL_SPRITE_SCALE_DEFAULT[job] != null ? SKILL_SPRITE_SCALE_DEFAULT[job] : SKILL_SPRITE_SCALE_FALLBACK;
-}
-function setSkillSpriteScalePct(val) {
-  const s = (typeof allyOwnerState === 'function') ? allyOwnerState() : state;
-  if (!s.skillSpriteScaleByJob) s.skillSpriteScaleByJob = {};
-  s.skillSpriteScaleByJob[s.jobId || ''] = Math.max(50, Math.min(150, Math.round(val)));
-  const t = document.getElementById('skill-scale-text');
-  if (t) t.textContent = skillSpriteScalePct() + '%';
-  applySpriteScale();
-  saveGame();
-}
-// 換職業時把滑桿撥到那個職業記住的值
-function syncSkillScaleSlider() {
-  const sl = document.getElementById('skill-scale');
-  const t = document.getElementById('skill-scale-text');
-  const v = skillSpriteScalePct();
-  if (sl && sl.value !== String(v)) sl.value = v;
-  if (t) t.textContent = v + '%';
-}
-function applySpriteScale() {
-  const el = document.getElementById('player-sprite');
-  if (!el) return;
-  // 施放中再乘一次施放姿勢的倍率
-  const r = (spriteScalePct() / 100) * (castingAnim ? skillSpriteScalePct() / 100 : 1);
-  el.style.transform = 'scale(' + r.toFixed(3) + ')';
-  el.style.transformOrigin = 'bottom center';
-}
-function setSpriteScalePct(val) {
-  const s = (typeof allyOwnerState === 'function') ? allyOwnerState() : state;
-  s.spriteScalePct = Math.max(50, Math.min(150, Math.round(val)));
-  const t = document.getElementById('sprite-scale-text');
-  if (t) t.textContent = s.spriteScalePct + '%';
-  applySpriteScale();
-  saveGame();
-}
 const spriteMetrics = {};
 function frameBBox(frame) {
   const c = document.createElement('canvas');
@@ -2068,7 +1997,6 @@ function playSkillCastAnim() {
   sizeAnimCanvas(key, frames[0]);   // 照邊界框縮放，不要拉去填滿整個框
   animFrameIdx = 0;
   drawAnimFrame();
-  applySpriteScale();               // 施放姿勢有自己的倍率
 
   castAnimTimer = setInterval(() => {
     animFrameIdx++;
@@ -2086,15 +2014,12 @@ function restoreAfterCastAnim(backTo) {
   sizeAnimCanvas(backTo, frames[0]);
   animFrameIdx = 0;
   drawAnimFrame();
-  applySpriteScale();               // 收掉施放姿勢的倍率
 }
 
 // 換職業／換武器時呼叫：不還原畫布（呼叫端馬上就要自己重設），只把計時器收乾淨
 function stopCastAnim() {
   if (castAnimTimer) { clearInterval(castAnimTimer); castAnimTimer = null; }
   castingAnim = false;
-  syncSkillScaleSlider();
-  applySpriteScale();
 }
 
 /* ---------------- 技能特效 ----------------
@@ -5690,7 +5615,7 @@ function scrollTabIntoView(tabId) {
 }
 function walkToTownKafra() {
   const L = townLayout();
-  const k = L && (L.npcs.find(n => n.role === 'warper') || L.npcs.find(n => n.role === 'kafra'));   // 主城找傳送師
+  const k = L && L.npcs.find(n => n.role === 'kafra');
   if (k) walkToTownNpc(k.id);
 }
 /* T29 公會 NPC：列出這裡能轉、而且在你路線上的職業；女武神另外辦轉生 */
@@ -5782,7 +5707,6 @@ function openTownNpc(id) {
   if (n.role === 'gvg') { el.innerHTML = gvgNpcPanelHtml(n, back); scrollTabIntoView('tab-map'); return; }
   if (n.role === 'dojo') { el.innerHTML = dojoNpcPanelHtml(n, back); scrollTabIntoView('tab-map'); return; }
   if (n.role === 'enchant') { el.innerHTML = enchantNpcPanelHtml(n, back); return; }
-  if (n.role === 'warper') { openTownWarp('warp'); return; }
   if (n.role === 'peco') { el.innerHTML = pecoNpcPanelHtml(n, back); return; }
   if (n.role === 'trainer') { el.innerHTML = trainerNpcPanelHtml(n, back); return; }
   if (n.role === 'guide') { el.innerHTML = guideNpcPanelHtml(n, back); scrollTabIntoView('tab-map'); return; }
@@ -5839,7 +5763,7 @@ function townNpcPanelHtml() {
   }
   const here = townDistrictHere();
   const icon = n => n.role === 'shop' ? ((NPC_SHOPS[n.shop] || {}).icon || '🏪')
-    : n.role === 'kafra' ? '💁' : n.role === 'warper' ? '🌀' : n.role === 'vendor' ? '🛒' : n.role === 'buyer' ? '💰' : n.role === 'refine' ? '🔨' : n.role === 'job' ? '🎓' : n.role === 'soon' ? '🔒' : n.role === 'gmt' ? '🏟️' : n.role === 'gvg' ? '🏰' : n.role === 'dojo' ? '🥋' : n.role === 'enchant' ? '💠' : n.role === 'peco' ? '🐤' : '🧑';
+    : n.role === 'kafra' ? '💁' : n.role === 'vendor' ? '🛒' : n.role === 'buyer' ? '💰' : n.role === 'refine' ? '🔨' : n.role === 'job' ? '🎓' : n.role === 'soon' ? '🔒' : n.role === 'gmt' ? '🏟️' : n.role === 'gvg' ? '🏰' : n.role === 'dojo' ? '🥋' : n.role === 'enchant' ? '💠' : n.role === 'peco' ? '🐤' : '🧑';
   /* NPC 列表（使用者 2026-12-05）：拿掉各區的 📍 按鈕，改成跟遇怪列表一樣可收合；區名只當分組標題 */
   return `<details class="map-preview-box town-npcs" ${townNpcListOpen ? 'open' : ''} ontoggle="setTownNpcListOpen(this.open)">
     <summary class="map-preview-title">🧑 NPC 列表　<span class="town-here">目前在：${here ? shopEsc(here.name) : '—'}</span></summary>
@@ -9786,9 +9710,6 @@ function initVolumeSliders() {
   const sfxSlider = document.getElementById('vol-sfx');
   if (bgmSlider) { bgmSlider.value = bgmVal; document.getElementById('vol-bgm-text').textContent = bgmVal + '%'; }
   if (sfxSlider) { sfxSlider.value = sfxVal; document.getElementById('vol-sfx-text').textContent = sfxVal + '%'; }
-  const spr = document.getElementById('sprite-scale');
-  if (spr) { spr.value = spriteScalePct(); document.getElementById('sprite-scale-text').textContent = spriteScalePct() + '%'; }
-  applySpriteScale();
 }
 
 /* ---------------- 選擇地圖（含背景圖/音樂切換） ---------------- */

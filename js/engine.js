@@ -7079,9 +7079,13 @@ function angDiff(a, b) { const x = Math.abs((a || 0) - (b || 0)) % (Math.PI * 2)
 function planarDist(p, q) {
   return Math.sqrt(Math.max(0, p.d * p.d + q.d * q.d - 2 * p.d * q.d * Math.cos(angDiff(p.a, q.a))));
 }
-function pushBack(mon, n) {
+/* 不吃擊退：首領，以及攻城戰裡的敵人（官方城堡地圖擊退無效，使用者 2026-12-08） */
+function knockbackImmune(mon) {
   const def = MONSTERS[mon.defId];
-  if (!n || !Number.isFinite(mon.d) || (def && def.isBoss)) return;
+  return !!(def && def.isBoss) || !!state.gvg;
+}
+function pushBack(mon, n) {
+  if (!n || !Number.isFinite(mon.d) || knockbackImmune(mon)) return;
   mon.d = Math.min(GROUND_PUSH_MAX, mon.d + n);
 }
 function wallCovers(w, mon) { return angDiff(w.a, mon.a) <= w.half; }
@@ -7103,7 +7107,7 @@ function groundDamage(mon, u) {
 function hitByWall(mon, w) {
   w.hits--;
   groundDamage(mon, w);
-  if (mon.hp > 0) { if (MONSTERS[mon.defId] && MONSTERS[mon.defId].isBoss) mon.d = w.d; else mon.d = w.d + 2; }
+  if (mon.hp > 0) mon.d = knockbackImmune(mon) ? w.d : w.d + 2;
 }
 function triggerTrap(mon, t) {
   t.used = true;
@@ -7972,8 +7976,8 @@ function playerAttackInner() {
     tryTrapProcs(target, monDef);
   }
 
-  // 閃電衝擊被動：普攻時依LUK機率額外觸發一次獵鷹單體攻擊
-  const bbLv = state.learnedSkills['ht_blitzbeat'] || 0;
+  // 閃電衝擊被動：普攻時依LUK機率額外觸發一次獵鷹單體攻擊。要有租獵鷹才會（使用者 2026-12-08）
+  const bbLv = state.falconRent ? (state.learnedSkills['ht_blitzbeat'] || 0) : 0;
   if (bbLv > 0 && state.monsters.includes(target)) {
     const luk = state.stats.luk || 1;
     const bbChance = Math.min(30, 5 + (luk - 1) * 25 / 119);
@@ -16649,8 +16653,6 @@ function loadGame() {
     if (typeof state.autoBuyAllyArrow !== 'boolean') state.autoBuyAllyArrow = true;
     if (typeof state.allySfxRatio !== 'number') state.allySfxRatio = 0.5;
     if (typeof state.allySfxOff !== 'boolean') state.allySfxOff = false;
-    if (typeof state.spriteScalePct !== 'number') state.spriteScalePct = 100;
-    if (typeof state.skillSpriteScalePct !== 'number') state.skillSpriteScalePct = 85;
     if (!state.autoSpPotion) state.autoSpPotion = { enabled: false, primary: '', fallback: 'blue_potion', spThreshold: 30 };
     if (typeof state.autoSpPotion.spThreshold !== 'number') state.autoSpPotion.spThreshold = 30;
     if (typeof state.autoBuySpPotion !== 'boolean') state.autoBuySpPotion = false;

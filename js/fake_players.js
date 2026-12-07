@@ -37,7 +37,9 @@ const FAKE_SELL_TITLES = ['便宜賣', '清倉大拍賣', '新手好物', '材�
 const FAKE_JOBS = ['swordsman', 'mage', 'archer', 'acolyte', 'merchant', 'thief', 'knight', 'wizard', 'hunter', 'priest',
   'blacksmith', 'assassin', 'crusader', 'sage', 'monk', 'rogue', 'alchemist', 'bard', 'dancer'];
 // 擺攤位置（交易區，中心 0,14；交易所 NPC 在 0,13）
-const FAKE_SPOTS = [[-6, 15], [-3, 16.8], [3, 16.8], [6, 15], [-6, 19], [-2, 20], [2, 20], [6, 19]];   // 錯開成兩排，招牌才不會疊在一起
+/* 兩排各 4 個、上下對齊。原本最下排 y20、左右 x±6，站在交易所前畫面只裝得下 6 個（使用者 2026-12-08）；
+   收進 x±5、y14.6～18.6，排距 4 格讓下排招牌不壓到上排名字 */
+const FAKE_SPOTS = [[-5, 14.6], [-1.7, 14.6], [1.7, 14.6], [5, 14.6], [-5, 18.6], [-1.7, 18.6], [1.7, 18.6], [5, 18.6]];
 
 function fakeRand(seed) {
   let a = seed >>> 0;

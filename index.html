@@ -153,8 +153,6 @@
           <div class="volume-controls">
             <label class="volume-label">🎵 <input type="range" id="vol-bgm" min="0" max="100" value="50" oninput="setBgmVolume(this.value)"><span id="vol-bgm-text">50%</span></label>
             <label class="volume-label">🔊 <input type="range" id="vol-sfx" min="0" max="100" value="50" oninput="setSfxVolume(this.value)"><span id="vol-sfx-text">50%</span></label>
-            <label class="volume-label" title="玩家立繪的大小">🧍 <input type="range" id="sprite-scale" min="50" max="150" step="5" value="100" oninput="setSpriteScalePct(this.value)"><span id="sprite-scale-text">100%</span></label>
-            <label class="volume-label" title="施放技能時的立繪大小（相對於上面那支）。每個職業各記一份">✨ <input type="range" id="skill-scale" min="50" max="150" step="5" value="85" oninput="setSkillSpriteScalePct(this.value)"><span id="skill-scale-text">85%</span></label>
           </div>
           <button id="btn-mute" class="hud-menu-row" onclick="toggleMute()" title="靜音/取消靜音">🔊 靜音</button>
           <button id="btn-idle-report" class="hud-menu-row" onclick="toggleIdleReport()" title="最近 3 筆離線／切分頁的結算">掛機收益</button>

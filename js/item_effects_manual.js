@@ -35,6 +35,37 @@ const ITEM_EFFECTS_MANUAL = {
   foxtail_ring: { bonus: {}, condBonus: [
     { when: { levelMax: 50 }, bonus: Object.fromEntries(['formless', 'undead', 'brute', 'plant', 'insect', 'fish', 'demon', 'humanoid', 'angel', 'dragon'].map(r => ['expRace_' + r, 5])) },
     ...[5, 10, 15, 20, 25, 30, 35, 40, 45, 50].map(n => ({ when: { levelMin: n, levelMax: 50 }, bonus: { atk: 2, matk: 2, hp: 10, sp: 5 } }))] },
+  /* ---- 卡片兩兩搭配（使用者 2026-12-08 要求掃一遍）：說明寫「搭配○○卡片時」但從沒接上的。
+     condBonus／autoSpell 是整欄覆蓋，原本就有的條目照抄進來。喵族本作沒有這個種族，略過。 */
+  injustice_card: { condBonus: [{ when: { withCards: ['zherlthsh_card'] }, bonus: { atk: 20, luk: 3 } }], unimplemented: [] },
+  ancient_mummy_card: { condBonus: [{ when: { withCards: ['mummy_card'] }, bonus: { perfectHitPct: 20 } }], unimplemented: [] },
+  cowraiders1_card: { condBonus: [{ when: { withCards: ['cowraiders2_card'] }, bonus: { str: 3, atkPct: 3 } }] },
+  cowraiders3_card: { condBonus: [
+    { when: { refineMin: 10, weaponCat: ['dagger'] }, bonus: { atk: 20, matk: 20 } },
+    { when: { refineMin: 14, weaponCat: ['dagger'] }, bonus: { atk: 20, matk: 20 } },
+    { when: { withCards: ['cowraiders1_card'] }, bonus: { sizeDmg_small: 15, magicSizeDmg_small: 15 } }] },
+  e_cowraiders3_card: { condBonus: [{ when: { withCards: ['cowraiders3_card'] }, bonus: { sizeDmg_small: 10, magicSizeDmg_small: 10 } }] },
+  grave_minorous_card: { condBonus: [{ when: { withCards: ['grave_arclouse_card'] }, bonus: { raceDmgReduce_brute: 5, raceDmgReduce_undead: 5, defIgnoreRace_brute: 50, defIgnoreRace_undead: 50 } }] },
+  grave_mimic_card: { condBonus: [{ when: { withCards: ['grave_arclouse_card'] }, bonus: { raceDmgReduce_brute: 5, raceDmgReduce_undead: 5, mdefIgnoreRace_brute: 50, mdefIgnoreRace_undead: 50 } }] },
+  grave_a_mummy_card: { condBonus: [{ when: { withCards: ['grave_mummy_card'] }, bonus: { eleReduce_none: 5 } }] },
+  ep17_2_piranha_card: { condBonus: [{ when: { withCards: ['piranha_card'] }, bonus: { matk: 10, magicTargetEleDmg_water: 15 } }] },
+  big_ben_card: { condBonus: [{ when: { withCards: ['neo_punk_card'] }, bonus: { mdefIgnoreRace_formless: 50, mdefIgnoreRace_demon: 50 } }] },
+  explorationrover_t_card: { condBonus: [{ when: { withCards: ['repairrobot_t_card'] }, bonus: { critDmgPct: 10 } }] },
+  owl_marquees_card: { autoSpell: [
+    { on: 'attack', skill: 'sa_violentgale', lv: 1, chance: 2, useLearnedLv: true },
+    { on: 'attack', skill: 'wz_vermilion', lv: 1, chance: 2, when: { withCards: ['owl_viscount_card'] } }] },
+  /* 三張一組：搭檔「艾里厄斯卡片」本作只有夢魘版（aries_h_card），照這張接。鞋子／武器精煉每 +N 的那段沒接 */
+  ep17_2_cramp_card: { condBonus: [{ when: { withCards: ['mt_dolor_card', 'aries_h_card'] }, bonus: { skillDmg_gc_counterslash: 20, skillDmg_gc_rollingcutter: 20 } }],
+    unimplemented: ['鞋子精煉每+3時，迴旋刀刃、反擊斬傷害再+5%'] },
+  venenum3_card: { condBonus: [{ when: { withCards: ['cowraiders3_card', 'aries_h_card'] }, bonus: { skillDmg_sc_fatalmenace: 20, skillDmg_sc_triangleshot: 20 } }],
+    unimplemented: ['鞋子／武器精煉每+2時，致命威脅、三角射擊傷害再+5%'] },
+  /* 接不上的標出來：搭檔卡或加成的技能本作沒有 */
+  ep17_2_sword_fish_card: { unimplemented: ['加成的技能（圓桌舞蹈、天神憤怒）本作沒有'] },
+  waterfall_card: { unimplemented: ['加成的技能（炸彈飛刀、幽冥十字斬）本作沒有'] },
+  dolor3_card: { unimplemented: ['加成的技能（艾斯核、邪靈爆炸）本作沒有'] },
+  bookworm_card: { unimplemented: ['搭配效果要的研究助理機器人卡片本作沒有'] },
+  roaming_splbook_card: { unimplemented: ['搭配效果要的研究助理機器人卡片本作沒有'] },
+  beta_cleaner_card: { unimplemented: ['搭配效果要的韋爾波泰卡片本作沒有'] },
 };
 /* 緋紅色系列：自動轉換寫成「ATK／MATK −30＋Lv11～61 每 10 級 +5」，Lv70 起才跟官方一樣，
    敘述也顯示成 ATK −30。改成官方寫法：Lv80 起每 10 級 +5（跟長矛、騎士長矛同一種）。 */
