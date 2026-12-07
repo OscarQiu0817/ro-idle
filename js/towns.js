@@ -166,8 +166,8 @@ const SPECIAL_WARPS = [
   { id: 'for_dun02', town: 'veins', lv: 99, name: '精靈地城 2樓（暫定名）' },
 ];
 const SPECIAL_WARP_COST = 5000;
-/* 特殊地區沒有官方地板檔的，借同結構原版地圖的地板（夢魘古城 1 樓＝古城 1 樓、幻影海盜洞＝海盜洞、維爾納研究所＝研究所） */
-if (typeof MAP_FLOOR_GRF !== 'undefined') Object.entries({ gl_cas01_: 'gl_cas01', iz_d04_i: 'iz_dun04', iz_d05_i: 'iz_dun05', slabw01: 'lhz_dun01' })
+/* 特殊地區沒有官方地板檔的，借同結構原版地圖的地板（夢魘古城 1 樓＝古城 1 樓、幻影海盜洞＝海盜洞、維爾納研究所＝研究所；米德加爾特營區內部借斐揚室內木地板） */
+if (typeof MAP_FLOOR_GRF !== 'undefined') Object.entries({ gl_cas01_: 'gl_cas01', iz_d04_i: 'iz_dun04', iz_d05_i: 'iz_dun05', slabw01: 'lhz_dun01', mid_campin: 'payon_in01' })
   .forEach(([m, src]) => { if (!MAP_FLOOR_GRF[m] && MAP_FLOOR_GRF[src]) MAP_FLOOR_GRF[m] = MAP_FLOOR_GRF[src]; });
 if (typeof MAPS !== 'undefined') SPECIAL_WARPS.forEach(s => { const m = MAPS.find(x => x.id === s.id); if (m && s.name && (!m.name || m.name === m.id)) m.name = s.name; });
 const HUB_TOWN = 'hub';
