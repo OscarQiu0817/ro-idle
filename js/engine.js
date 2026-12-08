@@ -10928,6 +10928,16 @@ function learnSkill(skillId) { return levelUpSkill(skillId); }
    舊的 skillCdFlat（卡片冷卻 ±秒）魔改已廢除（D2），裝備改用 js/item_effects.js 的官方語意。
    **下限 0.5 秒**：避免無限連發。 */
 const MIN_COOLDOWN_MS = 500;
+/* 這招放完要等多久（毫秒）：場地技自己的冷卻 → 官方資料（SKILL_CAST）＋卡片修正 → skills.js 的 cooldown 當備案。
+   施放與各畫面的「冷卻」都用這支，免得對不上（使用者 2026-12-09：治癒術輔助技頁寫 4s、技能樹寫 0） */
+function skillCooldownMs(sk, lv) {
+  const fcd = fieldCooldownSec(sk, lv);
+  if (fcd != null) return fcd * 1000;
+  const castRow = skillCastRow(sk.id);
+  if (castRow) return Math.max(0, castLv(castRow.cooldown, lv) + getCardBonus('skillCdMs_' + sk.id));
+  const cd = Array.isArray(sk.cooldown) ? sk.cooldown[Math.max(0, lv - 1)] ?? sk.cooldown[0] : sk.cooldown;
+  return effectiveCooldownMs(sk.id, cd);
+}
 function effectiveCooldownMs(skillId, baseCdSec) {
   const base = (baseCdSec || 0) * 1000;
   if (base <= 0) return base;                       // 本來就沒有冷卻的技能不給它加上冷卻
@@ -11551,11 +11561,7 @@ function castSkillInner(skillId, opts) {
   if (zenyCost > 0) state.gold -= zenyCost;
   // 自動念咒不寫冷卻：那是玩家自己那份資源，不該被卡片的觸發吃掉
   if (!free) {
-    const cd = Array.isArray(sk.cooldown) ? sk.cooldown[lv - 1] : sk.cooldown;
-    const castRow = skillCastRow(skillId);
-    const fcd = fieldCooldownSec(sk, lv);
-    state.cooldowns[skillId] = fcd != null ? fcd * 1000
-      : castRow ? Math.max(0, castLv(castRow.cooldown, lv) + getCardBonus('skillCdMs_' + skillId)) : effectiveCooldownMs(skillId, cd);
+    state.cooldowns[skillId] = skillCooldownMs(sk, lv);
   }
   /* 技能音效與特效：確定放得出來（SP/鋅幣/冷卻都過了）才出聲、才播圖。
      **特效**換身中不播（不該讓玩家的立繪擺出施放姿勢），**音效**照播。 */

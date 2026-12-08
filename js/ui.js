@@ -5986,8 +5986,8 @@ function abSkillSectionsHtml() {
   const supportRows = supportSkills.map((sk, si) => {
     const enabled = state.autoSupportSkills && state.autoSupportSkills[sk.id];
     const spCost = Array.isArray(sk.spCost) ? sk.spCost[sk.lv - 1] : sk.spCost;
-    // 顯示卡片修正後的冷卻（#55），不然畫面數字跟實際等待時間對不上
-    const cd = effectiveCooldownMs(sk.id, Array.isArray(sk.cooldown) ? sk.cooldown[sk.lv - 1] : sk.cooldown) / 1000;
+    // 跟實際施放同一支（含卡片修正，#55），不然畫面數字跟實際等待時間對不上
+    const cd = skillCooldownMs(sk, sk.lv) / 1000;
     let healCfgHtml = '';
     if (sk.type === 'heal') {
       const healCfg = (state.autoHealConfig && state.autoHealConfig[sk.id]) || { hpThreshold: 70, spThreshold: 0 };
@@ -6357,7 +6357,7 @@ function autoSkillTiming(sk, lv) {
   return {
     cast: lv ? skillCastTimeMs(sk, lv) : 0,
     acd: Math.max(row ? castLv(row.afterCastDelay, lv) : 0, state.attackInterval || 0),
-    cd: row ? castLv(row.cooldown, lv) : 0,
+    cd: lv ? skillCooldownMs(sk, lv) : 0,
   };
 }
 /* 自動戰鬥分頁開著時每拍呼叫：只改狀態列與各格冷卻，不整頁重畫 */
@@ -6656,10 +6656,8 @@ function renderSkillsTab() {
            ? `<div class="skill-req">需要：${missReq.map(r => `${r.name} Lv${r.level}`).join('、')}</div>` : '';
 
         const spCost = Array.isArray(sk.spCost) ? sk.spCost[Math.max(0, lv - 1)] || sk.spCost[0] : sk.spCost;
-        // 跟實際施放同一份：有官方資料（SKILL_CAST）就用官方冷卻，skills.js 的 cooldown 只是備案
-        const castRowCd = typeof skillCastRow === 'function' ? skillCastRow(sk.id) : null;
-        const cd = castRowCd ? castLv(castRowCd.cooldown, Math.max(1, lv)) / 1000
-          : effectiveCooldownMs(sk.id, Array.isArray(sk.cooldown) ? sk.cooldown[Math.max(0, lv - 1)] || sk.cooldown[0] : sk.cooldown) / 1000;
+        // 跟實際施放同一支：有官方資料（SKILL_CAST）就用官方冷卻，skills.js 的 cooldown 只是備案
+        const cd = skillCooldownMs(sk, Math.max(1, lv)) / 1000;
 
         /* 等級一律印成「目前/上限」（#102）。以前「未習得」與「MAX」都只有字、
            沒有數字，玩家看不出這招總共幾級——要點的時候得先點下去才知道還有幾格。 */
@@ -6721,7 +6719,7 @@ function renderSkillsTab() {
       <div class="skill-list">`;
     cardOnly.forEach(({ sk, lv }) => {
       const spCost = Array.isArray(sk.spCost) ? sk.spCost[Math.max(0, lv - 1)] || sk.spCost[0] : sk.spCost;
-      const cd = effectiveCooldownMs(sk.id, Array.isArray(sk.cooldown) ? sk.cooldown[Math.max(0, lv - 1)] || sk.cooldown[0] : sk.cooldown) / 1000;
+      const cd = skillCooldownMs(sk, Math.max(1, lv)) / 1000;
       const typeTag = sk.type === 'passive' ? '<span class="skill-type passive">被動</span>' : '';
       html += `<div class="skill-row learned">
         <div class="skill-info">
