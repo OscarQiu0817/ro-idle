@@ -7930,7 +7930,7 @@ function itemTooltipHtml(itemId, opts) {
   const item = ITEMS[itemId];
   if (!item) return '';
   const refLevel = opts.refine || 0;
-  let html = `<div class="tt-name">${shopEsc(getEquipNameWithCards(itemId, opts.cards))}${refLevel > 0 ? ` <span class="tt-refine">+${refLevel}</span>` : ''}</div>`;
+  let html = `<div class="tt-name">${refLevel > 0 ? `<span class="tt-refine">+${refLevel}</span> ` : ''}${shopEsc(getEquipNameWithCards(itemId, opts.cards))}</div>`;
   let type = item.type === 'costume' && typeof costumeSlotLabel === 'function' ? `服飾・${costumeSlotLabel(item.id)}（只換外觀）`
     : item.type === 'shadow' ? `影子裝備・${(SHADOW_SLOT_LABELS[item.shadowSlot] || '').replace('影子', '')}${item.reqLevel ? `・需求 Lv${item.reqLevel}` : ''}`
     : (ITEM_TYPE_LABELS[item.type] || '道具');
