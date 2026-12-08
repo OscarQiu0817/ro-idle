@@ -2209,6 +2209,13 @@ if (typeof SKILL_FX_PLAN !== 'undefined' && SKILL_FX_PLAN.al_incagi) {
     else if (L.fx[0] === 'tex_agi_up_bmp') Object.assign(L, { size: 135, yAt: 0.6, rise: 2.4, duration: 1400, alphaMax: 1.33 });
   });
 }
+/* 二連矢（使用者 2026-12-09）：官方特效表沒有施放特效，比照衝鋒箭在施法者腳下放白光（圓柱光環那幾層）。
+   不帶衝鋒箭的音效，二連矢照舊放原本的射擊音效 */
+if (typeof SKILL_FX_PLAN !== 'undefined' && SKILL_FX_PLAN.ac_chargearrow && !SKILL_FX_PLAN.ac_double) {
+  SKILL_FX_PLAN.ac_double = SKILL_FX_PLAN.ac_chargearrow
+    .filter(L => L.at === 'caster' && L.play === 'cyl')
+    .map(L => { const c = JSON.parse(JSON.stringify(L)); delete c.wav; return c; });
+}
 function skillHasPlanSfx(id) { return !SKILL_FX_CUSTOM.includes(id) && typeof SKILL_FX_PLAN !== 'undefined' && !!SKILL_FX_PLAN[id] && SKILL_FX_PLAN[id].some(L => L.wav && L.wav.length); }
 /* 角色身體的中心：外框比人物大很多，改量紙娃娃畫布裡實際有畫到的範圍（使用者 2026-11-27：音速投擲要在角色中心） */
 function fxBodyCenter(el) {
