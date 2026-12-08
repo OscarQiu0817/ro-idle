@@ -1,13 +1,14 @@
 /* 神器材料來源（使用者 2026-11-28）：貓腳步聲音、女人的鬍鬚…這 20 種官方只有攻城寶箱怪會掉，
    本作沒放那些怪，原本拿不到。改成：
-     攻城寶箱：每天 22:00 結算時，自己的城各開 1／2／3 箱（照城的順序），每箱 GODLY_CHEST_RATE 出 1 個
+     攻城寶箱：每天 22:00 結算時，自己的城每座固定給 GODLY_CHESTS_PER_CASTLE 個「攻城寶箱」道具；打開照 CASTLE_CHEST_ROLLS 開出碎片或 1 個神器材料
      打王：MVP GODLY_MVP_RATE、迷你王 GODLY_MINI_RATE 掉 1 個；離線照期望值
    出哪一種照官方寶箱怪的掉率加權（0.1%／0.15%／0.2% → 權重 2／3／4）。不吃掉寶倍率。
    這個檔案在 cash_shop.js 之後載入。 */
-const GODLY_CHEST_RATE = 0.3;
+const GODLY_CHESTS_PER_CASTLE = 2;
+/* 攻城寶箱內容（使用者 2026-12-08）：轉蛋碎片 ×1、×3、神器材料各 1/3 */
+const CASTLE_CHEST_ROLLS = [['shard', 1, 1], ['shard', 3, 1], ['godly', 1, 1]];
 const GODLY_MVP_RATE = 0.01;
 const GODLY_MINI_RATE = 0.002;
-const GODLY_CHESTS = { castle_1: 1, castle_2: 2, castle_3: 3 };
 const GODLY_MATS = [
   ['foot_step_of_cat', 2], ['beard_of_women', 2], ['root_of_stone', 2], ['soul_of_fish', 4],
   ['saliva_of_bird', 3], ['tendon_of_bear', 3], ['symbol_of_sun', 3], ['breath_of_soul', 4],
@@ -46,13 +47,26 @@ function offlineGodlyMatShare(bossList) {
   const e = (bossList || []).reduce((t, b) => t + godlyMatRate(MONSTERS[b.id]) * (b.kills || 0), 0);
   return e > 0 ? GODLY_MATS.map(([id, w]) => [id, e * w / GODLY_TOTAL_W]) : [];
 }
-// 攻城結算：自己的城開寶箱
+/* 攻城寶箱是背包道具（使用者 2026-12-08）：結算時不一定在看，直接發材料或「沒中」都會讓人以為獎勵被吃掉。
+   佔領的城每座固定給 2 箱；運氣改放在開箱：轉蛋碎片 ×1／×3／神器材料各 1/3。 */
+ITEMS.castle_chest = {
+  id: 'castle_chest', imgId: 617, name: '攻城寶箱', type: 'consumable', icon: '🎁', weight: 1, sell: 0, boxOpen: 'castle_chest',
+  desc: '攻城戰每天 22:00 結算時，每座佔領的城給 2 箱。打開隨機獲得：轉蛋碎片 ×1、轉蛋碎片 ×3、神器材料（三轉信物要用）其中一種，機率各 1/3。',
+};
+BOX_POOLS.castle_chest = {
+  build: () => [GACHA_SHARD, ...GODLY_MATS.map(([id]) => id)],
+  roll() {
+    const total = CASTLE_CHEST_ROLLS.reduce((t, r) => t + r[2], 0);
+    let x = rng() * total;
+    const hit = CASTLE_CHEST_ROLLS.find(r => (x -= r[2]) < 0) || CASTLE_CHEST_ROLLS[CASTLE_CHEST_ROLLS.length - 1];
+    return hit[0] === 'shard' ? [GACHA_SHARD, hit[1]] : [pickGodlyMat(), 1];
+  },
+};
+// 攻城結算：佔領的城固定給 GODLY_CHESTS_PER_CASTLE 箱
 function openCastleChests(castleDef) {
-  const chests = GODLY_CHESTS[castleDef.id] || 0;
-  let n = 0;
-  for (let i = 0; i < chests; i++) if (rng() < GODLY_CHEST_RATE) n++;
-  if (n > 0) giveGodlyMat(n, `${castleDef.name}寶箱`);
-  else if (chests) logMsg(`🏰 ${castleDef.name}寶箱開了 ${chests} 箱，這次沒有神器材料。`);
+  const n = GODLY_CHESTS_PER_CASTLE;
+  addItem('castle_chest', n);
+  logMsg(`🎁 ${castleDef.name}：獲得 攻城寶箱 ×${n}，放在背包，打開可得轉蛋碎片或神器材料。`, 'loot');
   return n;
 }
 // 道具說明補上取得方式（原本只寫「收集品」，看不出去哪拿）

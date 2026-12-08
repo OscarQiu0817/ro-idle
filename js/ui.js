@@ -400,8 +400,8 @@ async function forceUpdateGame(btn) {
   location.reload();
 }
 
-function deleteSlotConfirm(slot) {
-  if (confirm('確定要刪除欄位 ' + (slot + 1) + ' 的存檔嗎？')) {
+async function deleteSlotConfirm(slot) {
+  if (await uiConfirm('確定要刪除欄位 ' + (slot + 1) + ' 的存檔嗎？')) {
     localStorage.removeItem(getSlotKey(slot));
     compactSlots();   // 有空格了：舊版留在 11～15 格的角色搬進來
     renderSlotList();
@@ -446,8 +446,8 @@ function ensureImportInput() {
   _importFileInput = input;
   return input;
 }
-function importSlotFile(slot) {
-  if (localStorage.getItem(getSlotKey(slot)) && !confirm('欄位 ' + (slot + 1) + ' 已有存檔，匯入會覆蓋它。確定嗎？')) return;
+async function importSlotFile(slot) {
+  if (localStorage.getItem(getSlotKey(slot)) && !await uiConfirm('欄位 ' + (slot + 1) + ' 已有存檔，匯入會覆蓋它。確定嗎？')) return;
   _importTargetSlot = slot;
   const input = ensureImportInput();
   input.value = '';
@@ -4613,7 +4613,7 @@ function petReleaseClick(btn, id) {
   }, 12000);
   btn.dataset.armTimer = String(t);
 }
-function doEvolvePet(id) {
+async function doEvolvePet(id) {
   const ps = state.pets || { list: [] };
   const rec = (ps.list || []).find(x => x.id === id);
   const def = rec && PETS_BY_ID[id];
@@ -4623,7 +4623,7 @@ function doEvolvePet(id) {
   let msg = `要把${def.name}進化成「${to}」嗎？\n\n消耗：${mats}\n\n⚠ 進化後親密度會從 ${rec.intim} 回到 750。\n`;
   if (petTier(rec) === 'loyal') msg += '⚠ 你現在是「忠誠」，進化後會變回「親密」。\n';
   msg += '\n這個動作沒辦法還原。';
-  if (!confirm(msg)) return;
+  if (!await uiConfirm(msg)) return;
   evolvePet(id);
   setTimeout(renderPetsTab, 350);
 }
@@ -4643,39 +4643,39 @@ function guildMemberRows() {
 function guildCreateUi() {
   const el = document.getElementById('guild-name-input');
   const why = guildCreate(el ? el.value : '');
-  if (why) { alert(why); return; }
+  if (why) { uiAlert(why); return; }
   renderGuildTab();
 }
-function guildRenameUi() {
+async function guildRenameUi() {
   const g = guildData();
-  const n = prompt('新的公會名（12 字內）', g ? g.name : '');
+  const n = await uiPrompt('新的公會名（12 字內）', g ? g.name : '');
   if (n == null) return;
   const why = guildRename(n);
-  if (why) alert(why);
+  if (why) uiAlert(why);
   renderGuildTab();
 }
-function guildDisbandUi() {
+async function guildDisbandUi() {
   const g = guildData();
-  if (!g || !confirm(`確定解散「${g.name}」？等級、技能、招募成員全部消失，華麗金屬不會退回。`)) return;
-  if (prompt('輸入公會名確認解散', '') !== g.name) { alert('公會名不符，沒有解散。'); return; }
+  if (!g || !await uiConfirm(`確定解散「${g.name}」？等級、技能、招募成員全部消失，華麗金屬不會退回。`)) return;
+  if (await uiPrompt('輸入公會名確認解散', '') !== g.name) { uiAlert('公會名不符，沒有解散。'); return; }
   guildDisband();
   _guildLastDraw = null;
   renderGuildTab();
 }
-function guildKickUi(job) {
+async function guildKickUi(job) {
   const r = guildData() && guildData().recruits[job];
-  if (!r || !confirm(`把 ${r.name}（${JOB_TREE[job].name} ${r.star}★）踢出公會？星數不會保留，也沒有補償。`)) return;
+  if (!r || !await uiConfirm(`把 ${r.name}（${JOB_TREE[job].name} ${r.star}★）踢出公會？星數不會保留，也沒有補償。`)) return;
   guildKick(job);
   renderGuildTab();
 }
 function guildLearnUi(id) {
   const why = guildLearn(id);
-  if (why) alert(why);
+  if (why) uiAlert(why);
   renderGuildTab();
 }
 function guildRecruitUi(n) {
   const r = guildRecruit(n);
-  if (r.err) { alert(r.err); return; }
+  if (r.err) { uiAlert(r.err); return; }
   _guildLastDraw = r.got;
   renderTopBar();
   renderGuildTab();
@@ -5543,7 +5543,7 @@ function fakeVendorPanelHtml(n, back) {
   return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">💰 ${shopEsc(v.name)}的收購攤</h3></div>
     <div class="town-npc-say">「收 ${shopEsc(it.name)}！」${v.want === Infinity ? '有多少收多少' : `還要收 <b>${v.want}</b> 個`}，${deal}。</div>
     <div class="shop-row"><div class="shop-item-info"><img class="shop-item-icon" src="${itemImgSrc(v.item)}" alt="" onerror="this.onerror=null;this.src='${placeholderImgSrc('item')}'">
-      <div class="shop-item-details"><span class="shop-item-name">${shopEsc(it.name)}</span></div></div>
+      <div class="shop-item-details"><span class="shop-item-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showItemInfo(event,'${v.item}')">ⓘ</button>${shopEsc(it.name)}</span></div></div>
       <div class="shop-item-actions"><span class="shop-item-owned">你有 ${have}</span>
         <input type="number" class="shop-buy-qty" id="fb-qty" value="${Math.min(have, v.want) || 1}" min="1" max="${Math.max(1, Math.min(have, v.want))}" style="width:52px;padding:2px 4px;">
         <button class="btn-small" ${can ? '' : 'disabled'} onclick="fakeBuyerSellUi('${v.id}')">賣給他</button></div></div></div>`;
@@ -6575,7 +6575,7 @@ function renderSkillsTab() {
 
   let html = `<div class="skills-header">
     <h3 class="panel-title">技能點：${state.skillPoints}</h3>
-    <button class="btn-small btn-respec" onclick="if(confirm('確定要重置所有技能嗎？')){resetSkills();renderSkillsTab();}">重置技能</button>
+    <button class="btn-small btn-respec" onclick="uiConfirm('確定要重置所有技能嗎？').then(ok=>{if(ok){resetSkills();renderSkillsTab();}})">重置技能</button>
   </div>`;
 
   for (const jobId of allJobs) {
@@ -6956,15 +6956,20 @@ function codexSetDefs() {
     out[id] = { id, name, mem, bonus, cards, names: mem.map(a => [...new Set(a.map(nameOf))].join('／')) };
   };
   for (const [id, d] of Object.entries(typeof EQUIP_SETS !== 'undefined' ? EQUIP_SETS : {})) if (d.items) add(id, d.name, d.items, d.bonus);
-  for (const [cid, c] of Object.entries(CARDS)) (c.condBonus || []).forEach((cb, i) => {
-    const w = cb.when || {};
-    if (cb.setName && w.withCards) add('cardset_' + cid + '_' + i, cb.setName, [cid, ...w.withCards], cb.bonus);
+  if (typeof comboSetDefs === 'function') comboSetDefs().forEach(c => {
+    if (!comboFxText(c.entries)) return;
+    const mem = c.members.map(m => (Array.isArray(m) ? m : [m]));
+    out[c.id] = { id: c.id, name: c.name, mem, bonus: c.bonus, entries: c.entries, cards: c.cards, names: mem.map(a => [...new Set(a.filter(i => ITEMS[i] || CARDS[i]).map(nameOf))].join('／')) };
   });
   return (_codexSetCache = out);
 }
+/* 搭配套裝的效果字：去掉搭配條件後的效果，用跟卡片說明同一套產生 */
+function comboFxText(entries) {
+  return entries ? describeCardBonus(entries).join('、') : '';
+}
 function codexSetCell(r, book) {
   const d = codexSetDefs()[r.id];
-  const fx = Object.entries(d.bonus).map(([k, v]) => formatCardBonus(k, v, d.bonus)).filter(Boolean).join('、');
+  const fx = d.entries ? comboFxText(d.entries) : Object.entries(d.bonus).map(([k, v]) => formatCardBonus(k, v, d.bonus)).filter(Boolean).join('、');
   const mem = d.mem.map((a, i) => `<span class="${a.some(x => book.item[x]) ? '' : 'dim'}">${shopEsc(d.names[i])}</span>`).join('＋');
   return `<div class="set-item${r.found ? ' on' : ''}">
     <div class="set-head">${d.cards ? '🃏' : '🧩'} ${shopEsc(d.name)} <span class="set-count">(${d.mem.length} 件)</span></div>
@@ -7530,7 +7535,7 @@ function codexOtherSourcesHtml(id) {
     if (boxes.length) rows.push(`<div class="codex-spot shop"><span class="codex-spot-mon">🎁 箱子</span><span class="codex-spot-name">${[...new Set(boxes.map(x => getItemDisplayName(x.id)))].map(shopEsc).join('、')}</span></div>`);
   }
   if (typeof isGodlyMat === 'function' && isGodlyMat(id)) {
-    rows.push(`<div class="codex-spot shop"><span class="codex-spot-mon">🏰 攻城寶箱</span><span class="codex-spot-name">城主每天結算開 1～3 箱，每箱 ${Math.round(GODLY_CHEST_RATE * 100)}% 出一種神器材料</span></div>`);
+    rows.push(`<div class="codex-spot shop"><span class="codex-spot-mon">🏰 攻城寶箱</span><span class="codex-spot-name">城主每天結算每座城給 ${GODLY_CHESTS_PER_CASTLE} 個攻城寶箱，每箱 1/3 開出一種神器材料（其餘是轉蛋碎片）</span></div>`);
     rows.push(`<div class="codex-spot shop"><span class="codex-spot-mon">👑 打王</span><span class="codex-spot-name">MVP ${GODLY_MVP_RATE * 100}%、迷你王 ${GODLY_MINI_RATE * 100}% 掉一種神器材料</span></div>`);
   }
   if (typeof GEAR_GACHA !== 'undefined' && ITEMS[id] && (ITEMS[id].type === 'armor' || ITEMS[id].type === 'weapon')) {
@@ -7682,7 +7687,8 @@ function describeCardBonus(card) {
     const sk = stepKey(cb);
     if (sk) { steps[sk].push(cb); return; }
     const inner = fmtBonus(cb.bonus || {});
-    if (inner) out.push(`${describeCondition(cb.when)}：${inner}`);
+    const cond = describeCondition(cb.when);
+    if (inner) out.push(cond ? `${cond}：${inner}` : inner);
   });
   for (const [sk, list] of Object.entries(steps)) {
     if (!list.length) continue;
@@ -8003,12 +8009,18 @@ function showBagInfo(event, itemId, instanceId) {
   bagTipPinned = true;
   showBagTooltip(event, itemId, instanceId);
 }
+/* 不在自己背包的道具（交易所、兌換商、收購攤，使用者 2026-12-08）：精煉／卡片直接帶進來，cards 用逗號分隔 */
+function showItemInfo(event, itemId, refine, cards) {
+  showBagInfo(event, itemId, { refine: refine || 0, cards: cards ? String(cards).split(',').filter(Boolean) : [] });
+}
 function showBagTooltip(event, itemId, instanceId) {
   if (bagTipPinned && (!event || event.type !== 'click')) return;
   const item = ITEMS[itemId];
   const tt = document.getElementById('ro-equip-tooltip');
   if (!item || !tt) return;
-  const inst = instanceId && state.instances ? state.instances[instanceId] : null;
+  // 倉庫裡的個體裝備不在 state.instances，到倉庫找（倉庫的 ⓘ，使用者 2026-12-08）
+  const inst = typeof instanceId === 'object' ? instanceId : !instanceId ? null : (state.instances && state.instances[instanceId])
+    || (typeof loadWarehouse === 'function' ? (loadWarehouse().items || []).find(r => r.instanceId === instanceId) : null) || null;
   const card = typeof CARDS !== 'undefined' ? CARDS[itemId] : null;
   const opts = {
     refine: inst ? (inst.refine || 0) : 0,
@@ -8023,7 +8035,7 @@ function showBagTooltip(event, itemId, instanceId) {
   tt.innerHTML = itemTooltipHtml(itemId, opts);
   const row = (event.currentTarget && event.currentTarget.classList && event.currentTarget.classList.contains('inv-row'))
     ? event.currentTarget
-    : (event.target && event.target.closest ? event.target.closest('.inv-row') : null);
+    : (event.target && event.target.closest ? event.target.closest('.inv-row, .wh-row, .market-row, .town-npc-card, .shop-row') : null);
   placeEquipTooltip(tt, row || event.currentTarget);
 }
 function hideBagTooltip() {
@@ -8325,8 +8337,8 @@ function equipWinRow(side, o) {
 }
 function equipWinFrame(tabsHtml, left, right, footHtml) {
   // 騎乘／獵鷹：角色旁邊一顆 off（比照 RO），按了下鳥或放走獵鷹
-  const off = state.riding ? `<button class="rowin-off" title="下大嘴鳥" onclick="if(confirm('下大嘴鳥？要再騎得回主城飼育員那裡重新租。')){dismountPeco();renderAll()}">off</button>`
-    : state.falconRent ? `<button class="rowin-off" title="放走獵鷹" onclick="if(confirm('放走獵鷹？要再帶得回主城飼育員那裡重新租。')){returnFalcon();renderAll()}">off</button>` : '';
+  const off = state.riding ? `<button class="rowin-off" title="下大嘴鳥" onclick="uiConfirm('下大嘴鳥？要再騎得回主城飼育員那裡重新租。').then(ok=>{if(ok){dismountPeco();renderAll()}})">off</button>`
+    : state.falconRent ? `<button class="rowin-off" title="放走獵鷹" onclick="uiConfirm('放走獵鷹？要再帶得回主城飼育員那裡重新租。').then(ok=>{if(ok){returnFalcon();renderAll()}})">off</button>` : '';
   const showCos = typeof COSTUME_SLOTS !== 'undefined'
     ? `<label class="rowin-check"><input type="checkbox" ${state.showCostume === false ? '' : 'checked'} onchange="state.showCostume=this.checked;saveGame();renderEquipTab()"> 顯示服飾外觀</label>` : '';
   return `<div class="rowin">
@@ -9327,7 +9339,7 @@ function equipSetPanelHtml() {
   const shown = setPanelShowAll ? list : list.filter(s => s.active);
   const btn = (all, label) => `<button class="set-filter${setPanelShowAll === all ? ' on' : ''}" onclick="toggleSetPanel(${all})">${label}</button>`;
   const rows = shown.map(s => {
-    const fx = Object.entries(s.bonus || {}).map(([k, v]) => formatCardBonus(k, v, s.bonus)).filter(Boolean).join('、') || '（效果未實裝）';
+    const fx = (s.entries ? comboFxText(s.entries) : Object.entries(s.bonus || {}).map(([k, v]) => formatCardBonus(k, v, s.bonus)).filter(Boolean).join('、')) || '（效果未實裝）';
     const miss = s.active ? '' : `<div class="set-miss">缺：${s.missing.map(shopEsc).join('、')}</div>`;
     return `<div class="set-item${s.active ? ' on' : ''}">
       <div class="set-head">${s.cards ? '🃏' : '🧩'} ${shopEsc(s.name)} <span class="set-count">(${s.have}/${s.total})</span></div>
@@ -9502,7 +9514,7 @@ function jobTreeGoRebirth() {
 
 /* 轉職前的確認：**這個動作會刪東西**，所以一定要先把刪什麼列出來。
    沒有東西要刪（正常的一路往下轉）就不打擾，直接轉。 */
-function confirmJobChange(jobId) {
+async function confirmJobChange(jobId) {
   // T29：要站在公會 NPC 旁邊
   const jobWhy = jobChangeBlockReason(jobId);
   // 條件都夠、只差人不在公會旁邊：直接出發去公會（使用者 2026-12-07：以前只跳一下提示，角色不動）
@@ -9529,7 +9541,7 @@ function confirmJobChange(jobId) {
         `　・職業等級上限 ${jd.jobLevelMax}，技能點會先存著，技能開放後就能點`);
     }
     bits.push('', '這個動作無法復原，確定要轉職嗎？');
-    if (!confirm(bits.join('\n'))) return;
+    if (!await uiConfirm(bits.join('\n'))) return;
   }
   doJobChange(jobId);
   renderJobTree();
@@ -9571,7 +9583,7 @@ function renderRebirthPanel() {
 }
 
 /* 洗點要二次確認：花 10 萬且素質全歸 1，手滑的代價不小（#120）*/
-function confirmStatReset() {
+async function confirmStatReset() {
   const why = statResetBlockReason();
   if (why) { logMsg('⚠️ ' + why); return; }
   const refund = statResetRefund();
@@ -9583,13 +9595,13 @@ function confirmStatReset() {
     ``,
     `確定要洗點嗎？`,
   ].join('\n');
-  if (!confirm(msg)) return;
+  if (!await uiConfirm(msg)) return;
   resetStats();
   renderCharacterTab();
   renderTopBar();
 }
 
-function confirmRebirth() {
+async function confirmRebirth() {
   if (!canRebirth()) { renderJobTree(); return; }
   const p = jobPrunePreview('novice');
   const path = getAllLearnedJobs().filter(j => j !== 'novice')
@@ -9609,7 +9621,7 @@ function confirmRebirth() {
     `裝備、道具、卡片、圖鑑、成就都會保留。`,
     `這個動作無法復原，確定要轉生嗎？`,
   ].join('\n');
-  if (!confirm(msg)) return;
+  if (!await uiConfirm(msg)) return;
   doRebirth();
   renderJobTree();
   renderMapTab();   // 面板本體在地圖分頁，轉生後要立刻換成「已轉生」的樣子
@@ -10393,6 +10405,61 @@ function manualSave() {
 }
 
 let toastTimer = null;
+/* 遊戲內彈窗，取代 alert／confirm／prompt（使用者 2026-12-08：原生對話框會卡住整個畫面和戰鬥迴圈）。
+   回傳 Promise：uiConfirm → true/false；uiPrompt → 字串或 null；uiAlert → 關掉時完成。同時只開一個，其餘排隊。 */
+let _uiDialogChain = Promise.resolve();
+function uiDialog(o) {
+  const run = () => new Promise(resolve => {
+    const ov = document.createElement('div');
+    ov.className = 'modal-overlay ui-dialog';
+    const box = document.createElement('div');
+    box.className = 'modal-box';
+    if (o.title) { const h = document.createElement('h3'); h.className = 'modal-title'; h.textContent = o.title; box.appendChild(h); }
+    const body = document.createElement('div');
+    body.className = 'ui-dialog-msg';
+    body.textContent = o.msg == null ? '' : String(o.msg);
+    box.appendChild(body);
+    let input = null;
+    if (o.input != null) {
+      input = document.createElement('input');
+      input.type = 'text'; input.className = 'ui-dialog-input'; input.value = o.input;
+      box.appendChild(input);
+    }
+    const alertOnly = o.cancel === null;
+    const okVal = () => (input ? input.value : true);
+    const noVal = alertOnly ? true : (input ? null : false);
+    const btns = document.createElement('div');
+    btns.className = 'modal-confirm ui-dialog-btns';
+    function onKey(e) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(noVal); }
+      else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); done(okVal()); }
+    }
+    function done(v) { document.removeEventListener('keydown', onKey, true); ov.remove(); resolve(v); }
+    if (!alertOnly) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn-small ghost'; b.textContent = o.cancel || '取消';
+      b.onclick = () => done(noVal);
+      btns.appendChild(b);
+    }
+    const ok = document.createElement('button');
+    ok.type = 'button'; ok.className = 'btn-small'; ok.textContent = o.ok || (alertOnly ? '我知道了' : '確定');
+    ok.onclick = () => done(okVal());
+    btns.appendChild(ok);
+    box.appendChild(btns);
+    ov.appendChild(box);
+    ov.addEventListener('click', e => { if (e.target === ov) done(noVal); });
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(ov);
+    (input || ok).focus();
+    if (input) input.select();
+  });
+  const p = _uiDialogChain.then(run);
+  _uiDialogChain = p.catch(() => {});
+  return p;
+}
+function uiConfirm(msg, opts) { return uiDialog(Object.assign({ msg }, opts)).then(v => v === true); }
+function uiAlert(msg) { return uiDialog({ msg, cancel: null }); }
+function uiPrompt(msg, def) { return uiDialog({ msg, input: def == null ? '' : String(def) }); }
 function showToast(msg) {
   const el = document.getElementById('toast');
   el.textContent = msg;
@@ -10916,7 +10983,7 @@ function renderVendingWindowInner() {
           ? `點一下＝上架，每 ${cdSec} 秒以 ${sellMult} 倍價（${price}z）賣出 1 個`
           : '點一下＝下架'}">
           <img src="${itemImgSrc(r.item)}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(d))}'">
-          <span class="wh-row-name">${locked ? '🔒 ' : ''}${getItemDisplayName(r.item)}</span>
+          <span class="wh-row-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showBagInfo(event,'${r.item}','')">ⓘ</button>${locked ? '🔒 ' : ''}${getItemDisplayName(r.item)}</span>
           <span class="wh-row-qty">×${r.qty}　<span style="color:var(--gold-soft)">${price}z</span>　<span style="color:var(--ink-dim)">${hint}</span></span>
         </div>`;
       }).join('')
@@ -11321,10 +11388,10 @@ function exportWarehouse() {
 }
 
 let _whImportFileInput = null;
-function importWarehouseFile() {
+async function importWarehouseFile() {
   const wh = loadWarehouse();
   if ((wh.items && wh.items.length) || (wh.gold || 0) > 0) {
-    if (!confirm('目前倉庫裡有物品或鋅幣，匯入會覆蓋掉。確定嗎？')) return;
+    if (!await uiConfirm('目前倉庫裡有物品或鋅幣，匯入會覆蓋掉。確定嗎？')) return;
   }
   if (!_whImportFileInput) {
     _whImportFileInput = document.createElement('input');
@@ -11370,8 +11437,8 @@ function exportFullBackupFile() {
 }
 
 let _backupImportInput = null;
-function importFullBackupFile() {
-  if (!confirm('匯入會覆蓋所有存檔欄位與倉庫，確定嗎？')) return;
+async function importFullBackupFile() {
+  if (!await uiConfirm('匯入會覆蓋所有存檔欄位與倉庫，確定嗎？')) return;
   if (!_backupImportInput) {
     _backupImportInput = document.createElement('input');
     _backupImportInput.type = 'file';
@@ -11472,14 +11539,14 @@ function renderWarehouseInner() {
             : `whWithdrawInstance('${r.instanceId}')`;
           return `<div class="wh-row" onclick="${action}">
             <img src="${itemImgSrc(r.item)}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(d))}'">
-            <span class="wh-row-name">${locked ? '🔒 ' : ''}${refine > 0 ? `+${refine} ` : ''}${shopEsc(getEquipNameWithCards(r.item, cards))}${cards.length ? `　🃏${cards.length}` : ''}</span>
+            <span class="wh-row-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showBagInfo(event,'${r.item}','${r.instanceId}')">ⓘ</button>${locked ? '🔒 ' : ''}${refine > 0 ? `+${refine} ` : ''}${shopEsc(getEquipNameWithCards(r.item, cards))}${cards.length ? `　🃏${cards.length}` : ''}</span>
             <span class="wh-row-qty">×1</span>
             <button type="button" class="btn-small ghost wh-row-all" onclick="event.stopPropagation();${action}">全部</button>
           </div>`;
         }
         return `<div class="wh-row" onclick="${side === 'bag' ? `whDeposit('${r.item}',${r.qty})` : `whWithdraw('${r.item}',${r.qty})`}">
           <img src="${itemImgSrc(r.item)}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(d))}'">
-          <span class="wh-row-name">${locked ? '🔒 ' : ''}${getItemDisplayName(r.item)}</span>
+          <span class="wh-row-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showBagInfo(event,'${r.item}','')">ⓘ</button>${locked ? '🔒 ' : ''}${getItemDisplayName(r.item)}</span>
           <span class="wh-row-qty">×${r.qty}</span>
           <button type="button" class="btn-small ghost wh-row-all" onclick="event.stopPropagation();${side === 'bag' ? `whDepositAll('${r.item}',${r.qty})` : `whWithdrawAll('${r.item}',${r.qty})`}">全部</button>
         </div>`;
@@ -11650,11 +11717,11 @@ function renderAutoSellSyncWindow() {
     ${list.length ? `<div class="assync-list">${rows}</div>`
       : '<div class="empty-hint">其他存檔格裡沒有角色。</div>'}`;
 }
-function doAutoSellSync(slot, mode) {
+async function doAutoSellSync(slot, mode) {
   if (mode === 'replace') {
     const c = autoSellSyncCandidates().find(x => x.slot === String(slot));
     const cur = (state.autoSellConfig && state.autoSellConfig.items) ? state.autoSellConfig.items.length : 0;
-    if (!confirm(`要用「${c ? c.name : '存檔' + slot}」的清單覆蓋嗎？
+    if (!await uiConfirm(`要用「${c ? c.name : '存檔' + slot}」的清單覆蓋嗎？
 
 `
       + `⚠️ 目前選好的 ${cur} 種會被整份換掉（無法復原）。`)) return;
@@ -11700,7 +11767,7 @@ function renderAutoSellWindowInner() {
         const qtyText = side === 'right' && r.qty <= 0 ? '已售完' : `×${r.qty}`;
         return `<div class="wh-row" onclick="${action}" title="${side === 'left' ? '點一下＝移去右邊開始自動賣' : '點一下＝移回左邊不再自動賣'}">
           <img src="${itemImgSrc(r.item)}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(d))}'">
-          <span class="wh-row-name">${locked ? '🔒 ' : ''}${getItemDisplayName(r.item)}</span>
+          <span class="wh-row-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showBagInfo(event,'${r.item}','')">ⓘ</button>${locked ? '🔒 ' : ''}${getItemDisplayName(r.item)}</span>
           <span class="wh-row-qty">${qtyText}　<span style="color:var(--ink-dim)">${hint}</span></span>
         </div>`;
       }).join('')
@@ -11746,7 +11813,7 @@ function renderAutoSellWindowInner() {
 
 /* ---------------- 卡片系統 UI ---------------- */
 // 拆卡要花錢，確認訊息把費用講清楚
-function doRemoveCard(slotKey) {
+async function doRemoveCard(slotKey) {
   const cards = getEquippedCards(slotKey);
   if (!cards.length) return;
   const equipId = getEquipBaseItemId(slotKey);
@@ -11756,7 +11823,7 @@ function doRemoveCard(slotKey) {
     + `✅ 取回：${cardNames}\n`
     + `💰 費用：${CARD_REMOVE_COST.toLocaleString()}z（持有 ${(state.gold || 0).toLocaleString()}z）\n`
     + `🛡️ ${equipName} 保留（精煉、附魔都不變）`;
-  if (confirm(msg)) {
+  if (await uiConfirm(msg)) {
     removeCard(slotKey);
     refreshEquipViews();
     renderTopBar();
@@ -11764,7 +11831,7 @@ function doRemoveCard(slotKey) {
 }
 
 // 背包裡那件個體裝備的拆卡，費用跟身上那件一樣
-function doDestroyInstance(instanceId) {
+async function doDestroyInstance(instanceId) {
   const inst = state.instances ? state.instances[instanceId] : null;
   if (!inst || !inst.cards || !inst.cards.length) return;
   const equipName = ITEMS[inst.item] ? getEquipNameWithCards(inst.item, inst.cards) : '裝備';
@@ -11773,7 +11840,7 @@ function doDestroyInstance(instanceId) {
     + `✅ 取回：${cardNames}\n`
     + `💰 費用：${CARD_REMOVE_COST.toLocaleString()}z（持有 ${(state.gold || 0).toLocaleString()}z）\n`
     + `🛡️ ${equipName} 保留（精煉、附魔都不變）`;
-  if (confirm(msg)) {
+  if (await uiConfirm(msg)) {
     destroyInstanceForCards(instanceId);
     refreshEquipViews();
     renderTopBar();
@@ -12382,7 +12449,7 @@ function gmtNpcPanelHtml(n, back) {
     const it = ITEMS[e.item];
     return `<div class="town-npc-card">
       <img class="shop-item-icon" src="${itemImgSrc(e.item)}" alt="" onerror="this.onerror=null;this.src='${placeholderImgSrc('item')}'">
-      <div class="town-npc-name">${shopEsc(it.name)}</div>
+      <div class="town-npc-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showItemInfo(event,'${e.item}')">ⓘ</button>${shopEsc(it.name)}</div>
       <div class="gmt-price">🪙 ${e.price}</div>
       <button class="btn-small" ${coin < e.price ? 'disabled' : ''} onclick="gmtBuy('${e.item}');openTownNpc('${n.id}')">兌換</button></div>`;
   }).join('');
@@ -12453,7 +12520,7 @@ function gvgMapPanelHtml() {
       <div>城主：<b>${shopEsc(gvgGuildLabel(c.owner.guild))}</b></div>
       <div>目前：<b>${phase}</b></div>
       <div class="dim">城堡是獨立的地圖，不能用世界地圖或傳送離開；倒下不會復活，三人全倒或時間到就被送回主城。</div>
-      <div class="gvg-castle-btns"><button class="btn-small" onclick="if(confirm('確定離開城堡？這次攻城就算放棄。'))gvgLeave()">🚪 離開城堡</button></div>
+      <div class="gvg-castle-btns"><button class="btn-small" onclick="uiConfirm('確定離開城堡？這次攻城就算放棄。').then(ok=>{if(ok)gvgLeave()})">🚪 離開城堡</button></div>
     </div>`;
 }
 /* 公會地城入口（攻城戰管理員）：佔著哪座城，就開哪幾區 */
@@ -12568,7 +12635,7 @@ function syncDojoHud() {
     ? `<button class="bf-hud-btn dojo-go" ${state.hp > 0 ? '' : 'disabled'} onclick="event.stopPropagation();openDojoIntro()">⚔️ 挑戰第 ${d.floor + 1} 關</button>` : '';
   // 按鈕只在關卡／階段變了才重畫（計時每秒變，整塊重畫會把正要點的鈕換掉）
   const html = `<span>🥋 ${t.name}　${Math.max(1, d.floor)}／${DOJO_FLOORS} 關　<span class="dojo-clock"></span></span>${go}
-    <button class="bf-hud-btn" onclick="event.stopPropagation();if(confirm('確定放棄？打完的關獎勵已經發了。'))dojoAbandon()">放棄</button>`;
+    <button class="bf-hud-btn" onclick="event.stopPropagation();uiConfirm('確定放棄？打完的關獎勵已經發了。').then(ok=>{if(ok)dojoAbandon()})">放棄</button>`;
   if (el._html !== html) { el.innerHTML = html; el._html = html; el._clock = el.querySelector('.dojo-clock'); }
   const clock = fmtMs(Math.max(0, gameNow() - d.startAt)) + down;
   if (el._clock.textContent !== clock) el._clock.textContent = clock;
@@ -12675,7 +12742,7 @@ function syncGvgHud() {
   const phase = g.phase === 'defenders' ? `打倒城主隊伍${v ? '　剩 ' + fmtMs(Math.max(0, v.startAt + v.limitMs - gameNow())) : ''}`
     : g.phase === 'emperium' ? '打破華麗金屬' : '';
   const html = `🏰 ${(gvgCastleDef(g.castleId) || {}).name || '攻城戰'}　${phase}
-    <button class="bf-hud-btn" onclick="event.stopPropagation();if(confirm('確定離開城堡？'))gvgLeave()">離開</button>`;
+    <button class="bf-hud-btn" onclick="event.stopPropagation();uiConfirm('確定離開城堡？').then(ok=>{if(ok)gvgLeave()})">離開</button>`;
   if (el._html !== html) { el.innerHTML = html; el._html = html; }
 }
 // 戰鬥畫面上方：輪次、總剩餘時間、放棄
@@ -12689,7 +12756,7 @@ function syncGmtHud() {
   const left = Math.max(0, g.endAt - gameNow());
   const wait = g.nextAt && !state.vDuel ? `　下一輪 ${Math.max(0, Math.ceil((g.nextAt - gameNow()) / 1000))} 秒` : '';
   const html = `🏟️ 吉芬魔法大賽　第 ${Math.max(1, g.round)}／${GMT_ROUNDS} 輪　剩 ${fmtMs(left)}${wait}
-    <button class="bf-hud-btn" onclick="event.stopPropagation();if(confirm('確定放棄？會照已打贏的輪數給硬幣。'))gmtAbandon()">放棄</button>`;
+    <button class="bf-hud-btn" onclick="event.stopPropagation();uiConfirm('確定放棄？會照已打贏的輪數給硬幣。').then(ok=>{if(ok)gmtAbandon()})">放棄</button>`;
   if (el._html !== html) { el.innerHTML = html; el._html = html; }
 }
 

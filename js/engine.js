@@ -3783,6 +3783,13 @@ function drawFromSub(p) {
   }
   return p.ids[lo];
 }
+/* 開一個箱子拿到什麼：{ id, qty }。BOX_POOLS[kind].roll 可以自訂（例：攻城寶箱開出碎片 ×3），回傳 [id, qty] */
+function rollBox(kind) {
+  const spec = BOX_POOLS[kind];
+  if (spec && spec.roll) { const r = spec.roll(); return r && ITEMS[r[0]] ? { id: r[0], qty: r[1] || 1 } : null; }
+  const id = drawFromBox(kind);
+  return id ? { id, qty: 1 } : null;
+}
 function drawFromBox(kind) {
   const p = boxPool(kind);
   if (!p || !p.ids.length) return null;
@@ -14557,22 +14564,24 @@ function openAllBoxes(itemId) {
   const def = ITEMS[itemId];
   const row = state.inventory.find(r => r.item === itemId && !r.instanceId);
   if (!def || !def.boxOpen || !row || row.qty < 1) return 0;
-  const pool = boxPool(def.boxOpen);
-  if (!pool || !pool.ids.length) { logMsg(`⚠️ ${def.name} 打不開（道具池是空的）。`); return 0; }
+  const pool = BOX_POOLS[def.boxOpen] && BOX_POOLS[def.boxOpen].roll ? true : boxPool(def.boxOpen);
+  if (!pool || (pool !== true && !pool.ids.length)) { logMsg(`⚠️ ${def.name} 打不開（道具池是空的）。`); return 0; }
 
   const n = Math.min(row.qty, BOX_OPEN_ALL_MAX);
   const got = {};                           // itemId → 數量
   const rare = [];
+  let opened = 0;
   for (let i = 0; i < n; i++) {
-    const id = drawFromBox(def.boxOpen);
-    if (!id) break;
-    got[id] = (got[id] || 0) + 1;
+    const r = rollBox(def.boxOpen);
+    if (!r) break;
+    const id = r.id;
+    opened++;
+    got[id] = (got[id] || 0) + r.qty;
     const kind = CARDS[id] ? bossCardKind(id) : null;
     if (kind === 'mvp') rare.push(`👑👑 MVP 卡片！${CARDS[id].name}`);
     else if (kind === 'miniBoss') rare.push(`👑 迷你王卡片！${CARDS[id].name}`);
     else if ((ITEMS[id].sell || 0) >= 50000) rare.push(`🎊🎊 大獎！${ITEMS[id].name}（${ITEMS[id].sell.toLocaleString()}z）`);
   }
-  const opened = Object.values(got).reduce((a, b) => a + b, 0);
   if (!opened) return 0;
   removeItem(itemId, opened);
   let worth = 0;
@@ -14673,10 +14682,11 @@ function useItem(itemId) {
     /* 箱子：開出一件隨機道具。裝備一律進背包不自動穿，
        不然抽到武器會把身上那把換掉（而且個體化裝備的插卡會跟著消失）。 */
     if (def.boxOpen) {
-      const got = drawFromBox(def.boxOpen);
-      if (!got) { logMsg(`⚠️ ${def.name} 打不開（道具池是空的）。`); return false; }
+      const roll = rollBox(def.boxOpen);
+      if (!roll) { logMsg(`⚠️ ${def.name} 打不開（道具池是空的）。`); return false; }
+      const got = roll.id;
       removeItem(itemId, 1);
-      addItem(got, 1);
+      addItem(got, roll.qty);
       const g = ITEMS[got];
       // 卡片跟高價道具各自有自己的「中大獎」提示
       const kind = CARDS[got] ? bossCardKind(got) : null;
@@ -14684,7 +14694,7 @@ function useItem(itemId) {
       const tag = kind === 'mvp' ? '👑👑 MVP 卡片！' : kind === 'miniBoss' ? '👑 迷你王卡片！'
         : rare ? '🎊🎊 大獎！' : '📦';
       const price = (!CARDS[got] && g.sell >= 500) ? `（售價 ${g.sell.toLocaleString()}z）` : '';
-      logMsg(`${tag} 打開 ${def.name}，獲得了 ${g.name}${price}！`);
+      logMsg(`${tag} 打開 ${def.name}，獲得了 ${g.name}${roll.qty > 1 ? ' ×' + roll.qty : ''}${price}！`);
       saveGame();
       return true;
     }
@@ -15802,6 +15812,51 @@ function activeEquipSets() { effectiveGearBonuses(); return _activeSets; }
 /* 套裝進度（角色頁）：身上至少有一件成員的裝備套裝與套卡，含還沒湊齊的。
    { id, name, have, total, active, missing:[名稱], bonus, cards }
    active 跟 effectiveGearBonuses 的判定一致（成員到齊、when 成立）。 */
+/* 卡片／裝備效果裡的「同時裝備 X 時」搭配，當成套裝列出（使用者 2026-12-08：圖鑑套裝頁與角色頁都要看得到）。
+   來源：CARDS 與 ITEMS 每個效果陣列裡 when.withCards／withItems／withAnyItem。
+   同一件主物、同一組搭配的多條效果併成一組；entries 是去掉搭配條件後的效果（給 UI 產生說明），
+   其餘條件（裝備弓、精煉 +10…）留在效果裡照寫。成員有不存在的道具就不列（永遠湊不齊）。 */
+const COMBO_WITH_KEYS = ['withCards', 'withItems', 'withAnyItem'];
+let _comboSetCache = null;
+function comboSetDefs() {
+  if (_comboSetCache) return _comboSetCache;
+  const groups = new Map();
+  const exists = i => !!(CARDS[i] || ITEMS[i]);
+  const scan = (selfId, def, isCard) => {
+    for (const [field, arr] of Object.entries(def)) {
+      if (!Array.isArray(arr)) continue;
+      arr.forEach(e => {
+        const w = e && typeof e === 'object' && e.when;
+        if (!w || !COMBO_WITH_KEYS.some(k => w[k])) return;
+        const members = [selfId, ...(w.withCards || []), ...(w.withItems || [])];
+        if (w.withAnyItem) members.push(w.withAnyItem.slice());
+        if (!members.every(m => (Array.isArray(m) ? m.some(exists) : exists(m)))) return;
+        const key = selfId + '|' + members.slice(1).map(m => (Array.isArray(m) ? m.join('/') : m)).sort().join('+');
+        if (!groups.has(key)) groups.set(key, { id: 'combo_' + key, selfId, members, entries: {}, setName: null, isCard });
+        const g = groups.get(key);
+        const rest = Object.assign({}, w);
+        COMBO_WITH_KEYS.forEach(k => delete rest[k]);
+        const copy = Object.assign({}, e);
+        if (Object.keys(rest).length) copy.when = rest; else delete copy.when;
+        (g.entries[field] = g.entries[field] || []).push(copy);
+        if (e.setName && !g.setName) g.setName = e.setName;
+      });
+    }
+  };
+  for (const [id, c] of Object.entries(CARDS)) scan(id, c, true);
+  for (const [id, d] of Object.entries(ITEMS)) if (!CARDS[id] && (d.type === 'weapon' || d.type === 'armor' || d.type === 'shadow' || d.type === 'costume')) scan(id, d, false);
+  const nameOf = i => (CARDS[i] && CARDS[i].name) || (ITEMS[i] && ITEMS[i].name) || i;
+  _comboSetCache = [...groups.values()].map(g => {
+    const bonus = {};
+    (g.entries.condBonus || []).forEach(cb => { if (!cb.when) Object.assign(bonus, cb.bonus || {}); });
+    return Object.assign(g, {
+      name: g.setName || g.members.map(m => nameOf(Array.isArray(m) ? m.find(exists) : m)).join('＋'),
+      cards: g.members.every(m => (Array.isArray(m) ? m : [m]).every(i => CARDS[i])),
+      bonus,
+    });
+  });
+  return _comboSetCache;
+}
 function equipSetProgress() {
   const lo = buildLoadout();
   const has = i => lo.items.has(i) || lo.cards.has(i);
@@ -15819,14 +15874,12 @@ function equipSetProgress() {
     const isCards = def.items.every(m => (Array.isArray(m) ? m : [m]).every(i => CARDS[i]));
     add(id, def.name, def.items, def.bonus || {}, isCards, !def.when || condMet(def.when, null, lo));
   }
-  // 手寫套卡（rAthena 沒有對應、仍掛在主卡 condBonus 上的）
-  for (const [cid, c] of Object.entries(CARDS)) {
-    (c.condBonus || []).forEach((cb, i) => {
-      const w = cb.when || {};
-      if (!cb.setName || !w.withCards) return;
-      add('cardset_' + cid + '_' + i, cb.setName, [cid, ...w.withCards], cb.bonus || {}, true, true);
-    });
-  }
+  // 卡片／裝備效果裡的「同時裝備 X 時」搭配
+  comboSetDefs().forEach(c => {
+    const before = out.length;
+    add(c.id, c.name, c.members, c.bonus, c.cards, true);
+    if (out.length > before) out[out.length - 1].entries = c.entries;
+  });
   return out.sort((a, b) => (b.active - a.active) || (b.have / b.total - a.have / a.total) || a.name.localeCompare(b.name));
 }
 

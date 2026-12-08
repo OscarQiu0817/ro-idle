@@ -3021,6 +3021,8 @@ body.manual-log-off .combat-log { display: none; }
 .rowin-row { display: flex; align-items: center; gap: 4px; height: 36px; padding: 0 4px; border-bottom: 1px solid #e3e7ee; cursor: pointer; }
 .rowin-row:last-child { border-bottom: none; }
 .rowin-row.R { flex-direction: row-reverse; text-align: right; }
+/* 右欄有裝備時名稱靠左：換行的第二行從最左邊接（比照 RO 裝備視窗，使用者 2026-12-08）；空格的部位名仍靠圖示 */
+.rowin-row.R:not(.empty) { text-align: left; }
 .rowin-row:hover:not(.empty), .rowin-row.sel { background: #fff4cf; }
 .rowin-row.off { cursor: default; background: #fafbfc; }
 .rowin-row .equipwin-slot { position: relative; transform: none; flex: 0 0 28px; width: 28px; height: 28px; border-radius: 4px; background: #edf0f5; box-shadow: inset 0 0 0 1px #d5dbe5; }
@@ -3141,3 +3143,10 @@ img#player-transform { transform: translateX(-50%); image-rendering: pixelated; 
 /* 背包列只有一行，條列改成同一行排開，完整條列看 ⓘ */
 .inv-desc .card-fx-list, .inv-desc .card-fx-list > span { display: inline; }
 .inv-desc .card-fx-list > span + span { margin-left: 8px; }
+/* 遊戲內確認／提示彈窗（取代原生 alert／confirm／prompt，不會卡住戰鬥）。要蓋過說明框與其他彈窗 */
+.modal-overlay.ui-dialog { z-index: 10050; }
+.ui-dialog .modal-box { width: 380px; padding: 20px; }
+.ui-dialog-msg { white-space: pre-wrap; line-height: 1.6; font-size: 14px; color: var(--ink); margin-bottom: 14px; }
+.ui-dialog-input { width: 100%; box-sizing: border-box; margin-bottom: 14px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-panel-2); color: var(--ink); font-size: 14px; }
+.ui-dialog-btns { display: flex; gap: 10px; justify-content: flex-end; }
+.ui-dialog-btns .btn-small { min-width: 84px; min-height: 36px; }

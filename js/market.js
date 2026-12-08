@@ -43,6 +43,13 @@ function marketItemLabel(item, detail, qty) {
   const cards = (d.cards || []).length ? `（🃏${d.cards.map(id => CARDS[id] ? CARDS[id].name : id).join('、')}）` : '';
   return `${ref}${name}${cards}${qty > 1 ? ` ×${qty.toLocaleString()}` : ''}`;
 }
+/* ⓘ：看道具完整說明（精煉、卡片照掛單上的） */
+function marketInfoBtn(item, detail) {
+  if (typeof showItemInfo !== 'function' || !ITEMS[item]) return '';
+  const d = detail || {};
+  const cards = (d.cards || []).filter(id => /^[\w-]+$/.test(id)).join(',');
+  return `<button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showItemInfo(event,'${item}',${Number(d.refine) || 0},'${cards}')">ⓘ</button>`;
+}
 /* 名稱搜尋 → 道具 id（伺服器沒有道具名稱，最多 50 個） */
 function marketQueryIds(q) {
   q = q.trim().toLowerCase();
@@ -119,14 +126,14 @@ function marketApplySave(save) {
   cloudSetConf(c);
 }
 
-function marketBuy(id) {
+async function marketBuy(id) {
   const l = market.listings.find(x => x.id === id);
   if (!l) return;
-  if (!confirm(`用 ${l.price.toLocaleString()} 鋅幣購買 ${marketItemLabel(l.item, l.detail, l.qty)}？`)) return;
+  if (!await uiConfirm(`用 ${l.price.toLocaleString()} 鋅幣購買 ${marketItemLabel(l.item, l.detail, l.qty)}？`)) return;
   marketAct('/market/buy', { id }, '購買成功，已放進背包。').then(r => { if (r) marketBrowse(); });
 }
-function marketCancel(id) {
-  if (!confirm('下架這筆？道具會退回背包。')) return;
+async function marketCancel(id) {
+  if (!await uiConfirm('下架這筆？道具會退回背包。')) return;
   marketAct('/market/cancel', { id }, '已下架，道具退回背包。').then(r => { if (r) marketMine(); });
 }
 function marketCollect() {
@@ -140,7 +147,7 @@ function marketSellPick(key) {
   market.sell = { item: row.item, instanceId: row.instanceId || null, max: row.qty, qty: row.instanceId ? 1 : row.qty, price: '' };
   renderMarket();
 }
-function marketSellSubmit() {
+async function marketSellSubmit() {
   const s = market.sell;
   if (!s) return;
   const qty = Math.floor(Number(document.getElementById('market-sell-qty').value) || 0);
@@ -149,7 +156,7 @@ function marketSellSubmit() {
   if (price < 1) { market.msg = '請輸入價格。'; renderMarket(); return; }
   const inst = s.instanceId && state.instances ? state.instances[s.instanceId] : null;
   const label = marketItemLabel(s.item, inst, qty);
-  if (!confirm(`掛單：${label}，價格 ${price.toLocaleString()} 鋅幣（賣出後實拿 ${Math.floor(price * (1 - MARKET_FEE)).toLocaleString()}）？\n掛單後道具交給交易所保管，7 天沒賣出可以領回。`)) return;
+  if (!await uiConfirm(`掛單：${label}，價格 ${price.toLocaleString()} 鋅幣（賣出後實拿 ${Math.floor(price * (1 - MARKET_FEE)).toLocaleString()}）？\n掛單後道具交給交易所保管，7 天沒賣出可以領回。`)) return;
   marketAct('/market/sell', { item: s.item, instanceId: s.instanceId, qty, price }, '已掛單。').then(r => { if (r) { market.sell = null; marketTab('mine'); } });
 }
 
@@ -165,7 +172,7 @@ function renderMarket() {
         onkeydown="if(event.key==='Enter'){market.query=this.value;marketBrowse()}">
       <button class="btn-small" onclick="market.query=document.getElementById('market-q').value;marketBrowse()">搜尋</button></div>`;
     html += market.listings.length ? `<div class="market-list">${market.listings.map(l => `<div class="market-row">
-        <span class="market-name">${esc(marketItemLabel(l.item, l.detail, l.qty))}</span>
+        <span class="market-name">${marketInfoBtn(l.item, l.detail)}${esc(marketItemLabel(l.item, l.detail, l.qty))}</span>
         <span class="market-seller">${esc(l.sellerName)}</span>
         <span class="market-price">${l.price.toLocaleString()} z</span>
         <button class="btn-small" ${market.busy ? 'disabled' : ''} onclick="marketBuy(${l.id})">購買</button></div>`).join('')}</div>`
@@ -178,7 +185,7 @@ function renderMarket() {
     html += market.mine.length ? `<div class="market-list">${market.mine.map(l => {
       const expired = l.status === 'open' && l.expiresAt <= now;
       return `<div class="market-row">
-        <span class="market-name">${esc(marketItemLabel(l.item, l.detail, l.qty))}</span>
+        <span class="market-name">${marketInfoBtn(l.item, l.detail)}${esc(marketItemLabel(l.item, l.detail, l.qty))}</span>
         <span class="market-seller">${expired ? '過期（領取時退回）' : st[l.status] || l.status}</span>
         <span class="market-price">${l.price.toLocaleString()} z</span>
         ${l.status === 'open' && !expired ? `<button class="btn-small ghost" ${market.busy ? 'disabled' : ''} onclick="marketCancel(${l.id})">下架</button>` : '<span></span>'}</div>`;
@@ -188,7 +195,7 @@ function renderMarket() {
     if (s) {
       const inst = s.instanceId && state.instances ? state.instances[s.instanceId] : null;
       html += `<div class="cloud-form">
-        <div>${esc(marketItemLabel(s.item, inst, 1))}</div>
+        <div>${marketInfoBtn(s.item, inst)}${esc(marketItemLabel(s.item, inst, 1))}</div>
         <label>數量（最多 ${s.max.toLocaleString()}）<input id="market-sell-qty" class="ab-select" type="number" min="1" max="${s.max}" value="${s.qty}" ${s.instanceId ? 'disabled' : ''}></label>
         <label>整筆價格（鋅幣，成交收 5%）<input id="market-sell-price" class="ab-select" type="number" min="1" value="${s.price}"></label>
         <div class="cloud-btns"><button class="btn btn-primary" ${market.busy ? 'disabled' : ''} onclick="marketSellSubmit()">掛單</button>

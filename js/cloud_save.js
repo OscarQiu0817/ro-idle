@@ -334,8 +334,8 @@ async function cloudClaim() {
   }
   cloudRefreshUi();
 }
-function cloudLogout() {
-  if (!confirm('登出後這台裝置不再同步（存檔仍留在這台與雲端）。確定登出？')) return;
+async function cloudLogout() {
+  if (!await uiConfirm('登出後這台裝置不再同步（存檔仍留在這台與雲端）。確定登出？')) return;
   cloudSetConf(null);
   if (typeof setGameClockOffset === 'function') setGameClockOffset(0);
   cloud.status = 'off'; cloud.msg = '已登出。';
