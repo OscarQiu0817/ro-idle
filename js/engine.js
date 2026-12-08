@@ -35,6 +35,25 @@ function compactSlots() {
 }
 
 function getSlotKey(slot) { return SAVE_KEY_PREFIX + slot; }
+/* 存檔寫入紀錄（使用者 2026-12-08：換角色回來，C 的存檔被換回被打倒前的樣子，原因還沒找到）。
+   每次寫角色存檔格都記一筆：時間、哪一格、誰寫的、名字、地圖、技能等級總和、剩餘屬性點。
+   只留本機最近 60 筆，不上傳。再發生時在主控台打 dumpSaveLog() 就能看是哪一步寫回舊資料 */
+const SAVE_LOG_KEY = 'ro_idle_save_log';
+function noteSlotWrite(slot, obj, by) {
+  try {
+    const sk = obj && obj.learnedSkills ? Object.values(obj.learnedSkills).reduce((a, b) => a + (+b || 0), 0) : null;
+    const caller = (new Error().stack || '').split(String.fromCharCode(10)).slice(2, 6).map(l => l.trim().replace(/^at /, '').replace(/\(.*\//, '(')).join(' < ');
+    const log = JSON.parse(localStorage.getItem(SAVE_LOG_KEY) || '[]');
+    log.push({ t: Date.now(), slot: String(slot), cur: String(currentSlot), by, name: obj && obj.name, map: obj && obj.mapId,
+      sk, statPts: obj && obj.statPoints, active: obj && obj.lastActiveAt, caller });
+    localStorage.setItem(SAVE_LOG_KEY, JSON.stringify(log.slice(-60)));
+  } catch (e) { /* 紀錄失敗不影響存檔 */ }
+}
+function dumpSaveLog() {
+  const log = JSON.parse(localStorage.getItem(SAVE_LOG_KEY) || '[]');
+  console.table(log.map(r => Object.assign({}, r, { t: new Date(r.t).toLocaleTimeString(), active: r.active ? new Date(r.active).toLocaleTimeString() : '' })));
+  return log;
+}
 const TICK_MS = 100;
 /* 統一時間與亂數（T55 前置，2026-11-13）：引擎與戰鬥檔一律走 gameNow()／rng()。
    之後要重播、驗證一場戰鬥（同一份快照＋同一個種子），只要換掉這兩支。
@@ -9544,8 +9563,8 @@ function readSaveSlot(slot) {
   catch (e) { return null; }
 }
 function writeSaveSlot(slot, raw) {
-  try { localStorage.setItem(getSlotKey(slot), JSON.stringify(raw)); return true; }
-  catch (e) { return false; }
+  try { localStorage.setItem(getSlotKey(slot), JSON.stringify(raw)); noteSlotWrite(slot, raw, 'writeSaveSlot'); return true; }
+  catch (e) { noteSaveFailure(e); return false; }
 }
 function partySlotList(raw) {
   const xs = raw && raw.partySlots;
@@ -15372,50 +15391,31 @@ function enchantRandom(equipSlot, idx) {
   return id;
 }
 
-/* 拔卡：卡片可以取回，但裝備會在拆卸過程中損毀。
-   這是刻意的取捨——沒有代價的話插卡就變成隨時可換的免費設定，
-   卡片的選擇也就不成為決定。呼叫端必須自己先跟玩家確認。 */
-// 拆「身上穿著」那件的卡：裝備連同精煉度一起銷毀，卡片全部取回。cardIndex 已無意義（一律全取回），保留參數只為相容舊呼叫。
-function removeCard(equipSlot, cardIndex) {
-  const ref = state.equip[equipSlot];
-  const inst = getEquipInstance(equipSlot);
-  const cur = getEquippedCards(equipSlot);
-  if (!cur.length) {
-    logMsg(`⚠️ 該欄位沒有插卡片。`);
-    return false;
-  }
-  const equipName = ITEMS[inst.item] ? ITEMS[inst.item].name : '裝備';
+/* 拆卡：付 CARD_REMOVE_COST 鋅幣，卡片全部取回、裝備（含精煉、附魔）留著（使用者 2026-12-08）。
+   以前是「免費但裝備損毀」。呼叫端自己先跟玩家確認。 */
+const CARD_REMOVE_COST = 1000000;
+function takeCardsOut(inst, where) {
+  const cur = (inst && inst.cards || []).filter(Boolean);
+  if (!cur.length) { logMsg(`⚠️ ${where}沒有插卡片。`); return false; }
+  if ((state.gold || 0) < CARD_REMOVE_COST) { logMsg(`⚠️ 鋅幣不足，拆卡要 ${CARD_REMOVE_COST.toLocaleString()}z。`); return false; }
+  state.gold -= CARD_REMOVE_COST;
   cur.forEach(id => { if (CARDS[id]) addItem(id, 1); });
-  const names = cur.map(id => CARDS[id] ? CARDS[id].name : id).join('、');
-
-  state.equip[equipSlot] = null;
-  delete state.instances[ref];
-  logMsg(`💥 ${equipName} 在拆卸過程中損毀了！取回了 ${names}。`);
+  inst.cards = [];
+  const equipName = ITEMS[inst.item] ? ITEMS[inst.item].name : '裝備';
+  logMsg(`🃏 花了 ${CARD_REMOVE_COST.toLocaleString()}z，從${equipName}取回了 ${cur.map(id => CARDS[id] ? CARDS[id].name : id).join('、')}。`);
   recomputeDerived(false);
   saveGame();
   return true;
 }
-
-// 拆「背包裡」那件個體裝備的卡：同樣是銷毀裝備換回卡片
+// 拆身上那件的卡。cardIndex 已無意義（一律全取回），保留參數只為相容舊呼叫
+function removeCard(equipSlot, cardIndex) {
+  return takeCardsOut(getEquipInstance(equipSlot), '該欄位');
+}
+// 拆背包裡那件個體裝備的卡（函式名沿用舊的，裝備不再銷毀）
 function destroyInstanceForCards(instanceId) {
-  const idx = state.inventory.findIndex(r => r.instanceId === instanceId);
   const inst = state.instances && state.instances[instanceId];
-  if (idx === -1 || !inst) return false;
-  const cur = inst.cards || [];
-  if (!cur.length) {
-    logMsg(`⚠️ 這件裝備沒有插卡片。`);
-    return false;
-  }
-  const equipName = ITEMS[inst.item] ? ITEMS[inst.item].name : '裝備';
-  cur.forEach(id => { if (CARDS[id]) addItem(id, 1); });
-  const names = cur.map(id => CARDS[id] ? CARDS[id].name : id).join('、');
-
-  state.inventory.splice(idx, 1);
-  delete state.instances[instanceId];
-  logMsg(`💥 ${equipName} 在拆卸過程中損毀了！取回了 ${names}。`);
-  recomputeDerived(false);
-  saveGame();
-  return true;
+  if (!inst || !state.inventory.some(r => r.instanceId === instanceId)) return false;
+  return takeCardsOut(inst, '這件裝備');
 }
 
 /* 卡片吸血／吸SP：赤蒼蠅（3%機率吸傷害的15%成HP）、德古拉伯爵（10%機率吸5%成SP）。
@@ -16609,8 +16609,22 @@ function saveGame() {
        直接序列化會把整場怪重複存兩份，而且讀檔後會變成三份互不相干的場。 */
     (state.allies || []).forEach(a => { if (a) { a.monsters = null; a.monster = null; } });
     localStorage.setItem(getSlotKey(currentSlot), JSON.stringify(state));
+    noteSlotWrite(currentSlot, state, 'saveGame');
     lastSaveTs = gameNow();
-  } catch (e) { /* 儲存失敗時靜默略過，不中斷遊戲 */ }
+  } catch (e) { noteSaveFailure(e); }
+}
+/* 存檔寫不進去（多半是瀏覽器的本機空間滿了）：以前靜默略過，玩家換角色或重開才發現進度沒了
+   （使用者 2026-12-08）。改成主控台記錄＋提示，同一分鐘只提示一次 */
+let _saveFailNoticeAt = 0;
+function noteSaveFailure(e) {
+  console.error('存檔失敗', e);
+  if (gameNow() - _saveFailNoticeAt < 60000) return;
+  _saveFailNoticeAt = gameNow();
+  const full = e && (e.name === 'QuotaExceededError' || /quota/i.test(String(e.message || e)));
+  const msg = full ? '⚠️ 存檔失敗：瀏覽器的本機存檔空間滿了，進度沒有存到。請刪掉不用的角色或匯出備份。'
+    : '⚠️ 存檔失敗，進度沒有存到。';
+  logMsg(msg);
+  if (typeof showToast === 'function') showToast(msg);
 }
 function loadGame() {
   try {

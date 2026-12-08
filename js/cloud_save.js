@@ -104,7 +104,7 @@ function cloudApply(save) {
   if (!obj || obj.app !== 'ro-idle' || obj.type !== 'backup' || !obj.slots) return false;
   for (let i = 0; i < LEGACY_SLOTS; i++) {   // 舊版雲端可能有 11～15 格，照寫回再搬進空格
     const v = obj.slots[i];
-    if (v && typeof v === 'object') localStorage.setItem(getSlotKey(i), JSON.stringify(v));
+    if (v && typeof v === 'object') { localStorage.setItem(getSlotKey(i), JSON.stringify(v)); if (typeof noteSlotWrite === 'function') noteSlotWrite(i, v, 'cloudApply'); }
     else localStorage.removeItem(getSlotKey(i));
   }
   compactSlots();

@@ -109,8 +109,6 @@ const TOWN_NPC_SPRITE = {
   umbala: { kafra: '4_f_kafra7', weapon: '4_m_umsoldier', armor: '1_m_merchant', item: '4_m_umoldman', pet: '4_f_teleporter' },
   veins: { kafra: '4_f_kafra1', weapon: '4_m_rachman1', armor: '4_f_shabby', item: '4_m_desert', pet: '4_f_teleporter' },
 };
-// 沒有分區資料時的通用商店（道具、寵物一律用這兩家）
-const GENERIC_TOWN_SHOPS = ['weapon', 'item', 'armor', 'pet'];
 
 /* ---- 一般城鎮（T61 起）：只剩卡普拉（傳送、前往主城）＋職業公會 ----
    商店、精煉、附魔、副本全部搬到主城。 */

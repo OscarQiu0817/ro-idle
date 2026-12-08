@@ -5743,24 +5743,11 @@ function openTownNpc(id) {
   }
   scrollTabIntoView('tab-map');
 }
-/* 地圖分頁的城鎮區塊：分區城鎮列出各區 NPC（點了走過去），其他城鎮沿用原本的商店卡片 */
+/* 地圖分頁的城鎮區塊：分區城鎮列出各區 NPC（點了走過去），其他城鎮只顯示提示 */
 function townNpcPanelHtml() {
   const L = typeof townLayout === 'function' ? townLayout() : null;
-  if (!L) {
-    return `<div class="town-npcs">
-      <h4 class="town-npc-title">🏪 城鎮 NPC</h4>
-      <div class="town-npc-list">
-        ${GENERIC_TOWN_SHOPS.map(id => {
-          const shop = NPC_SHOPS[id];
-          return shop ? `<div class="town-npc-card" onclick="openNpcShop('${id}');">
-            <div class="town-npc-icon">${shop.icon}</div>
-            <div class="town-npc-name">${shop.name}</div>
-            <div class="town-npc-hint">${shop.getItems().length} 項商品</div>
-          </div>` : '';
-        }).join('')}
-      </div>
-    </div>`;
-  }
+  // 沒有分區配置的城鎮（村莊、室內）：商店都搬到主城了（T61），這裡只留提示（使用者 2026-12-08）
+  if (!L) return `<div class="town-npcs"><div class="empty-hint">🏪 商店、精煉、附魔都在冒險者主城，各大城的卡普拉可以免費「前往主城」。</div></div>`;
   const here = townDistrictHere();
   const icon = n => n.role === 'shop' ? ((NPC_SHOPS[n.shop] || {}).icon || '🏪')
     : n.role === 'kafra' ? '💁' : n.role === 'vendor' ? '🛒' : n.role === 'buyer' ? '💰' : n.role === 'refine' ? '🔨' : n.role === 'job' ? '🎓' : n.role === 'soon' ? '🔒' : n.role === 'gmt' ? '🏟️' : n.role === 'gvg' ? '🏰' : n.role === 'dojo' ? '🥋' : n.role === 'enchant' ? '💠' : n.role === 'peco' ? '🐤' : '🧑';
@@ -8857,7 +8844,7 @@ function renderInventoryTab() {
               onclick="toggleItemLock('${row.item}');renderInventoryTab();">${iLocked ? '🔒' : '🔓'}</button>
             ${iLocked ? '' : `<button class="btn-small ghost" onclick="sellItemInstance('${row.instanceId}');renderInventoryTab();renderTopBar();">賣出(${def.sell})</button>`}
             <button class="btn-small ghost" onclick="shareItemToChat('${row.item}','${row.instanceId}')">分享</button>
-            ${iCards.length ? `<button class="btn-small ghost danger" onclick="doDestroyInstance('${row.instanceId}')">拆卸取回卡片</button>` : ''}
+            ${iCards.length ? `<button class="btn-small ghost danger" onclick="doDestroyInstance('${row.instanceId}')">取出卡片（${(CARD_REMOVE_COST / 10000).toLocaleString()} 萬z）</button>` : ''}
             </span>
           </div>
         </div>`;
@@ -11753,7 +11740,7 @@ function renderAutoSellWindowInner() {
 }
 
 /* ---------------- 卡片系統 UI ---------------- */
-// 拔卡會毀掉裝備，所以確認訊息要把代價講清楚，不能只問「確定移除嗎」
+// 拆卡要花錢，確認訊息把費用講清楚
 function doRemoveCard(slotKey) {
   const cards = getEquippedCards(slotKey);
   if (!cards.length) return;
@@ -11762,7 +11749,8 @@ function doRemoveCard(slotKey) {
   const cardNames = cards.map(id => CARDS[id] ? CARDS[id].name : id).join('、');
   const msg = `要從「${equipName}」取出卡片嗎？\n\n`
     + `✅ 取回：${cardNames}\n`
-    + `❌ 損毀：${equipName}（含精煉度，無法復原）`;
+    + `💰 費用：${CARD_REMOVE_COST.toLocaleString()}z（持有 ${(state.gold || 0).toLocaleString()}z）\n`
+    + `🛡️ ${equipName} 保留（精煉、附魔都不變）`;
   if (confirm(msg)) {
     removeCard(slotKey);
     refreshEquipViews();
@@ -11770,15 +11758,16 @@ function doRemoveCard(slotKey) {
   }
 }
 
-// 背包裡那件個體裝備的拆卸，代價跟身上那件一樣：裝備銷毀換回卡片
+// 背包裡那件個體裝備的拆卡，費用跟身上那件一樣
 function doDestroyInstance(instanceId) {
   const inst = state.instances ? state.instances[instanceId] : null;
   if (!inst || !inst.cards || !inst.cards.length) return;
   const equipName = ITEMS[inst.item] ? getItemDisplayName(inst.item) : '裝備';
   const cardNames = inst.cards.map(id => CARDS[id] ? CARDS[id].name : id).join('、');
-  const msg = `要拆卸「${inst.refine > 0 ? '+' + inst.refine + ' ' : ''}${equipName}」取回卡片嗎？\n\n`
+  const msg = `要從「${inst.refine > 0 ? '+' + inst.refine + ' ' : ''}${equipName}」取出卡片嗎？\n\n`
     + `✅ 取回：${cardNames}\n`
-    + `❌ 損毀：${equipName}（含精煉度，無法復原）`;
+    + `💰 費用：${CARD_REMOVE_COST.toLocaleString()}z（持有 ${(state.gold || 0).toLocaleString()}z）\n`
+    + `🛡️ ${equipName} 保留（精煉、附魔都不變）`;
   if (confirm(msg)) {
     destroyInstanceForCards(instanceId);
     refreshEquipViews();
@@ -11835,7 +11824,7 @@ function cardSelectParts(slotKey) {
       </div>`;
     });
     html += '</div>';
-    html += `<div class="card-warn">⚠️ 取出卡片會讓 ${equipName} 損毀。要取出請回上一頁點「取出卡片」。</div>`;
+    html += `<div class="card-warn">💰 取出卡片要 ${CARD_REMOVE_COST.toLocaleString()}z，${equipName} 會保留。要取出請回上一頁點「取出卡片」。</div>`;
   }
 
   if (used.length >= maxSlots) {
@@ -11866,7 +11855,7 @@ function cardSelectParts(slotKey) {
    賣一個道具、點一級技能這類頻繁操作維持寫戰鬥訊息。精煉有自己的結果畫面，不包。 */
 const NOTICE_ACTIONS = {
   confirmJobChange: '🎊 轉職', confirmRebirth: '🔄 轉生', confirmStatReset: '🔁 重置素質',
-  huntClaim: '📜 討伐', huntClaimRepeat: '📜 討伐', doDestroyInstance: '🔨 拆卸卡片', insertCard: '🃏 插卡',
+  huntClaim: '📜 討伐', huntClaimRepeat: '📜 討伐', doDestroyInstance: '🃏 取出卡片', insertCard: '🃏 插卡',
   memoWarpPoint: '📌 記錄點', doEvolvePet: '🐾 寵物進化',
   synthesizeOreAll: '⚒️ 合成', runAutoSellNow: '💰 自動販賣', doSetPlagiarism: '📖 抄襲',
 };
