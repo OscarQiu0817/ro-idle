@@ -9569,8 +9569,12 @@ function readSaveSlot(slot) {
   try { return JSON.parse(localStorage.getItem(getSlotKey(slot)) || 'null'); }
   catch (e) { return null; }
 }
+/* 存檔時不寫的暫存欄位：_healTarget 是治癒術要補誰，存的是角色物件本身。
+   隊友補主角時它指回主角，主角的 allies 又含這位隊友，變成循環參照，整份存檔寫不進去（使用者 2026-12-09）。 */
+const SAVE_SKIP_KEYS = new Set(['_healTarget']);
+function saveJson(o) { return JSON.stringify(o, (k, v) => (SAVE_SKIP_KEYS.has(k) ? undefined : v)); }
 function writeSaveSlot(slot, raw) {
-  try { localStorage.setItem(getSlotKey(slot), JSON.stringify(raw)); noteSlotWrite(slot, raw, 'writeSaveSlot'); return true; }
+  try { localStorage.setItem(getSlotKey(slot), saveJson(raw)); noteSlotWrite(slot, raw, 'writeSaveSlot'); return true; }
   catch (e) { noteSaveFailure(e); return false; }
 }
 function partySlotList(raw) {
@@ -16679,7 +16683,7 @@ function saveGame() {
     /* 隊友快照跟主角**共用**同一個 state.monsters 陣列（withAlly 塞的），
        直接序列化會把整場怪重複存兩份，而且讀檔後會變成三份互不相干的場。 */
     (state.allies || []).forEach(a => { if (a) { a.monsters = null; a.monster = null; } });
-    localStorage.setItem(getSlotKey(currentSlot), JSON.stringify(state));
+    localStorage.setItem(getSlotKey(currentSlot), saveJson(state));
     noteSlotWrite(currentSlot, state, 'saveGame');
     lastSaveTs = gameNow();
   } catch (e) { noteSaveFailure(e); }
