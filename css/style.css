@@ -3135,3 +3135,9 @@ img#player-transform { transform: translateX(-50%); image-rendering: pixelated; 
 /* 箭矢飛行（ui.js playArrowShot，照原型）：原點在箭頭，往後拉一條 16px 淡金色線 */
 .bf-arrow { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 6; }
 .bf-arrow::before { content: ''; position: absolute; right: 0; top: -1px; width: 16px; height: 2px; background: #f3e2b0; border-radius: 1px; box-shadow: 0 0 1px #000; }
+/* 卡片效果條列 */
+.card-fx-list { display: flex; flex-direction: column; gap: 1px; }
+.card-fx-list > span { display: block; }
+/* 背包列只有一行，條列改成同一行排開，完整條列看 ⓘ */
+.inv-desc .card-fx-list, .inv-desc .card-fx-list > span { display: inline; }
+.inv-desc .card-fx-list > span + span { margin-left: 8px; }

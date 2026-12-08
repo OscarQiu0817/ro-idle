@@ -15273,7 +15273,7 @@ function allEquippedCards() {
 // 個體裝備的顯示字串：「+7 短劍 [3]（🃏波利卡片、瘋兔卡片）」
 function describeInstance(inst) {
   if (!inst) return '';
-  const name = getItemDisplayName(inst.item);
+  const name = getEquipNameWithCards(inst.item, inst.cards);
   const ref = inst.refine > 0 ? `+${inst.refine} ` : '';
   const cards = (inst.cards && inst.cards.length)
     ? `（🃏${inst.cards.map(id => CARDS[id] ? CARDS[id].name : id).join('、')}）` : '';
@@ -16184,6 +16184,24 @@ function isBlacksmithLine(jobId) { return jobLineHas(jobId, 'blacksmith'); }
 function getItemDisplayName(itemId) {
   const def = ITEMS[itemId];
   return def ? def.name : itemId;
+}
+/* 插卡後的裝備名稱（官方用戶端規則，使用者 2026-12-08）：
+   詞綴預設放名稱前面，CARD_AFFIX_POST 裡的放後面；同一張插多張加「兩倍／三倍／四倍」。
+   例：四倍 殘酷的 步兵長矛、棉襯杉 火星之。孔數 [N] 留在最後。 */
+const CARD_AFFIX_TIMES = { 2: '兩倍', 3: '三倍', 4: '四倍' };
+function getEquipNameWithCards(itemId, cards) {
+  const base = getItemDisplayName(itemId);
+  if (!cards || !cards.length || typeof CARD_AFFIX === 'undefined') return base;
+  const count = new Map();
+  cards.forEach(id => { if (id && CARD_AFFIX[id]) count.set(id, (count.get(id) || 0) + 1); });
+  if (!count.size) return base;
+  const pre = [], post = [];
+  count.forEach((n, id) => {
+    const word = (n > 1 ? (CARD_AFFIX_TIMES[n] || `${n}倍`) + ' ' : '') + CARD_AFFIX[id];
+    (CARD_AFFIX_POST.has(id) ? post : pre).push(word);
+  });
+  const m = /^(.*?)(\s*\[\d+\])?$/.exec(String(base));
+  return [...pre, m[1], ...post].join(' ') + (m[2] || '');
 }
 
 /* ---------------- 原料鍛造（鐵/鋼/屬性原石）---------------- */

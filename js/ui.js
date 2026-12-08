@@ -7493,7 +7493,7 @@ function renderCodexDetail(id) {
       </div>
     </div>
     ${illustration}
-    ${bonusBits.length ? `<div class="codex-detail-stats">${bonusBits.map(s => `<span>${s}</span>`).join('')}</div>` : ''}
+    ${bonusBits.length ? `<div class="codex-detail-stats">${card ? `<div class="tt-desc">${cardFxHtml(card)}</div>` : bonusBits.map(s => `<span>${s}</span>`).join('')}</div>` : ''}
     ${!card && statBits.length ? `<div class="codex-detail-stats">${statBits.map(s => `<span>${s}</span>`).join('')}</div>` : ''}
     ${(card && card.desc) || d.desc ? `<div class="codex-detail-desc">${(card && card.desc) || d.desc}</div>` : ''}
     ${unimpl}
@@ -7701,14 +7701,25 @@ function describeCardBonus(card) {
   return out;
 }
 
-/* 已插上的卡片。名字下面接跟背包同一套效果字：引擎吃到的加成，沒有就退回敘述。 */
+/* 卡片效果字：引擎吃到的加成，沒有就退回敘述。背包、裝備欄、插卡畫面共用（使用者 2026-12-08：插卡畫面原本印官方原文，跟背包對不上） */
+function cardFxLines(c) {
+  const bits = describeCardBonus(c);
+  if (!bits.length) return c.desc ? [c.desc] : [];
+  if (c.unimplemented && c.unimplemented.length) bits.push(`未實裝：${c.unimplemented.join(' ')}`);
+  return bits;
+}
+/* 條列：一個效果一行（使用者 2026-12-08：頓號串在一起難讀） */
+function cardFxHtml(c) {
+  const lines = cardFxLines(c);
+  if (lines.length < 2) return shopEsc(lines[0] || '');
+  return `<span class="card-fx-list">${lines.map(l => `<span>• ${shopEsc(l)}</span>`).join('')}</span>`;
+}
+/* 已插上的卡片。名字下面接跟背包同一套效果字 */
 function socketedCardsHtml(cardIds) {
   return (cardIds || []).map(id => {
     const c = CARDS[id];
     if (!c) return `<div class="socket-card"><div class="socket-card-name">🃏 ${id}</div></div>`;
-    const bits = describeCardBonus(c);
-    const un = bits.length && c.unimplemented && c.unimplemented.length ? `（未實裝：${c.unimplemented.join(' ')}）` : '';
-    const fx = bits.length ? bits.join('、') + un : (c.desc || '');
+    const fx = cardFxHtml(c);
     return `<div class="socket-card"><div class="socket-card-name">🃏 ${c.name}</div>${fx ? `<div class="socket-card-fx">${fx}</div>` : ''}</div>`;
   }).join('');
 }
@@ -7913,7 +7924,7 @@ function itemTooltipHtml(itemId, opts) {
   const item = ITEMS[itemId];
   if (!item) return '';
   const refLevel = opts.refine || 0;
-  let html = `<div class="tt-name">${shopEsc(getItemDisplayName(itemId))}${refLevel > 0 ? ` <span class="tt-refine">+${refLevel}</span>` : ''}</div>`;
+  let html = `<div class="tt-name">${shopEsc(getEquipNameWithCards(itemId, opts.cards))}${refLevel > 0 ? ` <span class="tt-refine">+${refLevel}</span>` : ''}</div>`;
   let type = item.type === 'costume' && typeof costumeSlotLabel === 'function' ? `服飾・${costumeSlotLabel(item.id)}（只換外觀）`
     : item.type === 'shadow' ? `影子裝備・${(SHADOW_SLOT_LABELS[item.shadowSlot] || '').replace('影子', '')}${item.reqLevel ? `・需求 Lv${item.reqLevel}` : ''}`
     : (ITEM_TYPE_LABELS[item.type] || '道具');
@@ -8006,9 +8017,7 @@ function showBagTooltip(event, itemId, instanceId) {
     compare: item.type === 'weapon' || item.type === 'armor' || item.type === 'shadow',
   };
   if (card) {
-    const bits = describeCardBonus(card);
-    const line = bits.length ? bits.join('、') : (card.desc || '');
-    opts.descHtml = `<div class="tt-desc">${shopEsc(line)}</div>`
+    opts.descHtml = `<div class="tt-desc">${cardFxHtml(card)}</div>`
       + `<div class="tt-meta">插槽：${shopEsc(cardSlotLabel(card))}</div>`;
   }
   tt.innerHTML = itemTooltipHtml(itemId, opts);
@@ -8296,8 +8305,8 @@ function paintEquipDoll() {
   canvas.style.width = Math.round(canvas.width * k) + 'px';
   canvas.style.height = Math.round(canvas.height * k) + 'px';
 }
-function equipWinLabel(itemId) {
-  return String(getItemDisplayName(itemId) || '')
+function equipWinLabel(itemId, cards) {
+  return String(getEquipNameWithCards(itemId, cards) || '')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
@@ -8356,7 +8365,7 @@ function buildEquipWinHtmlInner(tabsHtml) {
       slotCls: shadow ? 'two-hand-shadow' : '',
       attrs: `title="${p.name}" onmouseenter="showEquipTooltip(event,'${srcSlot}')" onmouseleave="hideEquipTooltip()" onclick="openEquipSlotPanel(event,'${srcSlot}')"`,
       icon: `<img src="${itemImgSrc(itemId)}" onerror="this.onerror=null;this.src='${placeholderImgSrc('armor')}'">${cards.length ? `<span class="equipwin-card">🃏</span>` : ''}`,
-      label: `${ref > 0 ? `+${ref} ` : ''}${equipWinLabel(itemId)}`,
+      label: `${ref > 0 ? `+${ref} ` : ''}${equipWinLabel(itemId, cards)}`,
     });
   };
   return equipWinFrame(tabsHtml || '', EQUIPWIN_COLS.L.map(k => row(k, 'L')), EQUIPWIN_COLS.R.map(k => row(k, 'R')), equipWinAmmoHtml());
@@ -8394,7 +8403,7 @@ function openShadowSlotPanel(event, slot) {
   equipSlotTipPinned = true;
   bagTipPinned = false;
   const inst = getEquipInstance(slot);
-  tt.innerHTML = itemTooltipHtml(id, { refine: inst ? inst.refine || 0 : 0 }) + `<div class="tt-actions">
+  tt.innerHTML = itemTooltipHtml(id, { refine: inst ? inst.refine || 0 : 0, cards: getEquippedCards(slot) }) + `<div class="tt-actions">
     <button type="button" class="btn-small" onclick="closeEquipSlotPanel();unequipItem('${slot}');renderEquipTab();renderTopBar()">卸下</button></div>`;
   const slotEl = event && event.target && event.target.closest ? event.target.closest('.rowin-row') : null;
   placeEquipTooltip(tt, slotEl || (event && event.currentTarget));
@@ -8459,7 +8468,7 @@ function equipSlotActionsHtml(slotKey) {
 function sharedItemLabel(it) {
   if (!it || !ITEMS[it.item]) return '［未知道具］';
   const cards = (it.cards || []).length;
-  return `［${it.refine > 0 ? '+' + it.refine + ' ' : ''}${getItemDisplayName(it.item)}${cards ? ` ◆${cards}` : ''}］`;
+  return `［${it.refine > 0 ? '+' + it.refine + ' ' : ''}${getEquipNameWithCards(it.item, it.cards)}${cards ? ` ◆${cards}` : ''}］`;
 }
 function showSharedItem(it, anchor) {
   const tt = document.getElementById('ro-equip-tooltip');
@@ -8699,7 +8708,7 @@ function renderEquipTab() {
       return `<div class="equip-pick-row" onclick="${action};renderEquipTab();renderTopBar();">
         <img src="${itemImgSrc(r.item)}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(d))}'">
         <div class="equip-pick-info">
-          <div class="equip-pick-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="event.stopPropagation();showBagInfo(event,'${r.item}','${r.instanceId || ''}')">ⓘ</button>${refine > 0 ? `<span class="slot-refine">+${refine}</span> ` : ''}${getItemDisplayName(r.item)}</div>
+          <div class="equip-pick-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="event.stopPropagation();showBagInfo(event,'${r.item}','${r.instanceId || ''}')">ⓘ</button>${refine > 0 ? `<span class="slot-refine">+${refine}</span> ` : ''}${shopEsc(getEquipNameWithCards(r.item, r.instanceId && state.instances && state.instances[r.instanceId] ? state.instances[r.instanceId].cards : null))}</div>
           <div class="equip-pick-stats">${bits.join('　')}</div>
           ${cards.length ? `<div class="equip-pick-cards">${socketedCardsHtml(cards)}</div>` : ''}
           ${renderCompareBadge(r.item, refine, r.instanceId, true)}
@@ -8805,7 +8814,8 @@ function renderInventoryTab() {
 
     const items = rows.map(row => {
       const def = ITEMS[row.item];
-      const displayName = getItemDisplayName(row.item);
+      const rowInst = row.instanceId && state.instances ? state.instances[row.instanceId] : null;
+      const displayName = rowInst ? getEquipNameWithCards(row.item, rowInst.cards) : getItemDisplayName(row.item);
       const isCard = !!CARDS[row.item];
       // 消耗品要真的有效果才給「使用」鈕——沒有效果的按下去只會得到一句警告
       const usableConsumable = def.type === 'consumable' &&
@@ -8852,12 +8862,7 @@ function renderInventoryTab() {
 
       // 卡片優先列出引擎真的吃到的加成；沒有可實裝加成時退回卡片自己的敘述，
       // 而不是 ITEMS 的敘述——後者尾巴帶著「系列: 卡片 装备: 武器 重量: 1」這類匯入殘留
-      let cardBonus = '';
-      if (isCard) {
-        const cd = CARDS[row.item];
-        const bits = describeCardBonus(cd);
-        cardBonus = bits.length ? bits.join('、') : (cd.desc || '');
-      }
+      const cardBonus = isCard ? cardFxHtml(CARDS[row.item]) : '';
       const locked = isItemLocked(row.item);
       // 只有能穿的裝備才做比較，素材消耗品沒有比較的意義
       const compareHtml = (def.type === 'weapon' || def.type === 'armor') ? renderCompareBadge(row.item) : '';
@@ -8866,7 +8871,7 @@ function renderInventoryTab() {
           <div class="inv-icon"><img src="${itemImgSrc(row.item)}" alt="${displayName}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(def))}'"></div>
           <div class="inv-info">
             <div class="inv-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showBagInfo(event,'${row.item}')">ⓘ</button>${locked ? '<span class="inv-lock-tag">🔒</span> ' : ''}${displayName} x${row.qty}${elemTag}</div>
-            <div class="inv-desc">${shopEsc(cardBonus || def.desc || '')}</div>
+            <div class="inv-desc">${cardBonus || shopEsc(def.desc || '')}</div>
             ${isCard ? `<div class="inv-cardslot">插槽：${cardSlotLabel(CARDS[row.item])}</div>` : ''}
             ${compareHtml}
           </div>
@@ -10611,7 +10616,7 @@ function renderRefineWin() {
   // 可切換的裝備
   const chips = EQUIP_SLOTS_ALL.filter(k => getEquipBaseItemId(k)).map(k => {
     const iid = getEquipBaseItemId(k), lv = getRefinementLevel(k);
-    return `<button class="btn-chip${k === slotKey ? ' active' : ''}" ${ph === 'proc' ? 'disabled' : ''} onclick="showRefinePanel('${k}')">${lv ? '+' + lv + ' ' : ''}${ITEMS[iid].name}</button>`;
+    return `<button class="btn-chip${k === slotKey ? ' active' : ''}" ${ph === 'proc' ? 'disabled' : ''} onclick="showRefinePanel('${k}')">${lv ? '+' + lv + ' ' : ''}${shopEsc(getEquipNameWithCards(iid, getEquippedCards(k)))}</button>`;
   }).join('');
 
   let hint = '';
@@ -10627,7 +10632,7 @@ function renderRefineWin() {
       <div class="rf-stage-wrap" style="width:${RF_W * s}px;height:${RF_H * s}px">
         <div class="rf-stage" style="transform:scale(${s})">
           <div id="rf-bg" class="rf-bg"></div>
-          <div class="rf-name">${ctx.level > 0 ? '+' + ctx.level + ' ' : ''}${getItemDisplayName(ctx.itemId)}</div>
+          <div class="rf-name">${ctx.level > 0 ? '+' + ctx.level + ' ' : ''}${shopEsc(getEquipNameWithCards(ctx.itemId, getEquippedCards(slotKey)))}</div>
           ${overlay}${btns}
         </div>
       </div>
@@ -11467,7 +11472,7 @@ function renderWarehouseInner() {
             : `whWithdrawInstance('${r.instanceId}')`;
           return `<div class="wh-row" onclick="${action}">
             <img src="${itemImgSrc(r.item)}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(d))}'">
-            <span class="wh-row-name">${locked ? '🔒 ' : ''}${refine > 0 ? `+${refine} ` : ''}${getItemDisplayName(r.item)}${cards.length ? `　🃏${cards.length}` : ''}</span>
+            <span class="wh-row-name">${locked ? '🔒 ' : ''}${refine > 0 ? `+${refine} ` : ''}${shopEsc(getEquipNameWithCards(r.item, cards))}${cards.length ? `　🃏${cards.length}` : ''}</span>
             <span class="wh-row-qty">×1</span>
             <button type="button" class="btn-small ghost wh-row-all" onclick="event.stopPropagation();${action}">全部</button>
           </div>`;
@@ -11745,7 +11750,7 @@ function doRemoveCard(slotKey) {
   const cards = getEquippedCards(slotKey);
   if (!cards.length) return;
   const equipId = getEquipBaseItemId(slotKey);
-  const equipName = equipId && ITEMS[equipId] ? getItemDisplayName(equipId) : '裝備';
+  const equipName = equipId && ITEMS[equipId] ? getEquipNameWithCards(equipId, cards) : '裝備';
   const cardNames = cards.map(id => CARDS[id] ? CARDS[id].name : id).join('、');
   const msg = `要從「${equipName}」取出卡片嗎？\n\n`
     + `✅ 取回：${cardNames}\n`
@@ -11762,7 +11767,7 @@ function doRemoveCard(slotKey) {
 function doDestroyInstance(instanceId) {
   const inst = state.instances ? state.instances[instanceId] : null;
   if (!inst || !inst.cards || !inst.cards.length) return;
-  const equipName = ITEMS[inst.item] ? getItemDisplayName(inst.item) : '裝備';
+  const equipName = ITEMS[inst.item] ? getEquipNameWithCards(inst.item, inst.cards) : '裝備';
   const cardNames = inst.cards.map(id => CARDS[id] ? CARDS[id].name : id).join('、');
   const msg = `要從「${inst.refine > 0 ? '+' + inst.refine + ' ' : ''}${equipName}」取出卡片嗎？\n\n`
     + `✅ 取回：${cardNames}\n`
@@ -11794,9 +11799,9 @@ function closeCardSelect() {
 }
 function cardSelectParts(slotKey) {
   const equipId = getEquipBaseItemId(slotKey);
-  const equipName = equipId && ITEMS[equipId] ? getItemDisplayName(equipId) : '（無裝備）';
   const maxSlots = getEquipCardSlots(slotKey);
   const used = getEquippedCards(slotKey);
+  const equipName = equipId && ITEMS[equipId] ? getEquipNameWithCards(equipId, used) : '（無裝備）';
 
   // 只列出這個部位真的插得進去的卡片
   const availableCards = state.inventory
@@ -11818,7 +11823,7 @@ function cardSelectParts(slotKey) {
           <img class="card-icon-img" src="${itemImgSrc(id)}" alt="" onerror="this.onerror=null;this.src='${placeholderImgSrc('item')}'">
           <div class="card-details">
             <span class="card-name">${c.name}</span>
-            <span class="card-desc">${c.desc}</span>
+            <span class="card-desc">${cardFxHtml(c)}</span>
           </div>
         </div>
       </div>`;
@@ -11839,7 +11844,7 @@ function cardSelectParts(slotKey) {
           <img class="card-icon-img" src="${itemImgSrc(c.cardId)}" alt="" onerror="this.onerror=null;this.src='${placeholderImgSrc('item')}'">
           <div class="card-details">
             <span class="card-name">${c.card.name} x${c.qty}</span>
-            <span class="card-desc">${c.card.desc}</span>
+            <span class="card-desc">${cardFxHtml(c.card)}</span>
           </div>
         </div>
         <button class="btn-small" onclick="insertCard('${slotKey}','${c.cardId}');showCardSelect('${slotKey}');">插卡</button>
