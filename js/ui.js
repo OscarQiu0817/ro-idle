@@ -10170,18 +10170,46 @@ function formatDuration(ms) {
   return `${m} 分鐘`;
 }
 
+/* 離線掉落改成重點條列（使用者 2026-12-10：一大串道具根本不會看）。
+   卡片全列；裝備列前幾件；其他只寫幾種、幾個，加上最值錢的三樣。完整清單收在「全部掉落」裡，要看再點開。 */
+const OFFLINE_SPOIL_EQUIP_SHOW = 5;
+function offlineSpoilsHtml(items, more) {
+  const spoils = sortSpoilsByValue(items).filter(r => ITEMS[r.item]);
+  if (!spoils.length) return '<div class="offline-item-empty">（沒有掉落物）</div>';
+  const nm = r => `${shopEsc(ITEMS[r.item].name)}${r.qty > 1 ? ' ×' + r.qty : ''}`;
+  const cards = spoils.filter(r => spoilsRank(r.item) === 0);
+  const equips = spoils.filter(r => spoilsRank(r.item) === 1);
+  const rest = spoils.filter(r => spoilsRank(r.item) >= 2);
+  const lines = [];
+  if (cards.length) lines.push(`<li class="spoil-card">🃏 卡片：${cards.map(nm).join('、')}</li>`);
+  if (equips.length) {
+    const left = equips.length - OFFLINE_SPOIL_EQUIP_SHOW;
+    lines.push(`<li>⚔️ 裝備：${equips.slice(0, OFFLINE_SPOIL_EQUIP_SHOW).map(nm).join('、')}${left > 0 ? `　等 ${equips.length} 種` : ''}</li>`);
+  }
+  if (rest.length || more) {
+    const qty = rest.reduce((t, r) => t + (r.qty || 0), 0);
+    const top = rest.slice(0, 3).map(nm).join('、');
+    lines.push(`<li>📦 其他道具 ${rest.length + (more || 0)} 種${qty ? `、共 ${qty.toLocaleString()} 個` : ''}${top ? `（最值錢：${top}）` : ''}</li>`);
+  }
+  const all = spoils.map(r => `<span class="offline-item">${ITEMS[r.item].icon} ${shopEsc(ITEMS[r.item].name)} x${r.qty}</span>`).join('')
+    + (more ? `<span class="offline-item">…還有 ${more} 種</span>` : '');
+  return `<ul class="offline-spoils">${lines.join('')}</ul>
+    <details class="offline-spoils-all"><summary>全部掉落（${spoils.length + (more || 0)} 種）</summary><div class="offline-items">${all}</div></details>`;
+}
+// 離線期間被搶走的城（js/gvg.js 記在 off.castleLost）
+function offlineCastleLostHtml(list, cls) {
+  return (list || []).map(x => `<p class="${cls} yield-warn">🏰 ${shopEsc(x.castle)}被 ${shopEsc(x.by)}搶走了（${formatStamp(x.at)}）。到主城找攻城戰管理員可以再打回來。</p>`).join('');
+}
 function showOfflineModal(off) {
   if (off.safeTown) {
     document.getElementById('offline-modal-body').innerHTML = `
-      <p class="offline-duration">離開了 <strong>${formatDuration(off.elapsedMs)}</strong>。你的角色待在城鎮裡安穩地休息，沒有遭遇戰鬥，也沒有任何收穫——想練功記得前往原野喔！</p>`;
+      <p class="offline-duration">離開了 <strong>${formatDuration(off.elapsedMs)}</strong>。你的角色待在城鎮裡安穩地休息，沒有遭遇戰鬥，也沒有任何收穫——想練功記得前往原野喔！</p>
+      ${offlineCastleLostHtml(off.castleLost, 'offline-duration')}`;
     document.getElementById('offline-modal').classList.remove('hidden');
     return;
   }
   // 貴重的排前面（#135）：掛一整晚有上百種掉落，卡片不該被藥草擠到最下面
-  const spoils = sortSpoilsByValue(off.itemsGained);
-  const itemsHtml = spoils.length
-    ? spoils.map(r => `<span class="offline-item">${ITEMS[r.item].icon} ${ITEMS[r.item].name} x${r.qty}</span>`).join('')
-    : '<span class="offline-item-empty">（沒有掉落物）</span>';
+  const itemsHtml = offlineSpoilsHtml(off.itemsGained);
 
   const levelUpHtml = (off.baseLevelUps > 0 || off.jobLevelUps > 0)
     ? `<div class="offline-levelup">🎉 基礎等級 +${off.baseLevelUps}　職業等級 +${off.jobLevelUps}</div>`
@@ -10208,6 +10236,7 @@ function showOfflineModal(off) {
 
   document.getElementById('offline-modal-body').innerHTML = `
     <p class="offline-duration">離開了 <strong>${formatDuration(off.elapsedMs)}</strong>，你的角色在原地持續戰鬥了 ${off.kills} 場戰鬥：</p>
+    ${offlineCastleLostHtml(off.castleLost, 'offline-duration')}
     ${rateHtml}
     ${downHtml}
     ${potionHtml}
@@ -10220,7 +10249,7 @@ function showOfflineModal(off) {
       <div>職業經驗 +${off.jobExpGained}</div>
       <div>鋅幣 +${off.goldGained}</div>
     </div>
-    <div class="offline-items">${itemsHtml}</div>`;
+    <div class="offline-spoils-box">${itemsHtml}</div>`;
   document.getElementById('offline-modal').classList.remove('hidden');
 }
 
@@ -10264,6 +10293,8 @@ function deliverOfflineResult(off) {
      太短的（快速切一下分頁）不記也不彈：不然頻繁切換的人三筆紀錄全是
      「離開 0 分鐘」，那顆按鈕就變成裝飾品，剛好跟使用者要的相反。 */
   if (off.elapsedMs < OFFLINE_MIN_MS && !off.expPrepaid) { saveGame(); return; }
+  // 攻城反攻先補算到現在，離線期間被搶走的城才寫得進這次收益（使用者 2026-12-10）
+  if (typeof gvgTakeOfflineLosses === 'function') { const lost = gvgTakeOfflineLosses(); if (lost.length) off.castleLost = lost; }
   pushOfflineLog(off);
   /* 不到 3 分鐘只記紀錄、收益照給，不彈窗（使用者 2026-11-05：切出去一下就跳太冗）；倒地停止的照跳 */
   if (off.elapsedMs < OFFLINE_MODAL_MIN_MS && !off.downed) _idleReportUnseen = true;
@@ -10316,18 +10347,16 @@ function renderIdleReport() {
     return;
   }
   el.innerHTML = list.map(r => {
+    const lost = offlineCastleLostHtml(r.castleLost, 'idle-rec-lv');
     if (r.safeTown) {
       return `<div class="idle-rec">
         <div class="idle-rec-when">${formatStamp(r.at)}</div>
         <div class="idle-rec-head">離開 ${formatDuration(r.elapsedMs)}　🏘️ 待在安全區</div>
+        ${lost}
         <div class="idle-rec-grid"><div>沒有戰鬥收穫</div></div>
       </div>`;
     }
-    const items = (r.itemsGained || []).length
-      ? (r.itemsGained || []).map(x => ITEMS[x.item]
-          ? `<span class="offline-item">${ITEMS[x.item].icon} ${ITEMS[x.item].name} x${x.qty}</span>` : '').join('')
-        + (r.itemsMore ? `<span class="offline-item">…還有 ${r.itemsMore} 種</span>` : '')
-      : '<span class="offline-item-empty">（沒有掉落物）</span>';
+    const items = offlineSpoilsHtml(r.itemsGained, r.itemsMore);
     const prepaid = (r.expPrepaid && ((r.expPrepaid.base || 0) > 0 || (r.expPrepaid.job || 0) > 0))
       ? `<div class="idle-rec-lv">隊友回到地圖時已先結算經驗 ${(r.expPrepaid.base || 0).toLocaleString()}、職業 ${(r.expPrepaid.job || 0).toLocaleString()}</div>`
       : '';
@@ -10345,6 +10374,7 @@ function renderIdleReport() {
         <div>經驗 +${(r.expGained || 0).toLocaleString()}</div>
         <div>職業 +${(r.jobExpGained || 0).toLocaleString()}</div>
       </div>
+      ${lost}
       ${boss}
       ${prepaid}
       ${lv}

@@ -17707,6 +17707,7 @@ function pushOfflineLog(off) {
     itemsGained: spoils.slice(0, OFFLINE_LOG_ITEMS_MAX),
     itemsMore: Math.max(0, spoils.length - OFFLINE_LOG_ITEMS_MAX),
     expPrepaid: off.expPrepaid || null,
+    castleLost: off.castleLost || null,
   });
   state.offlineLog.length = Math.min(state.offlineLog.length, OFFLINE_LOG_MAX);
 }

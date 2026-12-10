@@ -198,13 +198,17 @@ function gvgBuildNpcActor(job, level, refine, r) {
       st.equip[slot] = iid;
     });
     gvgApplyPvpGear(st, job, refine);   // 對人配裝蓋在商店裝上（穿不上的格子留商店裝）
-    // 自動戰鬥：攻擊技挑後面職業、等級要求高的 4 招；輔助全勾
+    /* 自動戰鬥：攻擊技照 GVG_NPC_SKILLS 挑（武器不合的拿掉）；沒列的職業挑後面職業的 4 招。
+       輔助技全勾，但 GVG_NPC_SUPPORT_SKIP 那些不勾（躲起來、急救這類只會拖慢出手） */
     const atk = [], sup = {};
+    const usable = id => SKILLS[id] && st.learnedSkills[id] && weaponReqMet(SKILLS[id].requiresWeapon) && equipReqMet(SKILLS[id].requiresEquip);
+    const pick = GVG_NPC_SKILLS[job];
+    if (pick) pick.filter(usable).slice(0, AUTO_SKILL_SLOTS).forEach(id => atk.push(id));
     chain.slice().reverse().forEach(j => ((JOB_TREE[j] || {}).skills || []).forEach(s => {
       const sk = SKILLS[s.id];
       if (!sk || !st.learnedSkills[s.id]) return;
-      if (isAttackSkill(sk) && atk.length < AUTO_SKILL_SLOTS && !atk.includes(s.id)) atk.push(s.id);
-      else if (isAutoSupportSkill(sk) && sk.type !== 'resurrection') sup[s.id] = true;
+      if (isAttackSkill(sk)) { if (!pick && atk.length < AUTO_SKILL_SLOTS && !atk.includes(s.id) && usable(s.id)) atk.push(s.id); }
+      else if (isAutoSupportSkill(sk) && sk.type !== 'resurrection' && !GVG_NPC_SUPPORT_SKIP.includes(s.id)) sup[s.id] = true;
     }));
     st.autoSkill = true; st.autoAttack = true;
     st.autoSkillConfig = { slots: Array.from({ length: AUTO_SKILL_SLOTS }, (_, i) => Object.assign(emptyAutoSkillSlot(), { skillId: atk[i] || null, spThreshold: 0 })) };
@@ -216,6 +220,54 @@ function gvgBuildNpcActor(job, level, refine, r) {
     Object.entries(muted).forEach(([k, f]) => { globalThis[k] = f; });
     state = saved;
     if (typeof _allyActing !== 'undefined') _allyActing = sa;
+  }
+}
+/* 守城 NPC 的攻擊技（使用者 2026-12-10：守城方只會放聖光術、起死回生這類打人沒用的招，三打一不像三打一）。
+   照對人常用的招挑，排前面的先放；空陣列＝靠普攻（武僧、冠軍的連段是被動自動打，拳刃刺客雙持普攻）。 */
+const GVG_NPC_SKILLS = {
+  lordknight: ['lk_spiralpierce', 'kn_pierce', 'kn_bowlingbash', 'kn_brandishspear'],
+  knight: ['kn_pierce', 'kn_bowlingbash', 'kn_brandishspear', 'sm_bash'],
+  paladin: ['pa_shieldchain', 'cr_holycross', 'pa_pressure', 'sm_bash'],
+  crusader: ['cr_holycross', 'sm_bash'],
+  assassincross: ['as_sonicblow', 'asc_meteorassault'],   // 毒爪要躲著才能放，守城不躲，不列
+  assassin: ['as_sonicblow'],
+  champion: [], monk: [],
+  rogue: ['rg_backstap'],
+  whitesmith: ['mc_cartrevolution'], blacksmith: ['mc_cartrevolution'],
+  highwizard: ['wz_earthspike', 'mg_coldbolt', 'wz_jupitel', 'mg_firebolt'],
+  wizard: ['wz_earthspike', 'mg_coldbolt', 'wz_jupitel', 'mg_firebolt'],
+  professor: ['mg_coldbolt', 'mg_firebolt', 'mg_lightningbolt', 'mg_soulstrike'],
+  sage: ['mg_coldbolt', 'mg_firebolt', 'mg_lightningbolt', 'mg_soulstrike'],
+  sniper: ['sn_sharpshooting', 'ht_blitzbeat', 'ac_double'],
+  hunter: ['ht_blitzbeat', 'ac_double'],
+  highpriest: [], priest: [],   // 補師專心補血、上狀態（輔助技會補隊友、對敵人放減益）
+};
+const GVG_NPC_SUPPORT_SKIP = ['nv_firstaid', 'tf_hiding', 'as_cloaking', 'al_teleport', 'al_warp', 'pf_hpconversion', 'pf_memorize', 'sa_dispell'];
+/* 開打前先把自己身上的增益上好（守城方在自家城裡早就準備好了；以前開場前幾秒都在上狀態，還沒動手就被打倒） */
+function gvgPrebuffWorld(W) {
+  const SKIP = ['heal', 'resurrection', 'cure'];
+  const buffSelf = () => {
+    orderedSupportEntries().forEach(({ sk }) => {
+      if (!state.autoSupportSkills || !state.autoSupportSkills[sk.id] || SKIP.includes(sk.type)) return;
+      if (typeof skillNeedsMonster === 'function' && skillNeedsMonster(sk)) return;
+      if (!weaponReqMet(sk.requiresWeapon) || !equipReqMet(sk.requiresEquip)) return;
+      try { castSkill(sk.id, { free: true }); } catch (e) { /* 放不出來就算了 */ }
+    });
+    state.hp = state.maxHp; state.sp = state.maxSp;
+  };
+  const muted = {};
+  ACTOR_FX_MUTE.forEach(k => { if (typeof globalThis[k] === 'function') { muted[k] = globalThis[k]; globalThis[k] = () => {}; } });
+  const ss = _suppressSave; _suppressSave = true;
+  try {
+    withActorState(W, () => {
+      buffSelf();
+      (W.allies || []).forEach(a => withAlly(a, buffSelf));
+    });
+    // 後面的人放的隊伍增益會改前面的人血量上限，全部放完再補滿一次
+    [W].concat(W.allies || []).forEach(a => { a.hp = a.maxHp; a.sp = a.maxSp; });
+  } finally {
+    _suppressSave = ss;
+    Object.keys(muted).forEach(k => { globalThis[k] = muted[k]; });
   }
 }
 const _gvgSnapCache = {};
@@ -304,6 +356,11 @@ function gvgLogPush(text) {
 function gvgChangeOwner(castleId, owner, live) {
   const c = gvgLocal().castles[castleId];
   const d = gvgCastleDef(castleId);
+  // 自己的城在離線補算時被搶：記下來，上線的離線收益多一條（使用者 2026-12-10）
+  if (c.owner.kind === 'player' && owner.kind !== 'player' && !live) {
+    const L = gvgLocal();
+    (L.lostPending = L.lostPending || []).push({ at: c.nextRaidAt || gameNow(), castle: d.name, by: gvgGuildLabel(owner.guild) });
+  }
   c.owner = owner;
   c.era = (c.era || 0) + 1;
   c.since = gameNow();
@@ -375,6 +432,17 @@ function gvgRaidTick(now) {
     if (d.id !== busy && c.nextRaidAt <= now) c.nextRaidAt = now + GVG_RAID_MS * (0.5 + rng() * 0.5);
   });
   if (changed) saveGame();
+}
+
+/* 離線收益要用：先把反攻補算到現在，再取出期間被搶走的城（取完清掉） */
+function gvgTakeOfflineLosses() {
+  if (!state || (typeof _allyActing !== 'undefined' && _allyActing)) return [];
+  gvgRaidTick(gameNow());
+  state._gvgTickAt = gameNow();
+  const L = gvgLocal();
+  const out = L.lostPending || [];
+  delete L.lostPending;
+  return out;
 }
 
 /* ---------------- 每日結算 ---------------- */
@@ -453,6 +521,7 @@ function gvgEnter(castleId) {
     gvgExit('進城失敗。');
     return false;
   }
+  if (typeof _actorBattle !== 'undefined' && _actorBattle) gvgPrebuffWorld(_actorBattle.world);
   saveGame();
   return true;
 }
