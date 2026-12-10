@@ -6128,6 +6128,7 @@ function gameTick() {
     _pendingSwing = null;
     if (state.bossHunt) { /* 討伐首領中：完全停下（js/boss_fight.js） */ }
     else if (state.travel) tickTravel(moveDt);   // 趕路：沒有擋路的就往傳點走
+    else if (typeof tickTownFreeWalk === 'function' && tickTownFreeWalk(moveDt)) { /* 主城自己走（js/towns.js） */ }
     else if (state.townTarget && typeof tickTownWalk === 'function') tickTownWalk(moveDt);   // T27：城裡走向 NPC
     else if (typeof manualActive === 'function' && manualActive()) { /* 手操：不漫遊 */ }
     else tickRoam(moveDt, moveNow);         // 沒怪：漫遊找怪

@@ -424,6 +424,7 @@ function townDistrictHere() {
 function townEnter(mapId) {
   const L = townLayout(mapId);
   state.townTarget = null;
+  state._manualTo = null;
   if (!L) return;
   state.worldX = L.spawn[0];
   state.worldY = L.spawn[1];
@@ -439,6 +440,7 @@ function walkToTownNpc(id) {
   const n = townNpc(id);
   if (!n || !isInTown()) return false;
   if (state.travel) cancelTravel(true);
+  state._manualTo = null;   // 點了 NPC／區域：取消點地面的目的地
   if (Math.hypot(n.x - (state.worldX || 0), n.y + TOWN_NPC_FRONT - (state.worldY || 0)) <= 0.5) { townNpcArrive(n); return true; }
   state.townTarget = id;
   return true;
@@ -448,12 +450,56 @@ function walkToTownDistrict(did) {
   const d = L && L.districts.find(x => x.id === did);
   if (!d || !isInTown()) return false;
   if (state.travel) cancelTravel(true);
+  state._manualTo = null;   // 點了 NPC／區域：取消點地面的目的地
   state.townTarget = 'district:' + did;
   return true;
 }
 function townNpcArrive(n) {
   state.townTarget = null;
   if (typeof openTownNpc === 'function') openTownNpc(n.id);
+}
+/* 主城自由走路（使用者 2026-12-10）：WASD／方向鍵／點地面，自己走到各區，不用只靠按鈕。
+   範圍＝各區外框再往外 TOWN_WALK_MARGIN 格，走到邊就停。輸入跟手操同一組欄位（_manualDir／_manualTo）。 */
+const TOWN_WALK_MARGIN = 5;
+function townFreeWalkActive() {
+  return !!(state && isHubTown() && !state.travel && !(typeof _allyActing !== 'undefined' && _allyActing));
+}
+function townWalkBounds() {
+  const L = townLayout();
+  if (!L) return null;
+  const xs = L.districts.map(d => d.x), ys = L.districts.map(d => d.y);
+  return { x0: Math.min(...xs) - TOWN_WALK_MARGIN, x1: Math.max(...xs) + TOWN_WALK_MARGIN, y0: Math.min(...ys) - TOWN_WALK_MARGIN, y1: Math.max(...ys) + TOWN_WALK_MARGIN };
+}
+// 朝 ang 走 step 格，碰到邊界就沿著邊滑（橫、直分開夾住）。回傳實際走了多少
+function townMoveClamped(step, ang) {
+  const b = townWalkBounds();
+  const x = state.worldX || 0, y = state.worldY || 0;
+  let nx = x + step * Math.cos(ang), ny = y + step * Math.sin(ang);
+  if (b) { nx = Math.max(b.x0, Math.min(b.x1, nx)); ny = Math.max(b.y0, Math.min(b.y1, ny)); }
+  const dx = nx - x, dy = ny - y, d = Math.hypot(dx, dy);
+  if (d < 1e-6) return 0;
+  playerMoveBy(d, Math.atan2(dy, dx));
+  return d;
+}
+/* gameTick 城裡每拍：有方向或點了地面就自己走（取消正要去的 NPC）；回傳 true＝這拍有在走 */
+function tickTownFreeWalk(dt) {
+  if (!townFreeWalkActive() || playerImmobile() || state.casting) return false;
+  const step = dt / PLAYER_WALK_MS;
+  const dir = state._manualDir;
+  if (dir) {
+    state._manualTo = null; state.townTarget = null;
+    townMoveClamped(step, Math.atan2(dir.y, dir.x));
+    return true;
+  }
+  const to = state._manualTo;
+  if (!to) return false;
+  state.townTarget = null;
+  const d = Math.hypot(to.x, to.y);
+  const moved = d < 0.05 ? 0 : townMoveClamped(Math.min(d, step), Math.atan2(to.y, to.x));
+  if (moved < 1e-6) { state._manualTo = null; return false; }   // 到了，或卡在邊界
+  const ang = Math.atan2(to.y, to.x);
+  state._manualTo = { x: to.x - Math.cos(ang) * moved, y: to.y - Math.sin(ang) * moved };
+  return true;
 }
 /* gameTick 沒怪、沒趕路時呼叫：朝目標走，到了就開功能 */
 function tickTownWalk(dt) {

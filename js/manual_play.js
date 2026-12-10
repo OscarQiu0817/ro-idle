@@ -20,7 +20,8 @@ function setManualPlay(on) {
 }
 // 走位輸入（boss_fight.js 的打王手動操控也吃同一組欄位）
 function manualMoveActive() {
-  return manualActive() || (typeof bossManualActive === 'function' && bossManualActive());
+  return manualActive() || (typeof bossManualActive === 'function' && bossManualActive())
+    || (typeof townFreeWalkActive === 'function' && townFreeWalkActive());   // 主城自由走路
 }
 function manualTarget() {
   const id = state._manualTargetId;

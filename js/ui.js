@@ -12009,7 +12009,8 @@ function bossStanceRowsHtml() {
   // 點戰鬥畫面的地面：換算成世界座標（一格＝橫 BF_CELL_X%、直 BF_CELL_Y%，玩家在 bfPlayer）
   document.addEventListener('click', e => {
     const scene = e.target && e.target.closest && e.target.closest('#battle-scene');
-    if (!scene || e.target.closest('#bf-boss-hud, #manual-pad, .bf-manual-bar') || typeof manualMoveActive !== 'function' || !manualMoveActive()) return;
+    // 城裡點到 NPC、看板、攤位、導覽鈕照它們自己的功能，不當成點地面
+    if (!scene || e.target.closest('#bf-boss-hud, #manual-pad, .bf-manual-bar, .bf-npc, .bf-sign, .bf-vend-sign, #bf-town-nav') || typeof manualMoveActive !== 'function' || !manualMoveActive()) return;
     // 手操點到怪：改打那隻
     const slot = manualActive() && manualSlotAt(e.clientX, e.clientY);
     if (slot) { manualAttack(+slot.id.replace('monster-slot-', '')); return; }
