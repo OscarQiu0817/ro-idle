@@ -3158,3 +3158,6 @@ img#player-transform { transform: translateX(-50%); image-rendering: pixelated; 
 .offline-spoils-all .offline-items { margin: 6px 0 0; }
 .idle-rec-items { display: block; }
 .idle-rec-items .offline-spoils { font-size: 12px; margin-bottom: 4px; }
+/* 只打勾選的怪（使用者 2026-12-12） */
+.map-hunt-only { display: block; font-size: 12px; color: var(--ink-dim); margin: 4px 0 8px; cursor: pointer; }
+.map-hunt-only input { vertical-align: middle; margin-right: 4px; }

@@ -5904,7 +5904,7 @@ function playerCombatStep(moveDt) {
   if (typeof manualActive === 'function' && manualActive()) return manualCombatStep(moveDt);   // 手操（js/manual_play.js）
   ensureNearestTarget();
   const dodging = typeof bossDodging === 'function' && bossDodging(state);   // 打王閃避中：不放技能、不普攻、不追怪
-  if (state.autoSkill && !dodging) tryAutoCastSkill();
+  if (state.autoSkill && !dodging && !(huntFilterOn() && !hasFightTarget())) tryAutoCastSkill();   // 只打勾選的怪：場上只有不打的就不放
   if (hasFightTarget()) {
     // 使用攻擊間隔控制攻擊頻率（累積時間差模式）
     const now = gameNow();
@@ -6855,6 +6855,7 @@ function tickRoam(dt, now) {
   if (isInTown() || playerImmobile() || state.casting) return;
   const map = currentMap();
   if (map && map.arena) return;   // 競技場（道館、吉芬大賽）：關卡之間站著等，不漫遊（使用者 2026-11-18）
+  if (mobFieldSeek(dt)) return;   // 地圖族群：朝最近想打的怪走
   if (state.roamDir == null || now >= (state.roamTurnAt || 0)) {
     state.roamDir = rng() * Math.PI * 2 - Math.PI;
     state.roamTurnAt = now + ROAM_TURN_MS[0] + rng() * (ROAM_TURN_MS[1] - ROAM_TURN_MS[0]);
@@ -6893,7 +6894,8 @@ function isTravelThreat(mon) {
 function hasFightTarget() {
   const ms = state.monsters || [];
   if (travelForcedThrough()) return false;   // 回城、或這張圖已打滿 TRAVEL_FIGHT_MAX：不打，直接走（怪照樣會追著打）
-  return state.travel ? ms.some(isTravelThreat) : ms.length > 0;
+  if (state.travel) return ms.some(isTravelThreat);
+  return huntFilterOn() ? ms.some(m => m.hp > 0 && isHuntWanted(m)) : ms.length > 0;
 }
 function travelPortalPolar() {
   const t = state.travel;
@@ -7162,7 +7164,7 @@ function ensureNearestTarget() {
   const locked = cur.id === state._targetId;
   if (locked && Number.isFinite(cur.d) && cur.d <= partyEngageRange() + DIST_EPS) return;
   let best = null;
-  for (const m of ms) if (m.hp > 0 && Number.isFinite(m.d) && (!state.travel || isTravelThreat(m)) && (!best || m.d < best.d)) best = m;
+  for (const m of ms) if (m.hp > 0 && Number.isFinite(m.d) && (!state.travel || isTravelThreat(m)) && isHuntWanted(m) && (!best || m.d < best.d)) best = m;
   /* 優先目標（使用者 2026-11-05）：場上有勾選的怪就先打牠，即使比較遠——
      不然主動怪一直靠過來，被動怪永遠輪不到。趕路時不看（只打擋路的） */
   /* 事件怪（T66 節慶怪、求救任務的怪）也算優先目標：mon.eventPri */
@@ -7174,7 +7176,7 @@ function ensureNearestTarget() {
     if (pick) best = pick;
   }
   const curIsPri = isPri(cur);
-  if (best && best !== cur && !(locked && cur.hp > 0 && Number.isFinite(cur.d) && (cur.d - best.d < 1 || (curIsPri && !isPri(best))) && (!state.travel || isTravelThreat(cur)))) {
+  if (best && best !== cur && !(locked && cur.hp > 0 && Number.isFinite(cur.d) && isHuntWanted(cur) && (cur.d - best.d < 1 || (curIsPri && !isPri(best))) && (!state.travel || isTravelThreat(cur)))) {
     ms.splice(ms.indexOf(best), 1);
     ms.unshift(best);
     state.monster = best;
@@ -7298,6 +7300,184 @@ function tickMonsterMovement(dtMs, now) {
     mon.d = nd;
   }
 }
+/* ---------------- 地圖怪物族群（使用者 2026-12-12）----------------
+   比照正版：進圖時整張圖一次生好固定數量的怪（各種怪照地圖權重分配），只有走到附近才上場；
+   打死哪隻，那隻過 MOB_RESPAWN_MS 才在地圖上隨機位置重生。只挑某幾種打，那幾種附近就會變少，要走去找。
+   權重太低分不到一隻的稀有怪：每次重生有「權重比例」的機率換成牠。
+   首領：每次重生擲一次（機率是以前每批補怪的一半，以前一批平均 2 隻）。
+   state.mobField = { mapId, cx, cy, half, rare:[{id,weight}], rareW, W, mobs:[{ k, base, defId, x, y, alive, respawnAt }] }
+   上場的怪帶 fk（對應 mobs[].k）；位置每拍寫回 mobs（世界座標＝玩家世界座標＋d·(cos a, sin a)）。 */
+const MOB_FIELD_HALF = 30;        // 地圖範圍：進圖位置 ±30 格（60×60）
+const MOB_FIELD_POP = 30;         // 一張圖幾隻（模擬：騎士 Lv99 在波利原野每分鐘擊殺跟改之前差不多）
+const MOB_FIELD_START_NEAR = 3;   // 進圖時身邊先放幾隻，一進圖就有怪打
+const MOB_RESPAWN_MS = 8000;      // 打死後 8 秒重生；吃生怪加速（騎乘、卡片、歌、打寶模式）
+const MOB_ACTIVE_DIST = 12;       // 幾格內的怪上場
+const MOB_ACTIVE_CAP = 20;        // 場上最多幾隻（手操引怪也夠用）
+const MOB_RESPAWN_SAFE = 8;       // 重生不會生在玩家這幾格內
+const MOB_FIELD_BOSS_SCALE = 0.5;
+function mobFieldOn(map) {
+  return !!map && Array.isArray(map.monsters) && map.monsters.some(m => MONSTERS[m.id]) && !map.arena && !map.town;
+}
+function mobRespawnMs() {
+  return Math.round(MOB_RESPAWN_MS * spawnDelayMs(false) / SPAWN_BASE_MS.some);
+}
+function mobFieldPlace(F, e) {
+  const px = state.worldX || 0, py = state.worldY || 0;
+  for (let i = 0; i < 8; i++) {
+    e.x = F.cx + (rng() * 2 - 1) * F.half;
+    e.y = F.cy + (rng() * 2 - 1) * F.half;
+    if (Math.hypot(e.x - px, e.y - py) >= MOB_RESPAWN_SAFE) return;
+  }
+}
+function buildMobField(map) {
+  const list = map.monsters.filter(m => MONSTERS[m.id] && m.weight > 0);
+  const W = list.reduce((t, m) => t + m.weight, 0) || 1;
+  const mobs = [], rare = [];
+  list.forEach(m => {
+    const n = Math.round(MOB_FIELD_POP * m.weight / W);
+    if (n < 1) rare.push({ id: m.id, weight: m.weight });
+    for (let i = 0; i < n; i++) mobs.push({ base: m.id });
+  });
+  if (!mobs.length && list.length) mobs.push({ base: list.slice().sort((a, b) => b.weight - a.weight)[0].id });
+  const F = { mapId: map.id, cx: state.worldX || 0, cy: state.worldY || 0, half: MOB_FIELD_HALF, rare, rareW: rare.reduce((t, r) => t + r.weight, 0), W, mobs };
+  const near = new Set();
+  for (let i = 0; i < 20 && near.size < Math.min(MOB_FIELD_START_NEAR, mobs.length); i++) near.add(Math.floor(rng() * mobs.length));   // 有次數上限：測試把亂數固定時不會卡死
+  mobs.forEach((e, i) => {
+    e.k = i + 1; e.defId = e.base; e.alive = true; e.respawnAt = 0;
+    if (near.has(i)) {
+      const pos = rollMonsterPos();
+      e.x = (state.worldX || 0) + pos.d * Math.cos(pos.a);
+      e.y = (state.worldY || 0) + pos.d * Math.sin(pos.a);
+    } else mobFieldPlace(F, e);
+  });
+  state.mobField = F;
+  return F;
+}
+function mobFieldEntry(mon) {
+  const F = state.mobField;
+  if (!F || !mon || !mon.fk || mon.fkMap !== F.mapId) return null;
+  return F.mobs.find(e => e.k === mon.fk) || null;
+}
+// killMonster 開頭呼叫：排重生
+function mobFieldOnKill(mon) {
+  const e = mobFieldEntry(mon);
+  if (!e) return;
+  e.alive = false;
+  e.respawnAt = gameNow() + mobRespawnMs();
+}
+function mobFieldSpawnMon(F, e) {
+  const def = MONSTERS[e.defId];
+  if (!def) return null;
+  state.monsterIdCounter = (state.monsterIdCounter || 0) + 1;
+  const hp = Math.round(def.hp * farmMult('hp'));
+  const spot = rollMonsterSpot();
+  const dx = e.x - (state.worldX || 0), dy = e.y - (state.worldY || 0);
+  const m = { defId: e.defId, hp, maxHp: hp, id: state.monsterIdCounter, spawnedAt: gameNow(), farmMode: farmMode(), bx: spot.bx, by: spot.by, sx: spot.sx, sy: spot.sy,
+    d: Math.max(0.5, Math.hypot(dx, dy)), a: Math.atan2(dy, dx), fk: e.k, fkMap: F.mapId };
+  state.monsters.push(m);
+  applyDontForgetMe(m);
+  codexRecordSeen(e.defId);
+  return m;
+}
+// 重生時擲首領；中了就照以前的規則（討伐中結算，或直接生在身邊帶護衛）
+function mobFieldRollBoss(map) {
+  const bossAlive = state.monsters.some(m => m.hp > 0 && MONSTERS[m.defId] && MONSTERS[m.defId].isBoss);
+  if (bossAlive) return false;
+  const hit = activeBossLists(map.id).filter(l => rng() * 100 < l.pct * MOB_FIELD_BOSS_SCALE);
+  if (!hit.length) return false;
+  const l = hit[Math.floor(rng() * hit.length)];
+  const defId = l[Math.floor(rng() * l.length)];
+  if (typeof startBossHunt === 'function' && startBossHunt(defId)) return true;
+  const def = MONSTERS[defId];
+  if (!def) return false;
+  state.monsterIdCounter = (state.monsterIdCounter || 0) + 1;
+  const hp = Math.round(def.hp * farmMult('hp'));
+  const spot = rollMonsterSpot();
+  const m = { defId, hp, maxHp: hp, id: state.monsterIdCounter, spawnedAt: gameNow(), farmMode: farmMode(), bx: spot.bx, by: spot.by, sx: spot.sx, sy: spot.sy, d: spot.d, a: spot.a };
+  state.monsters.push(m);
+  applyDontForgetMe(m);
+  codexRecordSeen(defId);
+  logMsg(`⚠️ ${def.icon} ${def.name}（${def.isMvp ? 'MVP' : '迷你王'}）${def.isMvp ? '降臨了' : '出現了'}！`);
+  summonBossSlaves(def, m);
+  return true;
+}
+function tickMobField(map) {
+  let F = state.mobField;
+  if (!F || F.mapId !== map.id || !Array.isArray(F.mobs)) F = buildMobField(map);
+  const now = gameNow();
+  const wx = state.worldX || 0, wy = state.worldY || 0;
+  // 1. 場上的怪：位置寫回；不在場上了（走遠、被清場）就收回族群
+  const onField = {};
+  state.monsters.forEach(m => { if (m.fk && m.fkMap === F.mapId && m.hp > 0) onField[m.fk] = m; });
+  F.mobs.forEach(e => {
+    const m = onField[e.k];
+    if (m && Number.isFinite(m.d)) { e.x = wx + m.d * Math.cos(m.a || 0); e.y = wy + m.d * Math.sin(m.a || 0); }
+  });
+  // 2. 重生
+  for (const e of F.mobs) {
+    if (e.alive || now < e.respawnAt) continue;
+    e.alive = true;
+    e.defId = F.rareW > 0 && rng() * F.W < F.rareW ? pickWeightedMonster(F.rare) : e.base;
+    mobFieldPlace(F, e);
+    if (mobFieldRollBoss(map)) return;   // 進入討伐中：這拍先停
+  }
+  // 3. 附近的上場（近的先）
+  let room = MOB_ACTIVE_CAP - state.monsters.length;
+  if (room <= 0) return;
+  const cand = F.mobs.filter(e => e.alive && !onField[e.k]).map(e => ({ e, d: Math.hypot(e.x - wx, e.y - wy) }))
+    .filter(c => c.d <= MOB_ACTIVE_DIST).sort((a, b) => a.d - b.d);
+  for (const c of cand) {
+    if (room-- <= 0) break;
+    const m = mobFieldSpawnMon(F, c.e);
+    if (m && MONSTERS[m.defId] && MONSTERS[m.defId].isBoss) summonBossSlaves(MONSTERS[m.defId], m);
+  }
+}
+/* 只打勾選的怪（使用者 2026-12-12，自動與手操都能用）：state.huntOnly 開著、這張圖又有勾選的怪才生效。
+   主動怪、已經打過來的照樣反擊（isTravelThreat） */
+function huntFilterOn(map) {
+  const pri = state && state.huntOnly && state.priorityMonsters;
+  if (!pri) return false;
+  map = map || currentMap();
+  return !!map && (map.monsters || []).some(m => pri[m.id]);
+}
+function isHuntWanted(mon) {
+  if (!mon || !huntFilterOn()) return true;
+  return !!(state.priorityMonsters[mon.defId] || mon.eventPri || isTravelThreat(mon));
+}
+// 離線結算用：只打勾選的怪時，怪物池只算勾選的
+function huntPoolOf(map) {
+  const pool = (map && map.monsters) || [];
+  if (!huntFilterOn(map)) return pool;
+  const f = pool.filter(m => state.priorityMonsters[m.id]);
+  return f.length ? f : pool;
+}
+/* 附近沒得打：朝最近、活著、想打的那隻走過去（地圖族群模式）。都還在重生就走回地圖中間等。回傳 true＝這拍有在走 */
+function mobFieldSeek(dt) {
+  const F = state.mobField;
+  const map = currentMap();
+  if (!F || !map || F.mapId !== map.id) return false;
+  const wx = state.worldX || 0, wy = state.worldY || 0;
+  const filt = huntFilterOn(map);
+  const onField = {};
+  (state.monsters || []).forEach(m => { if (m.fk && m.hp > 0) onField[m.fk] = m; });
+  let best = null, bd = Infinity;
+  F.mobs.forEach(e => {
+    if (!e.alive || (filt && !state.priorityMonsters[e.defId])) return;
+    if (onField[e.k] && !filt) return;
+    const d = Math.hypot(e.x - wx, e.y - wy);
+    if (d < bd) { bd = d; best = e; }
+  });
+  let tx, ty;
+  if (best) { tx = best.x; ty = best.y; }
+  else if (Math.hypot(F.cx - wx, F.cy - wy) > 3) { tx = F.cx; ty = F.cy; }
+  else return false;
+  const d = Math.hypot(tx - wx, ty - wy);
+  if (d < 0.5) return false;
+  const ang = Math.atan2(ty - wy, tx - wx);
+  state.roamDir = ang;
+  playerMoveBy(Math.min(d, dt / PLAYER_WALK_MS), ang);
+  return true;
+}
 function spawnMonster() {
   if (state.bossChallenge || state.bossHunt || state.vDuel || state.gvg || state.dojo) return;   // 攻城中（js/gvg.js）、道館中（js/dojo.js）、挑戰首領中（只有王與小弟）、討伐中（停下來結算）、虛擬對手對戰中不生怪
   const map = currentMap();
@@ -7312,6 +7492,7 @@ function spawnMonster() {
   }
   if (!state.monsters) state.monsters = [];
   if (!state.encounterMode) state.encounterMode = 'melee';
+  if (mobFieldOn(map) && !state.travel) { tickMobField(map); state.monster = state.monsters[0] || null; return; }
   if (!state.lastSpawnTime) state.lastSpawnTime = gameNow();
 
   const maxMonsters = state.maxMonsters || MELEE_MAX_MONSTERS;
@@ -8979,6 +9160,7 @@ function killMonster(def, monObj) {
   if (monObj) {
     if (monObj._killed) return;
     monObj._killed = true;
+    mobFieldOnKill(monObj);   // 地圖族群：排重生
     // 挑戰首領（T51）：結算挑戰；重複挑戰不給獎勵，直接結束
     if (typeof bossChallengeKill === 'function' && bossChallengeKill(def, monObj)) return;
     noteTravelKill();
@@ -17109,7 +17291,7 @@ function computeOfflineProgress(minMs, opts) {
   }
 
   const map = currentMap();
-  const pool = map.monsters; // [{id, weight}]
+  const pool = huntPoolOf(map); // [{id, weight}]；只打勾選的怪時只算勾選的
 
   if (!pool.length) {
     // 城鎮安全區：沒有怪物可打，離線期間只是安穩休息，沒有戰鬥收穫

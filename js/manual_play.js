@@ -39,7 +39,8 @@ function manualFocus(m) {
 function manualPickTarget() {
   const cur = manualTarget();
   if (cur) return cur;
-  const m = pickGroundTarget();
+  // 只打勾選的怪：鎖最近、想打的（主動怪、打過來的也算）
+  const m = huntFilterOn() ? (state.monsters || []).filter(x => x.hp > 0 && Number.isFinite(x.d) && isHuntWanted(x)).sort((a, b) => a.d - b.d)[0] || null : pickGroundTarget();
   state._manualTargetId = m ? m.id : null;
   return m;
 }

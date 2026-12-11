@@ -4457,6 +4457,12 @@ function togglePriorityMonster(id) {
   saveGame();
   renderMapTab();
 }
+function setHuntOnly(on) {
+  state.huntOnly = !!on;
+  state._targetId = null;
+  saveGame();
+  renderMapTab();
+}
 function renderMapMonsterChips(mapObj) {
   const pri = state.priorityMonsters || {};
   const chips = [...mapObj.monsters].sort((a, b) => b.weight - a.weight).map(o => {
@@ -4475,7 +4481,8 @@ function renderMapMonsterChips(mapObj) {
   const bossRow = bosses
     ? `<div class="map-boss-preview"><span class="map-boss-preview-hint">這張圖的王（要勾選下方模式才會出現）</span>${bosses}</div>`
     : '';
-  const hint = `<div class="map-pri-hint">☆ 設為優先目標：場上有牠就先打，即使比較遠（主動怪靠過來時照樣會反擊）。</div>`;
+  const hint = `<div class="map-pri-hint">☆ 設為優先目標：場上有牠就先打，即使比較遠（主動怪靠過來時照樣會反擊）。</div>`
+    + `<label class="map-hunt-only"><input type="checkbox" ${state.huntOnly ? 'checked' : ''} onchange="setHuntOnly(this.checked)"> 只打 ★ 的怪：沒勾的被動怪不理，附近沒有就走去找（主動怪、打過來的照樣反擊；自動、手操都適用，離線也只算 ★ 的怪）</label>`;
   return chips + hint + bossRow;
 }
 function mapPetCatchLine(mapObj) {
