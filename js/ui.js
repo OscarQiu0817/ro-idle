@@ -628,7 +628,6 @@ function onTickUI() {
     refreshBossChallengeBox();
     updatePlayerSprite();   // 換武器要即時換騎乘圖；key 沒變時這個函式會直接 return
     updateTransformSprite();
-    applyFarmModeTheme();     // 打寶模式的介面染色（#111）
     syncForgeTabBtn();        // 轉職／學會鍛造技能後，分頁列上的「🔨 鍛造」要自己出現
     if (forgeIsOpen()) refreshForgeIfChanged();   // 掛機中材料與鋅幣會變，數字要跟著走
     renderAllySprites();
@@ -5829,48 +5828,6 @@ function setEncounterListOpen(v) {
   try { localStorage.setItem('roEncounterOpen', v ? '1' : '0'); } catch (_) {}
 }
 
-/* 打寶模式（#110）。放在自動戰鬥分頁而不是地圖分頁——它是全域的模式，
-   跟地圖無關（BOSS 模式綁在有 MVP 的圖，那個才該留在地圖頁）。
-
-   三顆按鈕互斥。沒到進階二轉的話整區還是畫出來，但按鈕鎖住並寫出理由——
-   直接不顯示的話玩家不會知道有這個東西，也不知道要怎麼開（#61 那個教訓）。 */
-function renderFarmModeSection() {
-  const cur = farmMode();
-  const ok = farmModeUnlocked();
-  const btn = (m, label) => `<button class="btn-small ${cur === m ? 'active' : ''}"
-    ${ok || m === FARM_MODE_OFF ? '' : 'disabled'}
-    onclick="doSetFarmMode(${m})">${label}</button>`;
-  const mult = FARM_MODE_MULT[cur];
-  return `<div class="ab-section">
-    <h4 class="ab-section-title">🔥 打寶模式</h4>
-    <div class="ab-mode-btns">
-      ${btn(FARM_MODE_OFF, '關閉')}
-      ${btn(FARM_MODE_NORMAL, '一般')}
-      ${btn(FARM_MODE_MAD, '瘋狂')}
-    </div>
-    ${ok ? '' : '<div class="ab-info-text">要轉到<b>進階二轉</b>才開得了——99 級之後的每一級都靠它。</div>'}
-    <div class="ab-info-text">${mult
-      ? `怪物 HP ×${mult.hp}、傷害 ×${mult.atk}、防禦 ×${mult.def}、命中 +${mult.hitFlat}（你的迴避率 −${mult.hitFlat}%）；
-         經驗與金錢 ×${mult.exp}、掉落率 ×${mult.drop}、補怪快 ${Math.round((1 - mult.spawn) * 100)}%。`
-      : '怪物維持原本強度。開啟後怪會變硬，但經驗與掉落大幅提高。'}</div>
-    <div class="ab-info-text dim">切換模式會清掉場上的怪重生（血量是生怪當下算的）。</div>
-  </div>`;
-}
-function doSetFarmMode(m) {
-  setFarmMode(m);
-  applyFarmModeTheme();
-  renderAutoBattleTab();
-  renderTopBar();
-}
-/* 介面染色（#111）。掛在 body 上覆寫 CSS 變數，所以整個畫面（面板、分頁、
-   浮動視窗）一起換色，不必逐一改樣式。也在每秒的 UI 心跳裡對一次——
-   讀檔、轉職被降階那類路徑不必各自記得呼叫。 */
-function applyFarmModeTheme() {
-  const m = typeof farmMode === 'function' ? farmMode() : 0;
-  document.body.classList.toggle('farm-normal', m === FARM_MODE_NORMAL);
-  document.body.classList.toggle('farm-mad', m === FARM_MODE_MAD);
-}
-
 /* ---------------- 自動戰鬥分頁 ---------------- */
 /* 自動戰鬥分頁的技能區塊（攻擊 4 格、阿修羅、輔助）。state 可能是隊友（renderAutoBattleTab 用 withAlly 包起來），
    處理函式一律寫到 abOwner() */
@@ -7335,37 +7292,14 @@ function formatKillTime(ms) {
   const r = s % 60;
   return r ? `${m} 分 ${r} 秒` : `${m} 分`;
 }
-/* 頭目的最佳擊殺速度（#137）。
-
-   這個數字不只是紀錄——**離線結算就是靠它決定打不打得動**（用的是最近一次，
-   顯示的是歷史最快）。所以要讓玩家看得到：沒打過就沒有離線收益，
-   畫面上不講的話那條規則等於是隱形的。
-
-   分三種模式各記一份：打寶把怪的血量拉到 ×3、瘋狂 ×5，同一隻頭目的耗時
-   差三到五倍。這裡給三個切換鈕，預設看**現在這個模式**——那才是離線會用到的那份。 */
-const BOSS_TIME_MODES = [
-  { m: 0, label: '普通' },
-  { m: 1, label: '打寶' },
-  { m: 2, label: '瘋狂' },
-];
-let codexBossMode = null;          // null = 跟著目前的打寶模式走
-function setCodexBossMode(m) { codexBossMode = m; renderCodexTab(); }
+/* 頭目擊殺耗時（#137）：離線結算靠這個數字決定打不打得動，所以要看得到 */
 function bossTimeHtml(id, def) {
   if (!def || !def.isBoss) return '';
-  const cur = codexBossMode == null
-    ? (typeof farmMode === 'function' ? farmMode() : 0) : codexBossMode;
-  const rec = (typeof bossKillRecord === 'function') ? bossKillRecord(id, cur) : null;
-  const tabs = BOSS_TIME_MODES.map(o => {
-    const has = (typeof bossKillRecord === 'function') && bossKillRecord(id, o.m);
-    return `<button class="codex-bt-mode ${o.m === cur ? 'active' : ''} ${has ? 'has' : ''}"
-      onclick="event.stopPropagation();setCodexBossMode(${o.m})"
-      title="${o.label}模式的擊殺紀錄${has ? '' : '（尚未擊敗）'}">${o.label}</button>`;
-  }).join('');
+  const rec = (typeof bossKillRecord === 'function') ? bossKillRecord(id) : null;
   const body = (!rec || !(rec.bestMs > 0))
-    ? `<span class="codex-bt-none" title="離線掛機只會遇到你在這個模式下實際擊敗過的頭目">尚未擊敗（此模式離線不會遇到）</span>`
+    ? `<span class="codex-bt-none" title="離線掛機只會遇到你實際擊敗過的頭目">尚未擊敗（離線不會遇到）</span>`
     : `最佳 <b>${formatKillTime(rec.bestMs)}</b>　最近 ${formatKillTime(rec.lastMs)}`;
-  return `<div class="codex-boss-time" title="最佳＝歷史最快；離線結算用的是「最近一次」，換裝變強後線上再打一隻就會更新">
-    <span class="codex-bt-modes">${tabs}</span>⏱️ ${body}</div>`;
+  return `<div class="codex-boss-time" title="最佳＝歷史最快；離線結算用的是「最近一次」，換裝變強後線上再打一隻就會更新">⏱️ ${body}</div>`;
 }
 
 

@@ -402,7 +402,6 @@ function createCharacter(name, statAlloc, gender, look) {
     encounterMode: 'melee', // 遇怪模式已移除（v2）：固定近戰（場上最多 5 隻、有補怪間隔）
     mvpMode: false,         // MVP 模式開關（#147 之後只管正牌 MVP）
     miniMode: false,        // 迷你王模式開關（#147）：跟 MVP 各自獨立勾選
-    farmMode: 0,            // 打寶模式（#110）：0 關／1 一般／2 瘋狂
     lastSpawnTime: 0,     // 上次生怪時間
     hp: 1, sp: 1, maxHp: 1, maxSp: 1,
     cooldowns: {},         // {skillId: msRemaining}
@@ -2879,9 +2878,7 @@ function monDebuffMdef(inst) {
   return 1;
 }
 function defOf(mon, scale, magic, inst) {
-  // 打寶模式（#110）：怪的物防與魔防一起變硬。這裡是防禦值的共用入口，乘一次全部吃到
-  const fm = farmMult('def');
-  const s = (scale === undefined ? 1 : scale) * (inst ? ailDefMult(inst) : 1) * fm;
+  const s = (scale === undefined ? 1 : scale) * (inst ? ailDefMult(inst) : 1);
   if (magic) {
     const ig = (state.cardMdefIgnorePct || 0) + (mon.isBoss ? (state.cardBossMdefIgnorePct || 0) : 0)
       + (mon.race ? getCardBonus('mdefIgnoreRace_' + mon.race) : 0)
@@ -2994,18 +2991,17 @@ function monsterBaseAtk(monDef, roll, mon) {
   const maxRoll = mon && monBuff(mon, 'maxRoll') > 0;
   const v = roll === 'mid' ? 1 : (maxRoll ? 1.2 : 0.8 + rng() * 0.4);
   const base = (monDef.atk || 0) * v + (monDef.mobStr || 0) + (monDef.level || 0);
-  // 打寶模式（#110）：這裡是「怪物傷害的唯一入口」，乘一次普攻與怪物技能就一起吃到
-  return base * farmMult('atk') * (1 + (mon ? monBuff(mon, 'atkPct') : 0) / 100) * monDebuffAtk(mon);
+  return base * (1 + (mon ? monBuff(mon, 'atkPct') : 0) / 100) * monDebuffAtk(mon);
 }
 
 /* 怪物魔攻（rAthena Renewal status_base_matk：INT＋等級＋Attack2×0.7~1.3，資料在 MOB_MOVE）。
-   怪物的魔法技能用這個，不再拿物攻 ×1.2 代替。打寶模式的傷害倍率一樣吃。 */
+   怪物的魔法技能用這個，不再拿物攻 ×1.2 代替。 */
 function monsterBaseMatk(monDef, mon) {
   const mv = (typeof MOB_MOVE !== 'undefined' && MOB_MOVE[monDef.id]) || {};
   const v = mon && monBuff(mon, 'maxRoll') > 0 ? 1.3 : 0.7 + rng() * 0.6;
   const base = (mv.int != null ? mv.int : (monDef.mobInt || 0)) + (monDef.level || 0) + (mv.matk || 0) * v;
   const up = mon && mon.matkUp && gameNow() < (mon.matkUpEnd || 0) ? 1 + mon.matkUp / 100 : 1;   // 精神撼動
-  return base * farmMult('atk') * up;
+  return base * up;
 }
 /* 怪物身上的物攻減益（#60 野蠻凶砍）。
 
@@ -3297,7 +3293,7 @@ function estimateMapYield(mapObj) {
 
      先前這裡寫成「上限 = 1/3 隻每秒」，等於假設緩衝永遠是空的，把擊殺數低估了一半以上。 */
   /* 走跟 spawnMonster() 同一支 spawnDelayMs()，不然估算會跟實際生怪速度對不上。
-     以前這裡只認騎乘術，卡片／合奏／手推車／打寶那四個加速來源全都沒算進去，
+     以前這裡只認騎乘術，卡片／合奏／手推車這些加速來源都沒算進去，
      裝了月夜貓卡的人看到的預估產出一直偏低。 */
   const refillSec = spawnDelayMs(false) / 1000;
   const emptyGapSec = spawnDelayMs(true) / 1000;
@@ -3395,8 +3391,6 @@ function fleeCapPct(count) {
 }
 function dodgeChancePctFromMonster(playerFlee, monDef, hitDebuff) {
   let threshold = monDef.fleeReq || monsterHitOf(monDef);
-  // 打寶模式讓怪更會打中（#110）：直接加在門檻上，迴避率就是等量減少（差值制 1 點 = 1%）
-  threshold += farmFlat('hitFlat');
   if (hitDebuff) threshold = Math.max(1, threshold - hitDebuff);
   return Math.min(fleeCapPct(), Math.max(5, Math.round(FLEE_CAP_BASE - (threshold - playerFlee))));
 }
@@ -6164,61 +6158,6 @@ const MELEE_SPAWN_BATCH_MAX = 3;
 const MVP_SPAWN_CHANCE_PCT = 5;
 const MINIBOSS_SPAWN_CHANCE_PCT = 10;
 
-/* ---------------- 打寶模式（#110）----------------
-
-   使用者 2026-08-16 指定，參考另一個放置遊戲的「席琳的世界」設計：
-   一個可切換的開關，開了之後**全場的怪一起變強、產出也一起變高**，
-   分「一般／瘋狂」兩檔，互斥。
-
-   這是 99 級之後**唯一**的成長管道——基礎經驗曲線就是照
-   「一般檔（經驗 ×5）三個月走完 100→200」配的（見 data.js 的 expToNextBaseLevel）。
-   不開的話同一段要 15 個月，瘋狂檔 1.5 個月。
-
-   倍率取自參考來源的一般／瘋狂兩檔，`hit` 那格是加在「命中門檻」上的比例
-   （本作的命中/迴避是差值制，不是把怪的 HIT 直接乘上去，見 dodgeChancePctFromMonster）。 */
-const FARM_MODE_OFF = 0, FARM_MODE_NORMAL = 1, FARM_MODE_MAD = 2;
-/* `hitFlat` 是加在**命中門檻**上的點數，不是倍率（使用者 2026-08-16 改的）。
-   本作的命中／迴避是差值制，1 點就是 1%——原本照參考來源寫成 ×1.5，
-   對 Lv160 的怪等於門檻 317 → 438，玩家的迴避率會從 95% 直接掉到 5%，
-   是斷崖不是斜坡。改成固定 +40／+80，迴避率就是穩穩地少 40%／80%。 */
-const FARM_MODE_MULT = {
-  [FARM_MODE_NORMAL]: { hp: 3, atk: 2, def: 1.5, hitFlat: 40, exp: 5, gold: 5, drop: 3, spawn: 0.8 },
-  [FARM_MODE_MAD]:    { hp: 5, atk: 3, def: 1.75, hitFlat: 80, exp: 10, gold: 10, drop: 5, spawn: 0.8 },
-};
-const FARM_MODE_NAMES = { [FARM_MODE_NORMAL]: '打寶模式', [FARM_MODE_MAD]: '瘋狂打寶' };
-// 進階二轉才開得了——99 之後才用得到，也才扛得住 HP×3 的怪
-const FARM_MODE_JOB_TIER = 2.5;
-function farmMode() { return (state && state.farmMode) || FARM_MODE_OFF; }
-function farmMult(key) {
-  const m = FARM_MODE_MULT[farmMode()];
-  return m ? (m[key] != null ? m[key] : 1) : 1;
-}
-// 加法型的那幾格（目前只有命中）：沒開打寶時是 0，不是 1
-function farmFlat(key) {
-  const m = FARM_MODE_MULT[farmMode()];
-  return m ? (m[key] || 0) : 0;
-}
-function farmModeUnlocked(jobId) {
-  const jd = JOB_TREE[jobId || (state && state.jobId)];
-  return !!(jd && jd.tier >= FARM_MODE_JOB_TIER);
-}
-function setFarmMode(mode) {
-  const m = Number(mode) || FARM_MODE_OFF;
-  if (m !== FARM_MODE_OFF && !farmModeUnlocked()) {
-    logMsg('⚠️ 打寶模式要進階二轉才開得了。');
-    return false;
-  }
-  if (state.farmMode === m) return true;
-  state.farmMode = m;
-  /* 場上的怪要清掉重生：血量是**生怪當下**照倍率算進去的，
-     不清的話切換之後場上會混著兩種倍率的怪，玩家看到的血條對不上。 */
-  state.monsters = [];
-  state.monster = null;
-  logMsg(m === FARM_MODE_OFF ? '🌙 關閉打寶模式。' : `🔥 ${FARM_MODE_NAMES[m]}開啟！怪物更強，經驗 ×${FARM_MODE_MULT[m].exp}、掉落 ×${FARM_MODE_MULT[m].drop}。`);
-  saveGame();
-  if (typeof renderAll === 'function') renderAll();
-  return true;
-}
 const REGEN_HP_TICK_SEC = 6;
 const REGEN_SP_TICK_SEC = 8;
 /* 每秒實際回多少 HP/SP。抽出來是為了讓角色分頁印得出同一個數字（#102）——
@@ -6772,8 +6711,6 @@ function spawnSpeedSources() {
   const cb = buffMult('spawnspeed').mult;
   if (cb !== 1) out.push({ name: '手推車加速', pct: Math.round((cb - 1) * 100) });
   if (state.songSpawnSpeedPct) out.push({ name: '合奏', pct: state.songSpawnSpeedPct });
-  const fm = farmMult('spawn');
-  if (fm !== 1) out.push({ name: '打寶模式', pct: Math.round((1 / fm - 1) * 100) });
   return out;
 }
 // empty=true 代表場上一隻都沒有（補第一批的間隔比較短）
@@ -6786,7 +6723,6 @@ function spawnDelayMs(empty) {
   const cb = buffMult('spawnspeed').mult;
   if (cb !== 1) delay = clamp(delay / cb);
   if (state.songSpawnSpeedPct) delay = clamp(delay / (1 + state.songSpawnSpeedPct / 100));
-  if (farmMult('spawn') !== 1) delay = clamp(delay * farmMult('spawn'));
   return delay;
 }
 
@@ -7262,7 +7198,7 @@ function tickMonsterMetamorph() {
     if (rng() >= r.rate) continue;
     const from = MONSTERS[m.defId], to = MONSTERS[r.into];
     if (!from || !to) continue;
-    const mult = from.hp > 0 ? m.maxHp / from.hp : 1;   // 保留打寶模式之類的血量倍率
+    const mult = from.hp > 0 ? m.maxHp / from.hp : 1;   // 保留原本的血量倍率
     m.defId = r.into;
     m.maxHp = m.hp = Math.max(1, Math.round(to.hp * mult));
     m._morphTried = true;
@@ -7310,7 +7246,7 @@ function tickMonsterMovement(dtMs, now) {
 const MOB_FIELD_HALF = 30;        // 地圖範圍：進圖位置 ±30 格（60×60）
 const MOB_FIELD_POP = 30;         // 一張圖幾隻（模擬：騎士 Lv99 在波利原野每分鐘擊殺跟改之前差不多）
 const MOB_FIELD_START_NEAR = 3;   // 進圖時身邊先放幾隻，一進圖就有怪打
-const MOB_RESPAWN_MS = 8000;      // 打死後 8 秒重生；吃生怪加速（騎乘、卡片、歌、打寶模式）
+const MOB_RESPAWN_MS = 8000;      // 打死後 8 秒重生；吃生怪加速（騎乘、卡片、歌）
 const MOB_ACTIVE_DIST = 12;       // 幾格內的怪上場
 const MOB_ACTIVE_CAP = 20;        // 場上最多幾隻（手操引怪也夠用）
 const MOB_RESPAWN_SAFE = 8;       // 重生不會生在玩家這幾格內
@@ -7369,10 +7305,10 @@ function mobFieldSpawnMon(F, e) {
   const def = MONSTERS[e.defId];
   if (!def) return null;
   state.monsterIdCounter = (state.monsterIdCounter || 0) + 1;
-  const hp = Math.round(def.hp * farmMult('hp'));
+  const hp = def.hp;
   const spot = rollMonsterSpot();
   const dx = e.x - (state.worldX || 0), dy = e.y - (state.worldY || 0);
-  const m = { defId: e.defId, hp, maxHp: hp, id: state.monsterIdCounter, spawnedAt: gameNow(), farmMode: farmMode(), bx: spot.bx, by: spot.by, sx: spot.sx, sy: spot.sy,
+  const m = { defId: e.defId, hp, maxHp: hp, id: state.monsterIdCounter, spawnedAt: gameNow(), bx: spot.bx, by: spot.by, sx: spot.sx, sy: spot.sy,
     d: Math.max(0.5, Math.hypot(dx, dy)), a: Math.atan2(dy, dx), fk: e.k, fkMap: F.mapId };
   state.monsters.push(m);
   applyDontForgetMe(m);
@@ -7391,9 +7327,9 @@ function mobFieldRollBoss(map) {
   const def = MONSTERS[defId];
   if (!def) return false;
   state.monsterIdCounter = (state.monsterIdCounter || 0) + 1;
-  const hp = Math.round(def.hp * farmMult('hp'));
+  const hp = def.hp;
   const spot = rollMonsterSpot();
-  const m = { defId, hp, maxHp: hp, id: state.monsterIdCounter, spawnedAt: gameNow(), farmMode: farmMode(), bx: spot.bx, by: spot.by, sx: spot.sx, sy: spot.sy, d: spot.d, a: spot.a };
+  const m = { defId, hp, maxHp: hp, id: state.monsterIdCounter, spawnedAt: gameNow(), bx: spot.bx, by: spot.by, sx: spot.sx, sy: spot.sy, d: spot.d, a: spot.a };
   state.monsters.push(m);
   applyDontForgetMe(m);
   codexRecordSeen(defId);
@@ -7542,14 +7478,13 @@ function spawnMonster() {
     const def = MONSTERS[defId];
     if (!def) continue; // 怪物不存在，跳過這一隻
     state.monsterIdCounter = (state.monsterIdCounter || 0) + 1;
-    // 打寶模式的血量倍率是**生怪當下**算進去的（切換模式時 setFarmMode 會清場重生）
-    const hp = Math.round(def.hp * farmMult('hp'));
+    const hp = def.hp;
     /* `spawnedAt`（#137）：頭目的擊殺耗時要從這裡量到死。
        量「出現到死」而不是「第一刀到死」是刻意的——中間被雜魚分掉的攻擊、
        喝水停頓、隊友放輔助的空檔，全部算進去才是真實的產出速度，
        而離線結算要的正是那個速度。 */
     const spot = rollMonsterSpot();
-    state.monsters.push({ defId, hp, maxHp: hp, id: state.monsterIdCounter, spawnedAt: gameNow(), farmMode: farmMode(), bx: spot.bx, by: spot.by, sx: spot.sx, sy: spot.sy, d: spot.d, a: spot.a });
+    state.monsters.push({ defId, hp, maxHp: hp, id: state.monsterIdCounter, spawnedAt: gameNow(), bx: spot.bx, by: spot.by, sx: spot.sx, sy: spot.sy, d: spot.d, a: spot.a });
     applyDontForgetMe(state.monsters[state.monsters.length - 1]);
     codexRecordSeen(defId);
     // 首領照官方召喚技能帶護衛（迷你王、MVP 都一樣，見 summonBossSlaves）
@@ -7586,8 +7521,8 @@ function summonBossSlaves(bossDef, bossMon, entry) {
     if (!sdef) continue;
     state.monsterIdCounter = (state.monsterIdCounter || 0) + 1;
     const spot = rollMonsterSpot();
-    const hp = Math.round(sdef.hp * farmMult('hp'));
-    const m = { defId: sid, hp, maxHp: hp, id: state.monsterIdCounter, spawnedAt: gameNow(), farmMode: farmMode(), bx: spot.bx, by: spot.by, sx: spot.sx, sy: spot.sy, d: spot.d, a: spot.a, slaveOf: bossMon.id };
+    const hp = sdef.hp;
+    const m = { defId: sid, hp, maxHp: hp, id: state.monsterIdCounter, spawnedAt: gameNow(), bx: spot.bx, by: spot.by, sx: spot.sx, sy: spot.sy, d: spot.d, a: spot.a, slaveOf: bossMon.id };
     if (noLoot) m.noLoot = true;
     state.monsters.push(m);
     applyDontForgetMe(m);
@@ -8955,40 +8890,27 @@ function rollEtherDrop(monDef) {
 
    耗時從**出現**量到死（monObj.spawnedAt），中間被雜魚分掉的攻擊、喝水、
    放輔助的空檔全部算進去。那才是真實產出速度，離線本來就該照那個給。 */
-/* **一隻頭目要分三份紀錄**（普通／打寶／瘋狂）。
-
-   打寶模式把怪的血量拉到 ×3、瘋狂 ×5，而血量是**生怪當下**算進去的，
-   所以同一隻頭目在三種模式下的擊殺耗時差三到五倍。混成一份的話：
-   用瘋狂模式的紀錄去算普通模式的離線 → 少給三倍；反過來 → 多給五倍。
-   兩個方向都不對，後者還會變成刷法。
-
-     state.bossKills[怪物id][模式] = { n, lastMs, bestMs, at }
-
-   離線只認**當下這個模式**的紀錄：在瘋狂模式掛機，就得先在瘋狂模式殺過一次。 */
+/* 頭目擊殺紀錄：state.bossKills[怪物id][0] = { n, lastMs, bestMs, at }。
+   [0] 那層是以前分打寶三模式留下的格子（打寶模式已移除），存檔沿用不搬。 */
 function ensureBossKills(st) {
   const s = st || state;
   if (!s.bossKills) s.bossKills = {};
   return s.bossKills;
 }
-/* 舊版（#137 初版）是一隻怪一份平鋪紀錄，沒有分模式。
-   那份不知道是在哪個模式量的，一律歸到普通——三種模式裡普通最快，
-   歸到它等於「之後在打寶模式掛機要重新量一次」，錯的方向是保守的那邊。 */
+// 最早一版是一隻怪一份平鋪紀錄，搬進 [0]
 function migrateBossKills(st) {
   const log = (st && st.bossKills);
   if (!log) return;
   Object.keys(log).forEach(id => {
     const v = log[id];
     if (!v || typeof v !== 'object') { delete log[id]; return; }
-    if (typeof v.lastMs === 'number' || typeof v.n === 'number') {
-      log[id] = { [FARM_MODE_OFF]: v };
-    }
+    if (typeof v.lastMs === 'number' || typeof v.n === 'number') log[id] = { 0: v };
   });
 }
-function bossKillRecord(monId, mode, st) {
+function bossKillRecord(monId, st) {
   const s = st || state;
-  const m = mode == null ? farmMode() : mode;
   const per = s && s.bossKills && s.bossKills[monId];
-  return (per && per[m]) || null;
+  return (per && per[0]) || null;
 }
 function recordBossKillTime(owner, monKey, def, monObj) {
   if (!owner || !def || !def.isBoss) return;
@@ -8998,18 +8920,14 @@ function recordBossKillTime(owner, monKey, def, monObj) {
   /* 下限擋掉不合理的紀錄：GM 秒殺、測試造出來的假怪、以及同一拍連續結算。
      沒有下限的話一次 0ms 的紀錄會讓離線變成無限刷。 */
   if (!(ms >= BOSS_KILL_MIN_MS)) return;
-  /* 用**生怪當下**的模式，不是現在的模式：血量是那時候算進去的。
-     切模式時 setFarmMode() 會清場重生，所以兩者其實一致，
-     但把它記在怪身上就不必依賴那條不變式。 */
-  const mode = monObj.farmMode == null ? farmMode() : monObj.farmMode;
   const log = ensureBossKills(owner);
   const per = log[monKey] || (log[monKey] = {});
-  const cur = per[mode] || { n: 0, lastMs: 0, bestMs: 0, at: 0 };
+  const cur = per[0] || { n: 0, lastMs: 0, bestMs: 0, at: 0 };
   cur.n++;
   cur.lastMs = ms;
   cur.bestMs = cur.bestMs > 0 ? Math.min(cur.bestMs, ms) : ms;
   cur.at = gameNow();
-  per[mode] = cur;
+  per[0] = cur;
 }
 const BOSS_KILL_MIN_MS = 1000;
 
@@ -9046,7 +8964,7 @@ function noteMonsterDamage(mon, dmg) {
   mon._dmgBy[key] = (mon._dmgBy[key] || 0) + n;
   if (_sampleDmgBy) _sampleDmgBy[key] = (_sampleDmgBy[key] || 0) + n;
 }
-/* 卡片、裝備、經驗 buff 吃「拿到這份經驗的那個人」。打寶倍率吃正在玩的這張圖。 */
+/* 卡片、裝備、經驗 buff 吃「拿到這份經驗的那個人」。 */
 function memberKillExpMult(def) {
   const race = (def && def.race && state.cardExpRace && state.cardExpRace[def.race]) || 0;
   return (1 + race)
@@ -9078,9 +8996,9 @@ function partyMemberShare(ctx, member, owner, dmgBy) {
   if (!(total > 0)) return member === owner ? 1 : 0;
   return (by[key] || 0) / total;
 }
-function quoteMemberKill(member, owner, def, share, farm) {
+function quoteMemberKill(member, owner, def, share) {
   const run = () => {
-    const rate = levelGapExpRate(def.level || 1, state.baseLevel || 1) * memberKillExpMult(def) * farm * share;
+    const rate = levelGapExpRate(def.level || 1, state.baseLevel || 1) * memberKillExpMult(def) * share;
     return {
       base: Math.round((def.exp || 0) * rate),
       job: Math.round((def.jobExp || 0) * rate),
@@ -9111,13 +9029,12 @@ function grantQuotedExp(member, owner, quoted) {
 function distributeKillExp(def, monObj) {
   if (_offlineSampling || !def) return { base: 0, job: 0 };
   const owner = _allyActing ? allyOwnerState() : state;
-  const farm = withOwner(() => farmMult('exp'));
   const ctx = partyExpContext(owner);
   const dmgBy = (monObj && monObj._dmgBy) || {};
   let ownerGot = { base: 0, job: 0 };
   ctx.active.forEach(member => {
     const share = partyMemberShare(ctx, member, owner, dmgBy);
-    const quoted = quoteMemberKill(member, owner, def, share, farm);
+    const quoted = quoteMemberKill(member, owner, def, share);
     const got = grantQuotedExp(member, owner, quoted);   // 經驗書倍率後的實得量
     if (member === owner) ownerGot = got;
   });
@@ -9147,7 +9064,7 @@ function previewMemberKill(member) {
   const owner = state;
   const ctx = partyExpContext(owner);
   const share = partyMemberShare(ctx, member, owner, mon._dmgBy);
-  return quoteMemberKill(member, owner, def, share, farmMult('exp'));
+  return quoteMemberKill(member, owner, def, share);
 }
 
 function killMonster(def, monObj) {
@@ -9192,7 +9109,7 @@ function killMonster(def, monObj) {
   if (def.isMvp && !acting && typeof playEventSfx === 'function') playEventSfx('mvp');
   if (def.isMvp && typeof addMvpPoints === 'function') addMvpPoints(1, owner);
   if (typeof questCount === 'function') { questCount('kill', 1, owner); if (def.isMvp) questCount('mvp', 1, owner); }
-  const goldGain = Math.round(mobZeny(def.level) * buffMult('gold').mult * farmMult('gold'));
+  const goldGain = Math.round(mobZeny(def.level) * buffMult('gold').mult);
   owner.gold += goldGain;
   if (owner.dpsTracker) {
     const t = owner.dpsTracker;
@@ -9227,9 +9144,9 @@ function killMonster(def, monObj) {
     state.hp = Math.min(state.maxHp, state.hp + hpKill);
     if (state.hp > before && typeof showPlayerFloat === 'function') showPlayerFloat('+' + (state.hp - before), 'heal');
   }
-  /* 掉落率的打寶加成（#110）。夾在 1 以下：本來就 100% 的掉落乘上去沒有意義，
+  /* 掉落率加成。夾在 1 以下：本來就 100% 的掉落乘上去沒有意義，
      而 >1 的機率會讓「稀有度」在偷竊那類加權計算裡失真。 */
-  const dropMult = farmMult('drop') * (1 + getCardBonus('dropPct') / 100) * candyMult('dropboost')   // 裝備掉寶率（快樂氣球+10%）+ 掉寶糖
+  const dropMult = (1 + getCardBonus('dropPct') / 100) * candyMult('dropboost')   // 裝備掉寶率（快樂氣球+10%）+ 掉寶糖
     * (1 + (owner.passiveDropPct || 0) / 100)                                              // 馴鷹術
     * (monObj && monObj._trapKill ? 1 + (owner.trapLootPct || 0) / 100 : 1);              // 陷阱探查
   (def.drops || []).forEach(d => {
@@ -9405,8 +9322,7 @@ function onPlayerDown() {
      基礎等級 99 → 175（官方）
      單項素質   99 → 130
 
-   99 之後的每一級都要靠打寶模式才走得動——曲線就是照那個前提配的，
-   見 data.js 的 expToNextBaseLevel()。 */
+   經驗曲線見 data.js 的 expToNextBaseLevel()。 */
 // 三轉照官方 175（使用者 2026-11-23；原本 250）
 const BASE_LEVEL_CAP = 175;
 const BASE_LEVEL_CAP_ADVANCED = 175;
@@ -16921,10 +16837,7 @@ function loadGame() {
        所以本來開著 BOSS 模式的人，遷移後兩個都要開——不然他們會突然
        「迷你王再也不出現了」，而畫面上看不出是為什麼。 */
     if (typeof state.miniMode !== 'boolean') state.miniMode = !!state.mvpMode;
-    // 打寶模式（#110）：舊存檔補 0（關閉）；不是進階二轉的話一律關掉
-    if (typeof state.farmMode !== 'number') state.farmMode = 0;
-    if (state.farmMode && !farmModeUnlocked()) state.farmMode = 0;
-    state.farmMode = 0;   // 打寶模式介面暫時移除（v2），一律關閉
+    delete state.farmMode;   // 打寶模式已移除
     // 隊友藍水（#105）：舊存檔補上預設，不然隊友放完技能就再也沒 SP
     if (!state.allySpPotion) state.allySpPotion = { enabled: true, primary: '', fallback: ALLY_SP_POTION_FALLBACK, spThreshold: 30 };
     if (typeof state.autoBuyAllySpPotion !== 'boolean') state.autoBuyAllySpPotion = true;
@@ -16977,7 +16890,7 @@ function loadGame() {
     if (state.autoAttack == null) state.autoAttack = true;
     if (!state.lastSpawnTime) state.lastSpawnTime = 0;
     if (!state.bossKills) state.bossKills = {};   // 頭目擊殺紀錄（#137）：舊存檔沒有這格
-    migrateBossKills(state);                      // 初版沒分打寶模式，搬到「普通」那一格
+    migrateBossKills(state);                      // 初版平鋪紀錄搬進 [0]
     // 如果舊存檔有 state.monster 但沒有 state.monsters，遷移過來
     if (state.monster && state.monsters.length === 0) {
       state.monsters = [state.monster];
@@ -17137,7 +17050,6 @@ function loadGame() {
    頭目照這一段的時間比例，用當下等級。掉落不走這裡。 */
 function pourOfflineGapExp(pool, totalWeight, normalKills, bossList, dmgBy, excludeSlots) {
   const owner = state;
-  const farm = farmMult('exp');
   const normals = (pool || []).map(m => ({ def: MONSTERS[m.id], weight: m.weight || 0 })).filter(m => m.def);
   const weightSum = totalWeight > 0 ? totalWeight : normals.reduce((s, m) => s + m.weight, 0);
   const bosses = (bossList || []).map(b => ({ def: MONSTERS[b.id], kills: b.kills || 0 })).filter(b => b.def && b.kills > 0);
@@ -17177,7 +17089,7 @@ function pourOfflineGapExp(pool, totalWeight, normalKills, bossList, dmgBy, excl
           let perBase = 0, perJob = 0, bossBase = 0, bossJob = 0;
           const add = (def, mult) => {
             if (!def || !(mult > 0) || !(share > 0)) return;
-            const rate = levelGapExpRate(def.level || 1, state.baseLevel || 1) * memberKillExpMult(def) * farm * share;
+            const rate = levelGapExpRate(def.level || 1, state.baseLevel || 1) * memberKillExpMult(def) * share;
             perBase += (def.exp || 0) * rate * mult;
             perJob += (def.jobExp || 0) * rate * mult;
           };
@@ -17318,18 +17230,6 @@ function computeOfflineProgress(minMs, opts) {
   const avgExp = wAvg(m => m.exp || 1);
   const avgJobExp = wAvg(m => m.jobExp || 1);
   const avgLevel = wAvg(m => m.level || 1);
-  /* 打寶模式（#145）。以前整份離線結算完全沒有讀它——三種模式跑出來的
-     經驗、鋅幣、掉落一模一樣，等於開了打寶去掛機是白開的。
-
-     三邊要一起改才會自洽：怪的血量在線上是 spawnMonster() 當場乘上去的，
-     抽樣這裡是自己造假怪、直接用平均血量，所以要自己乘；
-     經驗與鋅幣是結算時乘；掉落率是每次擊殺時乘。
-     只補其中一邊會更糟——只加掉落倍率的話，瘋狂模式的擊殺數本來就多算五倍，
-     兩個乘起來會變成線上的二十五倍。
-
-     怪物的防禦與攻擊不用管：那兩個是在傷害計算當下乘的，
-     抽樣走的是真正的 playerAttack()，本來就吃得到。 */
-  const farmHp = avgHp * farmMult('hp');
 
   const expOnlyKeep = expOnly ? {
     gold: state.gold,
@@ -17362,11 +17262,11 @@ function computeOfflineProgress(minMs, opts) {
   const avgMonDef = avgMonId ? MONSTERS[avgMonId] : null;
   // 保底：若地圖池無有效怪，用平均屬性造一隻假怪
   if (!state.monsters || state.monsters.length === 0) {
-    state.monsters = [{ defId: avgMonId || 'poring', hp: farmHp, maxHp: farmHp, id: 999999 }];
+    state.monsters = [{ defId: avgMonId || 'poring', hp: avgHp, maxHp: avgHp, id: 999999 }];
   } else {
-    // 暫用平均血量覆蓋第一隻，確保抽樣穩定（打寶模式的加成要含進去）
-    state.monsters[0].hp = farmHp;
-    state.monsters[0].maxHp = farmHp;
+    // 暫用平均血量覆蓋第一隻，確保抽樣穩定
+    state.monsters[0].hp = avgHp;
+    state.monsters[0].maxHp = avgHp;
   }
   /* 隊友也要一起抽樣（#135）。
 
@@ -17406,8 +17306,8 @@ function computeOfflineProgress(minMs, opts) {
     if (state.monsters.length < hadMon || (state.monsters[0] && state.monsters[0].hp <= 0)) {
       sampleKills++;
       sampleDamage += monBefore;
-      if (state.monsters.length === 0) state.monsters = [{ defId: avgMonId || 'poring', hp: farmHp, maxHp: farmHp, id: 999999 }];
-      else state.monsters[0].hp = farmHp;
+      if (state.monsters.length === 0) state.monsters = [{ defId: avgMonId || 'poring', hp: avgHp, maxHp: avgHp, id: 999999 }];
+      else state.monsters[0].hp = avgHp;
     } else if (state.monsters[0]) {
       const dealt = monBefore - state.monsters[0].hp;
       if (dealt > 0) sampleDamage += dealt;
@@ -17482,7 +17382,7 @@ function computeOfflineProgress(minMs, opts) {
     if (s.a.equip) s.a.equip.ammo = s.ammo;
   });
   // 也可用傷害外推，避免隨機擊殺數為 0 時的 0/0
-  const killsPerSecByDamage = sampleDamage / farmHp / sampleSec;
+  const killsPerSecByDamage = sampleDamage / avgHp / sampleSec;
   const killsPerSecByCount = sampleKills / sampleSec;
   let killsPerSec = Math.max(killsPerSecByDamage, killsPerSecByCount);
   // 保底：若抽樣期間因閃避/未命中導致 0 傷害，退回舊公式保底避免離線 0 收益
@@ -17492,7 +17392,7 @@ function computeOfflineProgress(minMs, opts) {
     const avgFlee2 = 80 + avgLevel * 4;
     const avgHitPct2 = hitChancePct(effectiveHitWithBuff(), avgFlee2) / 100;
     const dmgPerAttack2 = mitigateDamage(raw * critFactor, avgDef, avgSoftDef) * avgHitPct2;
-    killsPerSec = dmgPerAttack2 / farmHp;
+    killsPerSec = dmgPerAttack2 / avgHp;
   }
   // 還原快照
   state.buffs = _snap.buffs;
@@ -17515,7 +17415,7 @@ function computeOfflineProgress(minMs, opts) {
 
      新版照線上同一個循環逐隻模擬：
        · 每 BOSS_ROLL_SEC 秒擲一次 20%，中了就從名單抽一隻（等機率）
-       · 查該頭目在當下打寶模式的實測耗時（bossKillRecord），沒殺過就跳過換下一輪
+       · 查該頭目的實測耗時（bossKillRecord），沒殺過就跳過換下一輪
          ——抽到打不動的，那段時間本來就是白耗，跟線上一致
        · 殺得動的照耗時結算隻數，直到 上限（OFFLINE_CAP_MS）的時間用完
      效能：24h ≈ 5,760 次擲骰、~1,150 隻，每隻都是 O(1) 查表，總計 < 10ms。 */
@@ -17531,7 +17431,7 @@ function computeOfflineProgress(minMs, opts) {
       // 殺得動的頭目先過濾出來：擲中了卻沒紀錄的，那一輪時間照樣損失（跟線上抽到打不動的一樣）
       // 2026-08-31 改為 bestMs（最佳紀錄）避免一次 28 分異常值拖垮離線
       const killable = bossPool.filter(id => {
-        const rec = bossKillRecord(id, farmMode());
+        const rec = bossKillRecord(id);
         return rec && rec.n > 0 && (rec.bestMs || rec.lastMs) >= BOSS_KILL_MIN_MS;
       });
       const rolls = Math.floor(elapsedSec / BOSS_ROLL_SEC);
@@ -17544,7 +17444,7 @@ function computeOfflineProgress(minMs, opts) {
         // 等機率抽：抽到殺不動的，這一輪照樣損失
         const id = hl[Math.floor(rng() * hl.length)];
         if (!killable.includes(id)) continue;   // 抽到殺不動的 → 白耗一輪
-        const rec = bossKillRecord(id, farmMode());
+        const rec = bossKillRecord(id);
         const killSec = (rec.bestMs || rec.lastMs) / 1000;
         const n = BOSS_ROLL_SEC / killSec;      // 這一輪 3 秒能殺幾隻（可為小數）
         if (!(n > 0)) continue;
@@ -17583,9 +17483,8 @@ function computeOfflineProgress(minMs, opts) {
   const totalKills = killsPerSec * lootSec * lootNormalShare;
 
   /* 經驗與鋅幣要跟線上 killMonster() 同一條式子（#145）：
-       經驗 = def.exp × 卡片的種族經驗加成 × 打寶倍率
-       鋅幣 = (3 + 等級 × 1.4) × 打寶倍率
-     以前這裡兩個倍率都沒乘，瘋狂模式掛一整晚拿到的跟不開打寶一樣多。
+       經驗 = def.exp × 卡片的種族經驗加成
+       鋅幣 = 3 + 等級 × 1.4
      種族經驗加成照怪物出沒權重取平均——池子裡混著好幾個種族，
      只認第一隻的種族會讓「專打某族」的卡片被高估。 */
   const dmgBy = _sampleDmgBy || {};
@@ -17600,11 +17499,10 @@ function computeOfflineProgress(minMs, opts) {
   let jobExpGained = ownerQuoted.job;
   const allyQuotes = poured.allies;
   _sampleDmgBy = null;
-  const goldFarm = farmMult('gold');
-  let goldGained = Math.round(mobZeny(avgLevel) * totalKills * goldFarm);
+  let goldGained = Math.round(mobZeny(avgLevel) * totalKills);
   lootBossList.forEach(b => {
     const bd = MONSTERS[b.id];
-    goldGained += Math.round((MOB_ZENY ? 3 + ((bd && bd.level) || 0) * 1.4 : 0) * b.kills * goldFarm);
+    goldGained += Math.round((MOB_ZENY ? 3 + ((bd && bd.level) || 0) * 1.4 : 0) * b.kills);
   });
   // MVP 點數：離線擊殺一樣算，受每日上限
   if (typeof addMvpPoints === 'function') {
@@ -17617,13 +17515,13 @@ function computeOfflineProgress(minMs, opts) {
 
      這一段以前只算 `def.drops`，於是**線上擊殺時會發生的其他事全都不會發生**：
      卡片掉落、卡片／裝備的附加掉落（邪惡箱那一批）、偷竊、貪婪、尋找礦石、
-     打寶模式的掉落倍率。玩家回報「邪惡箱卡片離線沒有效果」就是這一條，
+     掉落倍率。玩家回報「邪惡箱卡片離線沒有效果」就是這一條，
      但同一個洞底下躺著的是一整排——連**一般怪的卡片**離線都掉不出來
      （之前只補了頭目那半邊）。
 
      全部走同一張 dropAgg：那張表的單位是「每次擊殺的期望件數」，
      最後統一乘上 totalKills，所以只要把各自的期望值加進來就好。 */
-  const dropMult = farmMult('drop') * (1 + getCardBonus('dropPct') / 100) * candyMult('dropboost')   // 裝備掉寶率（快樂氣球+10%）+ 掉寶糖
+  const dropMult = (1 + getCardBonus('dropPct') / 100) * candyMult('dropboost')   // 裝備掉寶率（快樂氣球+10%）+ 掉寶糖
     * (1 + (state.passiveDropPct || 0) / 100);   // 馴鷹術
   const dropAgg = {};
   const addExp2 = (id, n) => { if (n > 0 && ITEMS[id]) dropAgg[id] = (dropAgg[id] || 0) + n; };
@@ -17646,7 +17544,7 @@ function computeOfflineProgress(minMs, opts) {
     const spawnShare = m.weight / totalWeight;
     if (def.race) raceShare[def.race] = (raceShare[def.race] || 0) + spawnShare;
     (def.drops || []).forEach(d => {
-      // 打寶模式的掉落倍率跟線上同樣夾在 1 以下（本來就 100% 的乘上去沒有意義）
+      // 掉落倍率跟線上同樣夾在 1 以下
       addExp2(d.item, Math.min(1, d.chance * dropMult) * spawnShare);
     });
     // 一般怪的卡片：線上走 MONSTER_CARD_DROPS，離線以前整條漏掉

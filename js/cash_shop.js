@@ -134,7 +134,7 @@ CASH_SHOP.find(c => c.cat === '轉蛋').items.push(...GEAR_GACHA.map(([id, , , p
 
 /* 轉蛋碎片（使用者 2026-11-18）：讓放置本身也拿得到轉蛋專屬裝備。
    一般怪（含迷你王）每隻 GACHA_SHARD_RATE 機率掉 1 片，MVP GACHA_SHARD_MVP_RATE（1%）；線上、離線同一套（離線照期望值）。
-   不吃打寶倍率、掉寶糖。商城「碎片兌換」GACHA_SHARD_COST 片換商城任一種轉蛋。道館複製體、虛擬對手不掉。 */
+   不吃掉寶糖。商城「碎片兌換」GACHA_SHARD_COST 片換商城任一種轉蛋。道館複製體、虛擬對手不掉。 */
 const GACHA_SHARD = 'gacha_shard';
 const GACHA_SHARD_RATE = 0.0001;   // 每秒殺 1 隻掛一天約 8.6 片
 const GACHA_SHARD_MVP_RATE = 0.01;   // 使用者 2026-11-18：原本 MVP 必掉，改 1%

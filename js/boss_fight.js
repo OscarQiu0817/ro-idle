@@ -403,7 +403,7 @@ function tickBossFight(dt, now) {
 const BOSS_CHALLENGE_LIMIT_MS = { mini: 3 * 60 * 1000, mvp: 10 * 60 * 1000 };
 
 function bossUnlocked(defId) { return !!((allyOwnerState().bossUnlocked || {})[defId]); }
-/* 這隻王最好的擊殺紀錄（ms），沒打過回 0。各模式（普通／打寶）取最快 */
+/* 這隻王最好的擊殺紀錄（ms），沒打過回 0 */
 function bossBestMs(defId) {
   const per = (allyOwnerState().bossKills || {})[defId] || {};
   const xs = Object.values(per).map(r => r && r.bestMs).filter(v => v > 0);
@@ -435,9 +435,9 @@ function startBossChallenge(defId) {
   state.monsters = [];
   state.bossCasts = [];
   state.monsterIdCounter = (state.monsterIdCounter || 0) + 1;
-  const hp = Math.round(def.hp * farmMult('hp'));
+  const hp = def.hp;
   const spot = rollMonsterSpot();
-  const mon = { defId, hp, maxHp: hp, id: state.monsterIdCounter, spawnedAt: now, farmMode: farmMode(), d: Math.min(spot.d, 7), a: spot.a, challenge: true };
+  const mon = { defId, hp, maxHp: hp, id: state.monsterIdCounter, spawnedAt: now, d: Math.min(spot.d, 7), a: spot.a, challenge: true };
   state.monsters.push(mon);
   state.monster = mon;
   codexRecordSeen(defId);
@@ -528,13 +528,13 @@ function setBossEnabled(defId, on) {
   o.bossEnabled[defId] = !!on;
   saveGame();
 }
-/* 討伐要花多久：這隻王在目前打寶模式的最佳紀錄；沒有就用任一模式最佳 × 血量倍率 */
+/* 討伐要花多久：這隻王的最佳紀錄；沒有就用 bossBestMs */
 function bossHuntMs(defId) {
-  const rec = bossKillRecord(defId, farmMode());
+  const rec = bossKillRecord(defId);
   const ms = rec && (rec.bestMs || rec.lastMs);
   if (ms >= BOSS_KILL_MIN_MS) return ms;
   const any = bossBestMs(defId);
-  return any > 0 ? Math.max(BOSS_KILL_MIN_MS, Math.round(any * farmMult('hp'))) : 0;
+  return any > 0 ? Math.max(BOSS_KILL_MIN_MS, Math.round(any)) : 0;
 }
 /* spawnMonster 抽中王時呼叫（取代生出一隻真的王）。回傳 true＝已進入討伐 */
 function startBossHunt(defId) {
@@ -545,7 +545,7 @@ function startBossHunt(defId) {
   state.monsters = [];
   state.monster = null;
   state.bossCasts = [];
-  state.bossHunt = { defId, startAt: now, endAt: now + ms, mapId: state.mapId, farmMode: farmMode() };
+  state.bossHunt = { defId, startAt: now, endAt: now + ms, mapId: state.mapId };
   codexRecordSeen(defId);
   logMsg(`⚔️ ${def.icon || ''}${def.name}（${def.isMvp ? 'MVP' : '迷你王'}）出現了！開始討伐，約 ${Math.ceil(ms / 1000)} 秒。`);
   return true;
@@ -563,8 +563,8 @@ function finishBossHunt() {
   state.bossHunt = null;
   const def = MONSTERS[h.defId];
   state.monsterIdCounter = (state.monsterIdCounter || 0) + 1;
-  const hp = Math.round(def.hp * farmMult('hp'));
-  const mon = { defId: h.defId, hp: 0, maxHp: hp, id: state.monsterIdCounter, farmMode: h.farmMode, huntSettled: true };
+  const hp = def.hp;
+  const mon = { defId: h.defId, hp: 0, maxHp: hp, id: state.monsterIdCounter, huntSettled: true };
   logMsg(`🏆 討伐完成：${def.name}！`);
   killMonster(def, mon);
   state.lastSpawnTime = gameNow();

@@ -23,22 +23,6 @@
   --font-body: 'Noto Sans TC', sans-serif;
 }
 
-/* 打寶模式的介面染色（#111）。**只覆寫三個底色 + 分隔線**——
-   金／緋紅／藍綠那幾個是狀態色（HP、SP、按鈕、警告），整份重畫的話
-   會全部失去對比，玩家反而看不出哪裡是可按的。
-   一般＝微紅、瘋狂＝暗紅，用色深度區分兩檔。 */
-body.farm-normal {
-  --bg-deep: #1a1218;
-  --bg-panel: #271a24;
-  --bg-panel-2: #32222e;
-  --line: #452a38;
-}
-body.farm-mad {
-  --bg-deep: #1c0c0f;
-  --bg-panel: #2d1014;
-  --bg-panel-2: #3b151b;
-  --line: #5a1d24;
-}
 
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; height: 100%; background: var(--bg-deep); color: var(--ink); font-family: var(--font-body); }
@@ -2432,20 +2416,11 @@ img.shop-item-icon { object-fit: contain; image-rendering: pixelated; }
 .idle-rec-items .offline-item { font-size: 11px; padding: 2px 7px; }
 .idle-rec-empty { font-size: 12px; color: var(--ink-dim); text-align: center; padding: 18px 0; line-height: 1.7; }
 
-/* 頭目的擊殺耗時（#137）：離線結算靠這個數字決定打不打得動，所以要看得到。
-   三種打寶模式各一份紀錄，左邊三顆小鈕切換。 */
+/* 頭目的擊殺耗時（#137）：離線結算靠這個數字決定打不打得動，所以要看得到。 */
 .codex-boss-time {
   display: flex; align-items: center; flex-wrap: wrap; gap: 5px;
   font-size: 11px; color: var(--gold-soft); margin-top: 3px;
 }
-.codex-bt-modes { display: inline-flex; gap: 2px; }
-.codex-bt-mode {
-  padding: 1px 6px; font-size: 10px; border-radius: 3px; cursor: pointer;
-  background: transparent; border: 1px solid var(--line); color: var(--ink-dim);
-}
-.codex-bt-mode.has { color: var(--gold-soft); border-color: var(--gold-soft); }
-.codex-bt-mode.active { background: rgba(212,175,55,0.22); color: var(--ink); border-color: var(--gold); }
-.codex-bt-mode:hover { border-color: var(--gold); }
 .codex-bt-none { color: var(--ink-dim); }
 
 /* 圖鑑的分類列（#138）：怪分普通／BOSS、卡分部位、道具分武防飾消素遺。
