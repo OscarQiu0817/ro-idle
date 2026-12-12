@@ -2911,6 +2911,11 @@ body.manual-log-off .combat-log { display: none; }
 .gvg-st-down { color: #ffb4a8; }
 .gvg-st-sum td { color: var(--ink-dim); border-bottom: 0; }
 .gvg-st-note { font-size: 11px; margin-top: 4px; }
+.gvg-st-table tr.gvg-st-sk td { text-align: left; white-space: normal; padding: 0 3px 6px; }
+.gvg-st-table tr:has(+ .gvg-st-sk) td { border-bottom: 0; }
+.gvg-st-chip { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 7px; border: 1px solid var(--line); border-radius: 10px; font-size: 11px; background: var(--bg-panel-2); }
+.gvg-st-chip small { color: var(--ink-dim); font-size: 10px; }
+.gvg-st-heal { color: #8ff0a4; }
 @media (max-width: 480px) { .gvg-stats { padding: 10px; } .gvg-st-table { font-size: 11px; } .gvg-st-table th { font-size: 10px; white-space: normal; } }
 .job-quiz { width: min(560px, 94vw); max-height: 88vh; display: flex; flex-direction: column; padding: 16px; }
 .job-quiz .modal-title small { display: block; font-size: 11px; font-weight: 400; color: var(--ink-dim); margin-top: 2px; }

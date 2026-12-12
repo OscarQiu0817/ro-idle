@@ -12567,6 +12567,13 @@ function showGvgStats(st) {
     return r.alive ? `<span class="gvg-st-alive">存活</span>${last ? `<span class="dim">（曾${by(last)}）</span>` : ''}`
       : last ? `<span class="gvg-st-down">💀 ${by(last)}</span>` : '<span class="gvg-st-down">💀 倒下</span>';
   };
+  // 每一招的明細（使用者 2026-12-13：自動戰鬥不只放一招）：傷害、次數、擊倒、回復，大的排前面
+  const skills = r => !(r.skills && r.skills.length) ? '' : `<tr class="gvg-st-sk"><td colspan="5">${r.skills.map(k => {
+    const parts = [];
+    if (k.dmg || !k.heal) parts.push(`${n(k.dmg)}<small>（${k.hits} 下${k.kills ? `，擊倒 ${k.kills}` : ''}）</small>`);
+    if (k.heal) parts.push(`<span class="gvg-st-heal">回復 ${n(k.heal)}</span>`);
+    return `<span class="gvg-st-chip"><b>${shopEsc(k.name)}</b> ${parts.join(' ')}</span>`;
+  }).join('')}</td></tr>`;
   const table = (side, title) => {
     const rows = st.rows.filter(r => r.side === side);
     if (!rows.length) return '';
@@ -12574,7 +12581,7 @@ function showGvgStats(st) {
     return `<h4 class="gvg-st-side">${title}</h4><table class="gvg-st-table">
       <thead><tr><th>角色</th><th>造成傷害</th><th>承受傷害</th><th>技能回復</th><th>藥水回復</th></tr></thead>
       <tbody>${rows.map(r => `<tr><td class="gvg-st-who"><b>${shopEsc(r.name)}</b>${r.job ? ` <span class="dim">${shopEsc(r.job)}</span>` : ''}<div class="gvg-st-fate">${fate(r)}</div></td>
-        <td>${n(r.dmg)}</td><td>${n(r.taken)}</td><td>${n(r.heal)}</td><td>${n(r.potion)}</td></tr>`).join('')}
+        <td>${n(r.dmg)}</td><td>${n(r.taken)}</td><td>${n(r.heal)}</td><td>${n(r.potion)}</td></tr>${skills(r)}`).join('')}
       <tr class="gvg-st-sum"><td>合計</td><td>${n(tot('dmg'))}</td><td>${n(tot('taken'))}</td><td>${n(tot('heal'))}</td><td>${n(tot('potion'))}</td></tr></tbody></table>`;
   };
   const res = st.captured ? '🎉 攻城成功' : st.win ? '守城隊伍已擊敗，但沒打破華麗金屬' : '攻城失敗';

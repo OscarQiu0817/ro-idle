@@ -259,7 +259,9 @@ function actorMuteFx(B) {
 function actorRunIn(B, side, fn) {
   const toW = side === 'world';
   const wasW = !!B._inW;
-  const g = { st: state, a: _allyActing, o: _allyOwnerState, p: _pendingSwing, s: _suppressSave };
+  const g = { st: state, a: _allyActing, o: _allyOwnerState, p: _pendingSwing, s: _suppressSave, src: _hitSrc, what: _hitWhat };
+  // 換到另一邊是「挨打那邊」在反應（反射、反擊）：不沿用打的人的招式與持續傷害來源，統計才不會記成自己打自己
+  _hitSrc = null; _hitWhat = null;
   let undo = null;
   if (toW && !wasW) {
     B.homePend = _pendingSwing; B.homeSup = _suppressSave;
@@ -283,6 +285,7 @@ function actorRunIn(B, side, fn) {
     else if (!toW && wasW) B.homePend = _pendingSwing;
     if (undo) undo();
     state = g.st; _allyActing = g.a; _allyOwnerState = g.o; B._inW = wasW;
+    _hitSrc = g.src; _hitWhat = g.what;
     _pendingSwing = toW === wasW ? g.p : (wasW ? B.pend : B.homePend);
     _suppressSave = g.s;
   }
@@ -294,9 +297,11 @@ const actorStubMon = (defId) => ({ id: -1, defId, hp: 1, maxHp: 1, d: 1, a: 0 })
 /* 我方打到守城方的代理怪（我方世界）：換到敵方世界，由守城方本人挨這一下 */
 function actorHitFoe(B, f, d) {
   if (_actorBattle !== B || f.down) return 0;
-  const atk = _allyActing || state;
+  // 持續傷害跳血：記給當初掛上去的人（_hitSrc，js/engine.js noteDotSrc）
+  const src = _hitSrc;
+  const atk = src ? src.who : (_allyActing || state);
   const p = B.mine.find(x => x.ref === atk) || B.mine[0];
-  const kind = _hitKind, what = _hitWhat;
+  const kind = src ? null : _hitKind, what = src ? src.what : _hitWhat;
   return actorRunIn(B, 'world', () => {
     const W = B.world, v = f.actor;
     if (!actorAlive(v, W)) return 0;
@@ -313,9 +318,10 @@ function actorHitFoe(B, f, d) {
 /* 守城方打到我方的代理怪（敵方世界）：換回我方世界，由我方本人挨這一下 */
 function actorHitMine(B, p, d) {
   if (_actorBattle !== B) return 0;
-  const atk = _allyActing || state;
+  const src = _hitSrc;
+  const atk = src ? src.who : (_allyActing || state);
   const f = B.foes.find(x => x.actor === atk) || B.foes[0];
-  const kind = _hitKind, what = _hitWhat;
+  const kind = src ? null : _hitKind, what = src ? src.what : _hitWhat;
   return actorRunIn(B, 'home', () => {
     const v = p.ref;
     if (!actorAlive(v, state)) return 0;
@@ -338,20 +344,39 @@ function actorHitMine(B, p, d) {
 let actorLastStats = null;   // 上一場結束時的統計（actorStatSummary）
 function actorStatRow(ref, side) {
   const job = typeof JOB_TREE !== 'undefined' && JOB_TREE[ref.jobId];
-  return { ref, side, name: ref.name || ref._allyName || '冒險者', job: job ? job.name : '', dmg: 0, taken: 0, heal: 0, potion: 0, downs: [] };
+  // skills：每一招的明細 { 招式: { dmg, hits, kills, heal } }（使用者 2026-12-13：自動戰鬥不只放一招）
+  return { ref, side, name: ref.name || ref._allyName || '冒險者', job: job ? job.name : '', dmg: 0, taken: 0, heal: 0, potion: 0, downs: [], skills: {} };
 }
 const actorStatOf = (B, ref) => (B.stats || []).find(r => r.ref === ref) || null;
 function actorStatHitLabel(kind, what) {
   if (kind === 'melee') return '普攻';
   return what || '持續效果';
 }
+function actorStatSkill(r, label) { return r.skills[label] || (r.skills[label] = { dmg: 0, hits: 0, kills: 0, heal: 0 }); }
 function actorStatHit(B, atk, v, hp0, kind, what, alive) {
   const d = Math.max(0, hp0 - Math.max(0, v.hp));
   const a = actorStatOf(B, atk), t = actorStatOf(B, v);
-  if (a) a.dmg += d;
+  const label = actorStatHitLabel(kind, what);
+  if (a) {
+    a.dmg += d;
+    const k = actorStatSkill(a, label);
+    k.dmg += d; k.hits++;
+    if (!alive) k.kills++;
+  }
   if (!t) return;
   t.taken += d;
-  if (!alive) t.downs.push({ by: a ? a.name : '敵人', what: actorStatHitLabel(kind, what) });
+  if (!alive) t.downs.push({ by: a ? a.name : '敵人', what: label });
+}
+/* 人身上的中毒、出血跳血（js/engine.js tickPlayerAilments）：不經過代理怪，打不死人（扣到剩 1） */
+function actorStatDot(victim, src, d) {
+  const B = typeof _actorBattle !== 'undefined' ? _actorBattle : null;
+  if (!B || !B.stats || !(d > 0)) return;
+  const a = src ? actorStatOf(B, src.who) : null, t = actorStatOf(B, victim);
+  if (t) t.taken += d;
+  if (!a) return;
+  a.dmg += d;
+  const k = actorStatSkill(a, src.what);
+  k.dmg += d; k.hits++;
 }
 /* 補血：fn 前後每個人血量多了多少。'skill' 記給施放者，'potion' 記給喝的人。
    巢狀（技能連發另一個技能）只在最外層記，不重複算；倒地被救起來的不算補血 */
@@ -359,6 +384,7 @@ function actorStatHeal(mode, fn) {
   const B = typeof _actorBattle !== 'undefined' ? _actorBattle : null;
   if (!B || !B.stats || B._healDepth) return fn();
   const caster = actorStatOf(B, _allyActing || state);
+  const label = _hitWhat || '其他';
   const hp0 = B.stats.map(r => r.ref.hp);
   B._healDepth = 1;
   try { return fn(); } finally {
@@ -367,7 +393,7 @@ function actorStatHeal(mode, fn) {
       const up = Math.round(r.ref.hp - hp0[i]);
       if (!(up > 0) || !(hp0[i] > 0)) return;
       if (mode === 'potion') r.potion += up;
-      else if (caster) caster.heal += up;
+      else if (caster) { caster.heal += up; actorStatSkill(caster, label).heal += up; }
     });
   }
 }
@@ -376,7 +402,9 @@ function actorStatSummary(B, win) {
   const rows = (B.stats || []).map(r => {
     const alive = r.side === 'mine' ? actorAlive(r.ref, B.home) : actorAlive(r.ref, W);
     return { side: r.side, name: r.name, job: r.job, dmg: Math.round(r.dmg), taken: Math.round(r.taken),
-      heal: Math.round(r.heal), potion: Math.round(r.potion), alive, downs: r.downs.slice() };
+      heal: Math.round(r.heal), potion: Math.round(r.potion), alive, downs: r.downs.slice(),
+      skills: Object.keys(r.skills).map(name => ({ name, dmg: Math.round(r.skills[name].dmg), hits: r.skills[name].hits,
+        kills: r.skills[name].kills, heal: Math.round(r.skills[name].heal) })).sort((x, y) => (y.dmg + y.heal) - (x.dmg + x.heal)) };
   });
   return { win: !!win, rows };
 }
@@ -410,12 +438,13 @@ function actorSyncAil(mon, run) {
   if (mon.stunnedUntil > now && !Object.keys(ail).some(t => ail[t] > now && MON_AILMENTS[t] && MON_AILMENTS[t].immobile)) ail.stun = mon.stunnedUntil;
   const seen = mon._ailSeen || {};
   const add = Object.keys(ail).filter(t => ail[t] > now && PLAYER_AILMENTS[t] && ail[t] > (seen[t] || 0) + 50);
+  const srcs = add.map(t => dotSrcOf(mon, t));   // 中毒、出血的施放者，跟著轉到本人身上
   const deb = [];
   if (mon.debuffAtk && mon.debuffAtkEnd > now) deb.push(['atkPct', -Math.round((1 - mon.debuffAtk) * 100), mon.debuffAtkEnd]);
   if (mon.debuffAspd && mon.debuffAspdEnd > now) deb.push(['aspdPct', -Math.round((1 - mon.debuffAspd) * 100), mon.debuffAspdEnd]);
   delete mon.debuffAtk; delete mon.debuffAtkEnd; delete mon.debuffAspd; delete mon.debuffAspdEnd;
   const mirror = run(() => {
-    add.forEach(t => applyPlayerAilment(t, { sec: (ail[t] - now) / 1000 }));
+    add.forEach((t, i) => withHitSrc(srcs[i], () => applyPlayerAilment(t, { sec: (ail[t] - now) / 1000 })));
     deb.forEach(([k, v, end]) => { if (v) pDebuffAdd(k, v, (end - now) / 1000); });
     return playerAilActive('freeze') ? state.playerAil.freeze : 0;
   });

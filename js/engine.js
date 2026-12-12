@@ -3403,6 +3403,7 @@ function applyPoisonDot(mon, monDef, rawDmgPerTick) {
   mon.poisonDotPerTick = Math.round(rawDmgPerTick * elemMult);
   mon.poisonDotEnd = gameNow() + 3000;
   mon._dotCredit = monsterDamageKey();
+  noteDotSrc(mon, 'poison');
   // 只有從沒中毒變成中毒才出聲，續毒不重放
   if (!wasPoisoned && typeof playStatusSound === 'function') playStatusSound('poison');
 }
@@ -3421,7 +3422,7 @@ function tickPoisonDot() {
     const dmg = mitigateDamage(mon.poisonDotPerTick, ...defOf(monDef, 0.6));
     _hurtCredit = mon._dotCredit || 'self';
     noteMonsterDamage(mon, dmg);
-    mon.hp -= dmg;
+    withHitSrc(dotSrcOf(mon, 'poison'), () => { mon.hp -= dmg; });
     _hurtCredit = null;
     logMsg(`☠️ 中毒對 ${monDef.name} 造成 ${dmg} 點傷害！`);
     if (mon.hp <= 0) killMonster(monDef, mon);
@@ -3500,6 +3501,7 @@ function applyAilment(mon, monDef, type, opts) {
   mon.ail = mon.ail || {};
   const had = mon.ail[type] && now < mon.ail[type];
   mon.ail[type] = Math.max(mon.ail[type] || 0, now + sec * 1000);
+  noteDotSrc(mon, type);
   if (A.immobile) mon.stunnedUntil = Math.max(mon.stunnedUntil || 0, mon.ail[type]);
   if (A.dotPctMaxHp) mon.bleedNextTick = mon.bleedNextTick || now;
 
@@ -3571,7 +3573,7 @@ function tickBleed() {
     const monDef = MONSTERS[mon.defId];
     const dmg = Math.max(1, Math.round(mon.maxHp * MON_AILMENTS.bleed.dotPctMaxHp / 100));
     noteMonsterDamage(mon, dmg);
-    mon.hp -= dmg;
+    withHitSrc(dotSrcOf(mon, 'bleed'), () => { mon.hp -= dmg; });
     noteDealtDamage(dmg);
     logMsg(`🩸 出血對 ${monDef.name} 造成 ${dmg} 點傷害！`);
     if (mon.hp <= 0) killMonster(monDef, mon);
@@ -3892,6 +3894,7 @@ function applyPlayerAilment(type, opts) {
   state.playerAil = state.playerAil || {};
   const had = state.playerAil[type] && now < state.playerAil[type];
   state.playerAil[type] = Math.max(state.playerAil[type] || 0, now + sec * 1000);
+  if (_hitSrc) noteDotSrc(state, type, _hitSrc);   // 攻城：從代理怪轉過來的，帶著原本的施放者
   if (A.dotPctMaxHp) state.playerAilTick = state.playerAilTick || now;
   if (!had) {
     logMsg(`${A.icon} 你${A.name}了！（${sec.toFixed(1)}秒）`);
@@ -3926,10 +3929,13 @@ function tickPlayerAilments() {
   if (!dots.length) { delete state.playerAilTick; return; }
   if (now < (state.playerAilTick || 0)) return;
   state.playerAilTick = now + 1000;
-  let dmg = 0;
-  dots.forEach(t => { dmg += Math.max(1, Math.round(state.maxHp * PLAYER_AILMENTS[t].dotPctMaxHp / 100)); });
   const before = state.hp;
-  state.hp = Math.max(1, state.hp - dmg);
+  // 一種一種扣：攻城統計各自記到施放者（打不死人，扣到剩 1）
+  dots.forEach(t => {
+    const b = state.hp;
+    state.hp = Math.max(1, state.hp - Math.max(1, Math.round(state.maxHp * PLAYER_AILMENTS[t].dotPctMaxHp / 100)));
+    if (b > state.hp && typeof actorStatDot === 'function') actorStatDot(state, dotSrcOf(state, t), b - state.hp);
+  });
   if (state.hp < before) {
     logMsg(`${dots.map(t => PLAYER_AILMENTS[t].icon).join('')} 持續傷害讓你損失了 ${before - state.hp} 點HP。`);
     if (typeof showPlayerFloat === 'function') showPlayerFloat('-' + (before - state.hp), 'normal');
@@ -7153,6 +7159,11 @@ function hitByWall(mon, w) {
   if (mon.hp > 0) mon.d = knockbackImmune(mon) ? w.d : w.d + 2;
 }
 function triggerTrap(mon, t) {
+  const prev = _hitWhat;
+  _hitWhat = t.name || prev;   // 攻城統計：被陷阱打倒記陷阱名
+  try { return triggerTrapInner(mon, t); } finally { _hitWhat = prev; }
+}
+function triggerTrapInner(mon, t) {
   t.used = true;
   const victims = t.radius ? state.monsters.filter(m => m.hp > 0 && Number.isFinite(m.d) && planarDist(m, t) <= t.radius) : [mon];
   logMsg(`💥 「${t.name}」觸發！`);
@@ -7863,6 +7874,23 @@ let _hitKind = null;
 /* 這一下是哪個技能（顯示名稱；普攻、持續傷害是 null）：攻城戰鬥統計記「被什麼打倒」用（js/actor_battle.js） */
 let _hitWhat = null;
 /* 補血統計範圍：攻城中，fn 裡每個人回了多少血，記給施放者（'skill'）或喝的人自己（'potion'）。沒在攻城就直接跑 */
+/* 持續傷害（中毒、出血）的來源：掛上去那一刻是誰、用哪一招。跳血時才記得到施放者頭上（攻城統計，js/actor_battle.js）。
+   存在 WeakMap：不進存檔、不會循環參照。_dotSrc.get(目標) = { 異常: { who, what } } */
+const _dotSrc = new WeakMap();
+let _hitSrc = null;   // 這一下記給誰（持續傷害跳血、異常轉移時設）；null＝看目前行動的人
+const AIL_DOT_NAME = { poison: '中毒', bleed: '出血' };
+function noteDotSrc(tgt, type, src) {
+  if (!tgt || !AIL_DOT_NAME[type]) return;
+  const m = _dotSrc.get(tgt) || {};
+  m[type] = src || { who: _allyActing || state, what: AIL_DOT_NAME[type] + (_hitKind !== 'melee' && _hitWhat ? `（${_hitWhat}）` : '') };
+  _dotSrc.set(tgt, m);
+}
+const dotSrcOf = (tgt, type) => (tgt && (_dotSrc.get(tgt) || {})[type]) || null;
+function withHitSrc(src, fn) {
+  const prev = _hitSrc;
+  _hitSrc = src || null;
+  try { return fn(); } finally { _hitSrc = prev; }
+}
 function healStatScope(mode, fn) { return typeof actorStatHeal === 'function' ? actorStatHeal(mode, fn) : fn(); }
 /* 目標在普攻距離內才打（2026-11-12）：以前揮擊開始與打中都不看距離，近身那隻一死，
    下一下就打到新目標，不管它在幾格外（實測 80 下有 40 下打到 8 格外）。
