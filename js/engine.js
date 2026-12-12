@@ -7337,6 +7337,13 @@ function mobFieldRollBoss(map) {
   summonBossSlaves(def, m);
   return true;
 }
+/* 上場距離至少要蓋住畫面（視野拉遠、手機直立時往上看得到十幾格），不然怪會在畫面裡憑空冒出來。
+   上限比 MON_DESPAWN_DIST 小一點，免得剛上場就被收掉 */
+function mobActiveDist() {
+  const v = VIEW_CELLS;
+  const need = v ? Math.max(v.x, v.up, v.down) + 2 : 0;
+  return Math.min(MON_DESPAWN_DIST - 2, Math.max(MOB_ACTIVE_DIST, need));
+}
 function tickMobField(map) {
   let F = state.mobField;
   if (!F || F.mapId !== map.id || !Array.isArray(F.mobs)) F = buildMobField(map);
@@ -7361,7 +7368,7 @@ function tickMobField(map) {
   let room = MOB_ACTIVE_CAP - state.monsters.length;
   if (room <= 0) return;
   const cand = F.mobs.filter(e => e.alive && !onField[e.k]).map(e => ({ e, d: Math.hypot(e.x - wx, e.y - wy) }))
-    .filter(c => c.d <= MOB_ACTIVE_DIST).sort((a, b) => a.d - b.d);
+    .filter(c => c.d <= mobActiveDist()).sort((a, b) => a.d - b.d);
   for (const c of cand) {
     if (room-- <= 0) break;
     const m = mobFieldSpawnMon(F, c.e);

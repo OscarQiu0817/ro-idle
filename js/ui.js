@@ -584,6 +584,7 @@ function enterGame() {
   renderMapBackground();
   updatePlayerSprite();
   initVolumeSliders();
+  applyLogSize();
   /* 進遊戲的音效（#146）。放在 initVolumeSliders 之後，音量設定已經就緒。
      新角色與讀檔走的都是這一支，所以只掛這裡就夠。 */
   playEventSfx('login');
@@ -3316,9 +3317,36 @@ let BF_CELL_X = 7;
 let BF_CELL_Y = 5;
 const BF_ISO = 0.5;
 const BF_RUNE_SPIN_MS = 6000;   // 詠唱魔法陣轉一圈（跟 css 的 bf-cast-rune 同步）
+/* 戰鬥畫面視野（使用者 2026-12-12）：近／中／遠。一格變小、角色與怪等比例縮小（css 的 --bf-zoom），看得到的格數變多。
+   沒選過＝自動：手機（寬 ≤ 860）用中、桌機用近。存在這台裝置，不跟角色走。
+   引擎只拿畫面格數來限制「打不到畫面外的怪」，拉遠不會比桌機打得更遠。 */
+const BF_ZOOM_LEVELS = [{ k: 'near', z: 1, n: '近' }, { k: 'mid', z: 0.8, n: '中' }, { k: 'far', z: 0.65, n: '遠' }];
+const BF_ZOOM_KEY = 'ro_bf_zoom';
+function bfZoomLevel() {
+  let k = null;
+  try { k = localStorage.getItem(BF_ZOOM_KEY); } catch (e) { k = null; }
+  const hit = BF_ZOOM_LEVELS.find(o => o.k === k);
+  return hit || BF_ZOOM_LEVELS[window.innerWidth <= 860 ? 1 : 0];
+}
+function cycleBfZoom() {
+  const i = BF_ZOOM_LEVELS.indexOf(bfZoomLevel());
+  const nx = BF_ZOOM_LEVELS[(i + 1) % BF_ZOOM_LEVELS.length];
+  try { localStorage.setItem(BF_ZOOM_KEY, nx.k); } catch (e) { /* 無痕模式存不了就只這次有效 */ }
+  _bfFitW = 0;
+  bfRefitCells();
+  syncBfZoomBtn();
+}
+function syncBfZoomBtn() {
+  const b = document.getElementById('bf-zoom-toggle');
+  if (!b) return;
+  const t = '🔍 ' + bfZoomLevel().n;
+  if (b.textContent !== t) b.textContent = t;
+}
 function bfFitCells(w, h) {
   if (!(w > 0 && h > 0)) return;
-  const px = Math.min(w * 0.07, h * 0.12);
+  const z = bfZoomLevel().z;
+  document.documentElement.style.setProperty('--bf-zoom', String(z));
+  const px = Math.min(w * 0.07, h * 0.12) * z;
   BF_CELL_X = px / w * 100;
   BF_CELL_Y = px * BF_ISO / h * 100;
   // 畫面看得到幾格（引擎用來限制普攻／技能只打畫面內的怪，見 engine.js viewCapVs）；邊上留一點，怪的身體不會切一半
@@ -3383,6 +3411,7 @@ function bfMonLerp(mon, p, now) {
 let bfWorldSeen = null;
 const bfWorldIp = {};
 let bfWorldLag = { x: 0, y: 0 };
+let bfWorldView = null;   // 補間後的玩家世界座標（地圖裝飾、小地圖用）
 function bfScrollBackground() {
   const el = document.getElementById('map-bg-scroll');
   const scene = document.getElementById('battle-scene');
@@ -3391,6 +3420,7 @@ function bfScrollBackground() {
   const w = bfLerp(bfWorldIp, ex, ey, gameNow(), 30);
   bfWorldLag = { x: ex - w.x, y: ey - w.y };
   const wx = w.x, wy = w.y;
+  bfWorldView = { x: wx, y: wy };
   if (!bfWorldSeen) bfWorldSeen = { x: wx, y: wy };
   const dx = wx - bfWorldSeen.x, dy = wy - bfWorldSeen.y;
   bfWorldSeen = { x: wx, y: wy };
@@ -3700,12 +3730,13 @@ function layoutBattlefieldInner() {
     }
   }
   // 城鎮裡平常不走動；趕路（D1b）時會走向傳點，那時也要播走路
-  const walking = (!town || !!state.travel || !!state.townTarget) && bfPlayerWalking();   // T27：城內走向 NPC／區域也播
+  const walking = (!town || !!state.travel || !!state.townTarget || (typeof townFreeWalkActive === 'function' && townFreeWalkActive())) && bfPlayerWalking();   // 主城自己走（點地面、WASD）也播   // T27：城內走向 NPC／區域也播
   // 走路時面向走的方向；站著打怪時面向目標
   const faceRight = walking ? Math.cos(state._walkDir || 0) >= 0
     : (!lead || !Number.isFinite(lead.bx) || lead.bx >= bfPlayer.x);
   syncCastBar(ps);
   bfScrollBackground();   // 先算補間落差，場地物件要用
+  if (typeof syncFieldDeco === 'function') syncFieldDeco(bfWorldView, bfPlayer);
   syncGroundUnits();
   syncBossHud();
   syncGmtHud();
@@ -4227,6 +4258,21 @@ function _logAtBottom(el) {
 function syncLogPauseBar(lane) {
   const bar = document.getElementById('log-paused-' + lane);
   if (bar) bar.classList.toggle('hidden', _logStuck[lane] !== false);
+}
+/* 手機的訊息區平常 3 行，▴ 放大（使用者 2026-12-12：讓戰鬥畫面大一點）。記在這台裝置 */
+const LOG_BIG_KEY = 'ro_log_big';
+function applyLogSize() {
+  let big = false;
+  try { big = localStorage.getItem(LOG_BIG_KEY) === '1'; } catch (e) { big = false; }
+  const log = document.querySelector('.combat-log');
+  if (log) log.classList.toggle('log-big', big);
+  const b = document.getElementById('log-size-btn');
+  if (b) b.textContent = big ? '▾' : '▴';
+}
+function toggleLogSize() {
+  let big = false;
+  try { big = localStorage.getItem(LOG_BIG_KEY) === '1'; localStorage.setItem(LOG_BIG_KEY, big ? '0' : '1'); } catch (e) { /* 存不了就不切 */ }
+  applyLogSize();
 }
 function switchLogTab(lane) {
   if (lane !== 'world' && !LOG_PANES[lane]) return;
@@ -9347,7 +9393,7 @@ function renderJobTree() {
      那是轉生的獎勵，提早攤開來只會讓還在練一轉的玩家看不懂。 */
   let tiers = [
     ['novice'],
-    ['swordsman', 'mage', 'archer', 'merchant', 'thief', 'acolyte'],
+    ['swordsman', 'mage', 'archer', 'merchant', 'thief', 'acolyte', 'supernovice'],
     ['knight', 'crusader', 'wizard', 'sage', 'hunter', 'bard', 'dancer', 'blacksmith', 'alchemist', 'assassin', 'rogue', 'priest', 'monk'],
   ];
   const rebirthed = (state.rebirthCount || 0) > 0;
@@ -9390,12 +9436,15 @@ function renderJobTree() {
   /* 還在新手時只畫到一轉那一列（#97）。二轉還隔著一次轉職與 30 級，
      現在攤開來是 20 格，玩家要在裡面找那六個點得動的格子。 */
   if (state.jobId === 'novice') tiers = tiers.slice(0, 2);
+  // 超級初心者自成一條線（使用者 2026-12-12：以前轉職樹完全沒畫）：新手 → 超級初心者 → 進階終極初學者
+  const snLine = state.jobId === 'supernovice' || state.jobId === 'supernovice_e';
+  if (snLine) tiers = [['novice'], ['supernovice'], ['supernovice_e']];
 
   const lineRoot = typeof jobLineRoot === 'function' ? jobLineRoot(state.jobId) : null;
   /* 只在**現在這個職業畫得出來**的時候才收。上面那三列是寫死的名單，
      漏掉的職業（目前是超級新手，它不在任何一列裡）收完會只剩「新手」一格，
      等於整頁空白。名單以後補了新職業忘記加進來時，這條保險絲會讓它退回全開。 */
-  if (lineRoot && tiers.some(row => row.includes(state.jobId))) {
+  if (!snLine && lineRoot && tiers.some(row => row.includes(state.jobId))) {
     tiers = tiers
       .map(row => row.filter(j => j === 'novice' || jobLineHas(j, lineRoot)))
       .filter(row => row.length);
@@ -9584,7 +9633,7 @@ function renderMapBackground() {
   const scroll = document.getElementById('map-bg-scroll');
   if (scroll) {
     scroll.style.backgroundImage = `url("${mapImgSrc(state.mapId)}")`; bfBg.x = 0; bfBg.y = 0; scroll.style.backgroundPosition = '0px 0px';
-    scroll.style.backgroundSize = mapGrfFloor(state.mapId) ? `${MAP_GRF_TILE_PX}px ${MAP_GRF_TILE_PX}px` : '';   // 官方材質是小塊平鋪
+    scroll.style.backgroundSize = mapGrfFloor(state.mapId) ? `calc(${MAP_GRF_TILE_PX}px * var(--bf-zoom, 1)) calc(${MAP_GRF_TILE_PX}px * var(--bf-zoom, 1))` : '';   // 官方材質是小塊平鋪，跟著視野縮放
   }
   /* 兩層都半透明：下面那張固定的 img 會透出來，看起來像一層跟著玩家的背景。
      拼貼層的圖載得到就藏掉 img，載不到才露出 img（預設圖） */
@@ -12124,6 +12173,7 @@ function ensureManualHud(scene) {
   bar.className = 'bf-manual-bar';
   bar.innerHTML = `<button class="bf-manual-btn" id="bf-manual-toggle" onclick="event.stopPropagation();toggleManualPlay()"></button>
     <button class="bf-manual-btn" id="bf-watch-toggle" onclick="event.stopPropagation();toggleWatchMode()"></button>
+    <button class="bf-manual-btn" id="bf-zoom-toggle" onclick="event.stopPropagation();cycleBfZoom()" title="戰鬥畫面視野：近／中／遠（拉遠看得到更大範圍，角色和怪跟著變小）"></button>
     <span class="bf-manual-tabs">${[['fight', '打怪'], ['grow', '升級'], ['gear', '物品'], ['social', '收集']]
       .map(([g, n]) => `<button class="bf-manual-btn" onclick="event.stopPropagation();openManualDrawer('${g}')">${n}</button>`).join('')}
       <button class="bf-manual-btn" id="bf-manual-log" onclick="event.stopPropagation();toggleManualLog()" title="顯示／收起戰鬥訊息">💬</button></span>`;
@@ -12164,6 +12214,7 @@ function syncManualHud() {
   }
   const bar = scene.querySelector('.bf-manual-bar');
   bar.classList.toggle('hidden', !show);
+  syncBfZoomBtn();
   const tg = document.getElementById('bf-manual-toggle');
   const label = on ? '⏸ 放置' : '🎮 手操';
   if (tg.textContent !== label) { tg.textContent = label; tg.title = on ? '回到放置：自動找怪、自動放技能' : '自己操作：WASD／搖桿移動、空白鍵攻擊、1～4 放技能'; }

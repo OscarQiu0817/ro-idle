@@ -728,6 +728,8 @@ html, body { margin: 0; padding: 0; height: 100%; background: var(--bg-deep); co
   font-size: 12px; font-weight: 700; font-family: var(--font-body);
 }
 .log-tab:last-child { border-right: none; }
+.log-size-btn { display: none; flex: none; width: 30px; padding: 0; border: none; border-left: 1px solid var(--line); background: transparent; color: var(--gold-soft); font-size: 12px; cursor: pointer; }
+body.manual-play .log-size-btn { display: none; }
 .log-tab.active { color: var(--gold-soft); background: rgba(212,175,55,0.14); box-shadow: inset 0 -2px 0 var(--gold); }
 .log-pane-stack { flex: 1; min-height: 0; position: relative; }
 .log-pane-stack > .log-pane {
@@ -1214,15 +1216,18 @@ html, body { margin: 0; padding: 0; height: 100%; background: var(--bg-deep); co
   .hud-menu-slot { justify-self: start; }
   .hud-job { font-size: 11px; }
 
-  .battle-panel { flex: 0 0 auto; border-right: none; border-bottom: 1px solid var(--line); min-height: 320px; }
-  .battle-scene { height: 280px; flex: none; }
+  .battle-panel { flex: 0 0 auto; border-right: none; border-bottom: 1px solid var(--line); min-height: 0; }
+  /* 戰鬥畫面約佔半個螢幕（使用者 2026-12-12：原本 280px 只有三分之一） */
+  .battle-scene { height: clamp(280px, 50vh, 560px); height: clamp(280px, 50dvh, 560px); flex: none; }
   .battle-buffs {
     top: 4px; bottom: 4px; gap: 3px;
     grid-template-rows: repeat(7, 36px);
   }
   .monster-area { min-height: 150px; }
-  /* 暫停列出來時，訊息區仍要容納大約 5 行。加高往下長，戰鬥區維持 280。 */
-  .combat-log { height: 145px; }
+  /* 訊息區平常 3 行，▴ 放大到約 5 行（暫停列出來時也夠） */
+  .combat-log { height: 92px; }
+  .combat-log.log-big { height: 160px; }
+  .log-size-btn { display: block; }
 
   .side-panel { max-width: none; min-width: 0; flex: 1 1 auto; }
   html, body { height: auto; }
@@ -3136,3 +3141,30 @@ img#player-transform { transform: translateX(-50%); image-rendering: pixelated; 
 /* 只打勾選的怪（使用者 2026-12-12） */
 .map-hunt-only { display: block; font-size: 12px; color: var(--ink-dim); margin: 4px 0 8px; cursor: pointer; }
 .map-hunt-only input { vertical-align: middle; margin-right: 4px; }
+
+/* 戰鬥畫面視野（近／中／遠，ui.js 的 bfFitCells 設 --bf-zoom）。用獨立的 scale 屬性，不跟 JS 寫的 transform 打架。
+   腳底當原點：玩家、隊友 left/top 是對齊腳底；怪的格子是 translate(-50%,-50%) 對齊中心，原點放左上才會縮在原位。 */
+:root { --bf-zoom: 1; }
+.player-sprite.bf-on, .ally-sprite { scale: var(--bf-zoom); transform-origin: 50% 100%; }
+.monster-slot, .bf-npc { scale: var(--bf-zoom); transform-origin: 0 0; }
+.bf-pet, .bf-falcon, .skill-hit-fx { scale: var(--bf-zoom); }
+.monster-slot .monster-name { font-size: calc(11px / var(--bf-zoom)); }   /* 名字維持看得清楚的大小 */
+.bf-npc em { font-size: calc(11px / var(--bf-zoom)); }
+
+/* 野外的地圖裝飾、族群邊界、小地圖（js/field_deco.js） */
+#bf-deco { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.bf-deco { position: absolute; left: 0; top: 0; background: no-repeat center / 100% 100%; will-change: transform; }
+.bf-deco.up { filter: saturate(.85) brightness(.9); }
+#bf-deco-edge { position: absolute; left: 0; top: 0; z-index: 100000; pointer-events: none; border-radius: 4px;
+  box-shadow: 0 0 calc(var(--edge-fade, 60px) * 2) var(--edge-fade, 60px) rgba(0, 0, 0, .5), 0 0 0 4000px rgba(0, 0, 0, .38); }
+#bf-minimap { position: absolute; right: 6px; top: 6px; z-index: 30; width: 84px; height: 84px; border-radius: 6px;
+  border: 1px solid rgba(212, 175, 55, .5); overflow: hidden; cursor: pointer; }
+#bf-minimap canvas { width: 100%; height: 100%; display: block; }
+#bf-minimap .mm-btn { display: none; }
+#bf-minimap.off { width: 30px; height: 30px; background: rgba(0, 0, 0, .55); }
+#bf-minimap.off canvas { display: none; }
+#bf-minimap.off .mm-btn { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; font-size: 15px; }
+/* 小地圖開著時，右上的增益圖示往下讓位 */
+.battle-scene:has(#bf-minimap.mm-on) .battle-buffs { top: 96px; }
+.battle-scene:has(#bf-minimap.mm-on.off) .battle-buffs { top: 42px; }
+.battle-scene:has(#bf-minimap.mm-on:not(.off)) .bf-top-stack { max-width: calc(100% - 102px); }
