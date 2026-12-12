@@ -3164,3 +3164,18 @@ img#player-transform { transform: translateX(-50%); image-rendering: pixelated; 
 .battle-scene:has(#bf-minimap.mm-on) .battle-buffs { top: 112px; grid-template-rows: repeat(auto-fill, 36px); }   /* 一欄放得下幾個就幾個，多的換到左邊一欄，不會被切掉 */
 .battle-scene:has(#bf-minimap.mm-on.off) .battle-buffs { top: 42px; }
 .battle-scene:has(#bf-minimap.mm-on:not(.off)) .bf-top-stack { max-width: calc(100% - 118px); }
+
+/* 攻城開場對峙的倒數視窗（js/ui.js renderStandoffCountdown） */
+.standoff-countdown {
+  position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%);
+  z-index: 60; pointer-events: none; text-align: center;
+  min-width: 120px; padding: 10px 22px 12px;
+  background: rgba(20, 16, 10, 0.78); border: 2px solid #c9a24a; border-radius: 10px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
+  color: #ffe9a8; text-shadow: 0 2px 4px #000;
+}
+.standoff-countdown .sc-label { font-size: 14px; letter-spacing: 4px; opacity: 0.85; }
+.standoff-countdown .sc-num { font-size: 54px; font-weight: bold; line-height: 1.1; }
+.standoff-countdown .sc-num.pop { animation: sc-pop 0.35s ease-out; }
+.standoff-countdown.go .sc-num { font-size: 40px; color: #ff8a5c; }
+@keyframes sc-pop { from { transform: scale(1.6); opacity: 0.3; } to { transform: scale(1); opacity: 1; } }

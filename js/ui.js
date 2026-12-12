@@ -640,6 +640,7 @@ function onTickUI() {
       renderCharacterTab();
     }
     syncManualHud();
+    renderStandoffCountdown();
     if (activeTab === 'quests' && huntTabSig() !== _huntSig
         && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#tab-quests'))) {
       renderQuestsTab();
@@ -651,6 +652,40 @@ function onTickUI() {
       renderPetsTab();
     }
   }
+}
+
+/* 攻城開場對峙的倒數視窗（使用者 2026-12-12）：戰鬥畫面正中間 3、2、1，結束跳「開打！」0.8 秒 */
+let _standoffShownAt = 0;
+function renderStandoffCountdown() {
+  const scene = document.getElementById('battle-scene');
+  if (!scene) return;
+  let el = document.getElementById('standoff-countdown');
+  const left = typeof actorStandoffLeftMs === 'function' ? actorStandoffLeftMs() : 0;
+  const now = Date.now();
+  if (left > 0) {
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'standoff-countdown';
+      el.className = 'standoff-countdown';
+      el.innerHTML = '<div class="sc-label">對峙中</div><div class="sc-num"></div>';
+      scene.appendChild(el);
+    }
+    const n = String(Math.ceil(left / 1000));
+    const num = el.querySelector('.sc-num');
+    if (num.textContent !== n) { num.textContent = n; num.classList.remove('pop'); void num.offsetWidth; num.classList.add('pop'); }
+    el.classList.remove('go');
+    _standoffShownAt = now;
+    return;
+  }
+  if (!el) return;
+  if (!el.classList.contains('go') && now - _standoffShownAt < 1500) {
+    el.classList.add('go');
+    el.querySelector('.sc-label').textContent = '';
+    el.querySelector('.sc-num').textContent = '開打！';
+    _standoffShownAt = now;
+    return;
+  }
+  if (!el.classList.contains('go') || now - _standoffShownAt > 800) el.remove();
 }
 
 /* ---------------- 隊友（#83）----------------

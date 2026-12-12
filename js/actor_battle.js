@@ -155,6 +155,7 @@ function startActorBattle(snap, opts) {
   const o = opts || {};
   const why = typeof virtualDuelBlockReason === 'function' ? virtualDuelBlockReason() : null;
   if (why) { logMsg('⚠️ ' + why); return false; }
+  const standoff = Math.max(0, o.standoffMs || 0);
   const W = restoreSnapshotParty(snap, state.mapId);
   if (!W) { logMsg('⚠️ 讀不到對手的隊伍資料。'); return false; }
   if (o.noRevive) W.noRevive = true;
@@ -183,11 +184,33 @@ function startActorBattle(snap, opts) {
   state.monster = state.monsters[0];
   state.vDuel = {
     foes: foes.map(f => f.monId), defs: foes.map(f => f.defId).concat(mine.map(p => p.def.id)),
-    startAt: now, limitMs: o.limitMs || ACTOR_BATTLE_LIMIT_MS, mapId: state.mapId, label: o.label || '隊伍對戰', actor: true, team: !!o.team,
+    startAt: now + standoff, limitMs: o.limitMs || ACTOR_BATTLE_LIMIT_MS, mapId: state.mapId, label: o.label || '隊伍對戰', actor: true, team: !!o.team,
   };
-  _actorBattle = { world: W, home: state, foes, mine, pend: null, onEnd: o.onEnd || null };
-  logMsg(`⚔️ ${state.vDuel.label}開始：${foes.map(f => MONSTERS[f.defId].name).join('、')}！`);
+  _actorBattle = { world: W, home: state, foes, mine, pend: null, onEnd: o.onEnd || null, readyAt: standoff ? now + standoff : 0 };
+  logMsg(`⚔️ ${state.vDuel.label}${standoff ? `：${Math.round(standoff / 1000)} 秒後開打` : '開始'}：${foes.map(f => MONSTERS[f.defId].name).join('、')}！`);
   return true;
+}
+/* 開場對峙（使用者 2026-12-12：攻城先停 3 秒再開打，有倒數視窗）。
+   這段時間兩邊都不動、不打；增益與冷卻照常倒數。畫面讀 actorStandoffLeftMs() 畫倒數（js/ui.js） */
+function actorStandoffLeftMs() {
+  const B = _actorBattle;
+  return B && B.readyAt ? Math.max(0, B.readyAt - gameNow()) : 0;
+}
+// gameTick 呼叫：對峙中回 true（這拍其餘戰鬥都不跑）
+function tickActorStandoff(now) {
+  const B = _actorBattle;
+  if (!B || !B.readyAt || _allyActing) return false;
+  // 計時器跟著現在走，開打那一拍才不會一口氣補上這 3 秒的移動與攻擊
+  const hold = st => {
+    st._lastMoveTick = now; st.lastAttackTime = now; st.attackAccumulator = 0;
+    (st.allies || []).forEach(a => { if (a) { a._lastAttackAt = now; a._atkAccum = 0; } });
+    (st.monsters || []).forEach(m => { m.lastAttackTime = now; });
+  };
+  hold(state); hold(B.world);
+  if (now < B.readyAt) return true;
+  B.readyAt = 0;
+  logMsg('⚔️ 開打！');
+  return false;
 }
 // endVirtualDuel 會清掉代理怪（v.defs），這裡收尾並通知呼叫端
 if (typeof onVirtualDuelEnd === 'function') {

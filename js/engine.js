@@ -6031,6 +6031,8 @@ function gameTick() {
      30 秒的幸運之頌歌會撐成 5 分鐘。 */
   tickAllyBuffs();
   tickAllyCooldowns();   // 隊友冷卻也要倒數（#116），不然輔助技能只放第一發
+  // 攻城開場對峙：兩邊都停住，倒數完才開打（js/actor_battle.js）
+  if (typeof tickActorStandoff === 'function' && tickActorStandoff(gameNow())) { onTickUI(); return; }
 
   if (state.hp <= 0) {   // 等待復活流程；攻城中玩家倒下、隊友繼續打（js/gvg.js）
     if (state.gvg && typeof gvgDownedTick === 'function') gvgDownedTick();

@@ -11,6 +11,8 @@ const GVG_MAP = 'gvg_castle_1';
 const GVG_TOWN = 'hub';   // 冒險者主城（HUB_TOWN，towns.js 比這支晚載入）
 const GVG_DMG_RATE = 0.3;   // 使用者 2026-11-13：0.6 時三人隊 5～6 秒分勝負，改 0.3
 const GVG_DEFENSE_LIMIT_MS = 5 * 60 * 1000;
+const GVG_STANDOFF_MS = 3000;   // 開場對峙（使用者 2026-12-12：先停 3 秒再開打）
+const GVG_BGM = '66';           // 原作攻城城堡（prtg_cas、payg_cas、gefg_cas、aldeg_cas…）全部用 66 號（mp3nametable）
 const GVG_RAID_MS = 4 * 3600 * 1000;      // 每座城多久被打一次
 const GVG_RAID_CATCHUP = 12;              // 離線最多補幾輪
 const GVG_GRACE_MS = 2 * 3600 * 1000;     // 剛佔領的保護時間（下一輪反攻至少隔這麼久）
@@ -49,6 +51,8 @@ function gvgStatKind(job) {
 if (typeof MAPS !== 'undefined' && !MAPS.some(m => m.id === GVG_MAP)) {
   MAPS.push({ id: GVG_MAP, imgId: 0, name: GVG_CASTLES[0].name, monsters: [], bg: 'map-city', lv: '', arena: true });
 }
+// 攻城配樂（使用者 2026-12-12）：攻城地圖是本作自己加的，官方對照表沒有，補在這裡
+if (typeof MAP_BGM !== 'undefined') MAP_BGM[GVG_MAP] = GVG_BGM;
 function gvgCastleDef(id) { return GVG_CASTLES.find(c => c.id === id) || null; }
 function gvgHash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function gvgGuildLabel(name) { return /公會$/.test(name) ? name : name + ' 公會'; }
@@ -516,11 +520,12 @@ function gvgEnter(castleId) {
   state.monsters = []; state.monster = null; state.bossCasts = [];
   state.gvg = { castleId, phase: 'defenders', enteredAt: gameNow(), empId: null, era: c.era };
   logMsg(`🏰 ${d.name}：${gvgGuildLabel(c.owner.guild)}的隊伍守著城！`);
-  if (!startActorBattle(snap, { label: '攻城戰', dmgRate: GVG_DMG_RATE, limitMs: GVG_DEFENSE_LIMIT_MS, team: true, noRevive: true, onEnd: gvgDefendersEnd })) {
+  if (!startActorBattle(snap, { label: '攻城戰', dmgRate: GVG_DMG_RATE, limitMs: GVG_DEFENSE_LIMIT_MS, team: true, noRevive: true, standoffMs: GVG_STANDOFF_MS, onEnd: gvgDefendersEnd })) {
     gvgExit('進城失敗。');
     return false;
   }
   if (typeof _actorBattle !== 'undefined' && _actorBattle) gvgPrebuffWorld(_actorBattle.world);
+  if (typeof playMapMusic === 'function') playMapMusic();   // changeMap 不換配樂
   saveGame();
   return true;
 }
@@ -538,7 +543,7 @@ function gvgExit(why) {
   state.monster = state.monsters[0] || null;
   if (!(state.hp > 0)) { state.hp = state.maxHp; state.sp = state.maxSp; }   // 倒下的人被送出城、在城裡療傷
   if (why) logMsg('🏰 ' + why);
-  if (state.mapId === GVG_MAP) changeMap(GVG_TOWN, { party: true });
+  if (state.mapId === GVG_MAP) { changeMap(GVG_TOWN, { party: true }); if (typeof playMapMusic === 'function') playMapMusic(); }
   saveGame();
   if (typeof renderMapTab === 'function') renderMapTab();
 }
