@@ -187,7 +187,9 @@ function startActorBattle(snap, opts) {
     startAt: now + standoff, limitMs: o.limitMs || ACTOR_BATTLE_LIMIT_MS, mapId: state.mapId, label: o.label || '隊伍對戰', actor: true, team: !!o.team,
   };
   _actorBattle = { world: W, home: state, foes, mine, pend: null, onEnd: o.onEnd || null, readyAt: standoff ? now + standoff : 0,
-    healRate: o.dmgRate != null ? o.dmgRate : 1 };
+    healRate: o.dmgRate != null ? o.dmgRate : 1,
+    stats: mine.map(p => actorStatRow(p.ref, 'mine')).concat(foes.map(f => actorStatRow(f.actor, 'foe'))) };
+  actorLastStats = null;
   logMsg(`⚔️ ${state.vDuel.label}${standoff ? `：${Math.round(standoff / 1000)} 秒後開打` : '開始'}：${foes.map(f => MONSTERS[f.defId].name).join('、')}！`);
   return true;
 }
@@ -224,6 +226,7 @@ if (typeof onVirtualDuelEnd === 'function') {
     const B = _actorBattle;
     if (!B) return;
     _actorBattle = null;
+    actorLastStats = actorStatSummary(B, win);
     if (B.onEnd) B.onEnd(win, info);
   });
 }
@@ -293,15 +296,17 @@ function actorHitFoe(B, f, d) {
   if (_actorBattle !== B || f.down) return 0;
   const atk = _allyActing || state;
   const p = B.mine.find(x => x.ref === atk) || B.mine[0];
-  const kind = _hitKind;
+  const kind = _hitKind, what = _hitWhat;
   return actorRunIn(B, 'world', () => {
     const W = B.world, v = f.actor;
     if (!actorAlive(v, W)) return 0;
+    const hp0 = v.hp;
     if (p) MONSTERS[p.def.id] = p.def;
     const mon = p && W.monsters.includes(p.mon) ? p.mon : actorStubMon(p ? p.def.id : f.defId);
     const monDef = p ? p.def : MONSTERS[f.defId];
     const run = () => monsterMeleeHit(mon, monDef, { dmg: d, kind, quiet: true, deferDown: true });
     if (v === W) run(); else withAlly(v, run);
+    actorStatHit(B, atk, v, hp0, kind, what, actorAlive(v, W));
     return actorAlive(v, W) ? Math.max(1, Math.round(v.hp)) : 0;
   });
 }
@@ -310,18 +315,70 @@ function actorHitMine(B, p, d) {
   if (_actorBattle !== B) return 0;
   const atk = _allyActing || state;
   const f = B.foes.find(x => x.actor === atk) || B.foes[0];
-  const kind = _hitKind;
+  const kind = _hitKind, what = _hitWhat;
   return actorRunIn(B, 'home', () => {
     const v = p.ref;
     if (!actorAlive(v, state)) return 0;
+    const hp0 = v.hp;
     const mon = (state.monsters || []).find(m => m.id === f.monId) || actorStubMon(f.defId);
     const monDef = MONSTERS[f.defId];
     const who = v === state ? '你' : (v._allyName || '隊友');
     const run = () => monsterMeleeHit(mon, monDef, { dmg: d, kind, quiet: true, deferDown: true,
       onHurt: x => actorHurtNote(who, x), onDown: () => { B.downPending = true; } });
     if (v === state) run(); else withAlly(v, run);
+    actorStatHit(B, atk, v, hp0, kind, what, actorAlive(v, state));
     return actorAlive(v, state) ? Math.max(1, Math.round(v.hp)) : 0;
   });
+}
+
+/* ---------------- 戰鬥統計 ----------------
+   攻城結束跳的統計表（使用者 2026-12-12：誰被誰、用什麼打倒，總傷害／總回復）。
+   敵方世界靜音跑，不能靠戰鬥訊息：傷害在 actorHitFoe／actorHitMine 記，補血在 healStatScope（js/engine.js）記。
+   數字都是實際扣掉／補回的量（已乘 GVG_DMG_RATE） */
+let actorLastStats = null;   // 上一場結束時的統計（actorStatSummary）
+function actorStatRow(ref, side) {
+  const job = typeof JOB_TREE !== 'undefined' && JOB_TREE[ref.jobId];
+  return { ref, side, name: ref.name || ref._allyName || '冒險者', job: job ? job.name : '', dmg: 0, taken: 0, heal: 0, potion: 0, downs: [] };
+}
+const actorStatOf = (B, ref) => (B.stats || []).find(r => r.ref === ref) || null;
+function actorStatHitLabel(kind, what) {
+  if (kind === 'melee') return '普攻';
+  return what || '持續效果';
+}
+function actorStatHit(B, atk, v, hp0, kind, what, alive) {
+  const d = Math.max(0, hp0 - Math.max(0, v.hp));
+  const a = actorStatOf(B, atk), t = actorStatOf(B, v);
+  if (a) a.dmg += d;
+  if (!t) return;
+  t.taken += d;
+  if (!alive) t.downs.push({ by: a ? a.name : '敵人', what: actorStatHitLabel(kind, what) });
+}
+/* 補血：fn 前後每個人血量多了多少。'skill' 記給施放者，'potion' 記給喝的人。
+   巢狀（技能連發另一個技能）只在最外層記，不重複算；倒地被救起來的不算補血 */
+function actorStatHeal(mode, fn) {
+  const B = typeof _actorBattle !== 'undefined' ? _actorBattle : null;
+  if (!B || !B.stats || B._healDepth) return fn();
+  const caster = actorStatOf(B, _allyActing || state);
+  const hp0 = B.stats.map(r => r.ref.hp);
+  B._healDepth = 1;
+  try { return fn(); } finally {
+    B._healDepth = 0;
+    B.stats.forEach((r, i) => {
+      const up = Math.round(r.ref.hp - hp0[i]);
+      if (!(up > 0) || !(hp0[i] > 0)) return;
+      if (mode === 'potion') r.potion += up;
+      else if (caster) caster.heal += up;
+    });
+  }
+}
+function actorStatSummary(B, win) {
+  const W = B.world;
+  const rows = (B.stats || []).map(r => {
+    const alive = r.side === 'mine' ? actorAlive(r.ref, B.home) : actorAlive(r.ref, W);
+    return { side: r.side, name: r.name, job: r.job, dmg: Math.round(r.dmg), taken: Math.round(r.taken),
+      heal: Math.round(r.heal), potion: Math.round(r.potion), alive, downs: r.downs.slice() };
+  });
+  return { win: !!win, rows };
 }
 
 /* 敵方打我方的傷害寫進戰鬥訊息（使用者 2026-12-12：城戰只看得到我打敵人）。

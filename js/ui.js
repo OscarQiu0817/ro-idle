@@ -12556,6 +12556,40 @@ function gvgNpcPanelHtml(n, back) {
     <label class="auto-toggle"><input type="checkbox" ${state.broadcastOff ? '' : 'checked'} onchange="state.broadcastOff=!this.checked;saveGame()"> 畫面上方顯示公告跑馬燈</label>
   </div>`;
 }
+/* 攻城戰鬥統計表（使用者 2026-12-12）：打贏打輸都跳。誰被誰用什麼打倒、每人總傷害與回復。資料見 js/gvg.js gvgLastStats */
+function showGvgStats(st) {
+  closeGvgStats();
+  if (!st || !st.rows) return;
+  const n = v => (v || 0).toLocaleString();
+  const fate = r => {
+    const last = r.downs[r.downs.length - 1];
+    const by = d => `被 <b>${shopEsc(d.by)}</b> 的「${shopEsc(d.what)}」打倒`;
+    return r.alive ? `<span class="gvg-st-alive">存活</span>${last ? `<span class="dim">（曾${by(last)}）</span>` : ''}`
+      : last ? `<span class="gvg-st-down">💀 ${by(last)}</span>` : '<span class="gvg-st-down">💀 倒下</span>';
+  };
+  const table = (side, title) => {
+    const rows = st.rows.filter(r => r.side === side);
+    if (!rows.length) return '';
+    const tot = k => rows.reduce((a, r) => a + (r[k] || 0), 0);
+    return `<h4 class="gvg-st-side">${title}</h4><table class="gvg-st-table">
+      <thead><tr><th>角色</th><th>造成傷害</th><th>承受傷害</th><th>技能回復</th><th>藥水回復</th></tr></thead>
+      <tbody>${rows.map(r => `<tr><td class="gvg-st-who"><b>${shopEsc(r.name)}</b>${r.job ? ` <span class="dim">${shopEsc(r.job)}</span>` : ''}<div class="gvg-st-fate">${fate(r)}</div></td>
+        <td>${n(r.dmg)}</td><td>${n(r.taken)}</td><td>${n(r.heal)}</td><td>${n(r.potion)}</td></tr>`).join('')}
+      <tr class="gvg-st-sum"><td>合計</td><td>${n(tot('dmg'))}</td><td>${n(tot('taken'))}</td><td>${n(tot('heal'))}</td><td>${n(tot('potion'))}</td></tr></tbody></table>`;
+  };
+  const res = st.captured ? '🎉 攻城成功' : st.win ? '守城隊伍已擊敗，但沒打破華麗金屬' : '攻城失敗';
+  const m = document.createElement('div');
+  m.id = 'gvg-stats';
+  m.className = 'modal-overlay';
+  m.onclick = e => { if (e.target === m) closeGvgStats(); };
+  m.innerHTML = `<div class="modal-box gvg-stats">
+    <h3 class="modal-title">🏰 ${shopEsc(st.castle || '攻城戰')} 戰鬥統計<small>${res}${st.why ? `：${shopEsc(st.why.replace(/^攻城失敗/, '').replace(/^（(.*)）。?$/, '$1'))}` : ''}</small></h3>
+    <div class="gvg-st-body">${table('mine', '⚔️ 我方')}${table('foe', '🛡️ 守城方')}
+      <div class="dim gvg-st-note">數字是實際扣掉／補回的血量（已乘攻城倍率 ×${GVG_DMG_RATE}）</div></div>
+    <div class="modal-confirm"><button class="btn-small active" onclick="closeGvgStats()">關閉</button></div></div>`;
+  document.body.appendChild(m);
+}
+function closeGvgStats() { const m = document.getElementById('gvg-stats'); if (m) m.remove(); }
 /* 地圖分頁（人在城堡裡）：城主、目前進度、離開 */
 function gvgMapPanelHtml() {
   const g = state.gvg;

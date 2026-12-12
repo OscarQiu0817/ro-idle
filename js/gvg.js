@@ -534,11 +534,19 @@ function gvgDefendersEnd(win, info) {
   if (win) { gvgSpawnEmperium(); return; }
   gvgExit(`攻城失敗（${info && info.why ? info.why : '敗北'}）`);
 }
+let gvgLastStats = null;   // 上一場攻城的戰鬥統計（測試、統計表讀）
 function gvgExit(why) {
   const g = state.gvg;
   if (!g) return;
   state.gvg = null;
   if (state.vDuel) endVirtualDuel(false, '離開城堡');
+  // 戰鬥統計表（使用者 2026-12-12）：打贏打輸都跳。守城隊伍那場對戰結束時已算好（js/actor_battle.js actorLastStats）
+  if (typeof actorLastStats !== 'undefined' && actorLastStats) {
+    const d = gvgCastleDef(g.castleId);
+    gvgLastStats = Object.assign({ castle: d ? d.name : '', captured: !!g.captured, why: why || '' }, actorLastStats);
+    actorLastStats = null;
+    if (typeof showGvgStats === 'function') showGvgStats(gvgLastStats);
+  }
   state.monsters = (state.monsters || []).filter(m => !String(m.defId).startsWith('gvg_'));
   state.monster = state.monsters[0] || null;
   if (!(state.hp > 0)) { state.hp = state.maxHp; state.sp = state.maxSp; }   // 倒下的人被送出城、在城裡療傷

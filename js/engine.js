@@ -5786,11 +5786,17 @@ function loopRunning() { return _loopOn; }
    抽成獨立一支是因為**隊友也會放這些**（#131）。以前這段長在 gameTick() 裡面，
    而 gameTick 只跑玩家那一份——隊友祭司放的光耀之堂等於掛上去就沒人理，
    一跳都不會發生。現在 alliesTick() 會換身進去各跑一次。 */
+// 場域每一跳：攻城統計記成這個技能打的、補的
+function fieldStatScope(f, fn) {
+  const prev = _hitWhat;
+  _hitWhat = f.name || null;
+  try { return healStatScope('skill', fn); } finally { _hitWhat = prev; }
+}
 function tickFieldEffects() {
   if (state.activeFieldEffects && state.activeFieldEffects.length > 0) {
     const now = gameNow();
     state.activeFieldEffects = state.activeFieldEffects.filter(f => now < f.endsAt);
-    state.activeFieldEffects.forEach(f => {
+    state.activeFieldEffects.forEach(f => fieldStatScope(f, () => {
       if (now < f.nextTickAt) return;
       /* **補跳**：這個迴圈住在每秒一次的慢心跳裡，但場域可以宣告比 1 秒更短的間隔
          （#72 火煙瓶投擲官方就是 0.5 秒）。只推一次時間戳的話，0.5 秒的場域
@@ -5920,7 +5926,7 @@ function tickFieldEffects() {
           if (typeof renderLog === 'function') renderLog();
         }
       }
-    });
+    }));
   }
 }
 
@@ -6275,7 +6281,8 @@ function getItemQty(itemId) {
 }
 
 /* ---------------- 藥水：自動使用 / 自動購買 ---------------- */
-function autoUsePotion() {
+function autoUsePotion() { return healStatScope('potion', autoUsePotionInner); }
+function autoUsePotionInner() {
   if (!state.autoPotion || !state.autoPotion.enabled) return;
   const threshold = (state.autoPotion.hpThreshold || 50) / 100;
   if (state.hp >= state.maxHp * threshold) return;
@@ -7853,6 +7860,10 @@ let _swingResolving = false;
 /* 目前這一下是什麼攻擊：'melee' 普攻、'skill' 物理技能、'magic' 魔法技能、null 其他（地面技能、持續傷害）。
    攻城戰雙世界用：傷害打到代理怪時，換回挨打那邊算減免要知道是不是魔法（js/actor_battle.js） */
 let _hitKind = null;
+/* 這一下是哪個技能（顯示名稱；普攻、持續傷害是 null）：攻城戰鬥統計記「被什麼打倒」用（js/actor_battle.js） */
+let _hitWhat = null;
+/* 補血統計範圍：攻城中，fn 裡每個人回了多少血，記給施放者（'skill'）或喝的人自己（'potion'）。沒在攻城就直接跑 */
+function healStatScope(mode, fn) { return typeof actorStatHeal === 'function' ? actorStatHeal(mode, fn) : fn(); }
 /* 目標在普攻距離內才打（2026-11-12）：以前揮擊開始與打中都不看距離，近身那隻一死，
    下一下就打到新目標，不管它在幾格外（實測 80 下有 40 下打到 8 格外）。
    沒有位置的（離線結算抽樣）不擋。 */
@@ -7883,9 +7894,9 @@ function tickPendingSwing(now) {
 }
 function playerAttack() {
   // playerAttack 有十幾個 return 點，包一層才不用逐一改成 return true
-  const prevKind = _hitKind;
-  _hitKind = 'melee';
-  try { return playerAttackInner() !== false; } finally { _hitKind = prevKind; }
+  const prevKind = _hitKind, prevWhat = _hitWhat;
+  _hitKind = 'melee'; _hitWhat = null;
+  try { return playerAttackInner() !== false; } finally { _hitKind = prevKind; _hitWhat = prevWhat; }
 }
 function playerAttackInner() {
   if (!state.monsters || state.monsters.length === 0) return false;
@@ -10621,7 +10632,8 @@ function allyPotionHeal(def, ally) {
   if (def.healPct) amt += Math.round(ally.maxHp * def.healPct / 100);
   return amt;
 }
-function tryAllyPotion(ally) {
+function tryAllyPotion(ally) { return healStatScope('potion', () => tryAllyPotionInner(ally)); }
+function tryAllyPotionInner(ally) {
   const cfg = state.allyPotion || {};
   if (!cfg.enabled) return false;
   if (ally._downed) return false;
@@ -11626,10 +11638,11 @@ function castBreakOnDamage(dmg) {
   if (state.casting.cancel) interruptCast('受到攻擊');
 }
 function castSkillInner(skillId, opts) {
-  const prevKind = _hitKind;
+  const prevKind = _hitKind, prevWhat = _hitWhat;
   const skK = findSkillAnywhere(skillId);
   _hitKind = skK && /^(magic|field_magic|field_aoe_magic)/.test(skK.type || '') ? 'magic' : 'skill';
-  try { return castSkillInnerBody(skillId, opts); } finally { _hitKind = prevKind; }
+  _hitWhat = skK ? skillDisplayName(skK) : skillId;
+  try { return healStatScope('skill', () => castSkillInnerBody(skillId, opts)); } finally { _hitKind = prevKind; _hitWhat = prevWhat; }
 }
 function castSkillInnerBody(skillId, opts) {
   const free = !!(opts && opts.free);

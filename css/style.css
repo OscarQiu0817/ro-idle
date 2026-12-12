@@ -2896,6 +2896,22 @@ body.manual-log-off .combat-log { display: none; }
 .shop-cat-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 8px; }
 .shop-cat-chips .btn-chip small { opacity: .65; font-size: 10px; }
 /* T62 轉職考試 */
+.gvg-stats { width: min(620px, 96vw); padding: 14px; }
+.gvg-stats .modal-title small { display: block; font-size: 12px; font-weight: 400; color: var(--ink-dim); margin-top: 4px; }
+.gvg-st-side { margin: 6px 0 4px; font-size: 13px; color: var(--gold-soft); }
+.gvg-st-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 8px; table-layout: fixed; }
+.gvg-st-table th:first-child { width: 36%; }
+.gvg-stats .modal-confirm { display: flex; justify-content: flex-end; margin-top: 8px; }
+.gvg-st-table th, .gvg-st-table td { padding: 4px 3px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gvg-st-table th { font-weight: 400; color: var(--ink-dim); font-size: 11px; }
+.gvg-st-table th:first-child, .gvg-st-table td.gvg-st-who, .gvg-st-sum td:first-child { text-align: left; }
+.gvg-st-table td.gvg-st-who { white-space: normal; }
+.gvg-st-fate { font-size: 11px; margin-top: 1px; }
+.gvg-st-alive { color: #8ff0a4; }
+.gvg-st-down { color: #ffb4a8; }
+.gvg-st-sum td { color: var(--ink-dim); border-bottom: 0; }
+.gvg-st-note { font-size: 11px; margin-top: 4px; }
+@media (max-width: 480px) { .gvg-stats { padding: 10px; } .gvg-st-table { font-size: 11px; } .gvg-st-table th { font-size: 10px; white-space: normal; } }
 .job-quiz { width: min(560px, 94vw); max-height: 88vh; display: flex; flex-direction: column; padding: 16px; }
 .job-quiz .modal-title small { display: block; font-size: 11px; font-weight: 400; color: var(--ink-dim); margin-top: 2px; }
 .job-quiz-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 4px; }
