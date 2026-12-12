@@ -2706,6 +2706,7 @@ details.map-preview-box:not([open]) > summary.map-preview-title::after { content
 .boss-ch-name { flex: 1; min-width: 0; }
 .boss-ch-name small { color: var(--ink-dim); }
 .boss-ch-ok { color: #8fd18f; font-size: 12px; white-space: nowrap; }
+.boss-ch-pct { color: #e8c766; font-size: 11px; white-space: nowrap; }
 .boss-ch-lock { color: var(--ink-dim); font-size: 12px; white-space: nowrap; }
 .boss-ch-live { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 8px; margin-bottom: 6px; border-radius: 6px; background: rgba(200,40,30,.25); font-size: 13px; }
 .boss-ch-hint { font-size: 11px; color: var(--ink-dim); margin-top: 6px; }
@@ -2792,6 +2793,7 @@ details.map-preview-box:not([open]) > summary.map-preview-title::after { content
 .dojo-toast.out { opacity: 0; transform: translateY(-8px); }
 @keyframes dojo-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .bf-manual-bar.hidden, .manual-pad.hidden { display: none; }
+.bf-manual-bar.zoom-only > :not(#bf-zoom-toggle) { display: none; }
 .bf-manual-btn { font-size: 12px; line-height: 1.2; padding: 4px 9px; border-radius: 6px; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.6); color: #fff; cursor: pointer; white-space: nowrap; }
 #bf-manual-toggle { border-color: #f0c040; color: #ffe7a0; }
 .bf-manual-tabs { display: none; gap: 4px; }

@@ -6741,6 +6741,16 @@ function activeBossLists(mapId) {
   if (mini.length) { mini.pct = MINIBOSS_SPAWN_CHANCE_PCT; out.push(mini); }
   return out;
 }
+/* 首領出現機率（%，給畫面說明用）：地圖族群模式下每有一隻怪重生擲一次（mobFieldRollBoss），
+   同一級（MVP／迷你王）有勾出現的幾隻平分。defId 省略＝整級的機率 */
+function bossSpawnChancePct(mapId, tier, defId) {
+  const map = MAPS.find(m => m.id === mapId);
+  const scale = mobFieldOn(map) ? MOB_FIELD_BOSS_SCALE : 1;
+  const base = (tier === 'mvp' ? MVP_SPAWN_CHANCE_PCT : MINIBOSS_SPAWN_CHANCE_PCT) * scale;
+  if (!defId) return base;
+  const on = bossListOf(mapId, tier).filter(id => typeof bossEnabled === 'function' && bossEnabled(id));
+  return on.includes(defId) ? base / on.length : 0;
+}
 
 /* ---- 生怪速度（#146）----
    本作沒有「移動」這個維度，所以官方所有「移動速度上升」的效果一律換算成
@@ -8965,7 +8975,7 @@ function getMonsterMaps(monId) {
           if (!MONSTERS[id]) return;
           (_codexMapCache[id] = _codexMapCache[id] || []).push({
             id: m.id, name: m.name, weight: 0,
-            pct: (MONSTERS[id].isMvp ? MVP_SPAWN_CHANCE_PCT : MINIBOSS_SPAWN_CHANCE_PCT) / list.filter(x => MONSTERS[x] && !!MONSTERS[x].isMvp === !!MONSTERS[id].isMvp).length,
+            pct: (MONSTERS[id].isMvp ? MVP_SPAWN_CHANCE_PCT : MINIBOSS_SPAWN_CHANCE_PCT) * (mobFieldOn(m) ? MOB_FIELD_BOSS_SCALE : 1) / list.filter(x => MONSTERS[x] && !!MONSTERS[x].isMvp === !!MONSTERS[id].isMvp).length,
             mvp: true,
           });
         });
@@ -9413,8 +9423,6 @@ function removeKilledFromField(monObj) {
     field.monsters.shift();
   }
   field.monster = field.monsters && field.monsters.length > 0 ? field.monsters[0] : null;
-  // 換身中：把新的陣列同步回隊友，不然牠這一輪剩下的揮擊還是打舊陣列
-  if (_allyActing) { _allyActing.monsters = field.monsters; _allyActing.monster = field.monster; }
 }
 
 /* 死亡自動復活：復活術優先，若冷卻中或SP不足才輪到捨身取義。
@@ -9620,6 +9628,28 @@ const MERC_LEDGER_KEY = 'ro_idle_merc_ledger_v1';
 let _allyActing = null;
 let _allyOwnerState = null;
 
+/* 整個戰場共用的資料（使用者 2026-12-13）：場上的怪、地圖族群、世界座標、趕路、討伐、攻城／道館等模式。
+   這些不屬於任何一個角色，但以前存在 state 上，隊友行動時（換身，state＝隊友）讀到的是隊友自己那份
+   ——地圖族群找不到（隊友打死的怪在原地一直重生）、趕路中照打被動怪。
+   現在隊友身上這幾個欄位改成「代理」到所屬的主角（_fieldOwner），讀寫都直接落在主角那份；
+   不可列舉，所以不會被存進隊友快照。
+   場地魔法、陷阱（activeFieldEffects、groundUnits）是施放者自己的（吃施放者素質、各自結算），不在這裡。 */
+const FIELD_SHARED_KEYS = ['monsters', 'monster', 'monsterIdCounter', 'mobField', 'worldX', 'worldY', 'roamDir', '_walkAt',
+  '_enterFrom', 'lastSpawnTime', 'encounterMode', 'bossCasts', 'bossCastSeq', 'bossHunt', 'bossHuntPaused', 'bossChallenge',
+  'travel', 'gvg', 'dojo', 'vDuel', 'gmt'];
+function linkAllyField(ally, owner) {
+  if (!ally || ally === owner) return;
+  if (ally._fieldOwner === owner) return;
+  if (!Object.prototype.hasOwnProperty.call(ally, '_fieldOwner')) {
+    Object.defineProperty(ally, '_fieldOwner', { value: owner, writable: true, enumerable: false, configurable: true });
+    FIELD_SHARED_KEYS.forEach(k => Object.defineProperty(ally, k, {
+      get() { return this._fieldOwner[k]; },
+      set(v) { this._fieldOwner[k] = v; },
+      enumerable: false, configurable: true,
+    }));
+  } else ally._fieldOwner = owner;
+}
+
 /* 把 state 暫時換成某個隊友來跑 fn。saveGame() 在換身期間會自己跳過（見那邊的註解）。
 
    **收尾要還原成進來時的樣子，不能寫死 null（#105）**：這支是會巢狀呼叫的——
@@ -9750,9 +9780,7 @@ function withAlly(ally, fn) {
   const saved = state;
   const savedActing = _allyActing;
   const savedOwner = _allyOwnerState;
-  const savedMonsters = ally.monsters, savedMonster = ally.monster;
-  ally.monsters = saved.monsters;      // 共用同一個場，隊友才打得到玩家面前的怪
-  ally.monster = saved.monster;
+  linkAllyField(ally, savedOwner || saved);   // 戰場共用資料直接讀寫主角那份（見 FIELD_SHARED_KEYS）
   // 站位：最外層換身時，怪的 d／a 改成以這位隊友為原點（射程、技能範圍照他自己的位置算），結束再換回來
   const frameP = !savedActing && saved.monsters && saved.monsters.length ? memberPos(ally) : null;
   if (frameP) shiftMonsters(saved.monsters, frameP, -1);
@@ -9772,13 +9800,6 @@ function withAlly(ally, fn) {
     state = saved;
     _allyActing = savedActing;
     _allyOwnerState = savedOwner;
-    if (savedActing) {                 // 巢狀：把場的參考還原成內層進來前的樣子
-      ally.monsters = savedMonsters;
-      ally.monster = savedMonster;
-    } else {
-      ally.monsters = saved.monsters;  // 場的參考交還（存檔前由 saveGame 清掉）
-      ally.monster = null;
-    }
   }
 }
 // 換身中時的「真正的玩家」；沒換身就是 state 本身
@@ -9998,7 +10019,6 @@ function settleAllyBeforeMove(ally) {
     off = computeOfflineProgress(OFFLINE_MIN_MS, { excludeSlots: [String(ownerSlot)] });
     if (off) pushOfflineLog(off);
     stampPlayedClocks();
-    (state.allies || []).forEach(a => { if (a) { a.monsters = null; a.monster = null; } });
     writeSaveSlot(currentSlot, state);
   } catch (e) {
     console.error('隊友換圖前結算失敗', e);
@@ -16905,9 +16925,7 @@ function saveGame() {
   if (_allyActing) return;
   try {
     stampPlayedClocks();
-    /* 隊友快照跟主角**共用**同一個 state.monsters 陣列（withAlly 塞的），
-       直接序列化會把整場怪重複存兩份，而且讀檔後會變成三份互不相干的場。 */
-    (state.allies || []).forEach(a => { if (a) { a.monsters = null; a.monster = null; } });
+    // 隊友身上的戰場欄位是代理（FIELD_SHARED_KEYS，不可列舉），不會重複存進快照
     localStorage.setItem(getSlotKey(currentSlot), saveJson(state));
     noteSlotWrite(currentSlot, state, 'saveGame');
     lastSaveTs = gameNow();
@@ -16948,7 +16966,7 @@ function loadGame() {
     if (typeof state.autoBuyMats !== 'boolean') state.autoBuyMats = true;
     // 隊友（#83）：舊存檔沒有這些欄位
     if (!Array.isArray(state.allies)) state.allies = [];
-    state.allies.forEach(a => { if (a) { a.monsters = null; a.monster = null; a._lastAttackAt = 0; } });
+    state.allies.forEach(a => { if (a) a._lastAttackAt = 0; });
     if (typeof state.autoBuyReviveLeaf !== 'boolean') state.autoBuyReviveLeaf = true;
     if (typeof state.autoReviveAlly !== 'boolean') state.autoReviveAlly = true;
     if (!state.allyPotion) state.allyPotion = { enabled: true, primary: '', fallback: ALLY_POTION_FALLBACK, hpThreshold: 50 };

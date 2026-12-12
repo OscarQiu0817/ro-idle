@@ -6644,8 +6644,9 @@ function bossChallengeBox(map, mini, mvp) {
     const def = MONSTERS[id];
     const why = bossChallengeBlockReason(id);
     const best = bossBestMs(id);
+    const pct = bossUnlocked(id) && bossEnabled(id) ? bossSpawnChancePct(map.id, def.isMvp ? 'mvp' : 'mini', id) : 0;
     const st = bossUnlocked(id)
-      ? `<span class="boss-ch-ok">✅${best ? ' 最佳 ' + fmtMs(best) : ' 已解鎖'}</span>
+      ? `<span class="boss-ch-ok">✅${best ? ' 最佳 ' + fmtMs(best) : ' 已解鎖'}</span>${pct ? `<small class="boss-ch-pct" title="每有一隻怪重生擲一次">出現 ${+pct.toFixed(2)}%</small>` : ''}
          <label class="boss-ch-on" title="勾了這隻王才會在這張圖出現（出現時用最佳紀錄結算）"><input type="checkbox" ${bossEnabled(id) ? 'checked' : ''} onchange="setBossEnabled('${id}', this.checked)"> 出現</label>`
       : '<span class="boss-ch-lock">🔒 未解鎖</span>';
     return `<div class="boss-ch-row">
@@ -6658,7 +6659,7 @@ function bossChallengeBox(map, mini, mvp) {
     <div class="boss-ch-title">👑 首領挑戰</div>
     ${head}
     ${mini.concat(mvp).map(row).join('')}
-    <div class="boss-ch-hint">按「挑戰」當場清掉小怪、只剩王（MVP 帶小弟），王會放紅圈技能、隊伍自動閃避；限時內打贏就解鎖。首次打贏給經驗與掉落，之後再挑戰只刷新紀錄。<br>解鎖並勾「出現」的王，平常打怪時會出現（每次補怪約 20%）：不再實際打，而是停下來「討伐」，花掉最佳紀錄的時間後拿經驗與掉落，離線也照這個算。紀錄越快，討伐越短。</div>
+    <div class="boss-ch-hint">按「挑戰」當場清掉小怪、只剩王（MVP 帶小弟），王會放紅圈技能、隊伍自動閃避；限時內打贏就解鎖。首次打贏給經驗與掉落，之後再挑戰只刷新紀錄。<br>解鎖並勾「出現」的王，平常打怪時會出現：地圖上每有一隻怪重生擲一次，${[['mvp', 'MVP', mvp], ['mini', '迷你王', mini]].filter(x => x[2].length).map(([k, n]) => { const p = bossSpawnChancePct(map.id, k); return `${n} ${+p.toFixed(2)}%（約每 ${Math.round(100 / p)} 隻一次）`; }).join('、')}，同一級勾了幾隻就平分；場上已經有王時不擲。不再實際打，而是停下來「討伐」，花掉最佳紀錄的時間後拿經驗與掉落，離線也照這個算。紀錄越快，討伐越短。</div>
   </div>`;
 }
 /* 挑戰中每拍更新倒數與王的血量：只改這兩段文字（整塊重畫會把「放棄」按鈕換掉，點不到）；
@@ -12231,8 +12232,11 @@ function syncManualHud() {
     const wl = watch ? '↩ 一般' : '📺 觀戰';
     if (wt.textContent !== wl) { wt.textContent = wl; wt.title = watch ? '回到一般畫面' : '放置中把下方資料收起來，只看戰鬥'; }
   }
+  // 城鎮裡只留視角切換（使用者 2026-12-13），手操、觀戰、分頁照舊藏起來
+  const zoomOnly = !show && !!state && !state.travel && !state.gvg && typeof isInTown === 'function' && isInTown();
   const bar = scene.querySelector('.bf-manual-bar');
-  bar.classList.toggle('hidden', !show);
+  bar.classList.toggle('hidden', !show && !zoomOnly);
+  bar.classList.toggle('zoom-only', zoomOnly);
   syncBfZoomBtn();
   const tg = document.getElementById('bf-manual-toggle');
   const label = on ? '⏸ 放置' : '🎮 手操';
