@@ -15651,7 +15651,8 @@ function rangeDmgMult(weaponId) {
    隊友身上施放時 state 是隊友，隊伍名單一律從玩家那份讀 */
 function healTargetBelow(ratio) {
   const owner = allyOwnerState();
-  const members = [owner, ...(owner.allies || []).filter(a => a && !a._downed && a.hp > 0 && allyOnThisMap(a))];
+  // 玩家倒下（攻城中倒地續戰）也要排除：以前 HP 0% 永遠最低，神官每次都挑他，再被改成補自己，滿血也狂放（使用者 2026-12-12）
+  const members = [...(owner.hp > 0 ? [owner] : []), ...(owner.allies || []).filter(a => a && !a._downed && a.hp > 0 && allyOnThisMap(a))];
   let best = null, bestR = Infinity;
   members.forEach(m => {
     const r = m.hp / Math.max(1, m.maxHp);

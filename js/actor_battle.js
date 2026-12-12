@@ -233,6 +233,17 @@ function actorMuteFx(B) {
   if (!live.playAttackAnim) live.playAttackAnim = globalThis.playAttackAnim;
   globalThis.playAttackAnim = () => { W._swingAt = gameNow(); };
   if (live.showSkillCastEffect) globalThis.showSkillCastEffect = () => { W._swingAt = gameNow(); };
+  /* 敵方補血的特效（使用者 2026-12-12：守城方神官補血，光柱播到我方畫面的角落、像留在地上）：
+     改播在被補那位的代理怪身上；補到的不是守城方的人就不播 */
+  if (typeof globalThis.playHealFx === 'function') {
+    live.playHealFx = globalThis.playHealFx;
+    globalThis.playHealFx = (sk, tgt) => {
+      const f = B.foes.find(x => x.actor === tgt);
+      if (!f || typeof monSlotAnchor !== 'function' || typeof fxRectOf !== 'function' || typeof playSkillPlanFx !== 'function') return;
+      const r = fxRectOf(monSlotAnchor(f.monId));
+      if (r) playSkillPlanFx(sk, r);
+    };
+  }
   B._fxLive = live;
   return () => Object.keys(live).forEach(k => { globalThis[k] = live[k]; });
 }
