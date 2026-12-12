@@ -70,8 +70,8 @@ const THIRD_SKILLS = {
   sr_rideinlightning: {
     id: 'sr_rideinlightning', name: '雷光彈 Ride in Lightning', maxLv: 5, type: 'damage_aoe',
     spCost: [25, 30, 35, 40, 45], cooldown: [0.5], spiritCost: 2,
-    mult: [0.4, 0.8, 1.2, 1.6, 2], knuckleAdd: [0.5, 1, 1.5, 2, 2.5], lvDiv: 100,
-    desc: '射出 2 顆氣球體引爆，打範圍內所有敵人：ATK 40×Lv%（拳套再 +50×Lv%）×BaseLv/100。',
+    hitMult: true, visHits: [1, 2, 3, 4, 5], mult: [0.4, 0.8, 1.2, 1.6, 2], knuckleAdd: [0.5, 1, 1.5, 2, 2.5], lvDiv: 100,
+    desc: '射出 2 顆氣球體引爆，打範圍內所有敵人 Lv 段：每段 ATK 40×Lv%（拳套再 +50×Lv%）×BaseLv/100。',
   },
   sr_gentletouch_quiet: {
     id: 'sr_gentletouch_quiet', name: '點穴-默 Gentle Touch-Silence', maxLv: 5, type: 'damage',
@@ -227,9 +227,9 @@ const THIRD_SKILLS = {
   lg_overbrand: {
     id: 'lg_overbrand', name: '支配烙印 Overbrand', maxLv: 5, type: 'damage_aoe', requiresWeapon: 'spear',
     spCost: [20, 30, 40, 50, 60], cooldown: [0.3],
-    mult: [3.5, 7, 10.5, 14, 17.5], skillPre: { cr_spearquicken: 50 }, lvDiv: 100,
+    hitMult: true, mult: [3.5, 7, 10.5, 14, 17.5], skillPre: { cr_spearquicken: 50 }, lvDiv: 100,
     altMult: { skillId: 'lg_moonslasher', mult: [5, 10, 15, 20, 25], consume: true },
-    desc: '矛專用。打周圍所有敵人：ATK (350×Lv + 長矛加速術Lv×50)%×BaseLv/100；半月斬之後改成 500×Lv%。',
+    desc: '矛專用。打周圍所有敵人 3 段：每段 ATK (350×Lv + 長矛加速術Lv×50)%×BaseLv/100；半月斬之後改成 500×Lv%。',
   },
   lg_moonslasher: {
     id: 'lg_moonslasher', name: '半月斬 Moon Slasher', maxLv: 5, type: 'damage_aoe', requiresWeapon: 'spear',
@@ -253,9 +253,9 @@ const THIRD_SKILLS = {
   lg_hesperuslit: {
     id: 'lg_hesperuslit', name: '黃昏星之光 Hesperus Lit', maxLv: 5, type: 'damage', requiresWeapon: 'spear',
     spCost: [37, 44, 51, 58, 65], cooldown: [0.2],
-    mult: [3, 6, 9, 12, 15], statPre: { vit: 1 / 6 }, lvDiv: 100,
+    hitMult: true, mult: [3, 6, 9, 12, 15], statPre: { vit: 1 / 6 }, lvDiv: 100,
     altMult: { skillId: 'lg_inspiration', mult: [4.5, 9, 13.5, 18, 22.5] },
-    desc: '打一個目標：ATK (300×Lv + VIT/6)%×BaseLv/100；靈感狀態改成 450×Lv%。（官方要隊伍裡有聚集的禁衛隊，本作不限）',
+    desc: '打一個目標 3 段：每段 ATK (300×Lv + VIT/6)%×BaseLv/100；靈感狀態改成 450×Lv%。（官方要隊伍裡有聚集的禁衛隊，本作不限）',
   },
   lg_exeedbreak: {
     id: 'lg_exeedbreak', name: '強化衝擊 Exceed Break', maxLv: 5, type: 'buff_list',
@@ -574,9 +574,9 @@ const THIRD_SKILLS = {
   },
   gc_darkcrow: {
     id: 'gc_darkcrow', name: '致命爪痕 Dark Claw', maxLv: 5, type: 'damage',
-    spCost: [22, 34, 46, 58, 70], cooldown: [60], mult: [1, 2, 3, 4, 5],
+    spCost: [22, 34, 46, 58, 70], hitMult: true, cooldown: [60], mult: [1, 2, 3, 4, 5],
     woundPct: [30, 60, 90, 120, 150], woundSec: 20,
-    desc: 'ATK 100×Lv%，目標 20 秒內受到的傷害 +30×Lv%（首領減半）。（官方只加近戰傷害，本作所有傷害都加）',
+    desc: 'ATK 100×Lv% 打 3 段，目標 20 秒內受到的傷害 +30×Lv%（首領減半）。（官方只加近戰傷害，本作所有傷害都加）',
   },
 
   /* ================= 咒術士 ================= */
@@ -597,8 +597,8 @@ const THIRD_SKILLS = {
   wl_frostmisty: {
     id: 'wl_frostmisty', name: '寒冰濃霧 Frost Misty', maxLv: 5, type: 'magic_aoe', element: 'water',
     spCost: [40, 48, 56, 64, 72], cooldown: [8],
-    mult: [3, 4, 5, 6, 7], lvDiv: 100, markKey: 'mistyUntil', markSec: 40,
-    desc: '水屬性魔法打範圍內所有敵人：MATK (200+100×Lv)%×BaseLv/100，打中的怪 40 秒內結霜（凍僵術變痛）。'
+    hitMult: true, mult: [3, 4, 5, 6, 7], lvDiv: 100, markKey: 'mistyUntil', markSec: 40,
+    desc: '水屬性魔法打範圍內所有敵人：每段 MATK (200+100×Lv)%×BaseLv/100、打 Lv 段，打中的怪 40 秒內結霜（凍僵術變痛）。'
         + '（官方的結冰：降防、降速、固定詠唱增加，本作怪物沒有這些數值，不做）',
   },
   wl_jackfrost: {
@@ -882,8 +882,8 @@ const THIRD_SKILLS = {
   rk_sonicwave: {
     id: 'rk_sonicwave', name: '音速衝擊波 Sonic Wave', maxLv: 10, type: 'damage',
     spCost: thirdRange(10, l => 30 + 3 * l), cooldown: [1.75],
-    mult: thirdRange(10, l => (1050 + 150 * l) / 100), lvDiv: 100, critRateMult: 1, critDmgMult: 0.5,
-    desc: '衝擊波打一個目標：ATK (1050+150×Lv)%×BaseLv/100，會依暴擊率暴擊（暴擊加成一半）。',
+    hitMult: true, mult: thirdRange(10, l => (1050 + 150 * l) / 100), lvDiv: 100, critRateMult: 1, critDmgMult: 0.5,
+    desc: '衝擊波打一個目標 3 段：每段 ATK (1050+150×Lv)%×BaseLv/100，會依暴擊率暴擊（暴擊加成一半）。',
   },
   rk_deathbound: {
     id: 'rk_deathbound', name: '死亡反彈 Death Bound', maxLv: 10,
@@ -956,9 +956,9 @@ const THIRD_SKILLS = {
   ra_aimedbolt: {
     id: 'ra_aimedbolt', name: '瞄準標靶 Aimed Bolt', maxLv: 10, type: 'damage', requiresWeapon: 'bow', consumeAmmo: 3,
     spCost: [40], cooldown: [1],
-    mult: thirdRange(10, l => (500 + 20 * l) / 100), lvDiv: 100,
+    hitMult: true, mult: thirdRange(10, l => (500 + 20 * l) / 100), lvDiv: 100,
     altMult: { skillId: 'ra_fearbreeze', mult: thirdRange(10, l => (800 + 35 * l) / 100) },
-    desc: '弓專用，消耗 3 支箭打一個目標：ATK (500+20×Lv)%×BaseLv/100；微風恐懼中 (800+35×Lv)%。',
+    desc: '弓專用，消耗 3 支箭打一個目標 5 段：每段 ATK (500+20×Lv)%×BaseLv/100；微風恐懼中 (800+35×Lv)%。',
   },
   ra_fearbreeze: {
     id: 'ra_fearbreeze', name: '微風恐懼 Fear Breeze', maxLv: 5, type: 'buff_list', requiresWeapon: 'bow',
@@ -1231,8 +1231,8 @@ const THIRD_SKILLS = {
   wm_metalicsound: {
     id: 'wm_metalicsound', name: '重金屬音樂 Metallic Sound', maxLv: 10, type: 'magic', element: 'neutral',
     spCost: thirdRange(10, l => 60 + 2 * l), cooldown: [2.5],
-    mult: thirdRange(10, l => 1.2 * l), skillPre: { wm_lesson: 60 }, lvDiv: 100,
-    desc: '無屬性魔法打一個目標：MATK (120×Lv + 課程Lv×60)%×BaseLv/100。',
+    hitMult: true, mult: thirdRange(10, l => 1.2 * l), skillPre: { wm_lesson: 60 }, lvDiv: 100,
+    desc: '無屬性魔法打一個目標 2 段：每段 MATK (120×Lv + 課程Lv×60)%×BaseLv/100。',
   },
   wm_reverberation: {
     id: 'wm_reverberation', name: '殘響 Reverberation', maxLv: 5, type: 'magic_aoe', element: 'neutral',
@@ -1342,8 +1342,8 @@ const THIRD_SKILLS = {
   },
   gn_cart_tornado: {
     id: 'gn_cart_tornado', name: '手推車龍捲風 Cart Tornado', maxLv: 10, type: 'damage_aoe',
-    spCost: [30], cooldown: [2], mult: thirdRange(10, l => 2 * l), skillPre: { gn_remodeling_cart: 50 },
-    desc: '旋轉手推車打周圍敵人：ATK (200×Lv + 手推車改良Lv×50)%。（手推車重量加成本作不做）',
+    spCost: [30], cooldown: [2], hitMult: true, mult: thirdRange(10, l => 2 * l), skillPre: { gn_remodeling_cart: 50 },
+    desc: '旋轉手推車打周圍敵人 3 段：每段 ATK (200×Lv + 手推車改良Lv×50)%。（手推車重量加成本作不做）',
   },
   gn_cartcannon: {
     id: 'gn_cartcannon', name: '手推車加農砲 Cart Cannon', maxLv: 5, type: 'damage_aoe',
@@ -1373,9 +1373,9 @@ const THIRD_SKILLS = {
   gn_spore_explosion: {
     id: 'gn_spore_explosion', name: '爆炸孢子 Spore Explosion', maxLv: 10, type: 'damage_aoe',
     spCost: thirdRange(10, l => 44 + 4 * l), cooldown: [5],
-    mult: thirdRange(10, l => (400 + 200 * l) / 100), lvDiv: 100, woundPct: thirdRange(10, () => 10), woundSec: 5,
+    hitMult: true, mult: thirdRange(10, l => (400 + 200 * l) / 100), lvDiv: 100, woundPct: thirdRange(10, () => 10), woundSec: 5,
     costItems: ['bomb_mushroom_spore'], costQty: 1, payItems: true,
-    desc: '打目標與周圍：ATK (400+200×Lv)%×BaseLv/100，打中的怪 5 秒內受到的傷害 +10%（首領 +5%）。消耗 1 個爆炸蘑菇孢子。'
+    desc: '打目標與周圍 2 段：每段 ATK (400+200×Lv)%×BaseLv/100，打中的怪 5 秒內受到的傷害 +10%（首領 +5%）。消耗 1 個爆炸蘑菇孢子。'
         + '（官方只加遠距離傷害，本作全部都加）',
   },
   gn_wallofthorn: {

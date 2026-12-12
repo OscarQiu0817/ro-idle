@@ -47,9 +47,18 @@ function thirdComboActive() { return gameNow() < (state.suraComboUntil || 0); }
 function thirdMarked(mon, key) { return !!mon && gameNow() < (mon[key || 'earthshakerUntil'] || 0); }
 function thirdHasBuff(id) { return state.buffs.some(b => b.skillId === id); }
 
+/* 段數倍增（rAthena HitCount 正數＝每段都吃完整倍率，總傷害 ×段數；使用者 2026-12-12 指定照 rAthena）。
+   sk.hitMult：true＝照 skillVisHits 的段數；'size'＝連刺攻擊，小 1、中 2、大 3 段。
+   總傷害照算一次，飄字再由 skillVisHits 平均拆開。 */
+function skillHitMult(sk, lv, def) {
+  if (!sk || !sk.hitMult) return 1;
+  if (sk.hitMult === 'size') return ({ small: 1, medium: 2, large: 3 })[def && def.size] || 1;
+  return skillVisHits(sk, lv);
+}
 /* 倍率修正：回傳要乘在 mult 上的係數（mult 已含卡片的技能加成，所以這裡用比例換算） */
 function thirdSkillFactor(sk, lv, mon, def) {
-  if (!sk.lvDiv && !sk.statPre && !sk.statPost && !sk.formula && !sk.boostBy && !sk.knuckleAdd && !sk.markMult && !sk.comboMult && !sk.altMult && !sk.weaponMult) return 1;
+  const hm = skillHitMult(sk, lv, def);
+  if (!sk.lvDiv && !sk.statPre && !sk.statPost && !sk.formula && !sk.boostBy && !sk.knuckleAdd && !sk.markMult && !sk.comboMult && !sk.altMult && !sk.weaponMult && !sk.tgtDefSoftPre) return hm;
   const base = lvArr(sk.mult, lv) || 1;
   let m = base;
   let div = sk.lvDiv;
@@ -72,6 +81,8 @@ function thirdSkillFactor(sk, lv, mon, def) {
   // 虛擊炸彈：(Lv+1)×DEX/2×(JobLv/10)%
   if (sk.formula === 'feintbomb') pct = (lv + 1) * thirdStat('dex') / 2 * Math.floor(thirdStat('jobLevel') / 10);
   if (sk.tgtLvPre && def) pct += (def.level || 1) * sk.tgtLvPre;
+  // 強酸火煙瓶投擲：rAthena 加目標 VIT；本作怪物沒有 VIT，用由它推導的軟防代替
+  if (sk.tgtDefSoftPre && def) pct += (def.defSoft || 0) * sk.tgtDefSoftPre;
   if (sk.formula === 'tigercannon') {
     // 消耗量 = MaxHP (10+2×Lv)% ＋ MaxSP (5+Lv)%，倍率% = 合計 ÷ 4（大纏崩墜之後 ÷ 2）
     const hp = state.maxHp * (10 + 2 * lv) / 100, sp = state.maxSp * (5 + lv) / 100;
@@ -82,7 +93,7 @@ function thirdSkillFactor(sk, lv, mon, def) {
   if (sk.needRolling) pct += thirdRolling() * 200;
   let f = Math.max(0, pct / 100) / base;
   if (sk.boostBy && thirdHasBuff(sk.boostBy.skillId)) f *= 1 + sk.boostBy.pct / 100;
-  return f;
+  return f * hm;
 }
 /* 固定傷害（防禦之後加；rAthena 是 ATK_ADD） */
 function thirdSkillFlat(sk, lv, mon, def) {

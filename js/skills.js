@@ -59,7 +59,7 @@ const SKILLS = {
   ac_owl: {"id":"ac_owl","name":"鶚梟之眼","maxLv":10,"type":"passive","passiveStat":"dexFlat","element":"neutral","spCost":[0],"cooldown":[0],"mult":[1,2,3,4,5,6,7,8,9,10],"desc":"永久提升DEX。"},
   ac_vulture: {"id":"ac_vulture","name":"蒼鷹之眼","maxLv":10,"type":"passive","passiveStat":"hitFlat","element":"neutral","spCost":[0],"cooldown":[0],"mult":[1,2,3,4,5,6,7,8,9,10],"aspdFlat":[1,1,1,1,2,2,2,2,2,3],"desc":"永久提升命中+1~10；並提升攻速（Lv1~4:+1、Lv5~9:+2、Lv10:+3，代表攻擊距離的簡化效果）。"},
   ac_concentration: {"id":"ac_concentration","name":"心神凝聚","maxLv":10,"type":"buff_statpct","spCost":[8,8,8,8,8,8,8,8,8,8],"cooldown":[18,18,18,18,18,18,18,18,18,18],"mult":[0.03,0.04,0.05,0.06,0.07,0.08,0.09,0.1,0.11,0.12],"duration":[60,80,100,120,140,160,180,200,220,240],"desc":"短暫提升DEX與AGI 3%~12%（依等級），持續60秒~240秒。"},
-  ac_double: {"id":"ac_double","name":"二連矢","maxLv":10,"type":"damage","element":"neutral","spCost":[10,10,10,10,10,12,12,12,12,12],"cooldown":[3,3,3,3,3,3,3,3,3,3],"mult":[1,1.3,1.6,1.9,2.2,2.5,2.8,3.1,3.4,3.7],"desc":"連射兩箭，造成物理傷害。"},
+  ac_double: {"id":"ac_double","name":"二連矢","maxLv":10,"type":"damage","element":"neutral","spCost":[10,10,10,10,10,12,12,12,12,12],"cooldown":[3,3,3,3,3,3,3,3,3,3],"mult":[1,1.1,1.2,1.3,1.4,1.5,1.6,1.7,1.8,1.9],"hitMult":true,"desc":"連射兩箭，每箭 ATK 100%~190%（rAthena）。"},
   ac_shower: {"id":"ac_shower","name":"箭雨","maxLv":10,"type":"damage_aoe","element":"neutral","spCost":[15,15,15,15,15,18,18,18,18,18],"cooldown":[4,4,4,4,4,4,4,4,4,4],"mult":[1,1.2,1.4,1.6,1.8,2,2.2,2.4,2.6,2.8],"desc":"向天空射出箭雨，造成範圍物理傷害。"},
   mc_vending: {"id":"mc_vending","name":"露天商店","maxLv":1,"isQuest":true,"type":"passive","passiveStat":"vending","spCost":[0],"cooldown":[0],"internalCooldown":60,"sellMultiplier":10,"desc":"被動技能，可在背包頁面選最多3樣道具，每60秒自動以10倍價格賣出各1個。"},
   mc_identify: {"id":"mc_identify","name":"物品鑑定","maxLv":1,"isQuest":true,"type":"passive","passiveStat":"triStatBonus","spCost":[0],"cooldown":[0],"mult":[5],"desc":"被動技能，永久提升STR+5、INT+5、DEX+5。"},
@@ -135,8 +135,8 @@ const SKILLS = {
     desc: '被動技能。換新目標且距離 2 格以上時，自動衝到目標面前，造成 ATK 300%~700% 的近距離物理傷害（距離越遠越高，每 3 格 +100%；內部冷卻 10 秒），不耗 SP。'
   },
   kn_cavaliermastery: {"id":"kn_cavaliermastery","name":"騎兵修練 Cavalier Mastery","maxLv":1,"type":"passive","passiveStat":"cavalierBonus","element":"neutral","spCost":[0],"cooldown":[0],"mult":[5],"atkBonus":[10],"critBonus":[3],"desc":"被動技能，永久提升ATK+10、迴避+5、暴擊率+3%。"},
-  kn_bowlingbash: {"id":"kn_bowlingbash","name":"怪物互擊 Bowling Bash","maxLv":10,"type":"damage_multihit","element":"neutral","spCost":[13,14,15,16,17,18,20,22,24,28],"cooldown":[5,5,5,5,5,5,5,5,5,5],"mult":[2,2.3,2.6,2.9,3.2,3.5,3.8,4.1,4.5,5],"mult2":[2,2,2,2,2,2,2,2,2,2],"desc":"強力一擊造成2段傷害：第一段ATK×200%~500%，第二段範圍ATK×200%。"},
-  kn_pierce: {"id":"kn_pierce","name":"連刺攻擊 Pierce","maxLv":10,"type":"damage","element":"neutral","spCost":[10,10,10,12,12,12,15,15,15,20],"cooldown":[2,2,2,2,2,2,2,2,2,2],"mult":[2,2.44,2.89,3.33,3.78,4.22,4.67,5.11,5.56,6],"requiresWeapon":"spear","desc":"長矛專用技能，造成ATK×200%~600%傷害（需裝備矛類武器，體型加成待日後補上）。"},
+  kn_bowlingbash: {"id":"kn_bowlingbash","name":"怪物互擊 Bowling Bash","maxLv":10,"type":"damage_multihit","element":"neutral","spCost":[13,14,15,16,17,18,20,22,24,28],"cooldown":[5,5,5,5,5,5,5,5,5,5],"mult":[1.4,1.8,2.2,2.6,3,3.4,3.8,4.2,4.6,5],"desc":"打目標與周圍所有敵人 2 段，每段 ATK 140%~500%；拿雙手劍且敵人 2 隻以上打 3 段、4 隻以上打 4 段（rAthena）。"},
+  kn_pierce: {"id":"kn_pierce","name":"連刺攻擊 Pierce","maxLv":10,"type":"damage","element":"neutral","spCost":[10,10,10,12,12,12,15,15,15,20],"cooldown":[2,2,2,2,2,2,2,2,2,2],"mult":[1.1,1.2,1.3,1.4,1.5,1.6,1.7,1.8,1.9,2],"hitMult":"size","requiresWeapon":"spear","desc":"長矛專用技能，每段 ATK 110%~200%，段數看目標體型：小 1、中 2、大 3（rAthena）。"},
   kn_twohandquicken: {"id":"kn_twohandquicken","name":"雙手劍加速 Twohand Quicken","maxLv":10,"type":"buff_aspd","element":"neutral","spCost":[14,18,22,26,30,34,38,42,46,50],"cooldown":[30,30,30,30,30,30,30,30,30,30],"mult":[1.3,1.3,1.3,1.3,1.3,1.3,1.3,1.3,1.3,1.3],"delayCutPct":[10,10,10,10,10,10,10,10,10,10],"duration":[30,60,90,120,150,180,210,240,270,300],"bonusCrit":[3,4,5,6,7,8,9,10,11,12],"bonusHit":[2,4,6,8,10,12,14,16,18,20],"requiresWeapon":"sword2","desc":"雙手劍專用技能，30秒~300秒內攻擊速度 +30%、追加攻擊後延遲 −10%、暴擊率+3~12、命中+2~20（需裝備雙手劍才能施放）。"},
   kn_spearmastery: {"id":"kn_spearmastery","name":"長矛熟練度 Spear Mastery","maxLv":10,"type":"passive","passiveStat":"atkFlat","element":"neutral","spCost":[0],"cooldown":[0],"mult":[5,10,15,20,25,30,35,40,45,50],"requiresWeapon":"spear","desc":"長矛ATK+5~50（需裝備矛類武器才生效）。"},
   /* 放置模式轉被動：原作靠直線擊退，改成「別的怪貼身」時自動刺開（推回 6 格） */
@@ -389,16 +389,13 @@ const SKILLS = {
     id: 'lk_spiralpierce', name: '螺旋擊刺 Spiral Pierce', maxLv: 5,
     type: 'damage', element: 'neutral',
     spCost: [20, 22, 24, 26, 28], cooldown: [6, 6, 6, 6, 6],
-    /* 官方每段倍率是 (100 + 50×等級)%，**而且會打 5 段**＝總倍率 750%~1750%。
-       本作沒有多段攻擊的呈現，使用者 2026-08-08 指定「直接把倍率 ×5」，
-       所以這裡寫的是**官方的總倍率**，一次打完。 */
-    mult: [7.5, 10.0, 12.5, 15.0, 17.5],
+    // rAthena：每段 (150 + 50×等級)%，打 5 段（hitMult），總倍率 1000%~2000%
+    mult: [2, 2.5, 3, 3.5, 4], hitMult: true,
     requiresWeapon: 'spear_sword2',
     // 官方係數就是 0.8，乘的是**顯示重量**（引擎會把 ITEMS.weight 的 ×10 原始值除回來）
     weaponWeightMult: [0.8, 0.8, 0.8, 0.8, 0.8],
     ignoreSize: true,
-    desc: '矛類或雙手劍專用。旋轉貫穿造成 ATK×750%~1750% 傷害，額外加上「武器重量×0.8」的攻擊力，且無視體型懲罰。'
-        + '（官方是每段 150%~350% 打 5 段，本作沒有多段呈現，直接合成一次打完）'
+    desc: '矛類或雙手劍專用。旋轉貫穿 5 段，每段 ATK 200%~400%，額外加上「武器重量×0.8」的攻擊力，且無視體型懲罰。'
   },
   lk_aurablade: {
     id: 'lk_aurablade', name: '靈氣劍 Aura Blade', maxLv: 5,
@@ -2046,11 +2043,11 @@ const SKILLS = {
     type: 'damage', element: 'neutral', requiresEquip: 'shield',
     spCost: [28, 31, 34, 37, 40], cooldown: [3, 3, 3, 3, 3],
     requires: { skillId: 'cr_shieldboomerang', level: 5 },
-    mult: [5, 7, 9, 11, 13],
+    mult: [5, 7, 9, 11, 13], hitMult: true,
     shieldWeightMult: 1.0, shieldRefineMult: 4,
     levelScaleMax: 50,
     hitBonusOnCast: [20, 20, 20, 20, 20],
-    desc: '需裝備盾牌。用盾牌連續攻擊，造成 ATK 500%~1300% 傷害，命中修正 +20，'
+    desc: '需裝備盾牌。用盾牌連續攻擊，打 5 段、每段 ATK 500%~1300%，命中修正 +20，'
         + '並依盾牌的重量與精煉值額外增傷，傷害另隨基本等級上升（99 級時 +50%）。'
   },
   /* 官方：聖屬性魔法 MATK 650%~1250%，隨基本等級增加。
@@ -2062,9 +2059,9 @@ const SKILLS = {
     type: 'magic', element: 'holy',
     spCost: [30, 35, 40, 45, 50], cooldown: [5, 5, 5, 5, 5],
     requires: { skillId: 'cr_trust', level: 5 },
-    mult: [6.5, 8.0, 9.5, 11.0, 12.5],
+    mult: [6.5, 8.0, 9.5, 11.0, 12.5], hitMult: true,
     levelScaleMax: 50,
-    desc: '從空中召喚巨型十字架壓制敵人，造成聖屬性 MATK 650%~1250% 傷害，'
+    desc: '從空中召喚巨型十字架壓制敵人，打 3 段、每段聖屬性 MATK 650%~1250%，'
         + '傷害隨基本等級上升（99 級時 +50%）。'
   },
   /* 官方：SP 100，下 5 次普攻每次消耗 9% 的 HP，用該數值 ×100%~140% 當傷害，
@@ -2321,11 +2318,10 @@ const SKILLS = {
     requires: [{ skillId: 'am_demonstration', level: 5 }, { skillId: 'am_acidterror', level: 5 }],
     zenyCost: [30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000],
     alchemyCost: true,
-    mult: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20],
-    targetSoftDefScale: 1, intScaleMax: 50, levelScaleMax: 50,
-    desc: '消耗 30,000 鋅幣，造成 ATK 200%~2000% 傷害。'
-        + '傷害隨**目標的軟防**（官方是目標 VIT，本作怪物沒有 VIT 欄位，用它推導出來的軟防代替）、'
-        + '自身 INT 與基本等級上升。'
+    // rAthena：每段 (200×Lv + INT + 目標 VIT)%，打 Lv 段（hitMult）；怪物沒有 VIT，用軟防代替
+    mult: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20], hitMult: true,
+    statPre: { int: 1 }, tgtDefSoftPre: 1,
+    desc: '消耗 30,000 鋅幣，打 Lv 段，每段 ATK (200×Lv + INT + 目標軟防)%（rAthena 是目標 VIT，本作怪物沒有 VIT，用軟防代替）。'
   },
   /* 官方是四件裝備同時免於卸除與損壞——本作兩件事都不存在（#72 已確認）。
      所以做成「四個化學保護一次全掛」，代價是單樣的兩倍價錢。 */

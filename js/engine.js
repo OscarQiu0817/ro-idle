@@ -13058,52 +13058,38 @@ function castSkillInner(skillId, opts) {
       break;
     }
     case 'damage_multihit': {
-      // 怪物互擊：2段傷害，第二段打全部怪物
+      /* 怪物互擊（rAthena，使用者 2026-12-12 指定照 rAthena）：目標與周圍每隻都吃「每段倍率 × 段數」。
+         段數 2；拿雙手劍且敵人 2 隻以上 3 段、4 隻以上 4 段。總傷害算一次，飄字平均拆段。 */
       if (!state.monsters || state.monsters.length === 0) break;
       const target = state.monsters[0];
       const def = MONSTERS[target.defId];
-      // 命中判定：整招視為一次判定，miss 時兩段都不生效
+      // 命中判定：整招視為一次判定
       if (!skillHits(sk, lv, def, target)) {
         logMsg(`「${sk.name}」被 ${def.name} 閃避了！`);
         floatMissOn(target);
         break;
       }
-      const elemMult = getElementMultiplierVsMonster(skElement, def, target);
-      const mhEleDmgBonus = cardTargetDmgMult(def, useMag) - 1;
-      // 第一段：單體傷害
-      const dmg1 = mitigateDamage(skillBaseDamage(useMag, def, elemMult) * mult * (1 + mhEleDmgBonus) * ailDmgTakenMult(target), ...defOf(def, 1, false, target)) + raceFlatBonus(def);
-      noteMonsterDamage(target, dmg1);
-      target.hp -= dmg1;
-      if (typeof showDamageFloatAt === 'function') showDamageFloatAt(target.id, '-' + dmg1, 'normal');
-      logMsg(`⚡ 「${sk.name}」Lv${lv} 第一段對 ${def.name} 造成 ${dmg1} 點傷害！`);
-      const mhSum = {};
-      mhSum[target.id] = { dmg: dmg1, n: 1 };
-      if (target.hp <= 0) killMonster(def, target);
-      // 第二段：範圍傷害，打全部怪物
-      const mult2 = Array.isArray(sk.mult2) ? sk.mult2[lv - 1] : sk.mult2;
-      logMsg(`💥 「${sk.name}」Lv${lv} 第二段範圍攻擊！`);
+      const two = aspdCategoryOf(getEquipBaseItemId('weapon')) === 'sword2';
+      const nMon = state.monsters.length;
+      const hits = two && nMon >= 4 ? 4 : (two && nMon >= 2 ? 3 : skillVisHits(sk, lv));
+      logMsg(`💥 「${sk.name}」Lv${lv} 打 ${hits} 段！`);
+      const hitIds = [];
       for (let i = state.monsters.length - 1; i >= 0; i--) {
         const mon = state.monsters[i];
         const monDef = MONSTERS[mon.defId];
         const monElemMult = getElementMultiplierVsMonster(skElement, monDef, mon);
-        const mon2EleDmgBonus = cardTargetDmgMult(monDef, useMag) - 1;
-        const dmg2 = mitigateDamage(skillBaseDamage(useMag, monDef, monElemMult) * mult2 * (1 + mon2EleDmgBonus) * ailDmgTakenMult(mon), ...defOf(monDef, 1, false, mon)) + raceFlatBonus(monDef);
-        noteMonsterDamage(mon, dmg2);
-        mon.hp -= dmg2;
-        pushCombatLog(`  → 對 ${monDef.name} 造成 ${dmg2} 點範圍傷害！`);
-        if (typeof showDamageFloatAt === 'function') showDamageFloatAt(mon.id, '-' + dmg2, 'normal');
-        const bucket = mhSum[mon.id] || (mhSum[mon.id] = { dmg: 0, n: 0 });
-        bucket.dmg += dmg2;
-        bucket.n += 1;
+        const monEleDmgBonus = cardTargetDmgMult(monDef, useMag) - 1;
+        const dmg = mitigateDamage(skillBaseDamage(useMag, monDef, monElemMult) * mult * hits * (1 + monEleDmgBonus) * ailDmgTakenMult(mon), ...defOf(monDef, 1, false, mon)) + raceFlatBonus(monDef);
+        noteMonsterDamage(mon, dmg);
+        mon.hp -= dmg;
+        hitIds.push(mon.id);
+        pushCombatLog(`  → 對 ${monDef.name} 造成 ${dmg} 點傷害！`);
+        if (typeof showSkillHitNumbers === 'function') showSkillHitNumbers(mon.id, dmg, hits, null, false);
+        else if (typeof showDamageFloatAt === 'function') showDamageFloatAt(mon.id, '-' + dmg, 'normal');
         if (mon.hp <= 0) killMonster(monDef, mon);
       }
-      if (typeof showComboTotal === 'function') {
-        Object.keys(mhSum).forEach(id => {
-          if (mhSum[id].n >= 2) showComboTotal(id, mhSum[id].dmg);
-        });
-      }
       // 擊退（T9，rAthena Knockback；怪物互擊）：打到的怪往後推
-      applyKnockback(sk, lv, state.monsters.filter(m => mhSum[m.id]));
+      applyKnockback(sk, lv, state.monsters.filter(m => hitIds.includes(m.id)));
       break;
     }
     case 'damage_multi': {
