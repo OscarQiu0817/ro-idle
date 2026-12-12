@@ -122,3 +122,45 @@ if (typeof BOX_POOLS !== 'undefined') COSTUME_GACHA.forEach(([id, name, img, , p
   const cat = typeof CASH_SHOP !== 'undefined' && CASH_SHOP.find(c => c.cat === '轉蛋');
   if (cat) cat.items.push([id, COSTUME_GACHA.find(g => g[0] === id)[3]]);
 });
+
+/* 服飾回收（使用者 2026-12-12）：抽到不喜歡的服飾交給主城交易區的回收員，同部位每 3 件換回 1 顆該部位的服飾轉蛋。
+   頭部、披肩分開算不能混湊；只收背包裡的（穿著的不在背包），鎖定的不收；怪物掉的服飾也收；沒有每日上限。 */
+const COSTUME_RECYCLE_N = 3;
+function costumeRecycleGacha(itemId) {
+  const d = costumeDef(itemId);
+  if (!d) return null;
+  const g = COSTUME_GACHA.find(([, , , , pick]) => pick(d));
+  return g ? g[0] : null;
+}
+/* 能交的服飾：背包裡、沒鎖定 → [{ id, qty, gacha }] */
+function costumeRecyclable() {
+  const inv = Array.isArray(state.inventory) ? state.inventory : [];
+  return inv.filter(r => !r.instanceId && r.qty > 0 && costumeRecycleGacha(r.item) && !(typeof isItemLocked === 'function' && isItemLocked(r.item)))
+    .map(r => ({ id: r.item, qty: r.qty, gacha: costumeRecycleGacha(r.item) }));
+}
+/* picks＝{ 道具 id: 件數 }。成功回傳 null，失敗回傳原因 */
+function recycleCostumes(picks) {
+  const have = {};
+  costumeRecyclable().forEach(r => { have[r.id] = r; });
+  const per = {};
+  for (const [id, n0] of Object.entries(picks || {})) {
+    const n = Math.floor(n0) || 0;
+    if (n <= 0) continue;
+    if (!have[id] || have[id].qty < n) return `${(ITEMS[id] || {}).name || id}：背包裡沒有那麼多（穿著或鎖定的不收）。`;
+    per[have[id].gacha] = (per[have[id].gacha] || 0) + n;
+  }
+  const gs = Object.keys(per);
+  if (!gs.length) return '還沒選要交的服飾。';
+  const bad = gs.find(g => per[g] % COSTUME_RECYCLE_N);
+  if (bad) return `${ITEMS[bad].name.replace('轉蛋', '')}要湊滿 ${COSTUME_RECYCLE_N} 的倍數（現在 ${per[bad]} 件）。`;
+  Object.entries(picks).forEach(([id, n]) => { if (Math.floor(n) > 0) removeItem(id, Math.floor(n)); });
+  gs.forEach(g => {
+    addItem(g, per[g] / COSTUME_RECYCLE_N);
+    if (typeof logMsg === 'function') logMsg(`♻️ 交了 ${per[g]} 件服飾，換到 ${ITEMS[g].name} ×${per[g] / COSTUME_RECYCLE_N}。`);
+  });
+  if (typeof saveGame === 'function') saveGame();
+  return null;
+}
+if (typeof HUB_LAYOUT !== 'undefined' && !HUB_LAYOUT.npcs.some(n => n.id === 'costume_recycle')) {
+  HUB_LAYOUT.npcs.push({ id: 'costume_recycle', name: '服飾回收員', bubble: '服飾回收', role: 'costume_recycle', district: 'trade', x: 2, y: 13, spr: '1_f_maria' });
+}

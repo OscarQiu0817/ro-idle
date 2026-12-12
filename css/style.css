@@ -1216,7 +1216,7 @@ html, body { margin: 0; padding: 0; height: 100%; background: var(--bg-deep); co
 
   .battle-panel { flex: 0 0 auto; border-right: none; border-bottom: 1px solid var(--line); min-height: 0; }
   /* 戰鬥畫面約佔半個螢幕（使用者 2026-12-12：原本 280px 只有三分之一） */
-  .battle-scene { height: clamp(280px, 50vh, 560px); height: clamp(280px, 50dvh, 560px); flex: none; }
+  .battle-scene { height: clamp(280px, 50vh, 560px); height: clamp(280px, 50svh, 560px); flex: none; }   /* svh：網址列收放不改高度（dvh 會，滑動時整頁重排） */
   .battle-buffs {
     top: 4px; bottom: 4px; gap: 3px;
     grid-template-rows: repeat(7, 36px);

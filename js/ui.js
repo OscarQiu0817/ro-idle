@@ -4287,6 +4287,7 @@ function syncLogPauseBar(lane) {
 }
 /* 手機戰鬥畫面高度對齊右邊的狀態圖示（使用者 2026-12-12）：約半個螢幕，再往下縮到剛好排滿整數個圖示，
    不留一截放不下下一個的空白。圖示從小地圖下方（112px）排起，每格 36 + 間距 3，底下留 4 */
+let _sceneVh = null;
 function fitBattleSceneHeight() {
   const sc = document.getElementById('battle-scene');
   if (!sc) return;
@@ -4295,7 +4296,11 @@ function fitBattleSceneHeight() {
     if (sc.style.height) sc.style.height = '';
     return;
   }
-  const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
+  /* 螢幕高度只在寬度變了（轉向）才重抓：手機上下滑時網址列會收起／出現，高度跟著變的話
+     戰鬥畫面整塊重排、下面的東西跟著跳，滑起來一頓一頓（使用者 2026-12-12） */
+  const w = window.innerWidth;
+  if (!_sceneVh || _sceneVh.w !== w) _sceneVh = { w, h: window.innerHeight };
+  const vh = _sceneVh.h;
   const base = Math.max(280, Math.min(560, vh * 0.5));
   const TOP = 112, BOTTOM = 4, CELL = 39;
   const rows = Math.max(1, Math.floor((base - TOP - BOTTOM + 3) / CELL));
@@ -5539,6 +5544,47 @@ function trainerNpcPanelHtml(n, back) {
     <button class="btn-small" onclick="if(enterTrainingGround()){renderAll();}">🎯 進入測傷區</button>
     <div class="town-npc-hint">木樁照官方訓練木樁：HP 99,999,999、防禦 0、不動不打。沒有經驗和掉落。換了設定，場上的木樁馬上跟著變。離開走地圖分頁的「冒險者主城」或回城。</div></div>`;
 }
+/* 服飾回收員（js/costume.js 的 recycleCostumes）：選背包裡不要的服飾，同部位每 3 件換 1 顆服飾轉蛋 */
+let costumeRecycleSel = {};
+function setCostumeRecycle(id, v) {
+  const r = costumeRecyclable().find(x => x.id === id);
+  costumeRecycleSel[id] = Math.max(0, Math.min(r ? r.qty : 0, Math.floor(+v) || 0));
+  openTownNpc('costume_recycle');
+}
+function costumeRecycleUi() {
+  const why = recycleCostumes(costumeRecycleSel);
+  showToast(why || '♻️ 換好了，轉蛋放進背包。');
+  if (!why) costumeRecycleSel = {};
+  renderAll();
+  openTownNpc('costume_recycle');
+}
+function costumeRecycleNpcPanelHtml(n, back) {
+  const list = costumeRecyclable();
+  Object.keys(costumeRecycleSel).forEach(id => { const r = list.find(x => x.id === id); if (!r) delete costumeRecycleSel[id]; else if (costumeRecycleSel[id] > r.qty) costumeRecycleSel[id] = r.qty; });
+  let ok = false, bad = false;
+  const groups = COSTUME_GACHA.map(([gid, gname]) => {
+    const rows = list.filter(r => r.gacha === gid);
+    const sel = rows.reduce((s, r) => s + (costumeRecycleSel[r.id] || 0), 0);
+    if (sel % COSTUME_RECYCLE_N) bad = true; else if (sel) ok = true;
+    const status = sel ? (sel % COSTUME_RECYCLE_N ? `已選 ${sel} 件，再 ${COSTUME_RECYCLE_N - sel % COSTUME_RECYCLE_N} 件湊滿` : `已選 ${sel} 件 → ${shopEsc(gname)} ×${sel / COSTUME_RECYCLE_N}`) : '';
+    const body = rows.map(r => {
+      const v = costumeRecycleSel[r.id] || 0;
+      const ctl = r.qty === 1
+        ? `<input type="checkbox" ${v ? 'checked' : ''} onchange="setCostumeRecycle('${r.id}',this.checked?1:0)">`
+        : `<input type="number" min="0" max="${r.qty}" value="${v}" style="width:4em" onchange="setCostumeRecycle('${r.id}',this.value)"> / ${r.qty}`;
+      return `<label class="town-npc-card" style="cursor:pointer">
+        <img class="shop-item-icon" src="${itemImgSrc(r.id)}" alt="" onerror="this.onerror=null;this.src='${placeholderImgSrc('item')}'">
+        <div class="town-npc-name">${shopEsc(ITEMS[r.id].name)}</div><div class="town-npc-hint">${ctl}</div></label>`;
+    }).join('');
+    return `<div class="town-district"><span class="town-district-label">${shopEsc(gname.replace('轉蛋', ''))}</span> <span class="town-npc-hint">${status}</span></div>
+      <div class="town-npc-list">${body || '<div class="empty-hint">背包裡沒有。</div>'}</div>`;
+  }).join('');
+  return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">♻️ ${shopEsc(n.name)}</h3></div>
+    <div class="town-npc-say">抽到不喜歡的服飾嗎？同部位的服飾每 ${COSTUME_RECYCLE_N} 件，我換你 1 顆同部位的服飾轉蛋。</div>
+    ${groups}
+    <button class="btn-small" ${ok && !bad ? '' : 'disabled'} onclick="costumeRecycleUi()">♻️ 交換</button>
+    <div class="town-npc-hint">頭部、披肩分開算，不能混著湊。只收背包裡的，穿在身上、鎖定的不收。</div></div>`;
+}
 function rentUi(kind) {
   const why = kind === 'falcon' ? rentFalcon() : rentPeco();
   showToast(why || (kind === 'falcon' ? '獵鷹停到你肩上了！' : '騎上大嘴鳥了！'));
@@ -5797,6 +5843,7 @@ function openTownNpc(id) {
   if (n.role === 'enchant') { el.innerHTML = enchantNpcPanelHtml(n, back); return; }
   if (n.role === 'peco') { el.innerHTML = pecoNpcPanelHtml(n, back); return; }
   if (n.role === 'trainer') { el.innerHTML = trainerNpcPanelHtml(n, back); return; }
+  if (n.role === 'costume_recycle') { el.innerHTML = costumeRecycleNpcPanelHtml(n, back); return; }
   if (n.role === 'guide') { el.innerHTML = guideNpcPanelHtml(n, back); scrollTabIntoView('tab-map'); return; }
   if (n.role === 'vendor' || n.role === 'buyer') { el.innerHTML = fakeVendorPanelHtml(n, back); return; }
   if (n.role === 'kafra') {
@@ -5838,7 +5885,7 @@ function townNpcPanelHtml() {
   if (!L) return `<div class="town-npcs"><div class="empty-hint">🏪 商店、精煉、附魔都在冒險者主城，各大城的卡普拉可以免費「前往主城」。</div></div>`;
   const here = townDistrictHere();
   const icon = n => n.role === 'shop' ? ((NPC_SHOPS[n.shop] || {}).icon || '🏪')
-    : n.role === 'kafra' ? '💁' : n.role === 'vendor' ? '🛒' : n.role === 'buyer' ? '💰' : n.role === 'refine' ? '🔨' : n.role === 'job' ? '🎓' : n.role === 'soon' ? '🔒' : n.role === 'gmt' ? '🏟️' : n.role === 'gvg' ? '🏰' : n.role === 'dojo' ? '🥋' : n.role === 'enchant' ? '💠' : n.role === 'peco' ? '🐤' : '🧑';
+    : n.role === 'kafra' ? '💁' : n.role === 'vendor' ? '🛒' : n.role === 'buyer' ? '💰' : n.role === 'refine' ? '🔨' : n.role === 'job' ? '🎓' : n.role === 'soon' ? '🔒' : n.role === 'gmt' ? '🏟️' : n.role === 'gvg' ? '🏰' : n.role === 'dojo' ? '🥋' : n.role === 'enchant' ? '💠' : n.role === 'peco' ? '🐤' : n.role === 'costume_recycle' ? '♻️' : '🧑';
   /* NPC 列表（使用者 2026-12-05）：拿掉各區的 📍 按鈕，改成跟遇怪列表一樣可收合；區名只當分組標題 */
   return `<details class="map-preview-box town-npcs" ${townNpcListOpen ? 'open' : ''} ontoggle="setTownNpcListOpen(this.open)">
     <summary class="map-preview-title">🧑 NPC 列表　<span class="town-here">目前在：${here ? shopEsc(here.name) : '—'}</span></summary>
