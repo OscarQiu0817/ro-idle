@@ -140,6 +140,10 @@ function setMonDamageRule(mon, rule, onHurt) {
 // 同步用：直接改血量，不經過打折
 function setRawHp(mon, v) { if (Object.prototype.hasOwnProperty.call(mon, '_hp')) mon._hp = v; else mon.hp = v; }
 const ACTOR_BATTLE_LIMIT_MS = 5 * 60 * 1000;
+/* 開場兩邊隔多遠（格）：以前 5～6 格，一進場就貼臉，遠程第一下就打到（使用者 2026-12-12：先分開站一點）。
+   不超過 MON_DESPAWN_DIST（20），不然滿血的代理怪會被當成走遠的怪收掉 */
+const ACTOR_BATTLE_START_D = 12;
+const ACTOR_BATTLE_ROW_GAP = 1.2;
 /* 敵方世界執行時靜音的畫面／音效函式（引擎用 typeof 呼叫的那些） */
 const ACTOR_FX_MUTE = ['logMsg', 'pushCombatLog', 'playAttackAnim', 'playAttackSound', 'playEventSfx', 'playHitSound', 'playMonsterDie', 'playSkillSound',
   'playStatusSound', 'showComboTotal', 'showDamageFloat', 'showDamageFloatAt', 'showElementFloat', 'showPlayerFloat',
@@ -161,7 +165,7 @@ function startActorBattle(snap, opts) {
   const foes = (W._front || [W].concat(W.allies)).map((a, i) => {
     const def = actorProxyDef(a, 'foe', i);
     state.monsterIdCounter = (state.monsterIdCounter || 0) + 1;
-    const mon = { defId: def.id, hp: a.hp, maxHp: a.maxHp, id: state.monsterIdCounter, spawnedAt: now, d: 6 + i * 1.2, a: -0.4 + i * 0.4, vfoe: true };
+    const mon = { defId: def.id, hp: a.hp, maxHp: a.maxHp, id: state.monsterIdCounter, spawnedAt: now, d: ACTOR_BATTLE_START_D + i * ACTOR_BATTLE_ROW_GAP, a: -0.4 + i * 0.4, vfoe: true };
     const f = { monId: mon.id, defId: def.id, actor: a, down: false };
     setMonDamageRule(mon, o.dmgRate != null ? { rate: o.dmgRate } : null, d => actorHitFoe(_actorBattle, f, d));
     state.monsters.push(mon);
@@ -169,7 +173,7 @@ function startActorBattle(snap, opts) {
   });
   const mine = formationOrder().map(formationMember).filter(m => m && (m === state || (allyOnThisMap(m) && !m._downed))).map((m, i) => {
     const def = actorProxyDef(m, 'mine', i);
-    const mon = { defId: def.id, hp: m.hp, maxHp: m.maxHp, id: 900000 + i, spawnedAt: now, d: 5 + i * 1.2, a: 0.3 - i * 0.3, vfoe: true };
+    const mon = { defId: def.id, hp: m.hp, maxHp: m.maxHp, id: 900000 + i, spawnedAt: now, d: ACTOR_BATTLE_START_D + i * ACTOR_BATTLE_ROW_GAP, a: 0.3 - i * 0.3, vfoe: true };
     const p = { ref: m, def, mon };
     setMonDamageRule(mon, o.dmgRate != null ? { rate: o.dmgRate } : null, d => actorHitMine(_actorBattle, p, d));
     W.monsters.push(mon);
