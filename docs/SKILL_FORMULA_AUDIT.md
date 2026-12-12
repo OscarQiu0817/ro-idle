@@ -5,7 +5,7 @@
 > 官方值對照 rAthena master（Renewal 分支）：技能倍率在 `src/map/skills/<職業>/*.cpp` 的 `calculateSkillRatio`（新版把每招拆成一個檔案，`battle.cpp` 的 `battle_calc_attack_skill_ratio` 只剩共用加成，所以在那裡找不到怪物互擊這類倍率）；特殊公式在 `battle.cpp`（固定傷害、陷阱、閃電衝擊）、`skill.cpp`（`skill_calc_heal`）；段數取 `db/re/skill_db.yml` 的 `HitCount`（本作 `js/skill_cast_data.js` 已有同一份）；等級縮放巨集在 `src/config/renewal.hpp`。
 > 本作值取自 `js/skills.js`、`js/skills_third.js` 的 `mult` 與附加欄位，以及 `js/engine.js`、`js/engine_third.js` 實際算法。
 
-> **修正紀錄**：2026-12-12 已修第 1 點（17 招段數），另把強酸火煙瓶投擲的 INT／目標 VIT 改成 rAthena 的加法。其餘各點尚未修改；下表數字仍是修正前的盤查結果。
+> **修正紀錄**：2026-12-12 已修第 1 點（17 招段數），另把強酸火煙瓶投擲的 INT／目標 VIT 改成 rAthena 的加法。怪物補上 rAthena mob_db 的 AGI／VIT／INT／LUK（`js/mob_stats_data.js`），沒有軟防的怪用 (等級＋VIT)÷2 補上；強酸火煙瓶投擲改吃目標真正的 VIT；對怪物的異常狀態照 rAthena Renewal 依素質抵抗（VIT 100 免疫昏迷與中毒，等級壓制可抵銷）。其餘各點尚未修改；下表數字仍是修正前的盤查結果。
 
 圖例：✅ 一致　🟡 差一點　❌ 差很多　🔄 改編（本作沒有那個系統，機制換掉，無法逐字比）　➖ 本作沒有官方對應
 
@@ -76,7 +76,7 @@
 | 奧義箭亂舞 `cg_arrowvulcan` | 600%～1500% ✅ | 同上 | 同上 |
 | 連續盾擊、神之威壓 | 見第 1 點 | 同上 | 同上 |
 | 心靈震波 `asc_breaker` | 見下方清單 | 等級 +50%、INT +50% | 只有等級（>99）；INT 是加法 |
-| 強酸火煙瓶投擲 | 見第 1 點 | ✅ 已改成 +INT +目標軟防（代替 VIT） | 只有 INT、VIT 加法 |
+| 強酸火煙瓶投擲 | 見第 1 點 | ✅ 已改成 +INT +目標 VIT | 只有 INT、VIT 加法 |
 | 獵鷹突擊 `sn_falconassault` | 見下方清單 | 等級 +50%、INT +100% | 官方沒有這兩項 |
 | 轉生術 `pr_turnundead` | 見改編 | 等級 +100%、INT +50% | 官方失敗傷害只看 MATK |
 

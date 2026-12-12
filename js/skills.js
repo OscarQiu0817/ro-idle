@@ -2318,10 +2318,10 @@ const SKILLS = {
     requires: [{ skillId: 'am_demonstration', level: 5 }, { skillId: 'am_acidterror', level: 5 }],
     zenyCost: [30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000],
     alchemyCost: true,
-    // rAthena：每段 (200×Lv + INT + 目標 VIT)%，打 Lv 段（hitMult）；怪物沒有 VIT，用軟防代替
+    // rAthena：每段 (200×Lv + INT + 目標 VIT)%，打 Lv 段（hitMult）
     mult: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20], hitMult: true,
-    statPre: { int: 1 }, tgtDefSoftPre: 1,
-    desc: '消耗 30,000 鋅幣，打 Lv 段，每段 ATK (200×Lv + INT + 目標軟防)%（rAthena 是目標 VIT，本作怪物沒有 VIT，用軟防代替）。'
+    statPre: { int: 1 }, tgtVitPre: 1,
+    desc: '消耗 30,000 鋅幣，打 Lv 段，每段 ATK (200×Lv + INT + 目標 VIT)%。'
   },
   /* 官方是四件裝備同時免於卸除與損壞——本作兩件事都不存在（#72 已確認）。
      所以做成「四個化學保護一次全掛」，代價是單樣的兩倍價錢。 */

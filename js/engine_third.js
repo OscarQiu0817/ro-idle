@@ -58,7 +58,7 @@ function skillHitMult(sk, lv, def) {
 /* 倍率修正：回傳要乘在 mult 上的係數（mult 已含卡片的技能加成，所以這裡用比例換算） */
 function thirdSkillFactor(sk, lv, mon, def) {
   const hm = skillHitMult(sk, lv, def);
-  if (!sk.lvDiv && !sk.statPre && !sk.statPost && !sk.formula && !sk.boostBy && !sk.knuckleAdd && !sk.markMult && !sk.comboMult && !sk.altMult && !sk.weaponMult && !sk.tgtDefSoftPre) return hm;
+  if (!sk.lvDiv && !sk.statPre && !sk.statPost && !sk.formula && !sk.boostBy && !sk.knuckleAdd && !sk.markMult && !sk.comboMult && !sk.altMult && !sk.weaponMult && !sk.tgtVitPre) return hm;
   const base = lvArr(sk.mult, lv) || 1;
   let m = base;
   let div = sk.lvDiv;
@@ -81,8 +81,8 @@ function thirdSkillFactor(sk, lv, mon, def) {
   // 虛擊炸彈：(Lv+1)×DEX/2×(JobLv/10)%
   if (sk.formula === 'feintbomb') pct = (lv + 1) * thirdStat('dex') / 2 * Math.floor(thirdStat('jobLevel') / 10);
   if (sk.tgtLvPre && def) pct += (def.level || 1) * sk.tgtLvPre;
-  // 強酸火煙瓶投擲：rAthena 加目標 VIT；本作怪物沒有 VIT，用由它推導的軟防代替
-  if (sk.tgtDefSoftPre && def) pct += (def.defSoft || 0) * sk.tgtDefSoftPre;
+  // 強酸火煙瓶投擲：rAthena 加目標 VIT（js/mob_stats.js）
+  if (sk.tgtVitPre && def) pct += (def.mobVit != null ? def.mobVit : 1) * sk.tgtVitPre;
   if (sk.formula === 'tigercannon') {
     // 消耗量 = MaxHP (10+2×Lv)% ＋ MaxSP (5+Lv)%，倍率% = 合計 ÷ 4（大纏崩墜之後 ÷ 2）
     const hp = state.maxHp * (10 + 2 * lv) / 100, sp = state.maxSp * (5 + lv) / 100;

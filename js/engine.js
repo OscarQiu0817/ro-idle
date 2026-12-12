@@ -3462,6 +3462,21 @@ function ailImmune(monDef, type) {
   return false;
 }
 
+/* 異常狀態抵抗（rAthena Renewal status_get_sc_def；使用者 2026-12-12：VIT 100 免疫昏迷、中毒）。
+   抗性% = 對應素質 − 等級壓制，夾在 0～100；等級壓制 = floor(max(0, 施放者等級 − 目標等級)² / 5)。
+   機率乘 (1 − 抗性%)，持續時間也乘 (1 − 抗性%)。素質來自 js/mob_stats.js。 */
+const AIL_RESIST_STAT = {
+  poison: 'mobVit', stun: 'mobVit', silence: 'mobInt', blind: 'mobInt',
+  bleed: 'mobAgi', sleep: 'mobAgi', stone: 'mdef', freeze: 'mdef', curse: 'mobLuk', confusion: 'mobLuk',
+};
+function monAilResistPct(monDef, type, srcLv) {
+  const k = AIL_RESIST_STAT[type];
+  if (!k || !monDef) return 0;
+  const v = monDef[k] != null ? monDef[k] : (k === 'mdef' ? 0 : 1);
+  const d = Math.max(0, (srcLv != null ? srcLv : (state.baseLevel || 1)) - (monDef.level || 1));
+  return Math.max(0, Math.min(100, v - Math.floor(d * d / 5)));
+}
+
 /* 掛上一個異常狀態。回傳有沒有真的掛上去。
    同一種狀態重複觸發是「取較長的那個」而不是疊加——不然被連續攻擊時會無限延長。
    BOSS 階級的持續時間減半（官方 MVP 對狀態異常有高抗性，本作用減半代替完全免疫，
@@ -3470,8 +3485,13 @@ function applyAilment(mon, monDef, type, opts) {
   const A = MON_AILMENTS[type];
   if (!A || !mon || mon.hp <= 0) return false;
   if (ailImmune(monDef, type)) return false;
+  // 詛咒：LUK 0 的目標免疫（rAthena 原文如此）
+  if (type === 'curse' && monDef.mobLuk === 0) return false;
+  const resist = monAilResistPct(monDef, type, opts && opts.srcLv);
+  if (resist >= 100 || (resist > 0 && rng() * 100 < resist)) return false;
 
   let sec = (opts && opts.sec) || (A.secMin != null ? A.secMin + rng() * (A.secMax - A.secMin) : A.sec);
+  sec *= 1 - resist / 100;
   if (monDef.isBoss) sec *= 0.5;
 
   const now = gameNow();
