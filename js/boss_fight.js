@@ -167,12 +167,17 @@ function bossResolve(c) {
   if (typeof playBossCastFx === 'function') playBossCastFx(c);
   inside.forEach(m => {
     const base = m.maxHp * c.dmg * lpMult * atkMult * (maxRoll ? 1.1 : 0.9 + rng() * 0.2) / shareDiv;
-    const dmg = bossMitigate(m, base, c);
+    let dmg = bossMitigate(m, base, c, def);
     bossNoteDodge(m, false);
     if (dmg <= 0) return;
-    drained += dmg;
-    if (m === allyOwnerState()) bossHurtPlayer(dmg, def, c);
-    else allyTakeDamage(m, dmg, def.name);
+    if (m === allyOwnerState()) { drained += bossHurtPlayer(dmg, def, c, mon); }
+    else {
+      // 隊友也乘受傷倍率（睡眠、永恆之光），被打醒、受擊觸發照玩家同一套（盤查 B1）
+      dmg = Math.max(1, Math.round(dmg * withHolder(m, playerDmgTakenMult)));
+      drained += dmg;
+      allyTakeDamage(m, dmg, def.name);
+      if (m.hp > 0 && !m._downed) withAlly(m, () => { playerAilBreakOnDamage(); monsterHitProcs(mon, def, dmg); });
+    }
     // 官方技能附帶的異常（暴風雪冰凍、隕石暈眩…）：卡片抗性照樣擋（applyPlayerAilment 讀 ailResist）
     if (c.ail && m.hp > 0 && !m._downed && rng() * 100 < c.ailPct) withHolder(m, () => applyPlayerAilment(c.ail));
   });
@@ -197,7 +202,7 @@ function bossResolve(c) {
      物理：硬防比例減傷（官方 (4000+硬防)/(4000+10×硬防)）×（1 − VIT×0.3%，最多 −30%）；可被自動防禦擋下
      魔法：硬魔防同一條 ×（1 − INT×0.3%，最多 −30%）
      之後再過護盾（霸邪之陣、暗之障壁…）與能量外套 */
-function bossMitigate(m, dmg, c) {
+function bossMitigate(m, dmg, c, def) {
   const st = m.stats || {};
   if (c.kind === 'magic') {
     const md = m.mdefHard || 0;
@@ -206,9 +211,9 @@ function bossMitigate(m, dmg, c) {
     const hd = m.defHard || 0;
     dmg *= (4000 + hd) / (4000 + 10 * hd) * (1 - Math.min(0.3, (st.vit || 0) * 0.003));
   }
-  // 屬性：官方技能帶屬性時吃鎧甲屬性與屬性減傷卡（跟怪物技能同一套）
-  if (c.elem) dmg *= withHolder(m, () => getElementMultiplier(c.elem, state.playerElement || 'none')
-    * (1 - ((state.cardEleDmgReduce || {})[c.elem] || 0)));
+  // 屬性：官方技能帶屬性時吃鎧甲屬性；卡片的屬性／種族／體型／對首領減傷跟普攻同一支（盤查 B1）
+  if (c.elem) dmg *= withHolder(m, () => getElementMultiplier(c.elem, state.playerElement || 'none'));
+  if (def) dmg *= withHolder(m, () => incomingCardMult(def, c.elem || 'none'));
   if (c.kind !== 'magic') {
     const blk = withHolder(m, () => buffMult('block').flatBonus || 0);
     if (blk > 0 && rng() * 100 < blk) {
@@ -256,17 +261,21 @@ function tickBossManual(dt) {
   }
   return false;
 }
-function bossHurtPlayer(dmg, def, c) {
+function bossHurtPlayer(dmg, def, c, mon) {
   dmg = Math.max(1, Math.round(dmg * playerDmgTakenMult()));
   state.hp -= dmg;
+  playerAilBreakOnDamage();   // 睡著被紅圈打會醒（盤查 B1）
   castBreakOnDamage(dmg);
   logMsg(`💥 「${c.name}」對你造成 ${dmg} 點傷害！`);
   if (typeof showPlayerFloat === 'function') showPlayerFloat('-' + dmg, 'element-bad');
   if (state.hp <= 0) {
     state.hp = 0;
-    if (tryAutoRevive()) return;
+    if (tryAutoRevive()) return dmg;
     onPlayerDown();
+    return dmg;
   }
+  if (mon) monsterHitProcs(mon, def, dmg);   // 受擊觸發（自動念咒、受擊異常卡…）
+  return dmg;
 }
 // 閃過／被打中統計（之後的畫面與紀錄用）
 function bossNoteDodge(m, dodged) {

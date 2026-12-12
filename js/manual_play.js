@@ -159,8 +159,13 @@ function manualCombatStep(moveDt) {
     if (r > 0) reach = r;
   }
   const far = Number.isFinite(tgt.d) && tgt.d > reach + DIST_EPS;
-  if (!state._manualChase || state.casting || state._manualMoving) state.attackAccumulator = 0;
-  else if (far) {
+  // 自由施法（SA_FREECAST）：詠唱中照樣追向目標，跟放置模式同一條（盤查 M1）
+  const freeMove = !!state.casting && skillLv('sa_freecast') > 0;
+  if (!state._manualChase || state._manualMoving || (state.casting && !freeMove)) state.attackAccumulator = 0;
+  else if (state.casting) {
+    if (far && !playerImmobile()) playerMoveBy(Math.min(tgt.d - reach, moveDt / PLAYER_WALK_MS), tgt.a || 0);
+    state.attackAccumulator = 0;   // 詠唱中不普攻
+  } else if (far) {
     if (!playerImmobile()) playerMoveBy(Math.min(tgt.d - reach, moveDt / PLAYER_WALK_MS), tgt.a || 0);
     state.attackAccumulator = 0;
   } else if (Number.isFinite(tgt.d) && tgt.d > playerAttackRange() + DIST_EPS) state.attackAccumulator = 0;

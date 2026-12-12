@@ -590,21 +590,18 @@ function gvgOnPlayerDown() {
 function gvgDownedTick() {
   const now = gameNow();
   if (!allyAliveList().length) return gvgExit('攻城失敗（全隊倒下）。');
-  if (now - (state._lastSlowTick || 0) >= 1000) { state._lastSlowTick = now; tickAllyRegen(); alliesTick(); }
+  // 毒、出血、地面技能、隊友異常照跳；怪物攻速吃增減益（盤查 G6）
+  if (now - (state._lastSlowTick || 0) >= 1000) { state._lastSlowTick = now; tickAllyRegen(); combatDotTick(); alliesTick(); }
+  tickSongDrainAll();
   const dt = Math.min(1000, now - (state._lastMoveTick || now));
   state._lastMoveTick = now;
+  tickGroundUnits(now);
   tickMonsterMovement(dt, now);
   tickAllyFormation(dt);
   tickBossFight(dt, now);
   if (!state.gvg) return;
   alliesCastTick(now);
-  (state.monsters || []).forEach(mon => {
-    const d = MONSTERS[mon.defId];
-    if (!d || d.actorProxy || d.passive) return;
-    if (!mon.lastAttackTime) mon.lastAttackTime = now;
-    if (!monInRange(mon) || mon._bossCast) { mon.lastAttackTime = now; return; }
-    if (now - mon.lastAttackTime >= (d.atkInterval || 1) * 1000) { mon.lastAttackTime = now; monsterAttackSingle(mon); }
-  });
+  downedMonstersAttack(now);
   tickActorBattle(now);
   if (typeof onTickUI === 'function') onTickUI();
 }

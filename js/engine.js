@@ -523,7 +523,7 @@ function consumeAmmo() {
   const id = getEquippedAmmoId();
   if (!id) return false;
   if (getItemQty(id) < 1) return false;
-  removeItem(id, 1);
+  removeItem(id, 1); liveRateUse(id);
   if (getItemQty(id) <= 0) {
     logMsg(`🏹 ${ITEMS[id].name} 用完了！`);
     // 背包還有別種箭就自動換上，免得掛機時默默停擺
@@ -3094,7 +3094,7 @@ const LIVE_RATE_WINDOW_SEC = 600;
 const LIVE_RATE_MIN_SEC = 60;
 const OFFLINE_SHORT_DATA_MULT = 0.1;
 const LIVE_BUCKET_SEC = 10;
-const liveEmptyBucket = () => ({ sec: 0, kills: 0, exp: 0, jobExp: 0, gold: 0, use: {} });
+const liveEmptyBucket = () => ({ sec: 0, kills: 0, exp: 0, jobExp: 0, gold: 0, trapKills: 0, use: {} });
 function liveRateTick(dtSec) {
   let r = state.liveRate;
   if (!r || r.mapId !== state.mapId) r = state.liveRate = { mapId: state.mapId, buckets: [], cur: liveEmptyBucket() };
@@ -3107,20 +3107,22 @@ function liveRateTick(dtSec) {
   }
 }
 // 記在玩家身上（隊友補刀時 state 是隊友，所以由呼叫端傳 owner 進來）
-function liveRateAdd(who, exp, jobExp, gold) {
+function liveRateAdd(who, exp, jobExp, gold, trap) {
   if (_offlineSampling) return;   // 離線結算的 3 秒試打不算實測，否則每結算一次速度就灌水一次
   const r = who.liveRate;
   if (!r || r.mapId !== who.mapId) return;
   r.cur.kills++; r.cur.exp += exp; r.cur.jobExp += jobExp; r.cur.gold += gold;
+  if (trap) r.cur.trapKills = (r.cur.trapKills || 0) + 1;   // 陷阱打死的比例：離線套陷阱探查用（盤查 O3）
 }
 // 自動喝掉的藥水記在玩家身上（隊友喝的也是玩家背包），離線結算照這個速度扣
-function liveRateUse(itemId) {
-  if (_offlineSampling) return;
+/* 隊友喝水、箭矢、技能耗材也記（盤查 O2：以前只記玩家自己喝的，那幾樣離線不扣） */
+function liveRateUse(itemId, qty) {
+  if (_offlineSampling || !itemId) return;
   const o = allyOwnerState();
   const r = o.liveRate;
   if (!r || r.mapId !== o.mapId) return;
   if (!r.cur.use) r.cur.use = {};
-  r.cur.use[itemId] = (r.cur.use[itemId] || 0) + 1;
+  r.cur.use[itemId] = (r.cur.use[itemId] || 0) + (qty || 1);
 }
 // 最近這段的合計；沒有資料回 null
 function liveRateStats(who = state) {
@@ -3160,6 +3162,20 @@ function offlinePotionSim(live, sec) {
   addGroup([ap.primary, ap.fallback], state.autoBuyPotion ? ap.fallback : null, true);
   addGroup([sp.primary, sp.fallback], state.autoBuySpPotion ? sp.fallback : null, false);
   ((state.autoAspdPotion || {}).items || []).forEach(id => addGroup([id], state.autoBuyAspdPotion ? id : null, false));
+  /* 其他照實測用掉的（隊友的水、箭矢、技能耗材）：用完只是不喝／不放，不倒地。
+     有開對應的自動購買才用錢補（盤查 O2） */
+  const covered = new Set();
+  groups.forEach(g => g.ids.forEach(id => covered.add(id)));
+  const al = state.allyPotion || {}, asp = state.allySpPotion || {};
+  const autoBuys = id => {
+    const d = ITEMS[id];
+    if (!d || !d.buyPrice) return false;
+    if (isAmmoItem(id)) return !!(state.autoBuyArrow || state.autoBuyAllyArrow);
+    if (id === al.primary || id === (al.fallback || ALLY_POTION_FALLBACK)) return !!state.autoBuyAllyPotion;
+    if (id === asp.primary || id === (asp.fallback || ALLY_SP_POTION_FALLBACK)) return !!state.autoBuyAllySpPotion;
+    return !!state.autoBuyMats;
+  };
+  Object.keys(use).forEach(id => { if (!covered.has(id)) addGroup([id], autoBuys(id) ? id : null, false); });
   if (!groups.length) return null;
   const stock = {}, used = {}, bought = {};
   groups.forEach(g => g.ids.forEach(id => { stock[id] = getItemQty(id); }));
@@ -5041,7 +5057,7 @@ function sagePay(ids, qty, goldFallback) {
   const gemFree = buffMult('gemfree').flatBonus;
   if (gemFree > 0 && rng() * 100 < gemFree) return { id: null, label: '（觸媒之所免除）' };
   for (const id of ids || []) {
-    if (getItemQty(id) >= qty) { removeItem(id, qty); return { id, label: `${getItemDisplayName(id)}×${qty}` }; }
+    if (getItemQty(id) >= qty) { removeItem(id, qty); liveRateUse(id, qty); return { id, label: `${getItemDisplayName(id)}×${qty}` }; }
   }
   const wh = loadWarehouse();
   for (const id of ids || []) {
@@ -5507,7 +5523,7 @@ function tryGanbantein() {
      所以做成「N% 機率不消耗」——礦石本來就只吃 1 個，減半沒有整數可減。 */
   const gemFree = buffMult('gemfree').flatBonus;
   const freeThisTime = gemFreeByCard(GANBANTEIN_STONES) || (gemFree > 0 && rng() * 100 < gemFree);
-  if (!freeThisTime) GANBANTEIN_STONES.forEach(id => removeItem(id, 1));
+  if (!freeThisTime) GANBANTEIN_STONES.forEach(id => { removeItem(id, 1); liveRateUse(id); });
   let hit = 0;
   state.monsters.forEach(mon => {
     if (rng() * 100 >= state.ganbanteinChance) return;
@@ -5928,6 +5944,63 @@ function playerCombatStep(moveDt) {
   return dodging;
 }
 
+/* 怪物普攻間隔：自己的加速增益（NPC_AGIUP／BS_ADRENALINE／KN_TWOHANDQUICKEN）縮短，
+   勿忘我（#68）拉長。gameTick 與倒地續戰（攻城、道館）共用（盤查 G6） */
+function monAttackIntervalMs(mon, monDef) {
+  return ((monDef && monDef.atkInterval) ? monDef.atkInterval * 1000 : 1000)
+    / (1 + monBuff(mon, 'aspdPct') / 100)
+    / monDebuffAspd(mon);
+}
+/* 倒地續戰的怪物出手：主角倒下時怪照打隊友（js/gvg.js、js/dojo.js） */
+function downedMonstersAttack(now) {
+  (state.monsters || []).forEach(mon => {
+    const md = MONSTERS[mon.defId];
+    if (!md || md.actorProxy || md.passive) return;
+    if (!mon.lastAttackTime) mon.lastAttackTime = now;
+    if (!monInRange(mon) || mon._bossCast) { mon.lastAttackTime = now; return; }
+    if (now - mon.lastAttackTime >= monAttackIntervalMs(mon, md)) { mon.lastAttackTime = now; monsterAttackSingle(mon); }
+  });
+}
+/* 每秒：持續傷害（怪身上的中毒、出血；玩家與隊友身上的異常）。
+   隊友以前只扣玩家，中毒出血對隊友沒效果（盤查 A1） */
+function combatDotTick() {
+  tickPoisonDot();          // 中毒持續傷害：每秒跳一次
+  tickBleed();              // 出血持續傷害：每秒扣最大HP的固定比例
+  if (state.hp > 0) tickPlayerAilments();   // 玩家身上的中毒／出血，順便清掉過期的異常狀態
+  allyList().forEach(a => { if (a && !a._downed && a.hp > 0) withAlly(a, tickPlayerAilments); });
+}
+/* 每秒、跟戰鬥有關的被動系統。gameTick 與攻城敵方世界共用（盤查 G5：敵方世界以前沒跑這批） */
+function combatSlowTick() {
+  tryAutoShield();          // 冰刃之牆被動：自動補上護盾
+  tickCartBoost();          // 手推車加速被動（#60）：60 秒到期後隔 10 秒自己續上
+  tickSpirits();            // 武僧的氣球體（#70）：補球、滿球自動爆氣、爆氣中滿球自動金剛不壞
+  tickThirdJob();
+  tickConverter();          // 賢者的肯貝特武器附魔（#71）：面板選定屬性後自動維持
+  trySpearBoomerangProc();  // 投擲長矛：敵人數≥2時定時隨機攻擊
+  tryChargeRandomProc();    // 衝鋒攻擊：敵人數≥2時定時隨機攻擊
+  tickFieldEffects();       // 場域持續效果（光耀之堂、十字驅魔攻擊、聖音…）
+}
+/* 合奏／歌曲類的維持費（#77 落花伴著月光下的水車小屋）：每 N 秒扣一次 SP。
+   SP 不夠就讓 buff 直接結束——官方也是唱不下去就停。 */
+function tickSongDrain() {
+  if (!state.buffs || !state.buffs.length) return;
+  const now2 = gameNow();
+  state.buffs.slice().forEach(b => {
+    if (!b.spDrain || !b.drainNextAt || now2 < b.drainNextAt) return;
+    b.drainNextAt = now2 + (b.drainEverySec || 10) * 1000;
+    if (state.sp < b.spDrain) {
+      state.buffs = state.buffs.filter(x => x !== b);
+      logMsg('🎼 SP 不足，演奏中斷了。');
+      return;
+    }
+    state.sp -= b.spDrain;
+  });
+}
+// 隊友詩人／舞孃的演奏也要扣自己的 SP（盤查 A3）
+function tickSongDrainAll() {
+  tickSongDrain();
+  allyList().forEach(a => { if (a && !a._downed) withAlly(a, tickSongDrain); });
+}
 function gameTick() {
   if (!state || tabSessionBlocked()) return;
   liveRateTick(TICK_MS / 1000);
@@ -5965,12 +6038,7 @@ function gameTick() {
     // 攻擊技能欄改到 gameTick 每拍檢查（見 tickCasting 之後），這裡只剩輔助技能
     // 輔助技能獨立控制，不受自動施放技能開關影響
     tryAutoCastSupportSkills();
-    // 中毒持續傷害：每秒跳一次
-    tickPoisonDot();
-    // 出血持續傷害：每秒扣最大HP的固定比例
-    tickBleed();
-    // 玩家身上的中毒／出血，順便清掉過期的異常狀態
-    tickPlayerAilments();
+    combatDotTick();
     // 手推車使用被動：定時從等級解鎖的道具池隨機獲得1個
     if (state.hasAutoCartItem) {
       const readyAt = state.cartItemReadyAt || 0;
@@ -5998,37 +6066,9 @@ function gameTick() {
     // 隊友（#83）：借慢心跳跑，攻擊次數照各自的攻擊間隔補齊
     alliesTick();
     tryAutoBuyReviveLeaf();
-    // 冰刃之牆被動：自動補上護盾
-    tryAutoShield();
-    // 手推車加速被動（#60）：60 秒到期後隔 10 秒自己續上
-    tickCartBoost();
-    // 武僧的氣球體（#70）：補球、滿球自動爆氣、爆氣中滿球自動金剛不壞
-    tickSpirits();
-    tickThirdJob();
-    // 賢者的肯貝特武器附魔（#71）：面板選定屬性後自動維持
-    tickConverter();
-    // 投擲長矛：敵人數≥2時定時隨機攻擊
-    trySpearBoomerangProc();
-    // 衝鋒攻擊：敵人數≥2時定時隨機攻擊
-    tryChargeRandomProc();
-    tickFieldEffects();   // 場域持續效果（光耀之堂、十字驅魔攻擊、聖音…）
+    combatSlowTick();
   }
-
-  /* 合奏／歌曲類的維持費（#77 落花伴著月光下的水車小屋）：每 N 秒扣一次 SP。
-     SP 不夠就讓 buff 直接結束——官方也是唱不下去就停。 */
-  if (state.buffs && state.buffs.length) {
-    const now2 = gameNow();
-    state.buffs.slice().forEach(b => {
-      if (!b.spDrain || !b.drainNextAt || now2 < b.drainNextAt) return;
-      b.drainNextAt = now2 + (b.drainEverySec || 10) * 1000;
-      if (state.sp < b.spDrain) {
-        state.buffs = state.buffs.filter(x => x !== b);
-        logMsg('🎼 SP 不足，演奏中斷了。');
-        return;
-      }
-      state.sp -= b.spDrain;
-    });
-  }
+  tickSongDrainAll();
 
   // 每10秒：移動時恢復HP（戰鬥中也有效）
   if (state.hpMoveRegen) {
@@ -6069,10 +6109,7 @@ function gameTick() {
         if (!mon.lastAttackTime) mon.lastAttackTime = now;
         const monDef = MONSTERS[mon.defId];
         if (monDef && (monDef.actorProxy || monDef.passive)) return;   // 攻城戰的敵方角色：出手在敵方世界（js/actor_battle.js）
-        // 怪物自己的加速增益（NPC_AGIUP / BS_ADRENALINE / KN_TWOHANDQUICKEN）縮短間隔
-        const interval = ((monDef && monDef.atkInterval) ? monDef.atkInterval * 1000 : 1000)
-          / (1 + monBuff(mon, 'aspdPct') / 100)
-          / monDebuffAspd(mon);              // 勿忘我（#68）：攻速下降＝間隔拉長
+        const interval = monAttackIntervalMs(mon, monDef);
         // 還沒走到射程內：不攻擊，抵達後從頭計一次攻擊間隔；打王時王在蓄力紅圈也不普攻
         if (!monInRange(mon) || mon._bossCast) { mon.lastAttackTime = now; return; }
         if (now - mon.lastAttackTime >= interval) {
@@ -7766,6 +7803,9 @@ function playExtraHitSound(isCrit) {
 const SWING_HIT_MS = 400;
 let _pendingSwing = null;   // { at, tgt }
 let _swingResolving = false;
+/* 目前這一下是什麼攻擊：'melee' 普攻、'skill' 物理技能、'magic' 魔法技能、null 其他（地面技能、持續傷害）。
+   攻城戰雙世界用：傷害打到代理怪時，換回挨打那邊算減免要知道是不是魔法（js/actor_battle.js） */
+let _hitKind = null;
 /* 目標在普攻距離內才打（2026-11-12）：以前揮擊開始與打中都不看距離，近身那隻一死，
    下一下就打到新目標，不管它在幾格外（實測 80 下有 40 下打到 8 格外）。
    沒有位置的（離線結算抽樣）不擋。 */
@@ -7796,7 +7836,9 @@ function tickPendingSwing(now) {
 }
 function playerAttack() {
   // playerAttack 有十幾個 return 點，包一層才不用逐一改成 return true
-  return playerAttackInner() !== false;
+  const prevKind = _hitKind;
+  _hitKind = 'melee';
+  try { return playerAttackInner() !== false; } finally { _hitKind = prevKind; }
 }
 function playerAttackInner() {
   if (!state.monsters || state.monsters.length === 0) return false;
@@ -8317,11 +8359,8 @@ function monsterCastSkillInner(mon, monDef, sk) {
     if (sk.magic) raw *= Math.max(0, 1 - getCardBonus('magicImmunePct') / 100);
     // 防守側的屬性是玩家的鎧甲屬性（#17）。沒有鎧甲屬性卡時就是 none，行為跟以前一樣
     raw *= getElementMultiplier(el, state.playerElement || 'none');
-    // 卡片的屬性/種族/體型減傷跟普攻共用同一組
-    if (state.cardEleDmgReduce && state.cardEleDmgReduce[el]) raw *= (1 - state.cardEleDmgReduce[el]);
-    if (monDef.race && state.cardRaceDmgReduce && state.cardRaceDmgReduce[monDef.race]) raw *= (1 - state.cardRaceDmgReduce[monDef.race]);
-    raw *= cardFamilyDmgTakenMult(monDef);   // 妖道：從殭屍受到的傷害 +100%
-    raw *= cardRaceDmgTakenMult(monDef);     // 天龍防具：受到龍族怪的傷害 -2%
+    // 卡片的屬性/種族/體型/家族/首領減傷跟普攻共用同一支（以前這裡少了體型、首領兩項）
+    raw *= incomingCardMult(monDef, el);
     /* 魔法看魔防、物理看物防（#17）。**挑釁的 DEF 下降與狂暴的 DEF −55% 都只作用在物防**——
        官方那兩個削的就是 DEF 不是 MDEF，套到魔法上等於憑空多一份減傷／多一份懲罰。 */
     let hardDef, softDef;
@@ -8468,14 +8507,24 @@ function monsterAttackSingle(mon) {
   // 怪物技能：擲中就用技能取代這一次普通攻擊
   const mSkill = monsterSkillFor(mon, monDef);
   if (mSkill) { monsterCastSkill(mon, monDef, mSkill); return; }
+  monsterMeleeHit(mon, monDef);
+}
 
-  if (rng() * 100 < state.perfectDodge) {
+/* 角色挨一下普攻（2026-12-12 平行路徑盤查 G2／A2）。以 state 為挨打的人：
+   玩家直接呼叫；隊友用 withAlly 換身呼叫；攻城戰的雙世界也走這支。
+   pre＝別處已經算好命中與防禦的傷害（攻城：對面世界打在代理怪上的那一下）：
+     { dmg, kind: 'melee'|'skill'|'magic'|null, quiet, deferDown }
+   有 pre 時跳過閃避擲骰與防禦，只套挨打方自己的減免、護盾、反射與受擊觸發。
+   kind 是 magic 或不明（地面技能等）時不擲完全迴避／格擋／光之盾。 */
+function monsterMeleeHit(mon, monDef, pre) {
+  const physical = !pre || pre.kind === 'melee' || pre.kind === 'skill';
+  if (physical && rng() * 100 < state.perfectDodge) {
     logMsg(`你完全迴避了 ${monDef.name} 的攻擊！`);
     if (typeof showLuckyBubble === 'function') showLuckyBubble();   // 官方完全迴避不跳 MISS，頭上冒 LUCKY!! 泡泡
     return;
   }
   // 自動防禦（#22）：機率完全擋下。跟完全迴避分開顯示——一個是躲掉、一個是擋掉
-  const blockedBy = playerBlocked('attack');
+  const blockedBy = physical ? playerBlocked(pre && pre.kind === 'skill' ? 'skill' : 'attack') : null;
   if (blockedBy) {
     logMsg(`🛡️ 你擋下了 ${monDef.name} 的攻擊！`);
     if (typeof showPlayerFloat === 'function') showPlayerFloat('GUARD', 'miss');
@@ -8484,7 +8533,7 @@ function monsterAttackSingle(mon) {
     return;
   }
   // 光之盾（#66）：機率完全免除這一擊
-  if (defenderNegates()) {
+  if (physical && defenderNegates()) {
     logMsg(`🛡️ 光之盾完全擋下了 ${monDef.name} 的攻擊！`);
     if (typeof showPlayerFloat === 'function') showPlayerFloat('免傷', 'miss');
     return;
@@ -8501,7 +8550,7 @@ function monsterAttackSingle(mon) {
   const blindMult = ailHitMult(mon);
   // 同理：黑暗打折的是怪物的 HIT，fleeReq = 怪物HIT + 75，先剝掉偏移再折
   if (blindMult < 1) hitDebuff += Math.round(((monDef.fleeReq || monsterHitOf(monDef)) - REQ_FLEE_OFFSET) * (1 - blindMult));
-  const dodgePct = dodgeChancePctFromMonster(effectiveFleeWithBuff(), monDef, hitDebuff);
+  const dodgePct = pre ? 0 : dodgeChancePctFromMonster(effectiveFleeWithBuff(), monDef, hitDebuff);
   if (rng() * 100 < dodgePct) {
     logMsg(`你迴避了 ${monDef.name} 的攻擊！`);
     floatMonsterMiss(mon);
@@ -8509,14 +8558,14 @@ function monsterAttackSingle(mon) {
   }
 
   // 後退迴避被動：被攻擊時機率完全免傷
-  if (state.hasBackslideDodge && rng() * 100 < state.backslideDodgeChance) {
+  if (physical && state.hasBackslideDodge && rng() * 100 < state.backslideDodgeChance) {
     logMsg(`💨 後退迴避發動！完全免疫了 ${monDef.name} 的攻擊！`);
     floatMonsterMiss(mon);
     return;
   }
 
   // 毒性反彈被動：被毒屬性怪物攻擊時觸發反擊（10秒冷卻，目前遊戲無毒屬性怪物，暫無實際效果）
-  if (state.hasPoisonReact && monDef.element === 'poison' && gameNow() >= (state.poisonReactReadyAt || 0)) {
+  if (physical && state.hasPoisonReact && monDef.element === 'poison' && gameNow() >= (state.poisonReactReadyAt || 0)) {
     logMsg(`🛡️ 毒性反彈發動！完全迴避了 ${monDef.name} 的攻擊！`);
     const counterDmg = mitigateDamage(skillBaseDamage(false, monDef, 1) * state.poisonReactMult * elementDmgMult('poison'), ...defOf(monDef));
     noteMonsterDamage(mon, counterDmg);
@@ -8530,7 +8579,7 @@ function monsterAttackSingle(mon) {
   }
 
   // 反擊被動：被攻擊時機率免傷+反擊必暴
-  if (state.hasCounterAttack) {
+  if (physical && state.hasCounterAttack) {
     const counterChance = state.counterAttackChance || 15;
     if (rng() * 100 < counterChance) {
       logMsg(`🛡️ 反擊發動！完全迴避了 ${monDef.name} 的攻擊！`);
@@ -8546,7 +8595,12 @@ function monsterAttackSingle(mon) {
   }
 
   // 修羅：閃電步（遠程攻擊無效）
-  if (trySuraDodge(mon, monDef)) return;
+  if (physical && trySuraDodge(mon, monDef)) return;
+  let dmg;
+  if (pre) {
+    // 攻城：屬性與防禦已經在對面世界算過（代理怪帶著鎧甲屬性與防禦），這裡只乘挨打方的卡片減傷與受傷倍率
+    dmg = Math.max(1, Math.round(pre.dmg * incomingCardMult(monDef, pre.element || 'none') * playerDmgTakenMult()));
+  } else {
   let raw = monsterBaseAtk(monDef, undefined, mon);
   // 詛咒：怪物 ATK 下降
   raw *= ailAtkMult(mon);
@@ -8554,34 +8608,7 @@ function monsterAttackSingle(mon) {
   // 屬性相剋。防守側是玩家的鎧甲屬性（#17），沒插鎧甲屬性卡時是 none
   const elemMult = getElementMultiplier(monDef.element || 'none', state.playerElement || 'none');
   raw *= elemMult;
-
-  // 強化火屬性：對火屬性/無屬性怪物攻擊的耐性
-  const monAtkElement = monDef.element || 'none';
-  if (monAtkElement === 'fire' && state.fireResistPct) raw *= (1 - state.fireResistPct / 100);
-  if (monAtkElement === 'none' && state.neutralResistPct) raw *= (1 - state.neutralResistPct / 100);
-
-  // 卡片種族減傷（例如畢帝特飛龍卡片：受到龍族傷害-30%）
-  if (monDef.race && state.cardRaceDmgReduce && state.cardRaceDmgReduce[monDef.race]) {
-    raw *= (1 - state.cardRaceDmgReduce[monDef.race]);
-  }
-  // 卡片屬性減傷（例如受到地屬性傷害-30%）
-  if (state.cardEleDmgReduce && state.cardEleDmgReduce[monAtkElement]) {
-    raw *= (1 - state.cardEleDmgReduce[monAtkElement]);
-  }
-  // 卡片體型減傷（獸牙怪卡片：受到中型魔物傷害-25%）
-  if (monDef.size && state.cardSizeDmgReduce && state.cardSizeDmgReduce[monDef.size]) {
-    raw *= (1 - state.cardSizeDmgReduce[monDef.size]);
-  }
-  // 卡片家族增傷（妖道卡片：從殭屍受到的傷害 +100%）
-  raw *= cardFamilyDmgTakenMult(monDef);
-  // 種族承傷（天龍防具：受到龍族怪的傷害 -2%）
-  raw *= cardRaceDmgTakenMult(monDef);
-  // 愛麗絲女僕卡片那種取捨型：對首領類大幅減傷，對一般怪反而增傷
-  if (monDef.isBoss) {
-    if (state.cardBossDmgTakenPct) raw *= (1 + state.cardBossDmgTakenPct / 100);
-  } else if (state.cardNormalDmgTakenPct) {
-    raw *= (1 + state.cardNormalDmgTakenPct / 100);
-  }
+  raw *= incomingCardMult(monDef, monDef.element || 'none');
 
   let [hardDef, softDef] = debuffedDef(state.defHard, state.defSoft);   // 挑釁：DEF 下降
   // 天使之護：官方效果限定對惡魔/不死種族攻擊者生效（裝備類加成 → 硬防）
@@ -8597,30 +8624,59 @@ function monsterAttackSingle(mon) {
      等於睡著的玩家被技能打會痛、被普攻打卻不會。
      位置在防禦之後：官方這類是最後的傷害倍率，乘在防禦之前的話軟防那段固定減值
      會讓實際倍率大於寫出來的數字（實測 ×2 會變成 ×2.5）。 */
-  let dmg = Math.max(1, Math.round(mitigatePlayerIncoming(raw, hardDef, softDef) * playerDmgTakenMult()));
+  dmg = Math.max(1, Math.round(mitigatePlayerIncoming(raw, hardDef, softDef) * playerDmgTakenMult()));
+  }
   dmg = rejectSwordAbsorb(dmg, mon, monDef);    // 霸王魂（#79）
   dmg = energyCoatCut(state, dmg);
   // 護盾（霸邪之陣/暗之障壁）：吸收近距離物理傷害，直到耐久或次數耗盡
-  dmg = fogWallCut(state, dmg, monMove(mon).range >= RANGED_ATTACK_CELLS);
-  dmg = absorbWithShields(state, dmg, undefined, undefined, monMove(mon).range >= RANGED_ATTACK_CELLS);
+  const ranged = pre && pre.ranged != null ? pre.ranged : monMove(mon).range >= RANGED_ATTACK_CELLS;
+  dmg = fogWallCut(state, dmg, ranged);
+  dmg = absorbWithShields(state, dmg, _allyActing ? state._allyName : undefined, _allyActing ? 'ally' : undefined, ranged);
   state.hp -= dmg;
   // 同上：睡眠「被打就醒」以前也只寫在技能那條路徑，普攻打不醒
   playerAilBreakOnDamage();
   castBreakOnDamage(dmg);
   pDebuffConsumeOnce('dmgTakenPct');
-  const berserkMsg = (state.hasBerserk && state.hp < state.maxHp * 0.25) ? '（狂暴中：ATK+32% DEF-55%）' : '';
-  logMsg(`${monDef.name} 對你造成 ${dmg} 點傷害。${berserkMsg}`);
+  if (pre && pre.quiet) { if (pre.onHurt) pre.onHurt(dmg); }
+  else {
+    const berserkMsg = (state.hasBerserk && state.hp < state.maxHp * 0.25) ? '（狂暴中：ATK+32% DEF-55%）' : '';
+    logMsg(`${monDef.name} 對你造成 ${dmg} 點傷害。${berserkMsg}`);
+  }
   // 卡片反射（#17）：彈回去的是扣完防禦與護盾之後的實際傷害
-  applyPlayerReflect(mon, monDef, dmg);
-  // 怪物傷害飄字（玩家頭上）
+  if (physical) applyPlayerReflect(mon, monDef, dmg);
+  // 怪物傷害飄字（玩家頭上；換身中飄在那位隊友頭上）
   if (typeof showPlayerFloat === 'function') showPlayerFloat('-' + dmg, 'element-bad');
   if (state.hp <= 0) {
     state.hp = 0;
+    if (_allyActing) { if (!state._downed) allyTakeDamage(state, 0, monDef.name); return; }   // 隊友倒地，不是玩家死亡
+    if (pre && pre.deferDown) { if (pre.onDown) pre.onDown(); return; }   // 攻城：倒地交給呼叫端在世界切回來後處理
     if (tryAutoRevive()) return;
     onPlayerDown();
     return;
   }
-
+  if (pre && pre.kind === 'magic') { tryAutoSpells('hitMagic', mon); return; }
+  monsterHitProcs(mon, monDef, dmg);
+}
+/* 挨打方的卡片／被動減傷倍率（種族、屬性、體型、家族、首領）。普攻、攻城、打王紅圈共用 */
+function incomingCardMult(monDef, el) {
+  let m = 1;
+  if (el === 'fire' && state.fireResistPct) m *= (1 - state.fireResistPct / 100);
+  if (el === 'none' && state.neutralResistPct) m *= (1 - state.neutralResistPct / 100);
+  // 卡片種族減傷（例如畢帝特飛龍卡片：受到龍族傷害-30%）
+  if (monDef.race && state.cardRaceDmgReduce && state.cardRaceDmgReduce[monDef.race]) m *= (1 - state.cardRaceDmgReduce[monDef.race]);
+  // 卡片屬性減傷（例如受到地屬性傷害-30%）
+  if (state.cardEleDmgReduce && state.cardEleDmgReduce[el]) m *= (1 - state.cardEleDmgReduce[el]);
+  // 卡片體型減傷（獸牙怪卡片：受到中型魔物傷害-25%）
+  if (monDef.size && state.cardSizeDmgReduce && state.cardSizeDmgReduce[monDef.size]) m *= (1 - state.cardSizeDmgReduce[monDef.size]);
+  m *= cardFamilyDmgTakenMult(monDef);   // 妖道卡片：從殭屍受到的傷害 +100%
+  m *= cardRaceDmgTakenMult(monDef);     // 天龍防具：受到龍族怪的傷害 -2%
+  // 愛麗絲女僕卡片那種取捨型：對首領類大幅減傷，對一般怪反而增傷
+  if (monDef.isBoss) { if (state.cardBossDmgTakenPct) m *= (1 + state.cardBossDmgTakenPct / 100); }
+  else if (state.cardNormalDmgTakenPct) m *= (1 + state.cardNormalDmgTakenPct / 100);
+  return m;
+}
+/* 受擊觸發（挨打方還活著、傷害已結算）：普攻、攻城共用 */
+function monsterHitProcs(mon, monDef, dmg) {
   // 緩速術被動：被攻擊時機率反制暈眩攻擊者
   if (state.hasOnHitStunProc && gameNow() >= (state.onHitStunReadyAt || 0) && rng() * 100 < state.onHitStunChance) {
     state.onHitStunReadyAt = gameNow() + state.onHitStunCooldownSec * 1000;
@@ -9019,7 +9075,9 @@ function partyMemberShare(ctx, member, owner, dmgBy) {
   const by = dmgBy || {};
   let total = 0;
   ctx.active.forEach(m => { total += by[partyMemberKey(m, owner)] || 0; });
-  if (!(total > 0)) return member === owner ? 1 : 0;
+  /* 沒有傷害紀錄（討伐首領是計時結算，王身上沒記誰打多少）：照人頭均分。
+     以前全給玩家、隊友 0（盤查 H1） */
+  if (!(total > 0)) return 1 / ctx.n;
   return (by[key] || 0) / total;
 }
 function quoteMemberKill(member, owner, def, share) {
@@ -9141,7 +9199,7 @@ function killMonster(def, monObj) {
     const t = owner.dpsTracker;
     t.kills++; t.exp += gotExp; t.jobExp += gotJobExp; t.gold += goldGain;
   }
-  liveRateAdd(owner, gotExp, gotJobExp, goldGain);
+  liveRateAdd(owner, gotExp, gotJobExp, goldGain, !!(monObj && monObj._trapKill));
   // 吸魂術（#63）：擊殺就回固定 SP，不分種族也不分擊殺方式
   if (state.spOnKillFlat) {
     state.sp = Math.min(state.maxSp, state.sp + state.spOnKillFlat);
@@ -9310,6 +9368,8 @@ function instanceArena(mapId) {
 function onPlayerDown() {
   if (state.gvg && typeof gvgOnPlayerDown === 'function' && gvgOnPlayerDown()) return;   // 攻城中：留在城裡，隊友繼續
   if (state.dojo && typeof dojoOnPlayerDown === 'function' && dojoOnPlayerDown()) return;   // 道館：隊友還站著就繼續
+  // 單挑、魔法大賽：先用「倒下了」收尾，不然下面送回城會被當成「離開了地圖」（盤查 V1）
+  if (state.vDuel && typeof endVirtualDuel === 'function') endVirtualDuel(false, '倒下了');
   state.deaths = (state.deaths || 0) + 1;
   logMsg(`⚠️ 你被擊倒了！正在返回安全地帶療傷……`);
   state.monster = null;
@@ -10080,7 +10140,7 @@ function alliesCastTick(now) {
           withAlly(ally, () => tryAutoCastSkill(!supDue));
         }
         // 轉被動的攻擊技（衝鋒、投擲、貼身、逼近、被包圍）隊友也吃得到（T50 後續，使用者 2026-11-13）
-        if (engaged && !ally.casting) withAlly(ally, () => tickPassiveProcs(now));
+        if (engaged && !ally.casting) withAlly(ally, () => { if (!playerImmobile()) tickPassiveProcs(now); });   // 昏迷中不觸發（盤查 A1，跟玩家同一條）
       }
     } catch (e) { console.error('隊友詠唱結算失敗', e); }
     allySwingTick(ally, now, engaged);
@@ -10093,6 +10153,8 @@ function allySwingTick(ally, now, engaged) {
   const reset = () => { ally._lastAttackAt = now; ally._atkAccum = 0; };
   // 詠唱中不普攻（官方規則，跟玩家一樣）；累積的攻擊時間也不留，免得詠唱完一口氣補刀
   if (!engaged || ally._downed || ally.casting || ally.autoAttack === false) return reset();
+  // 昏迷、冰凍、石化、睡眠、混亂中不普攻（盤查 A1：以前只擋技能）
+  if (withAlly(ally, playerImmobile)) return reset();
   const inReach = () => withAlly(ally, () => targetInAttackRange(state.monsters[0]));
   if (!inReach()) return reset();   // 還在往前走
   if (!ally._lastAttackAt) ally._lastAttackAt = now - TICK_MS;
@@ -10367,6 +10429,7 @@ function tickAllyCooldowns() {
   });
 }
 
+
 /* 復活術（T9）的對象：還倒在這張地圖上的隊友（不含施術者自己） */
 function downedAllyToRevive() {
   const owner = allyOwnerState();
@@ -10428,6 +10491,8 @@ function pickMonsterTarget() {
 
 function allyTakeDamage(ally, dmg, sourceName) {
   ally.hp = Math.max(0, (ally.hp || 0) - Math.max(1, Math.round(dmg)));
+  // 頭上跳數字（盤查 A4）：換身中飄在這位隊友頭上。dmg 0 是「已經扣過、只走倒地」的呼叫
+  if (dmg > 0 && typeof showPlayerFloat === 'function') withAlly(ally, () => showPlayerFloat('-' + Math.round(dmg), 'element-bad'));
   // 隊友詠唱中被打到就斷（T8，跟玩家同一條規則；CastCancel:false 與劍魚卡免疫）
   if (ally.casting && (ally.casting.cancel || ally.hp <= 0)) withAlly(ally, () => interruptCast(ally.hp <= 0 ? '倒地' : '受到攻擊'));
   if (ally.hp <= 0 && !ally._downed) {
@@ -10515,7 +10580,7 @@ function tryAllyPotion(ally) {
     if (getItemQty(id) <= 0) continue;
     const amt = allyPotionHeal(def, ally);
     if (amt <= 0) continue;
-    removeItem(id, 1);
+    removeItem(id, 1); liveRateUse(id);
     const before = ally.hp;
     ally.hp = Math.min(ally.maxHp, ally.hp + amt);
     pushCombatLog(`  → ${ally._allyName} 喝了${def.name}，回復 ${Math.round(ally.hp - before)} 點HP。`, 'ally');
@@ -10557,7 +10622,7 @@ function tryAllySpPotion(ally) {
     if (getItemQty(id) <= 0) continue;
     const amt = allyPotionSpRestore(def, ally);
     if (amt <= 0) continue;
-    removeItem(id, 1);
+    removeItem(id, 1); liveRateUse(id);
     const before = ally.sp;
     ally.sp = Math.min(ally.maxSp, ally.sp + amt);
     pushCombatLog(`  → ${ally._allyName} 喝了${def.name}，回復 ${Math.round(ally.sp - before)} 點SP。`, 'ally');
@@ -10588,46 +10653,12 @@ function tryAutoBuyReviveLeaf() {
 function setAutoBuyReviveLeaf(v) { state.autoBuyReviveLeaf = !!v; saveGame(); }
 function setAutoReviveAlly(v) { state.autoReviveAlly = !!v; saveGame(); }
 
-/* 怪打隊友。**跟玩家走完全同一組公式**：
-     怪物攻擊力  monsterBaseAtk()      —— ATK×(0.8~1.2) + mobSTR + 等級，含怪自己的增益
-     迴避        dodgeChancePctFromMonster(隊友FLEE, …)
-     減傷        mitigatePlayerIncoming(raw, 隊友硬防, 隊友軟防)  —— 官方 (4000+DEF)/(4000+10DEF)
-
-   第一版自己另外寫了一條 `raw × (1 − DEF/100) − 軟防`，跟玩家那條完全不同曲線，
-   同一隻怪打玩家跟打隊友的數字對不起來（使用者 2026-08-15 反映「看不太懂」）。
-
-   完全迴避照隊友自己的 perfectDodge（2026-12-02）。
-   **刻意不套的**：玩家的格擋／反射／光之盾、以及卡片的種族／屬性／體型減傷。
-   那些是玩家自己的裝備與被動，隊友有沒有要看他自己的快照——目前只吃
-   隊友自己的 FLEE 與 DEF，其餘等第五階段（輔助共享）再談。 */
+/* 怪打隊友：換身成隊友，跑玩家挨普攻的同一支（monsterMeleeHit）。
+   以前另寫一份只算迴避與防禦，隊友的屬性鎧甲、減傷卡、自動防禦、光之盾、反射、
+   受擊觸發對普攻都沒用，被怪放技能時（本來就換身跑）卻全部有算（2026-12-12 盤查 A2）。
+   訊息裡的「你」換身中會換成隊友名字，飄字也飄在隊友頭上。 */
 function monsterAttackAlly(mon, monDef, ally) {
-  // 完全迴避（使用者 2026-12-02：隊友也吃）：先於一般閃避，跟玩家同順序
-  if (rng() * 100 < (ally.perfectDodge || 0)) {
-    pushCombatLog(`  → ${ally._allyName} 完全迴避了 ${monDef.name} 的攻擊！`, 'ally');
-    if (typeof showLuckyBubble === 'function') showLuckyBubble(ally);
-    if (typeof renderLog === 'function') renderLog();
-    return;
-  }
-  const dodge = dodgeChancePctFromMonster(ally.flee || 0, monDef, quagmireCut(mon));
-  if (rng() * 100 < dodge) {
-    pushCombatLog(`  → ${ally._allyName} 迴避了 ${monDef.name} 的攻擊！`, 'ally');
-    if (typeof renderLog === 'function') renderLog();
-    return;
-  }
-  const raw = monsterBaseAtk(monDef, undefined, mon) * ailAtkMult(mon);
-  /* 「至少 1 點」要**卡在護盾之前**——跟玩家那條路徑同一個順序。
-     擺在後面的話護盾擋光了還是會扣 1 點血，盾等於白擋（實測隊友擋掉全部傷害
-     仍然每下掉 1 滴血）。 */
-  let dmg = Math.max(1, Math.round(mitigatePlayerIncoming(raw, ally.defHard || 0, ally.defSoft || 0)));
-  // 霸邪之陣分給隊友的盾（#95）：跟玩家走完全同一套消耗規則
-  dmg = fogWallCut(ally, dmg, monMove(mon).range >= RANGED_ATTACK_CELLS);
-  dmg = energyCoatCut(ally, dmg);
-  dmg = absorbWithShields(ally, dmg, ally._allyName, 'ally', monMove(mon).range >= RANGED_ATTACK_CELLS);
-  if (dmg > 0) allyTakeDamage(ally, dmg, monDef.name);
-  pushCombatLog(`  → ${monDef.name} 攻擊 ${ally._allyName}，造成 ${dmg} 點傷害！`, 'ally');
-  // 受擊觸發的被動攻擊技（冰凍術等）隊友也吃得到（T50，使用者 2026-11-14）
-  if (!ally._downed && ally.hp > 0 && mon.hp > 0 && !ally.casting) withAlly(ally, () => tryPassiveProcs('hit', mon));
-  if (typeof renderLog === 'function') renderLog();
+  withAlly(ally, () => withLogLane('ally', () => monsterMeleeHit(mon, monDef)));
 }
 
 /* ---------------- 屬性加點 ----------------
@@ -11025,6 +11056,7 @@ function repairQuestSkills() {
   });
   return fixed;
 }
+
 
 /* 沒有 rAthena 冷卻資料的技能（自動念咒等）退回 skills.js 的冷卻秒數。
    舊的 skillCdFlat（卡片冷卻 ±秒）魔改已廢除（D2），裝備改用 js/item_effects.js 的官方語意。
@@ -11532,10 +11564,16 @@ function interruptCast(why) {
 }
 /* 怪物的普攻與技能命中玩家時呼叫（跟睡眠被打醒同一個位置） */
 function castBreakOnDamage(dmg) {
-  if (_allyActing || !state.casting || !(dmg > 0)) return;
+  if (!state.casting || !(dmg > 0)) return;   // 換身中就是隊友自己的詠唱
   if (state.casting.cancel) interruptCast('受到攻擊');
 }
 function castSkillInner(skillId, opts) {
+  const prevKind = _hitKind;
+  const skK = findSkillAnywhere(skillId);
+  _hitKind = skK && /^(magic|field_magic|field_aoe_magic)/.test(skK.type || '') ? 'magic' : 'skill';
+  try { return castSkillInnerBody(skillId, opts); } finally { _hitKind = prevKind; }
+}
+function castSkillInnerBody(skillId, opts) {
   const free = !!(opts && opts.free);
   const sk0 = free ? findSkillAnywhere(skillId) : findSkillForUse(skillId);
   if (!sk0) return false;
@@ -16023,6 +16061,7 @@ function tryCardSplashProc(dmg, mainTarget) {
 }
 
 
+
 const BASE_STAT_KEYS = ['str', 'agi', 'vit', 'int', 'dex', 'luk'];
 function getCardBonus(stat) {
   const fr = gearFrame();
@@ -17093,7 +17132,7 @@ function pourOfflineGapExp(pool, totalWeight, normalKills, bossList, dmgBy, excl
    城鎮／不打怪：不扣時間（computeOfflineProgress 在那之前就 return）。
    時間軸以較舊的時鐘為 0；buff 從 0 開始倒數 msRemaining。
    經驗、道具兩條時鐘各自從自己的起點算重疊比例，倍率取時間加權平均。 */
-const OFFLINE_CANDY_KINDS = ['expboost', 'jobexpboost', 'dropboost'];
+const OFFLINE_CANDY_KINDS = ['expboost', 'jobexpboost', 'dropboost', 'gold'];   // gold：掉錢增加（盤查 O1）
 function offlineCandyOpen(wallMs, win) {
   const kept = [];
   (state.buffs || []).forEach(b => {
@@ -17110,11 +17149,15 @@ function offlineCandyOpen(wallMs, win) {
 function offlineCandyClose(kept, combatMs) {
   kept.forEach(k => { const b = (state.buffs || []).find(x => x.type === k.type); if (b) b.mult = k.mult; });
   if (!(combatMs > 0) || !Array.isArray(state.buffs)) return;
-  state.buffs = state.buffs.filter(b => {
-    if (!b || OFFLINE_CANDY_KINDS.indexOf(b.type) < 0) return true;
-    b.msRemaining = (b.msRemaining || 0) - combatMs;
+  // 其他增益（技能、道具）也扣掉離線打怪的時間，玩家與隊友都是（盤查 O1：以前原封不動）
+  const drain = list => list.filter(b => {
+    if (!b || !Number.isFinite(b.msRemaining)) return true;
+    b.msRemaining -= combatMs;
     return b.msRemaining > 0;
   });
+  state.buffs = drain(state.buffs);
+  allyList().forEach(a => { if (a && Array.isArray(a.buffs)) a.buffs = drain(a.buffs); });
+  recomputeDerived(false);
 }
 function computeOfflineProgress(minMs, opts) {
   if (!state) return null;
@@ -17444,10 +17487,12 @@ function computeOfflineProgress(minMs, opts) {
   let jobExpGained = ownerQuoted.job;
   const allyQuotes = poured.allies;
   _sampleDmgBy = null;
-  let goldGained = Math.round(mobZeny(avgLevel) * totalKills);
+  // 掉錢增加的增益照線上 killMonster 乘上去（時間加權，見 offlineCandyOpen；盤查 O1）
+  const goldMult = buffMult('gold').mult;
+  let goldGained = Math.round(mobZeny(avgLevel) * totalKills * goldMult);
   lootBossList.forEach(b => {
     const bd = MONSTERS[b.id];
-    goldGained += Math.round((MOB_ZENY ? 3 + ((bd && bd.level) || 0) * 1.4 : 0) * b.kills);
+    goldGained += Math.round((MOB_ZENY ? 3 + ((bd && bd.level) || 0) * 1.4 : 0) * b.kills * goldMult);
   });
   // MVP 點數：離線擊殺一樣算，受每日上限
   if (typeof addMvpPoints === 'function') {
@@ -17466,8 +17511,12 @@ function computeOfflineProgress(minMs, opts) {
 
      全部走同一張 dropAgg：那張表的單位是「每次擊殺的期望件數」，
      最後統一乘上 totalKills，所以只要把各自的期望值加進來就好。 */
+  // 陷阱探查：照線上實測「陷阱打死的比例」加權（盤查 O3）
+  const liveT = liveRateStats();
+  const trapShare = liveT && liveT.kills > 0 ? Math.min(1, (liveT.trapKills || 0) / liveT.kills) : 0;
   const dropMult = (1 + getCardBonus('dropPct') / 100) * candyMult('dropboost')   // 裝備掉寶率（快樂氣球+10%）+ 掉寶糖
-    * (1 + (state.passiveDropPct || 0) / 100);   // 馴鷹術
+    * (1 + (state.passiveDropPct || 0) / 100)   // 馴鷹術
+    * (1 + (state.trapLootPct || 0) / 100 * trapShare);
   const dropAgg = {};
   const addExp2 = (id, n) => { if (n > 0 && ITEMS[id]) dropAgg[id] = (dropAgg[id] || 0) + n; };
   /* 加權掉落表的期望分佈：偷竊與貪婪都是「照掉落率加權抽一件」（pickWeightedDrop），
@@ -17537,7 +17586,7 @@ function computeOfflineProgress(minMs, opts) {
     const bd = MONSTERS[b.id];
     (bd.drops || []).forEach(d => addBoss(d.item, Math.min(1, d.chance * dropMult) * b.kills));
     const cd = (typeof MONSTER_CARD_DROPS !== 'undefined') ? MONSTER_CARD_DROPS[b.id] : null;
-    if (cd && cd.card) addBoss(cd.card, cd.chance * b.kills);
+    if (cd && cd.card) addBoss(cd.card, Math.min(1, cd.chance * dropMult) * b.kills);   // 線上有乘掉寶率（盤查 O3）
     /* 高密度礦石（#145）：只有頭目會掉，一次擲兩顆各自判定。
        離線以前完全沒有這一段——打了一整晚頭目卻一顆都沒有。 */
     const eth = getEtherDropChance(bd);

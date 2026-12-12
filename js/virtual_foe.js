@@ -205,7 +205,10 @@ function onVirtualFoeKilled(def, mon) {
   const v = state.vDuel || (typeof _allyActing !== 'undefined' && _allyActing && allyOwnerState().vDuel);
   logMsg(`💥 打倒了 ${def.name}！`);
   (def.vfoeDrops || []).forEach(d => {   // 官方怪物版的掉落（卡片），跟一般怪同一套掉寶倍率
-    const mult = (1 + getCardBonus('dropPct') / 100) * candyMult('dropboost');
+    const own = allyOwnerState();
+    const mult = (1 + getCardBonus('dropPct') / 100) * candyMult('dropboost')
+      * (1 + (own.passiveDropPct || 0) / 100)                                       // 馴鷹術（盤查 V1，跟 killMonster 同一套）
+      * (mon && mon._trapKill ? 1 + (own.trapLootPct || 0) / 100 : 1);              // 陷阱探查
     if (rng() < Math.min(1, d.chance * mult)) { addItem(d.item, 1); logDrop(def, d.item, d.chance); }
   });
   if (!v) { if (!def.dojo) removeVirtualFoe(mon.defId); return; }   // 道館的怪同一種會出好幾隻，定義留著

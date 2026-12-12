@@ -290,21 +290,18 @@ function dojoDownedTick() {
   const now = gameNow();
   const d = state.dojo;
   if (!allyAliveList().length) return dojoFinish(false, '全隊倒下');
-  if (now - (state._lastSlowTick || 0) >= 1000) { state._lastSlowTick = now; tickAllyRegen(); alliesTick(); }
+  // 毒、出血、地面技能、隊友異常照跳；怪物攻速吃增減益（盤查 G6）
+  if (now - (state._lastSlowTick || 0) >= 1000) { state._lastSlowTick = now; tickAllyRegen(); combatDotTick(); alliesTick(); }
+  tickSongDrainAll();
   const dt = Math.min(1000, now - (state._lastMoveTick || now));
   state._lastMoveTick = now;
+  tickGroundUnits(now);
   tickMonsterMovement(dt, now);
   tickAllyFormation(dt);
   tickBossFight(dt, now);
   if (!state.dojo) return;
   alliesCastTick(now);
-  (state.monsters || []).forEach(mon => {
-    const md = MONSTERS[mon.defId];
-    if (!md || md.passive) return;
-    if (!mon.lastAttackTime) mon.lastAttackTime = now;
-    if (!monInRange(mon) || mon._bossCast) { mon.lastAttackTime = now; return; }
-    if (now - mon.lastAttackTime >= (md.atkInterval || 1) * 1000) { mon.lastAttackTime = now; monsterAttackSingle(mon); }
-  });
+  downedMonstersAttack(now);
   if (!state.dojo || !allyAliveList().length) return;
   if (now - (d.downAt || now) >= DOJO_REVIVE_WAIT_MS && now >= (d.reviveTryAt || 0)) {
     d.reviveTryAt = now + 3000;   // 沒葉子、沒 SP 時每 3 秒再試

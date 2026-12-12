@@ -5,8 +5,11 @@
    做法是「雙世界」：
      我方世界＝平常的 state；敵方三人在這裡是三隻代理怪（actorProxy），只當目標、不出手
      敵方世界＝快照隊長的 state（隊友掛在 allies）；我方三人在那裡是代理怪，一樣只當目標
-   每拍先跑我方（gameTick），再把 state 換成敵方世界跑一次戰鬥（playerCombatStep＋隊友），
-   兩邊的血量用「這一拍差多少」互相同步：我方打掉的扣到敵方角色，敵方打掉的扣到我方。
+   每拍先跑我方（gameTick），再把 state 換成敵方世界跑一次戰鬥（playerCombatStep＋隊友）。
+   傷害：代理怪被打的那一下，當場換回挨打那邊的世界，用玩家挨打的同一支（monsterMeleeHit）
+   算完全迴避、格擋、卡片減傷、護盾、反射與受擊觸發，扣在本人身上，代理怪血量跟著本人
+   （2026-12-12 盤查 G2：以前用差值直接扣血，減免整條跳過）。
+   異常、減益、防禦迴避數值每拍在代理怪與本人之間同步（G1、G4）。
    補血、增益各自在自己的世界生效，同步時一起帶過去。
    敵方世界執行時不存檔、不寫日誌、不放畫面特效。
 
@@ -73,14 +76,14 @@ function actorProxyDef(actor, side, idx) {
   const id = 'actor_' + side + '_' + idx + '_' + (++_actorProxySeq);
   const info = (typeof vfoeJobInfo === 'function' && vfoeJobInfo(actor.jobId)) || null;
   const range = withActorState(actor, () => { try { return playerAttackRange(); } catch (e) { return 1; } });
-  const neutral = { none: 100, water: 100, earth: 100, fire: 100, wind: 100, poison: 100, holy: 100, shadow: 100, ghost: 100, undead: 100 };
   const def = {
     id, name: actor.name || actor._allyName || '冒險者', icon: '🧑', imgId: 0,
     level: actor.baseLevel || 1, hp: actor.maxHp || 1, atk: 0,
     // 怪物資料的 def／mdef 是硬防（比例減傷），軟防另列；actor.def 是硬＋軟的總和，拿來用會讓軟防算兩次
     def: actor.defHard || 0, defSoft: actor.defSoft || 0, mdef: actor.mdefHard || 0, mdefSoft: actor.mdefSoft || 0,
     hit: actor.hit || 0, flee: actor.flee || 0, atkInterval: 999,
-    race: 'humanoid', size: 'medium', element: actor.playerElement || 'none', elementResistance: neutral,
+    // 不給 elementResistance：給了會蓋過 element，插屬性鎧甲照吃全額（盤查 G3）
+    race: 'humanoid', size: 'medium', element: actor.playerElement || 'none',
     isBoss: false, isMvp: false, isVirtual: true, actorProxy: true, exp: 0, jobExp: 0, drops: [],
     look: {
       job: (typeof SPRITE_ALIAS !== 'undefined' && SPRITE_ALIAS[actor.jobId]) || actor.jobId,
@@ -88,6 +91,7 @@ function actorProxyDef(actor, side, idx) {
       hatViews: [0, 0, 0], weaponCat: info ? info.weapon : 'sword1',
     },
   };
+  Object.assign(def, actorProxyStats(actor));
   MONSTERS[id] = def;
   if (typeof MOB_MOVE !== 'undefined') {
     MOB_MOVE[id] = { range: Math.max(1, range || 1), walkMs: 150, aggressive: side === 'foe', immobile: side !== 'foe' };
@@ -95,21 +99,40 @@ function actorProxyDef(actor, side, idx) {
   return def;
 }
 
+/* 代理怪的防禦、迴避、屬性照本人「現在」的數值（含增益、挑釁之類的減益）。
+   開打時抄一次、之後每拍再抄（盤查 G4：以前只抄一次，守城方開場增益與中途的增益都沒算到） */
+function actorProxyStats(actor) {
+  return withActorState(actor, () => {
+    const [h, sft] = debuffedDef(state.defHard || 0, state.defSoft || 0);
+    const mb = buffMult('def').mult;
+    return {
+      def: Math.round(h), defSoft: Math.round(sft),
+      mdef: Math.round((state.mdefHard || 0) * mb), mdefSoft: Math.round((state.mdefSoft || 0) * mb),
+      flee: effectiveFleeWithBuff(), hit: state.hit || 0, element: state.playerElement || 'none',
+    };
+  });
+}
+
 /* ---------------- 對戰 ----------------
-   _actorBattle = { world, foes:[{monId, defId, actor, syncHp, down}], mine:[{ref, def, mon, syncHp}], pend, onEnd } */
+   _actorBattle = { world, home, foes:[{monId, defId, actor, down}], mine:[{ref, def, mon}], pend, onEnd } */
 let _actorBattle = null;
 /* 受到的傷害打折：代理怪的 hp 改成存取器，扣血時只扣 rate 倍（補血不打折）。
    在扣血當下就打折，擊倒判定才會跟著打折後的血量走。
    fixed：每次扣血固定扣這麼多（華麗金屬：每下 1 滴）。 */
-function setMonDamageRule(mon, rule) {
+function setMonDamageRule(mon, rule, onHurt) {
   let hp = mon.hp;
+  const r = rule || {};
   Object.defineProperty(mon, '_hp', { value: hp, writable: true, enumerable: false, configurable: true });
   Object.defineProperty(mon, 'hp', {
     enumerable: true, configurable: true,
     get() { return this._hp; },
     set(v) {
-      // 打折後取整數、至少扣 1（以前直接乘 0.3，血量與跳出的數字會帶一長串小數，使用者 2026-12-06）
-      if (v < this._hp) v = rule.fixed != null ? this._hp - rule.fixed : this._hp - Math.max(1, Math.round((this._hp - v) * (rule.rate != null ? rule.rate : 1)));
+      if (v < this._hp) {
+        // 打折後取整數、至少扣 1（以前直接乘 0.3，血量與跳出的數字會帶一長串小數，使用者 2026-12-06）
+        const d = r.fixed != null ? r.fixed : (r.rate != null ? Math.max(1, Math.round((this._hp - v) * r.rate)) : this._hp - v);
+        // onHurt：攻城代理怪，這一下交給挨打的本人算減免，回傳本人扣完後的血量
+        v = onHurt ? onHurt(d) : this._hp - d;
+      }
       this._hp = v;
     },
   });
@@ -118,7 +141,7 @@ function setMonDamageRule(mon, rule) {
 function setRawHp(mon, v) { if (Object.prototype.hasOwnProperty.call(mon, '_hp')) mon._hp = v; else mon.hp = v; }
 const ACTOR_BATTLE_LIMIT_MS = 5 * 60 * 1000;
 /* 敵方世界執行時靜音的畫面／音效函式（引擎用 typeof 呼叫的那些） */
-const ACTOR_FX_MUTE = ['logMsg', 'playAttackAnim', 'playAttackSound', 'playEventSfx', 'playHitSound', 'playMonsterDie', 'playSkillSound',
+const ACTOR_FX_MUTE = ['logMsg', 'pushCombatLog', 'playAttackAnim', 'playAttackSound', 'playEventSfx', 'playHitSound', 'playMonsterDie', 'playSkillSound',
   'playStatusSound', 'showComboTotal', 'showDamageFloat', 'showDamageFloatAt', 'showElementFloat', 'showPlayerFloat',
   'showSkillCastEffect', 'showSkillHitNumbers', 'showSkillNameFloat', 'triggerMonsterDie', 'triggerMonsterHit',
   'updatePlayerSprite', 'renderLog', 'renderAll', 'renderMapTab', 'renderMapBackground', 'playMapMusic', 'onTickUI'];
@@ -139,16 +162,18 @@ function startActorBattle(snap, opts) {
     const def = actorProxyDef(a, 'foe', i);
     state.monsterIdCounter = (state.monsterIdCounter || 0) + 1;
     const mon = { defId: def.id, hp: a.hp, maxHp: a.maxHp, id: state.monsterIdCounter, spawnedAt: now, d: 6 + i * 1.2, a: -0.4 + i * 0.4, vfoe: true };
-    if (o.dmgRate != null) setMonDamageRule(mon, { rate: o.dmgRate });
+    const f = { monId: mon.id, defId: def.id, actor: a, down: false };
+    setMonDamageRule(mon, o.dmgRate != null ? { rate: o.dmgRate } : null, d => actorHitFoe(_actorBattle, f, d));
     state.monsters.push(mon);
-    return { monId: mon.id, defId: def.id, actor: a, syncHp: a.hp, down: false };
+    return f;
   });
   const mine = formationOrder().map(formationMember).filter(m => m && (m === state || (allyOnThisMap(m) && !m._downed))).map((m, i) => {
     const def = actorProxyDef(m, 'mine', i);
     const mon = { defId: def.id, hp: m.hp, maxHp: m.maxHp, id: 900000 + i, spawnedAt: now, d: 5 + i * 1.2, a: 0.3 - i * 0.3, vfoe: true };
-    if (o.dmgRate != null) setMonDamageRule(mon, { rate: o.dmgRate });
+    const p = { ref: m, def, mon };
+    setMonDamageRule(mon, o.dmgRate != null ? { rate: o.dmgRate } : null, d => actorHitMine(_actorBattle, p, d));
     W.monsters.push(mon);
-    return { ref: m, def, mon, syncHp: m.hp };
+    return p;
   });
   W.monster = W.monsters[0];
   state.monster = state.monsters[0];
@@ -156,7 +181,7 @@ function startActorBattle(snap, opts) {
     foes: foes.map(f => f.monId), defs: foes.map(f => f.defId).concat(mine.map(p => p.def.id)),
     startAt: now, limitMs: o.limitMs || ACTOR_BATTLE_LIMIT_MS, mapId: state.mapId, label: o.label || '隊伍對戰', actor: true, team: !!o.team,
   };
-  _actorBattle = { world: W, foes, mine, pend: null, onEnd: o.onEnd || null };
+  _actorBattle = { world: W, home: state, foes, mine, pend: null, onEnd: o.onEnd || null };
   logMsg(`⚔️ ${state.vDuel.label}開始：${foes.map(f => MONSTERS[f.defId].name).join('、')}！`);
   return true;
 }
@@ -170,18 +195,97 @@ if (typeof onVirtualDuelEnd === 'function') {
   });
 }
 
-function actorBattleHurtFoe(W, actor, dmg) {
-  dmg = Math.round(dmg);
-  actor.hp = Math.max(0, (actor.hp || 0) - dmg);
-  if (actor !== W && actor.hp <= 0) actor._downed = true;
+/* ---------------- 換世界 ----------------
+   代理怪被打的那一下要在挨打那邊的世界算，打的人可能在另一邊的世界、甚至是換身中的隊友。
+   side：'home' 我方世界（平常的 state）／'world' 敵方世界。敵方世界一律靜音、不存檔。 */
+function actorMuteFx(B) {
+  const live = {};
+  ACTOR_FX_MUTE.forEach(k => { if (typeof globalThis[k] === 'function') { live[k] = globalThis[k]; globalThis[k] = _noop; } });
+  const W = B.world;
+  // 隊長揮擊、放技能時記時間（隊友的 _swingAt 引擎本來就會記）
+  if (!live.playAttackAnim) live.playAttackAnim = globalThis.playAttackAnim;
+  globalThis.playAttackAnim = () => { W._swingAt = gameNow(); };
+  if (live.showSkillCastEffect) globalThis.showSkillCastEffect = () => { W._swingAt = gameNow(); };
+  B._fxLive = live;
+  return () => Object.keys(live).forEach(k => { globalThis[k] = live[k]; });
 }
+function actorRunIn(B, side, fn) {
+  const toW = side === 'world';
+  const wasW = !!B._inW;
+  const g = { st: state, a: _allyActing, o: _allyOwnerState, p: _pendingSwing, s: _suppressSave };
+  let undo = null;
+  if (toW && !wasW) {
+    B.homePend = _pendingSwing; B.homeSup = _suppressSave;
+    undo = actorMuteFx(B);
+    _pendingSwing = B.pend; _suppressSave = true;
+  } else if (!toW && wasW) {
+    // 從敵方世界回我方：解除靜音；這段期間擊倒的代理怪延後到敵方世界跑完再處理
+    B.pend = _pendingSwing;
+    const live = B._fxLive || {}, cur = {};
+    Object.keys(live).forEach(k => { cur[k] = globalThis[k]; globalThis[k] = live[k]; });
+    const km = globalThis.killMonster;
+    globalThis.killMonster = (d, m) => { (B.killQ = B.killQ || []).push([d, m]); };
+    undo = () => { globalThis.killMonster = km; Object.keys(cur).forEach(k => { globalThis[k] = cur[k]; }); };
+    _pendingSwing = B.homePend; _suppressSave = B.homeSup;
+  }
+  state = toW ? B.world : B.home;
+  _allyActing = null; _allyOwnerState = null;
+  B._inW = toW;
+  try { return fn(); } finally {
+    if (toW && !wasW) B.pend = _pendingSwing;
+    else if (!toW && wasW) B.homePend = _pendingSwing;
+    if (undo) undo();
+    state = g.st; _allyActing = g.a; _allyOwnerState = g.o; B._inW = wasW;
+    _pendingSwing = toW === wasW ? g.p : (wasW ? B.pend : B.homePend);
+    _suppressSave = g.s;
+  }
+}
+// 挨打的人還站著嗎（敵方世界的隊長看 hp，其餘看 _downed）
+function actorAlive(a, lead) { return a === lead ? a.hp > 0 : !a._downed && a.hp > 0; }
+const actorStubMon = (defId) => ({ id: -1, defId, hp: 1, maxHp: 1, d: 1, a: 0 });
+
+/* 我方打到守城方的代理怪（我方世界）：換到敵方世界，由守城方本人挨這一下 */
+function actorHitFoe(B, f, d) {
+  if (_actorBattle !== B || f.down) return 0;
+  const atk = _allyActing || state;
+  const p = B.mine.find(x => x.ref === atk) || B.mine[0];
+  const kind = _hitKind;
+  return actorRunIn(B, 'world', () => {
+    const W = B.world, v = f.actor;
+    if (!actorAlive(v, W)) return 0;
+    if (p) MONSTERS[p.def.id] = p.def;
+    const mon = p && W.monsters.includes(p.mon) ? p.mon : actorStubMon(p ? p.def.id : f.defId);
+    const monDef = p ? p.def : MONSTERS[f.defId];
+    const run = () => monsterMeleeHit(mon, monDef, { dmg: d, kind, quiet: true, deferDown: true });
+    if (v === W) run(); else withAlly(v, run);
+    return actorAlive(v, W) ? Math.max(1, Math.round(v.hp)) : 0;
+  });
+}
+/* 守城方打到我方的代理怪（敵方世界）：換回我方世界，由我方本人挨這一下 */
+function actorHitMine(B, p, d) {
+  if (_actorBattle !== B) return 0;
+  const atk = _allyActing || state;
+  const f = B.foes.find(x => x.actor === atk) || B.foes[0];
+  const kind = _hitKind;
+  return actorRunIn(B, 'home', () => {
+    const v = p.ref;
+    if (!actorAlive(v, state)) return 0;
+    const mon = (state.monsters || []).find(m => m.id === f.monId) || actorStubMon(f.defId);
+    const monDef = MONSTERS[f.defId];
+    const who = v === state ? '你' : (v._allyName || '隊友');
+    const run = () => monsterMeleeHit(mon, monDef, { dmg: d, kind, quiet: true, deferDown: true,
+      onHurt: x => actorHurtNote(who, x), onDown: () => { B.downPending = true; } });
+    if (v === state) run(); else withAlly(v, run);
+    return actorAlive(v, state) ? Math.max(1, Math.round(v.hp)) : 0;
+  });
+}
+
 /* 敵方打我方的傷害寫進戰鬥訊息（使用者 2026-12-12：城戰只看得到我打敵人）。
    敵方世界是靜音跑的，每拍（0.1 秒）又可能好幾下，所以每人每秒合併成一行 */
 const ACTOR_HURT_LOG_MS = 1000;
-function actorHurtNote(member, dmg) {
+function actorHurtNote(who, dmg) {
   const B = _actorBattle;
   if (!B) return;
-  const who = member === state ? '你' : (member._allyName || '隊友');
   B.hurt = B.hurt || {};
   B.hurt[who] = (B.hurt[who] || 0) + dmg;
 }
@@ -194,108 +298,118 @@ function flushActorHurt(force) {
   Object.keys(B.hurt).forEach(who => logMsg(`🩸 敵方隊伍對${who}造成 ${B.hurt[who]} 點傷害`));
   B.hurt = {};
 }
-function actorBattleHurtMine(member, dmg) {
-  dmg = Math.round(dmg);
-  if (!(dmg > 0)) return;
-  actorHurtNote(member, dmg);
-  if (member === state) {
-    state.hp -= dmg;
-    if (typeof showPlayerFloat === 'function') showPlayerFloat('-' + dmg, 'element-bad');
-    if (state.hp <= 0) {
-      state.hp = 0;
-      if (!tryAutoRevive()) onPlayerDown();
-    }
-    return;
-  }
-  if (!member._downed) allyTakeDamage(member, dmg, '敵方隊伍');
+
+/* 異常與減益（盤查 G1）：打的人掛在代理怪身上的，轉到本人身上（照本人的抗性擲），再從代理怪拿掉。
+   怪物與玩家的十種異常同名；降攻（詛咒以外的 debuffAtk）、降攻速（勿忘我）換成本人的減益。
+   本人被冰凍時代理怪也掛冰凍，對面打他必中。run：在本人身上跑（換好世界與身分）的函式 */
+function actorSyncAil(mon, run) {
+  if (!mon) return;
+  const now = gameNow();
+  const ail = Object.assign({}, mon.ail || {});
+  if (mon.stunnedUntil > now && !Object.keys(ail).some(t => ail[t] > now && MON_AILMENTS[t] && MON_AILMENTS[t].immobile)) ail.stun = mon.stunnedUntil;
+  const seen = mon._ailSeen || {};
+  const add = Object.keys(ail).filter(t => ail[t] > now && PLAYER_AILMENTS[t] && ail[t] > (seen[t] || 0) + 50);
+  const deb = [];
+  if (mon.debuffAtk && mon.debuffAtkEnd > now) deb.push(['atkPct', -Math.round((1 - mon.debuffAtk) * 100), mon.debuffAtkEnd]);
+  if (mon.debuffAspd && mon.debuffAspdEnd > now) deb.push(['aspdPct', -Math.round((1 - mon.debuffAspd) * 100), mon.debuffAspdEnd]);
+  delete mon.debuffAtk; delete mon.debuffAtkEnd; delete mon.debuffAspd; delete mon.debuffAspdEnd;
+  const mirror = run(() => {
+    add.forEach(t => applyPlayerAilment(t, { sec: (ail[t] - now) / 1000 }));
+    deb.forEach(([k, v, end]) => { if (v) pDebuffAdd(k, v, (end - now) / 1000); });
+    return playerAilActive('freeze') ? state.playerAil.freeze : 0;
+  });
+  mon.ail = {}; mon.stunnedUntil = 0;
+  if (mirror > now) { mon.ail.freeze = mirror; mon._ailSeen = { freeze: mirror }; }
+  else mon._ailSeen = {};
 }
 
 /* 敵方世界跑一拍戰鬥 */
 function runActorWorldTick(B, now) {
   const W = B.world;
-  const saved = state, sa = _allyActing, so = _allyOwnerState, sp = _pendingSwing, ss = _suppressSave;
-  const muted = {};
-  ACTOR_FX_MUTE.forEach(k => { if (typeof globalThis[k] === 'function') { muted[k] = globalThis[k]; globalThis[k] = _noop; } });
-  // 隊長揮擊、放技能時記時間（隊友的 _swingAt 引擎本來就會記）
-  globalThis.playAttackAnim = () => { W._swingAt = gameNow(); };
-  if (muted.showSkillCastEffect) globalThis.showSkillCastEffect = () => { W._swingAt = gameNow(); };
-  state = W; _allyActing = null; _allyOwnerState = null; _pendingSwing = B.pend; _suppressSave = true;
-  try {
-    tickCooldowns(); tickBuffs(); tickAllyBuffs(); tickAllyCooldowns();
-    if (now - (W._lastSlowTick || 0) >= 1000) {
-      W._lastSlowTick = now;
-      if (W.hp > 0) { passiveRegen(); autoUsePotion(); autoUseSpPotion(); tryAutoCastSupportSkills(); tickPlayerAilments(); tickSpirits(); }
-      tickAllyRegen();
-      alliesTick();
-      tickFieldEffects();
+  actorRunIn(B, 'world', () => {
+    try {
+      tickCooldowns(); tickBuffs(); tickAllyBuffs(); tickAllyCooldowns();
+      if (now - (W._lastSlowTick || 0) >= 1000) {
+        W._lastSlowTick = now;
+        if (W.hp > 0) { passiveRegen(); autoUsePotion(); autoUseSpPotion(); autoUseAspdPotion(); tryAutoCastSupportSkills(); }
+        combatDotTick();   // 代理怪身上的毒與出血也會跳（扣到我方本人）；隊友的異常
+        tickAllyRegen();
+        alliesTick();
+        if (W.hp > 0) combatSlowTick(); else tickFieldEffects();   // 演奏、三轉每秒效果、肯貝特、冰刃之牆…（盤查 G5）
+      }
+      tickSongDrainAll();
+      const dt = Math.min(1000, now - (W._lastMoveTick || now));
+      W._lastMoveTick = now;
+      tickGroundUnits(now);
+      tickAllyFormation(dt);
+      if (W.hp > 0) tickCasting(now);
+      alliesCastTick(now);
+      if (W.hp > 0) playerCombatStep(dt);
+    } catch (e) {
+      console.error('敵方隊伍出錯', e);
     }
-    const dt = Math.min(1000, now - (W._lastMoveTick || now));
-    W._lastMoveTick = now;
-    tickGroundUnits(now);
-    tickAllyFormation(dt);
-    if (W.hp > 0) tickCasting(now);
-    alliesCastTick(now);
-    if (W.hp > 0) playerCombatStep(dt);
-  } catch (e) {
-    if (muted.logMsg) console.error('敵方隊伍出錯', e);
-  } finally {
-    B.pend = _pendingSwing;
-    state = saved; _allyActing = sa; _allyOwnerState = so; _pendingSwing = sp; _suppressSave = ss;
-    Object.keys(muted).forEach(k => { globalThis[k] = muted[k]; });
-  }
+  });
 }
-
-/* 每拍（gameTick 最後）：同步血量、跑敵方世界、再同步回來 */
+/* 每拍（gameTick 最後）：同步血量與異常、跑敵方世界。傷害本身在被打的當下就換世界算好了（actorHitFoe／actorHitMine） */
 function tickActorBattle(now) {
   const B = _actorBattle;
   if (!B || !state || _allyActing) return;
   if (!state.vDuel || !state.vDuel.actor) { _actorBattle = null; return; }
   const W = B.world;
-  // 1. 我方這一拍打掉的 → 扣到敵方角色
+  B.home = state;
+  // 1. 守城方倒下的 → 代理怪收掉
   B.foes.forEach(f => {
     if (f.down) return;
     const mon = (state.monsters || []).find(m => m.id === f.monId);
-    const cur = mon ? Math.max(0, mon.hp) : 0;
-    if (f.syncHp - cur > 0) actorBattleHurtFoe(W, f.actor, f.syncHp - cur);
-    if (!mon || (f.actor === W ? W.hp <= 0 : f.actor._downed)) {
+    if (!mon || !actorAlive(f.actor, W)) {
       f.down = true;
       if (f.actor === W) W.hp = 0;
+      else { f.actor._downed = true; f.actor.hp = 0; }
       if (mon && mon.hp > 0) { setRawHp(mon, 0); killMonster(MONSTERS[mon.defId], mon); }
     }
   });
   if (!_actorBattle) return;   // 全倒 → endVirtualDuel 已收尾
-  // 2. 敵方世界的目標＝我方目前血量；倒下的拿掉、被扶起來的放回去
+  // 2. 敵方世界的目標＝我方目前血量與數值；倒下的拿掉、被扶起來的放回去；我方掛的異常轉到守城方本人
   B.mine.forEach(p => {
     const m = p.ref;
-    const alive = m === state ? state.hp > 0 : !m._downed;
-    const inList = W.monsters.includes(p.mon);
-    if (!alive) { if (inList) W.monsters = W.monsters.filter(x => x !== p.mon); return; }
+    if (!actorAlive(m, state)) return;
+    Object.assign(p.def, actorProxyStats(m));
     MONSTERS[p.def.id] = p.def;
     setRawHp(p.mon, m.hp); p.mon.maxHp = m.maxHp;
-    p.syncHp = m.hp;
+  });
+  B.foes.forEach(f => {
+    if (f.down) return;
+    const mon = state.monsters.find(m => m.id === f.monId);
+    actorSyncAil(mon, fn => actorRunIn(B, 'world', () => (f.actor === W ? fn() : withAlly(f.actor, fn))));
   });
   // 照站位排（被扶起來的放回原本那排，不是排到最後）
-  W.monsters = B.mine.filter(p => (p.ref === state ? state.hp > 0 : !p.ref._downed)).map(p => p.mon);
+  W.monsters = B.mine.filter(p => actorAlive(p.ref, state)).map(p => p.mon);
   W.monster = W.monsters[0] || null;
+  B.killQ = [];
   runActorWorldTick(B, now);
-  // 3. 敵方這一拍打掉的 → 扣到我方
-  B.mine.forEach(p => {
-    const m = p.ref;
-    const alive = m === state ? state.hp > 0 : !m._downed;
-    if (!alive) return;
-    const cur = W.monsters.includes(p.mon) ? Math.max(0, p.mon.hp) : 0;
-    if (p.syncHp - cur > 0) actorBattleHurtMine(m, p.syncHp - cur);
+  // 3. 敵方世界裡被反擊、反射打倒的守城方代理怪（延後處理，見 actorRunIn）
+  (B.killQ || []).splice(0).forEach(([d, m]) => {
+    if (_actorBattle === B && state.monsters.includes(m) && m.hp <= 0) killMonster(d, m);
   });
   flushActorHurt(!_actorBattle || !state.vDuel);
+  // 我方倒下：敵方世界跑完才處理（倒地可能結束整場對戰）
+  if (_actorBattle === B && B.downPending) {
+    B.downPending = false;
+    if (state.hp <= 0) { state.hp = 0; if (!tryAutoRevive()) onPlayerDown(); }
+  }
   if (!_actorBattle || !state.vDuel) return;
-  // 4. 敵方的補血、增益 → 代理怪血量
+  // 4. 守城方的補血、增益、數值 → 代理怪；守城方掛給我方的異常轉到我方本人
+  B.mine.forEach(p => {
+    if (!actorAlive(p.ref, state) || !W.monsters.includes(p.mon)) return;
+    actorSyncAil(p.mon, fn => (p.ref === state ? fn() : withAlly(p.ref, fn)));
+  });
   B.foes.forEach(f => {
     if (f.down) return;
     const mon = state.monsters.find(m => m.id === f.monId);
     if (!mon) return;
+    Object.assign(MONSTERS[f.defId], actorProxyStats(f.actor));
     mon.maxHp = f.actor.maxHp;
     setRawHp(mon, Math.min(mon.maxHp, Math.max(1, Math.round(f.actor.hp))));   // 守城方血量取整數（回血會帶小數）
-    f.syncHp = mon.hp;
     // 出手動作：敵方世界真的揮擊／放技能時，代理怪照他自己的攻速播一輪（ui.js vfoeDollDraw；使用者 2026-12-06：守城方都不動）
     mon._swingAt = f.actor._swingAt || 0;
     mon._swingMs = Math.max(150, Math.min(1500, f.actor.attackInterval || 1000));
