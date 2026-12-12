@@ -12739,6 +12739,7 @@ function castSkillInnerBody(skillId, opts) {
       if (sk.healParty) thirdHealParty(sk, lv, tgt);   // 燦爛聖光：全隊
       const who = tgt === state ? '' : `${tgt === allyOwnerState() ? '玩家' : (tgt._allyName || '隊友')} `;
       logMsg(`💚 「${sk.name}」Lv${lv} 為${who || '自己'}恢復了 ${amt} 點HP。`);
+      if (typeof playHealFx === 'function') playHealFx(sk, tgt);   // 特效播在被補的人身上
       // 綠字飄在被補的人身上（玩家或隊友）。以前另外從訊息抓「恢復了」再飄一次在怪頭上，隊友補玩家會跳兩次（使用者 2026-11-26）
       if (typeof showPlayerFloat === 'function') {
         const prev = _allyActing; _allyActing = tgt === allyOwnerState() ? null : tgt;

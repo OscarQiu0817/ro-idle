@@ -2455,6 +2455,16 @@ function playBossCastFx(c) {
     });
   }
 }
+/* 補血技的特效播在被補的人身上（使用者 2026-12-12：以前一律播在施放者腳下）。
+   tgt：玩家本人（owner）或某位隊友 */
+function playHealFx(sk, tgt) {
+  if (!sk || typeof SKILL_FX_PLAN === 'undefined' || !SKILL_FX_PLAN[sk.id]) return;
+  const owner = (typeof _allyOwnerState !== 'undefined' && _allyOwnerState) || state;
+  const i = tgt && tgt !== owner ? (owner.allies || []).indexOf(tgt) : -1;
+  const el = i >= 0 ? document.getElementById('ally-sprite-' + i) : document.getElementById('player-sprite');
+  const r = el && fxRectOf(el);
+  if (r) playSkillPlanFx(sk, r);
+}
 function playBossSelfFx(mon, sk) {
   if (!mon) return;
   if (sk.self === 'buff') showDamageFloatAt(mon.id, sk.name, 'heal');
@@ -2465,6 +2475,7 @@ function playBossSelfFx(mon, sk) {
 function playSkillHitFx(sk, lv) {
   if (!sk || typeof SKILL_FX_ANIM === 'undefined' || !state) return;
   const kind = { mg_firebolt: 'firebolt', mg_coldbolt: 'coldbolt', mg_lightningbolt: 'lightning', mg_fireball: 'fireball' }[sk.id];
+  if (sk.type === 'heal') return;   // 補血技的特效等決定補誰才播，播在被補的人身上（engine.js 的 'heal'，playHealFx）
   if (!kind) { playSkillPlanFx(sk); return; }
   if (!state.monsters || !state.monsters.length) return;
   const tr = fxRectOf(monSlotAnchor(state.monsters[0].id));
