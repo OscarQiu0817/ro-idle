@@ -7320,7 +7320,7 @@ const MOB_FIELD_START_NEAR = 3;   // 進圖時身邊先放幾隻，一進圖就�
 const MOB_RESPAWN_MS = 8000;      // 打死後 8 秒重生；吃生怪加速（騎乘、卡片、歌）
 const MOB_ACTIVE_DIST = 12;       // 幾格內的怪上場
 const MOB_ACTIVE_CAP = 20;        // 場上最多幾隻（手操引怪也夠用）
-const MOB_RESPAWN_SAFE = 8;       // 重生不會生在玩家這幾格內
+const MOB_RESPAWN_SAFE = 8;       // 重生至少離玩家這幾格；實際取「上場距離＋2」（mobFieldPlace）
 const MOB_FIELD_BOSS_SCALE = 0.5;
 function mobFieldOn(map) {
   return !!map && Array.isArray(map.monsters) && map.monsters.some(m => MONSTERS[m.id]) && !map.arena && !map.town;
@@ -7328,13 +7328,19 @@ function mobFieldOn(map) {
 function mobRespawnMs() {
   return Math.round(MOB_RESPAWN_MS * spawnDelayMs(false) / SPAWN_BASE_MS.some);
 }
+/* 重生要生在上場範圍外（使用者 2026-12-12）：以前只避開 8 格，上場距離有 17 格，
+   四分之一的重生直接在畫面邊冒出來、一隻隻走過來排成一排。都擲不到就取最遠那次 */
 function mobFieldPlace(F, e) {
   const px = state.worldX || 0, py = state.worldY || 0;
-  for (let i = 0; i < 8; i++) {
-    e.x = F.cx + (rng() * 2 - 1) * F.half;
-    e.y = F.cy + (rng() * 2 - 1) * F.half;
-    if (Math.hypot(e.x - px, e.y - py) >= MOB_RESPAWN_SAFE) return;
+  const safe = Math.max(MOB_RESPAWN_SAFE, mobActiveDist() + 2);
+  let bx = 0, by = 0, bd = -1;
+  for (let i = 0; i < 12; i++) {
+    const x = F.cx + (rng() * 2 - 1) * F.half, y = F.cy + (rng() * 2 - 1) * F.half;
+    const d = Math.hypot(x - px, y - py);
+    if (d > bd) { bd = d; bx = x; by = y; }
+    if (d >= safe) break;
   }
+  e.x = bx; e.y = by;
 }
 /* 從別張圖走過來：族群範圍照原作小地圖擺，讓人站在「回上一張圖」那個傳點的位置（使用者 2026-12-12）。
    沒有傳點資料就讓人站在正中間 */
@@ -7495,10 +7501,11 @@ function mobFieldSeek(dt) {
   const onField = {};
   (state.monsters || []).forEach(m => { if (m.fk && m.hp > 0) onField[m.fk] = m; });
   let best = null, bd = Infinity;
+  // 挑目標略偏地圖中間：只挑最近的會一路漂到地圖邊，怪只從一側來、排成一排
   F.mobs.forEach(e => {
     if (!e.alive || (filt && !state.priorityMonsters[e.defId])) return;
     if (onField[e.k] && !filt) return;
-    const d = Math.hypot(e.x - wx, e.y - wy);
+    const d = Math.hypot(e.x - wx, e.y - wy) + 0.5 * Math.hypot(e.x - F.cx, e.y - F.cy);
     if (d < bd) { bd = d; best = e; }
   });
   let tx, ty;
