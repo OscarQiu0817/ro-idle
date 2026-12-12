@@ -2751,7 +2751,10 @@ function renderMonster() {
     const map = currentMap();
     // 地圖族群模式：整張圖一直有怪，空檔是在走去找下一隻，不顯示「搜尋中」（使用者 2026-12-12）
     const field = !!(state.mobField && state.mobField.mapId === state.mapId);
-    if ((map && map.monsters.length === 0) || state.bossHunt || field) {   // 討伐首領中畫面上有討伐條，不顯示「搜尋中」
+    if (state.bossHunt && MONSTERS[state.bossHunt.defId]) {
+      wrap.innerHTML = huntBossSlotHtml(state.bossHunt);
+      wrap.querySelectorAll('img[data-def]').forEach(img => mobAnimBind(img));
+    } else if ((map && map.monsters.length === 0) || state.bossHunt || field) {   // 討伐首領中畫面上有討伐條，不顯示「搜尋中」
       wrap.innerHTML = '';
     } else {
       wrap.innerHTML = '<div class="monster-empty">搜尋中…</div>';
@@ -2810,6 +2813,57 @@ function renderMonster() {
   added.forEach(sl => sl.querySelectorAll('img[data-def]').forEach(img => mobAnimBind(img)));
   lastMonsterDefId = monsterListKey();
   layoutBattlefield();
+}
+
+/* 討伐讀秒時把那隻王畫出來（使用者 2026-12-12：至少知道在打誰）。只是擺著播待機：
+   不在 state.monsters 裡，引擎打不到、點不到（.hunt-show 排除在手操點怪外），結算照討伐規則。
+   格子編號用討伐先排好的 monId，時間到 killMonster 的倒下動畫就播在這一格 */
+function huntBossSlotHtml(h) {
+  const def = MONSTERS[h.defId];
+  const box = mobBoxSize(def) || [80, 80];
+  return `<div class="monster-semi-circle"><div class="monster-slot hunt-show" id="monster-slot-${h.monId != null ? h.monId : 'hunt'}" style="transform:translate(-50%,-50%);">
+    <img src="${monsterImgSrc(h.defId)}" data-def="${h.defId}" alt="${def.name}" style="width:${box[0]}px;height:${box[1]}px;" onload="mobStaticSize(this)" onerror="this.onerror=null;this.src='${placeholderImgSrc('monster')}'">
+    <div class="monster-name">${def.isMvp ? '<b class="hunt-mvp-tag">MVP</b> ' : ''}${def.name} Lv.${def.level}</div>
+    <div class="monster-tags">${monsterTagsHtml(def)}</div>
+    <div class="hunt-show-note">討伐中</div>
+  </div></div>`;
+}
+const HUNT_BOSS_AT = { x: 74, y: 50 };   // 戰場上的固定位置（場景百分比）：玩家前方
+function layoutHuntBoss() {
+  const slot = state.bossHunt && document.querySelector('#monster-area .monster-slot.hunt-show:not(.dying)');
+  if (!slot) return;
+  const local = sceneToLocal(slot.offsetParent || slot.parentElement, HUNT_BOSS_AT.x, HUNT_BOSS_AT.y);
+  if (local) { slot.style.left = local.x + 'px'; slot.style.top = local.y + 'px'; }
+  const img = slot.querySelector('img');
+  if (!img) return;
+  // 面向玩家（朝左）：動畫表的圖原本朝左不翻，靜態圖原本朝右要翻（跟一般怪同一套）
+  const flip = !img._maDef, offX = img._maOffX || 0;
+  img.style.transform = (offX ? `translateX(${flip ? -offX : offX}px) ` : '') + (flip ? 'scaleX(-1)' : '');
+  if (img._maDef && img._maAct !== 'die' && img._maAct !== 'idle') mobAnimPlay(img, 'idle', false);
+}
+
+/* 打倒 MVP 的演出（使用者 2026-12-12）：原作的 mvp.str（grf 的 effect/mvp.str，scripts/gen_skill_fx.py 轉成
+   images/effects/str/mvp.js），跟原作一樣播在取得 MVP 的人（玩家）身上；畫面中間再列首領名字、「取得 MVP 道具」與道具圖示，
+   約 3.6 秒淡出。同一時間只放一個（離線結算一次打很多隻時不疊滿畫面） */
+let _mvpBannerUntil = 0;
+function showMvpBanner(def, items) {
+  const scene = document.getElementById('battle-scene');
+  if (!scene || !def || Date.now() < _mvpBannerUntil) return;
+  _mvpBannerUntil = Date.now() + 3600;
+  const ps = document.getElementById('player-sprite');
+  if (ps && typeof StrPlayer !== 'undefined') {
+    const r = ps.getBoundingClientRect();
+    if (r.width) StrPlayer.play('mvp', r.left + r.width / 2, r.bottom - 6, { scale: 0.6 });
+  }
+  scene.querySelectorAll('.mvp-banner').forEach(el => el.remove());
+  const nm = id => (ITEMS[id] && ITEMS[id].name) || (CARDS[id] && CARDS[id].name) || id;
+  const list = (items || []).slice(0, 6).map(id => `<span class="mvp-item"><img src="${itemImgSrc(id)}" alt="" onerror="this.style.display='none'">${nm(id)}</span>`).join('');
+  const el = document.createElement('div');
+  el.className = 'mvp-banner';
+  el.innerHTML = `<div class="mvp-boss">打倒 MVP：${def.name}</div>
+    ${items && items.length ? `<div class="mvp-get">取得 MVP 道具</div><div class="mvp-items">${list}${items.length > 6 ? '…' : ''}</div>` : ''}`;
+  scene.appendChild(el);
+  setTimeout(() => el.remove(), 3700);
 }
 
 // 只更新 HP 條
@@ -3823,6 +3877,7 @@ function layoutBattlefieldInner() {
   syncPlayerBattleAnim(walking || (stepped.moved && !town));
   pinComboTotal();
   faceBattlePlayer(faceRight);
+  if (!mons.length && state.bossHunt) layoutHuntBoss();
   mons.forEach((mon, i) => {
     if (!Number.isFinite(mon.bx) || !Number.isFinite(mon.by)) {
       mon.bx = 36 + Math.random() * 54;
@@ -4388,7 +4443,7 @@ function renderLogNow() {
     _ensureLogScrollWatch(lane, el);
     if (_logStuck[lane] === false) return;
     const rows = (combatLogLanes[lane] || []).slice(-30);
-    el.innerHTML = rows.map(m => `<div class="log-line">${m}</div>`).join('');
+    el.innerHTML = rows.map(m => `<div class="log-line${String(m).startsWith('👑 MVP') ? ' log-mvp' : ''}">${m}</div>`).join('');
     el.scrollTop = el.scrollHeight;
   });
 }
@@ -11977,10 +12032,10 @@ function bossStanceRowsHtml() {
 /* 手操點怪（使用者 2026-11-22：指定不到想打的那隻）：怪常常貼在角色、隊友身上，最上層是他們的圖，
    只看 e.target 會被當成點地面。改成往下翻這個點底下有沒有怪；都沒有就找 36px 內最近的一隻（手指點不準） */
 function manualSlotAt(x, y) {
-  const hit = document.elementsFromPoint(x, y).map(el => el.closest && el.closest('.monster-slot:not(.dying)')).find(Boolean);
+  const hit = document.elementsFromPoint(x, y).map(el => el.closest && el.closest('.monster-slot:not(.dying):not(.hunt-show)')).find(Boolean);
   if (hit) return hit;
   let best = null, bd = 36;
-  document.querySelectorAll('#battle-scene .monster-slot:not(.dying)').forEach(s => {
+  document.querySelectorAll('#battle-scene .monster-slot:not(.dying):not(.hunt-show)').forEach(s => {
     const img = s.querySelector('img') || s;
     const r = img.getBoundingClientRect();
     const d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));

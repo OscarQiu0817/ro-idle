@@ -8987,13 +8987,15 @@ function pickWeightedDrop(drops) {
   return list[list.length - 1];   // 浮點誤差的保險
 }
 
-function rollEtherDrop(monDef) {
+function rollEtherDrop(monDef, got) {
   const chance = getEtherDropChance(monDef);
   if (chance <= 0) return;
   ['hd_bradium', 'hd_carnium'].forEach(id => {
     if (rng() < chance) {
       addItem(id, 1);
-      logMsg(`✨ MVP 掉落！獲得了 ${ITEMS[id].name}！`, 'loot');
+      // got：打倒 MVP 時收集 MVP 道具（killMonster），訊息改成跟其他 MVP 道具同一種標示
+      logMsg(got ? `👑 MVP 道具 ${monDef.name} 掉落了 ${ITEMS[id].name}！` : `✨ MVP 掉落！獲得了 ${ITEMS[id].name}！`, 'loot');
+      if (got) got.push(id);
     }
   });
 }
@@ -9280,10 +9282,13 @@ function killMonster(def, monObj) {
   const dropMult = (1 + getCardBonus('dropPct') / 100) * candyMult('dropboost')   // 裝備掉寶率（快樂氣球+10%）+ 掉寶糖
     * (1 + (owner.passiveDropPct || 0) / 100)                                              // 馴鷹術
     * (monObj && monObj._trapKill ? 1 + (owner.trapLootPct || 0) / 100 : 1);              // 陷阱探查
+  /* MVP 道具（使用者 2026-12-12：原作會另外寫「取得 MVP 道具」）。本作 MVP 只有一份掉落表，
+     沒有另外的 MVP 獎勵，所以把 MVP 自己掉的東西（含卡片）都當 MVP 道具標出來：掉寶欄加 👑，戰鬥欄多一行彙總 */
+  const mvpGot = def.isMvp ? [] : null;
   (def.drops || []).forEach(d => {
-    if (rng() < Math.min(1, d.chance * dropMult)) { addItem(d.item, 1); logDrop(def, d.item, d.chance); }
+    if (rng() < Math.min(1, d.chance * dropMult)) { addItem(d.item, 1); logDrop(def, d.item, d.chance, !!mvpGot); if (mvpGot) mvpGot.push(d.item); }
   });
-  rollEtherDrop(def);
+  rollEtherDrop(def, mvpGot);
   // 脅持：擊殺 5%~25% 立刻生下一隻（跳過生怪等待）
   const intim = skillLv('rg_intimidate');
   if (intim && rng() * 100 < 5 * intim) owner.lastSpawnTime = 0;
@@ -9321,7 +9326,13 @@ function killMonster(def, monObj) {
   if (cardDrop && rng() < Math.min(1, cardDrop.chance * dropMult)) {
     addItem(cardDrop.card, 1);
     const card = CARDS[cardDrop.card];
-    logMsg(`🃏 ${def.name} 掉落了稀有的 ${card.name}！（掉寶率 ${dropRateText(cardDrop.chance)}）`, 'loot');
+    logMsg(`${mvpGot ? '👑 MVP 道具 ' : ''}🃏 ${def.name} 掉落了稀有的 ${card.name}！（掉寶率 ${dropRateText(cardDrop.chance)}）`, 'loot');
+    if (mvpGot) mvpGot.push(cardDrop.card);
+  }
+  if (mvpGot) {
+    const nm = id => (ITEMS[id] && ITEMS[id].name) || (CARDS[id] && CARDS[id].name) || id;
+    logMsg(mvpGot.length ? `👑 MVP！取得 MVP 道具：${mvpGot.map(nm).join('、')}` : `👑 MVP！打倒了 ${def.name}（這次沒有掉 MVP 道具）`, 'main');
+    if (typeof showMvpBanner === 'function') showMvpBanner(def, mvpGot);
   }
   if (typeof rollGachaShard === 'function') rollGachaShard(def);   // 轉蛋碎片（js/cash_shop.js）
   if (typeof rollGodlyMat === 'function') rollGodlyMat(def);   // 神器材料（js/godly_mats.js）
@@ -9333,9 +9344,9 @@ function dropRateText(ch) {
   const p = ch * 100;
   return (p >= 1 ? +p.toFixed(2) : +p.toPrecision(2)) + '%';
 }
-function logDrop(def, itemId, chance) {
+function logDrop(def, itemId, chance, mvp) {
   const it = ITEMS[itemId];
-  logMsg(`📦 ${def.name} 掉落了 ${it ? it.name : itemId}（掉寶率 ${dropRateText(chance)}）`, 'loot');
+  logMsg(`${mvp ? '👑 MVP 道具 ' : '📦 '}${def.name} 掉落了 ${it ? it.name : itemId}（掉寶率 ${dropRateText(chance)}）`, 'loot');
 }
 
 /* 從怪物列表中移除

@@ -553,7 +553,9 @@ function startBossHunt(defId) {
   state.monsters = [];
   state.monster = null;
   state.bossCasts = [];
-  state.bossHunt = { defId, startAt: now, endAt: now + ms, mapId: state.mapId };
+  // monId 先排好：讀秒時畫面上站著的那隻王用這個編號，結算時倒下動畫播在同一格（使用者 2026-12-12）
+  state.monsterIdCounter = (state.monsterIdCounter || 0) + 1;
+  state.bossHunt = { defId, startAt: now, endAt: now + ms, mapId: state.mapId, monId: state.monsterIdCounter };
   codexRecordSeen(defId);
   logMsg(`⚔️ ${def.icon || ''}${def.name}（${def.isMvp ? 'MVP' : '迷你王'}）出現了！開始討伐，約 ${Math.ceil(ms / 1000)} 秒。`);
   return true;
@@ -570,9 +572,9 @@ function finishBossHunt() {
   const h = state.bossHunt;
   state.bossHunt = null;
   const def = MONSTERS[h.defId];
-  state.monsterIdCounter = (state.monsterIdCounter || 0) + 1;
+  if (!h.monId) state.monsterIdCounter = (state.monsterIdCounter || 0) + 1;
   const hp = def.hp;
-  const mon = { defId: h.defId, hp: 0, maxHp: hp, id: state.monsterIdCounter, huntSettled: true };
+  const mon = { defId: h.defId, hp: 0, maxHp: hp, id: h.monId || state.monsterIdCounter, huntSettled: true };
   logMsg(`🏆 討伐完成：${def.name}！`);
   killMonster(def, mon);
   state.lastSpawnTime = gameNow();
