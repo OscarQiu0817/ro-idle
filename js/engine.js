@@ -1187,9 +1187,9 @@ function recomputeDerivedInner(fullHeal) {
   state._totalAgi = cAgi;
   state._totalDex = cDex;
   state._totalInt = cInt;   // 治癒術、詠唱時間用（以前沒寄存，那兩處都退回只算基礎 INT）
-  state._totalStr = cStr;
+  state._totalStr = cStr;   // 武器浮動用（官方 1 + STR/200 ± 武器等級×0.05）
   state._totalVit = cVit;   // 異常狀態抵抗用（playerAilResistPct）
-  state._totalLuk = cLuk;   // 武器浮動用（官方 1 + STR/200 ± 武器等級×0.05）
+  state._totalLuk = cLuk;   // 異常狀態抵抗用（詛咒、混亂）
   computeAspd();
 
   // Passive skill bonuses（跨職業）
