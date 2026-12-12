@@ -11134,7 +11134,18 @@ function repairQuestSkills() {
 const MIN_COOLDOWN_MS = 500;
 /* 這招放完要等多久（毫秒）：場地技自己的冷卻 → 官方資料（SKILL_CAST）＋卡片修正 → skills.js 的 cooldown 當備案。
    施放與各畫面的「冷卻」都用這支，免得對不上（使用者 2026-12-09：治癒術輔助技頁寫 4s、技能樹寫 0） */
+/* 沒有延遲、會狂放的技能最少間隔 1 秒（使用者 2026-12-12：大地之擊狂放）。
+   只套這份清單：其他冷卻為 0 的（狂擊、金錢攻擊…）照官方不動 */
+const SKILL_MIN_REPEAT_MS = 1000;
+const SKILL_MIN_REPEAT_IDS = new Set(['tf_detoxify', 'bs_hammerfall', 'as_poisonreact', 'lk_parrying', 'ws_cartboost', 'cr_shrink',
+  'rg_closeconfine', 'lg_banishingpoint', 'gc_antidote', 'wl_release', 'rk_phantomthrust', 'ra_electricshocker', 'ra_clusterbomb',
+  'ra_firingtrap', 'ra_iceboundtrap', 'ra_wugstrike', 'ra_camouflage', 'rk_giantgrowth', 'rk_vitalityactivation', 'rk_stonehardskin',
+  'rk_fightingspirit', 'rk_abundance', 'rk_luxanima']);
 function skillCooldownMs(sk, lv) {
+  const cd = skillCooldownMsRaw(sk, lv);
+  return cd > 0 || !sk || !SKILL_MIN_REPEAT_IDS.has(sk.id) ? cd : SKILL_MIN_REPEAT_MS;
+}
+function skillCooldownMsRaw(sk, lv) {
   const fcd = fieldCooldownSec(sk, lv);
   if (fcd != null) return fcd * 1000;
   const castRow = skillCastRow(sk.id);
