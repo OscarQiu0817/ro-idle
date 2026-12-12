@@ -4129,13 +4129,20 @@ function takeReflectDamage(monDef, amount) {
    醬缸章魚卡片（水）就是這樣寫好了卻不生效（#126）。列全比列剛好安全。 */
 const ARMOR_ELEMENT_PRIORITY = ['shadow', 'holy', 'ghost', 'water', 'fire', 'wind', 'earth', 'poison', 'undead'];
 
-function applyPlayerReflect(mon, monDef, dmgTaken) {
+/* ranged：打的人是遠距離攻擊就不反射（使用者 2026-12-13：反射盾只彈近戰）。
+   看的是攻擊距離（武器射程、技能射程），不是兩人站多遠：弓箭手貼臉射也是遠距離（rAthena BF_LONG） */
+function applyPlayerReflect(mon, monDef, dmgTaken, ranged) {
+  if (ranged) return;
   // 反射盾（#66）跟卡片的反射相加：官方兩者本來就是各自獨立的一份比率
-  const pct = (state.cardReflectPct || 0) + buffMult('reflect').flatBonus;
+  const shieldPct = buffMult('reflect').flatBonus;
+  const pct = (state.cardReflectPct || 0) + shieldPct;
   if (!pct || !mon || dmgTaken <= 0) return;
   const back = Math.max(1, Math.round(dmgTaken * pct / 100));
   noteMonsterDamage(mon, back);
-  mon.hp -= back;
+  // 攻城統計：這一下記成「反射盾」（有反射盾時）或「反射」（只有裝備的反射）
+  const prevKind = _hitKind, prevWhat = _hitWhat;
+  _hitKind = null; _hitWhat = shieldPct ? '反射盾' : '反射';
+  try { mon.hp -= back; } finally { _hitKind = prevKind; _hitWhat = prevWhat; }
   noteDealtDamage(back);
   logMsg(`🔁 反射！對 ${monDef.name} 彈回 ${back} 點傷害。`);
   if (typeof showDamageFloatAt === 'function') showDamageFloatAt(mon.id, '-' + back, 'normal');
@@ -7873,6 +7880,7 @@ let _swingResolving = false;
 let _hitKind = null;
 /* 這一下是哪個技能（顯示名稱；普攻、持續傷害是 null）：攻城戰鬥統計記「被什麼打倒」用（js/actor_battle.js） */
 let _hitWhat = null;
+let _hitSkillId = null;   // 同上，技能 id：攻城判斷這一下是不是遠距離（js/actor_battle.js actorHitRanged）
 /* 補血統計範圍：攻城中，fn 裡每個人回了多少血，記給施放者（'skill'）或喝的人自己（'potion'）。沒在攻城就直接跑 */
 /* 持續傷害（中毒、出血）的來源：掛上去那一刻是誰、用哪一招。跳血時才記得到施放者頭上（攻城統計，js/actor_battle.js）。
    存在 WeakMap：不進存檔、不會循環參照。_dotSrc.get(目標) = { 異常: { who, what } } */
@@ -7923,8 +7931,9 @@ function tickPendingSwing(now) {
 function playerAttack() {
   // playerAttack 有十幾個 return 點，包一層才不用逐一改成 return true
   const prevKind = _hitKind, prevWhat = _hitWhat;
-  _hitKind = 'melee'; _hitWhat = null;
-  try { return playerAttackInner() !== false; } finally { _hitKind = prevKind; _hitWhat = prevWhat; }
+  const prevSkill = _hitSkillId;
+  _hitKind = 'melee'; _hitWhat = null; _hitSkillId = null;
+  try { return playerAttackInner() !== false; } finally { _hitKind = prevKind; _hitWhat = prevWhat; _hitSkillId = prevSkill; }
 }
 function playerAttackInner() {
   if (!state.monsters || state.monsters.length === 0) return false;
@@ -8483,7 +8492,7 @@ function monsterCastSkillInner(mon, monDef, sk) {
       }
     }
     // 卡片反射（#17）：技能傷害也算，只要不是魔法
-    if (!sk.magic) applyPlayerReflect(mon, monDef, dmg);
+    if (!sk.magic) applyPlayerReflect(mon, monDef, dmg, monMove(mon).range >= RANGED_ATTACK_CELLS);   // 怪物技能沒有射程資料：看牠的攻擊距離
   } else {
     logMsg(`✨ ${nameOf()} 發動了！`);
   }
@@ -8729,7 +8738,7 @@ function monsterMeleeHit(mon, monDef, pre) {
     logMsg(`${monDef.name} 對你造成 ${dmg} 點傷害。${berserkMsg}`);
   }
   // 卡片反射（#17）：彈回去的是扣完防禦與護盾之後的實際傷害
-  if (physical) applyPlayerReflect(mon, monDef, dmg);
+  if (physical) applyPlayerReflect(mon, monDef, dmg, ranged);
   // 怪物傷害飄字（玩家頭上；換身中飄在那位隊友頭上）
   if (typeof showPlayerFloat === 'function') showPlayerFloat('-' + dmg, 'element-bad');
   if (state.hp <= 0) {
@@ -11681,7 +11690,9 @@ function castSkillInner(skillId, opts) {
   const skK = findSkillAnywhere(skillId);
   _hitKind = skK && /^(magic|field_magic|field_aoe_magic)/.test(skK.type || '') ? 'magic' : 'skill';
   _hitWhat = skK ? skillDisplayName(skK) : skillId;
-  try { return healStatScope('skill', () => castSkillInnerBody(skillId, opts)); } finally { _hitKind = prevKind; _hitWhat = prevWhat; }
+  const prevSkill = _hitSkillId;
+  _hitSkillId = skillId;
+  try { return healStatScope('skill', () => castSkillInnerBody(skillId, opts)); } finally { _hitKind = prevKind; _hitWhat = prevWhat; _hitSkillId = prevSkill; }
 }
 function castSkillInnerBody(skillId, opts) {
   const free = !!(opts && opts.free);

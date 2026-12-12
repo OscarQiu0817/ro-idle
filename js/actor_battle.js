@@ -259,9 +259,9 @@ function actorMuteFx(B) {
 function actorRunIn(B, side, fn) {
   const toW = side === 'world';
   const wasW = !!B._inW;
-  const g = { st: state, a: _allyActing, o: _allyOwnerState, p: _pendingSwing, s: _suppressSave, src: _hitSrc, what: _hitWhat };
+  const g = { st: state, a: _allyActing, o: _allyOwnerState, p: _pendingSwing, s: _suppressSave, src: _hitSrc, what: _hitWhat, sk: _hitSkillId };
   // 換到另一邊是「挨打那邊」在反應（反射、反擊）：不沿用打的人的招式與持續傷害來源，統計才不會記成自己打自己
-  _hitSrc = null; _hitWhat = null;
+  _hitSrc = null; _hitWhat = null; _hitSkillId = null;
   let undo = null;
   if (toW && !wasW) {
     B.homePend = _pendingSwing; B.homeSup = _suppressSave;
@@ -285,7 +285,7 @@ function actorRunIn(B, side, fn) {
     else if (!toW && wasW) B.homePend = _pendingSwing;
     if (undo) undo();
     state = g.st; _allyActing = g.a; _allyOwnerState = g.o; B._inW = wasW;
-    _hitSrc = g.src; _hitWhat = g.what;
+    _hitSrc = g.src; _hitWhat = g.what; _hitSkillId = g.sk;
     _pendingSwing = toW === wasW ? g.p : (wasW ? B.pend : B.homePend);
     _suppressSave = g.s;
   }
@@ -294,6 +294,17 @@ function actorRunIn(B, side, fn) {
 function actorAlive(a, lead) { return a === lead ? a.hp > 0 : !a._downed && a.hp > 0; }
 const actorStubMon = (defId) => ({ id: -1, defId, hp: 1, maxHp: 1, d: 1, a: 0 });
 
+/* 這一下是不是遠距離（反射盾不彈、光之障壁擋）：看攻擊距離，不看兩人站多遠——弓箭手貼臉射也是遠距離。
+   普攻看武器射程；技能看技能射程（沒有射程資料的照武器射程）。射程 ≥ RANGED_ATTACK_CELLS 算遠距離 */
+function actorHitRanged(atk, kind, skillId) {
+  if (kind !== 'melee' && kind !== 'skill') return false;   // 魔法、持續傷害：不是物理，反射本來就不彈
+  if (!atk || typeof withActorState !== 'function') return false;
+  return withActorState(atk, () => {
+    const sk = kind === 'skill' && skillId ? findSkillAnywhere(skillId) : null;
+    const r = sk && skillCastRow(skillId) ? skillRangeCells(sk, Math.max(1, skillLv(skillId))) : playerAttackRange();
+    return r >= RANGED_ATTACK_CELLS;
+  });
+}
 /* 我方打到守城方的代理怪（我方世界）：換到敵方世界，由守城方本人挨這一下 */
 function actorHitFoe(B, f, d) {
   if (_actorBattle !== B || f.down) return 0;
@@ -302,6 +313,7 @@ function actorHitFoe(B, f, d) {
   const atk = src ? src.who : (_allyActing || state);
   const p = B.mine.find(x => x.ref === atk) || B.mine[0];
   const kind = src ? null : _hitKind, what = src ? src.what : _hitWhat;
+  const ranged = actorHitRanged(atk, kind, _hitSkillId);
   return actorRunIn(B, 'world', () => {
     const W = B.world, v = f.actor;
     if (!actorAlive(v, W)) return 0;
@@ -309,7 +321,7 @@ function actorHitFoe(B, f, d) {
     if (p) MONSTERS[p.def.id] = p.def;
     const mon = p && W.monsters.includes(p.mon) ? p.mon : actorStubMon(p ? p.def.id : f.defId);
     const monDef = p ? p.def : MONSTERS[f.defId];
-    const run = () => monsterMeleeHit(mon, monDef, { dmg: d, kind, quiet: true, deferDown: true });
+    const run = () => monsterMeleeHit(mon, monDef, { dmg: d, kind, ranged, quiet: true, deferDown: true });
     if (v === W) run(); else withAlly(v, run);
     actorStatHit(B, atk, v, hp0, kind, what, actorAlive(v, W));
     return actorAlive(v, W) ? Math.max(1, Math.round(v.hp)) : 0;
@@ -322,6 +334,7 @@ function actorHitMine(B, p, d) {
   const atk = src ? src.who : (_allyActing || state);
   const f = B.foes.find(x => x.actor === atk) || B.foes[0];
   const kind = src ? null : _hitKind, what = src ? src.what : _hitWhat;
+  const ranged = actorHitRanged(atk, kind, _hitSkillId);
   return actorRunIn(B, 'home', () => {
     const v = p.ref;
     if (!actorAlive(v, state)) return 0;
@@ -329,7 +342,7 @@ function actorHitMine(B, p, d) {
     const mon = (state.monsters || []).find(m => m.id === f.monId) || actorStubMon(f.defId);
     const monDef = MONSTERS[f.defId];
     const who = v === state ? '你' : (v._allyName || '隊友');
-    const run = () => monsterMeleeHit(mon, monDef, { dmg: d, kind, quiet: true, deferDown: true,
+    const run = () => monsterMeleeHit(mon, monDef, { dmg: d, kind, ranged, quiet: true, deferDown: true,
       onHurt: x => actorHurtNote(who, x), onDown: () => { B.downPending = true; } });
     if (v === state) run(); else withAlly(v, run);
     actorStatHit(B, atk, v, hp0, kind, what, actorAlive(v, state));
