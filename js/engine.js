@@ -1187,7 +1187,9 @@ function recomputeDerivedInner(fullHeal) {
   state._totalAgi = cAgi;
   state._totalDex = cDex;
   state._totalInt = cInt;   // 治癒術、詠唱時間用（以前沒寄存，那兩處都退回只算基礎 INT）
-  state._totalStr = cStr;   // 武器浮動用（官方 1 + STR/200 ± 武器等級×0.05）
+  state._totalStr = cStr;
+  state._totalVit = cVit;   // 異常狀態抵抗用（playerAilResistPct）
+  state._totalLuk = cLuk;   // 武器浮動用（官方 1 + STR/200 ± 武器等級×0.05）
   computeAspd();
 
   // Passive skill bonuses（跨職業）
@@ -3860,16 +3862,32 @@ function playerAilPct(key) {
   return v;
 }
 
-/* 掛狀態到玩家身上。抗性由卡片提供（`ailResist`），100% 就是完全免疫。
-   跟怪物端一樣「取較長的那個」而不是疊加。 */
+/* 玩家的素質抵抗：跟怪物同一套 rAthena Renewal 公式（使用者 2026-12-12：玩家 VIT 100 也免疫昏迷、中毒）。
+   等級壓制看施放的怪：opts.srcLv，沒給就用眼前第一隻怪的等級。 */
+function playerAilResistPct(type, srcLv) {
+  const k = AIL_RESIST_STAT[type];
+  if (!k) return 0;
+  const stat = n => { const t = state['_total' + n]; return t != null ? t : ((state.stats && state.stats[n.toLowerCase()]) || 0); };
+  const v = k === 'mdef' ? (state.mdefHard || 0) : stat(k.slice(3));
+  if (srcLv == null) { const m = state.monsters && state.monsters[0]; srcLv = m && MONSTERS[m.defId] ? (MONSTERS[m.defId].level || 1) : 0; }
+  const d = Math.max(0, srcLv - (state.baseLevel || 1));
+  return Math.max(0, Math.min(100, v - Math.floor(d * d / 5)));
+}
+/* 掛狀態到玩家身上。兩層抗性：卡片（`ailResist`，100% 就是完全免疫）和素質（playerAilResistPct）。
+   素質抗性也縮短持續時間。跟怪物端一樣「取較長的那個」而不是疊加。 */
 function applyPlayerAilment(type, opts) {
   const A = PLAYER_AILMENTS[type];
   if (!A || state.hp <= 0) return false;
   const resist = (state.ailResist && state.ailResist[type]) || 0;
   if (resist >= 100) return false;
   if (resist > 0 && rng() * 100 < resist) return false;
+  // 詛咒：LUK 0 免疫（rAthena 原文如此）
+  if (type === 'curse' && (state._totalLuk != null ? state._totalLuk : state.stats.luk) === 0) return false;
+  const statRes = playerAilResistPct(type, opts && opts.srcLv);
+  if (statRes >= 100 || (statRes > 0 && rng() * 100 < statRes)) return false;
 
   let sec = (opts && opts.sec) || (A.secMin != null ? A.secMin + rng() * (A.secMax - A.secMin) : A.sec);
+  sec *= 1 - statRes / 100;
   const now = gameNow();
   state.playerAil = state.playerAil || {};
   const had = state.playerAil[type] && now < state.playerAil[type];
@@ -8435,7 +8453,7 @@ function monsterCastSkillInner(mon, monDef, sk) {
   }
 
   // 附加的異常狀態
-  if (sk.ail) applyPlayerAilment(sk.ail);
+  if (sk.ail) applyPlayerAilment(sk.ail, { srcLv: monDef.level || 1 });
 
   // 自爆：打完自己也死
   if (sk.suicide) {
