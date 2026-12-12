@@ -2290,7 +2290,14 @@ function playSkillPlanFx(sk, at, quiet) {
     if (L.head) y = r.top + r.height * 0.45;   // 精靈圖本身已畫在角色上方，不再加官方的 yOffset
     if (L.yAt != null) y = r.top + r.height * L.yAt;   // 手調的起點高度（加速術字樣從頭上出來）
     // 程式畫的圓柱／PRIM（js/fx_mesh.js）：照官方是以腳下為原點往上長
-    if (L.play === 'cyl' || L.play === 'prim') { playFxMeshLayer(L, x, r.top + r.height * 0.9, L.delay || 0); continue; }
+    if (L.play === 'cyl' || L.play === 'prim') {
+      // 地上常駐的標記（十字驅魔的紅框 50 秒）：固定在畫面座標、比場地還久，角色一走就變殘影（使用者 2026-12-12 回報假人狂放留一地）。
+      // 場地技已有跟著地面走的範圍圈（bf-field），假人沒有範圍圈，都不畫
+      const base = typeof SKILLS !== 'undefined' && SKILLS[sk.id];
+      if (L.key === 'groundEffectId' && (L.duration || 0) > 5000 && (quiet || (base && base.fieldRadius))) continue;
+      playFxMeshLayer(L, x, r.top + r.height * 0.9, L.delay || 0);
+      continue;
+    }
     if (L.play === 'anim') {
       const name = L.fx[Math.floor(Math.random() * L.fx.length)];
       const m = SKILL_FX_ANIM[name];
