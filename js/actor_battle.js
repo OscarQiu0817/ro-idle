@@ -186,9 +186,15 @@ function startActorBattle(snap, opts) {
     foes: foes.map(f => f.monId), defs: foes.map(f => f.defId).concat(mine.map(p => p.def.id)),
     startAt: now + standoff, limitMs: o.limitMs || ACTOR_BATTLE_LIMIT_MS, mapId: state.mapId, label: o.label || '隊伍對戰', actor: true, team: !!o.team,
   };
-  _actorBattle = { world: W, home: state, foes, mine, pend: null, onEnd: o.onEnd || null, readyAt: standoff ? now + standoff : 0 };
+  _actorBattle = { world: W, home: state, foes, mine, pend: null, onEnd: o.onEnd || null, readyAt: standoff ? now + standoff : 0,
+    healRate: o.dmgRate != null ? o.dmgRate : 1 };
   logMsg(`⚔️ ${state.vDuel.label}${standoff ? `：${Math.round(standoff / 1000)} 秒後開打` : '開始'}：${foes.map(f => MONSTERS[f.defId].name).join('、')}！`);
   return true;
+}
+/* 補血也乘傷害倍率（使用者 2026-12-12：數字都比照一般戰鬥，只是最終結果不管攻擊還是補血都 ×0.3）。
+   engine.js 的 healRecvMult 會乘這個：所有補血技（治癒術、光耀之堂這類範圍補血、全隊補血）都經過那裡。兩邊世界都適用 */
+function actorHealRate() {
+  return typeof _actorBattle !== 'undefined' && _actorBattle && _actorBattle.healRate != null ? _actorBattle.healRate : 1;
 }
 /* 開場對峙（使用者 2026-12-12：攻城先停 3 秒再開打，有倒數視窗）。
    這段時間兩邊都不動、不打；增益與冷卻照常倒數。畫面讀 actorStandoffLeftMs() 畫倒數（js/ui.js） */

@@ -15677,7 +15677,9 @@ function healOutputMult() {
 /* 受到的治癒量（T41，2026-11-11）：收治療那個人身上的加成——裝備 bHealPower2（healRecvPct）
    與聖母之祈福（buff 'healrecv'）。以前聖母之祈福算在施術者那邊，等於「誰身上有就讓自己補別人更多」。 */
 function healRecvMult(tgt) {
-  const calc = () => (1 + ((getCardBonus('healRecvPct') || 0) + (state.skillHealRecvPct || 0)) / 100) * buffMult('healrecv').mult;
+  // 攻城中補血跟傷害一樣乘倍率（js/actor_battle.js actorHealRate）
+  const calc = () => (1 + ((getCardBonus('healRecvPct') || 0) + (state.skillHealRecvPct || 0)) / 100) * buffMult('healrecv').mult
+    * (typeof actorHealRate === 'function' ? actorHealRate() : 1);
   if (!tgt || tgt === state) return calc();
   if (tgt === allyOwnerState()) return withOwner(calc);
   return withAlly(tgt, calc);
