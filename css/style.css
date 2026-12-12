@@ -728,8 +728,6 @@ html, body { margin: 0; padding: 0; height: 100%; background: var(--bg-deep); co
   font-size: 12px; font-weight: 700; font-family: var(--font-body);
 }
 .log-tab:last-child { border-right: none; }
-.log-size-btn { display: none; flex: none; width: 30px; padding: 0; border: none; border-left: 1px solid var(--line); background: transparent; color: var(--gold-soft); font-size: 12px; cursor: pointer; }
-body.manual-play .log-size-btn { display: none; }
 .log-tab.active { color: var(--gold-soft); background: rgba(212,175,55,0.14); box-shadow: inset 0 -2px 0 var(--gold); }
 .log-pane-stack { flex: 1; min-height: 0; position: relative; }
 .log-pane-stack > .log-pane {
@@ -1224,10 +1222,8 @@ body.manual-play .log-size-btn { display: none; }
     grid-template-rows: repeat(7, 36px);
   }
   .monster-area { min-height: 150px; }
-  /* 訊息區維持原本約 6 行（使用者 2026-12-12），▴ 再放大；下面的分頁往下推 */
+  /* 訊息區維持原本約 6 行（使用者 2026-12-12），下面的分頁往下推 */
   .combat-log { height: 145px; }
-  .combat-log.log-big { height: 230px; }
-  .log-size-btn { display: block; }
 
   .side-panel { max-width: none; min-width: 0; flex: 1 1 auto; }
   html, body { height: auto; }
@@ -3145,7 +3141,7 @@ img#player-transform { transform: translateX(-50%); image-rendering: pixelated; 
 /* 戰鬥畫面視野（近／中／遠，ui.js 的 bfFitCells 設 --bf-zoom）。用獨立的 scale 屬性，不跟 JS 寫的 transform 打架。
    腳底當原點：玩家、隊友 left/top 是對齊腳底；怪的格子是 translate(-50%,-50%) 對齊中心，原點放左上才會縮在原位。 */
 :root { --bf-zoom: 1; }
-.player-sprite.bf-on, .ally-sprite { scale: var(--bf-zoom); transform-origin: 50% 100%; }
+.player-sprite.bf-on, .ally-sprite, .bf-passer, .bf-passer-mob { scale: var(--bf-zoom); transform-origin: 50% 100%; }   /* 路人跟著縮放（使用者 2026-12-12） */
 .monster-slot, .bf-npc { scale: var(--bf-zoom); transform-origin: 0 0; }
 .bf-pet, .bf-falcon, .skill-hit-fx { scale: var(--bf-zoom); }
 .monster-slot .monster-name { font-size: calc(11px / var(--bf-zoom)); }   /* 名字維持看得清楚的大小 */

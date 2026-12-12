@@ -584,7 +584,7 @@ function enterGame() {
   renderMapBackground();
   updatePlayerSprite();
   initVolumeSliders();
-  applyLogSize();
+  fitBattleSceneHeight();
   /* 進遊戲的音效（#146）。放在 initVolumeSliders 之後，音量設定已經就緒。
      新角色與讀檔走的都是這一支，所以只掛這裡就夠。 */
   playEventSfx('login');
@@ -4285,21 +4285,24 @@ function syncLogPauseBar(lane) {
   const bar = document.getElementById('log-paused-' + lane);
   if (bar) bar.classList.toggle('hidden', _logStuck[lane] !== false);
 }
-/* 手機的訊息區平常 3 行，▴ 放大（使用者 2026-12-12：讓戰鬥畫面大一點）。記在這台裝置 */
-const LOG_BIG_KEY = 'ro_log_big';
-function applyLogSize() {
-  let big = false;
-  try { big = localStorage.getItem(LOG_BIG_KEY) === '1'; } catch (e) { big = false; }
-  const log = document.querySelector('.combat-log');
-  if (log) log.classList.toggle('log-big', big);
-  const b = document.getElementById('log-size-btn');
-  if (b) b.textContent = big ? '▾' : '▴';
+/* 手機戰鬥畫面高度對齊右邊的狀態圖示（使用者 2026-12-12）：約半個螢幕，再往下縮到剛好排滿整數個圖示，
+   不留一截放不下下一個的空白。圖示從小地圖下方（112px）排起，每格 36 + 間距 3，底下留 4 */
+function fitBattleSceneHeight() {
+  const sc = document.getElementById('battle-scene');
+  if (!sc) return;
+  const mobile = window.matchMedia('(max-width: 860px)').matches;
+  if (!mobile || document.body.classList.contains('manual-play') || document.body.classList.contains('watch-play')) {
+    if (sc.style.height) sc.style.height = '';
+    return;
+  }
+  const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
+  const base = Math.max(280, Math.min(560, vh * 0.5));
+  const TOP = 112, BOTTOM = 4, CELL = 39;
+  const rows = Math.max(1, Math.floor((base - TOP - BOTTOM + 3) / CELL));
+  const h = Math.max(280, TOP + rows * CELL - 3 + BOTTOM);
+  if (sc.style.height !== h + 'px') sc.style.height = h + 'px';
 }
-function toggleLogSize() {
-  let big = false;
-  try { big = localStorage.getItem(LOG_BIG_KEY) === '1'; localStorage.setItem(LOG_BIG_KEY, big ? '0' : '1'); } catch (e) { /* 存不了就不切 */ }
-  applyLogSize();
-}
+window.addEventListener('resize', fitBattleSceneHeight);
 function switchLogTab(lane) {
   if (lane !== 'world' && !LOG_PANES[lane]) return;
   document.querySelectorAll('.log-tab').forEach(b => b.classList.toggle('active', b.dataset.lane === lane));
@@ -12231,6 +12234,7 @@ function syncManualHud() {
   document.body.classList.toggle('manual-play', on || watch);
   document.body.classList.toggle('watch-play', watch);
   document.body.classList.toggle('manual-log-off', (on || watch) && !!state.manualLogOff);
+  fitBattleSceneHeight();   // 手操、觀戰的戰鬥畫面高度自己算，一般畫面對齊狀態圖示
   if (!on && !watch) document.body.classList.remove('manual-drawer');
   const wt = document.getElementById('bf-watch-toggle');
   if (wt) {
