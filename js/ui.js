@@ -937,7 +937,6 @@ function showInfoModal(title, lines, act) {
   el.classList.remove('hidden');
 }
 function closeInfoModal() { const el = document.getElementById('info-modal'); if (el) el.classList.add('hidden'); }
-function closeNoticeModal() { const el = document.getElementById('notice-stack'); if (el) el.innerHTML = ''; }
 /* 面板分兩層：`renderAllyPanel()` 整個重畫（開啟時、按下動作時），
    `updateAllyPanelLive()` 每秒只改會變的幾個數字。
 
@@ -1651,10 +1650,6 @@ function paintHudBar(barId, textId, pctId, val, max) {
   }
   if (text) text.textContent = `${v} / ${Math.floor(m)}`;
   if (pctEl) pctEl.textContent = `${Math.round(p)}%`;
-}
-function setBar(barId, textId, val, max, label) {
-  document.getElementById(barId).style.width = pct(val, max) + '%';
-  document.getElementById(textId).textContent = `${label} ${Math.max(0, Math.floor(val))}/${Math.floor(max)}`;
 }
 
 // 根據職業+性別更新玩家圖片與攻擊動畫
@@ -4068,16 +4063,6 @@ function syncPlayerBattleAnim(moving) {
     img.style.cssText = '';
   }
   if (typeof updatePlayerSprite === 'function') updatePlayerSprite();
-}
-function playPlayerSheet(img, act) {
-  const d = bfPl && bfPl.d;
-  if (!d) return;
-  if (!d.actions[act]) act = d.actions.idle ? 'idle' : act;
-  if (!d.actions[act] || img._plAct === act) return;
-  img._plOnce = 0;
-  img._plAct = act;
-  img._plT0 = gameNow();
-  img._plFrame = -1;
 }
 /* T1：給引擎的揮擊長度＝動畫播完的時間點，算法跟 playPlayerSheetAttack 相同 */
 function attackSwingMs(interval) {
@@ -6518,35 +6503,6 @@ function toggleAutoSupportSkill(skillId, enabled) {
 
 // 遇怪模式切換
 // BOSS 模式的勾選：擋下時要把畫面上的勾勾撥回去，否則畫面與 state 會不一致
-/* MVP 與迷你王各一個勾選框（#147）。
-
-   以前是一個「BOSS 模式」同時管兩種，玩家想單刷 MVP 只能連迷你王一起吃。
-   拆開之後兩邊各自 20%、各自檢查「同類還活著沒」。
-
-   **只有 MVP 需要近戰模式**：牠出場會召喚小弟把場子填滿，遠攻模式
-   `maxMonsters` 是 1，一隻小弟都放不下。迷你王不帶小弟，所以不擋。
-   被擋住時一定要把理由寫在旁邊——不然又是「勾了沒反應」（#61 同一類問題）。 */
-function bossModeRow(kind, list) {
-  if (!list.length) return '';
-  const melee = (state.encounterMode || 'melee') === 'melee';
-  const isMvp = kind === 'mvp';
-  const blocked = isMvp && !melee;
-  const on = isMvp ? state.mvpMode : state.miniMode;
-  const label = isMvp
-    ? `🎯 MVP 模式（20% 機率降臨，並帶著手下一起出現）`
-    : `👺 迷你王模式（20% 機率出現，不帶手下）`;
-  const names = list.map(id => MONSTERS[id])
-    .map(m => `${m.icon}${m.name}`).join('、');
-  return `
-    <label style="display:flex;align-items:center;gap:8px;margin:10px 0 2px;font-size:14px;${
-      blocked ? 'cursor:not-allowed;opacity:.55;' : 'cursor:pointer;'}">
-      <input type="checkbox" ${on ? 'checked' : ''} ${blocked ? 'disabled' : ''}
-        onchange="${isMvp ? 'doToggleMvpMode' : 'doToggleMiniMode'}(this.checked)" style="width:18px;height:18px;">
-      <span>${label}　<span style="opacity:.7">${list.length} 種</span></span>
-    </label>
-    ${blocked ? '<div style="font-size:11px;color:var(--ink-dim);margin:0 0 6px;">遠攻模式場上只有 1 隻，放不下 MVP 的手下——要開請先切回近戰模式。</div>' : ''}
-    <div style="font-size:11px;color:var(--ink-dim);margin:0 0 8px;">${names}</div>`;
-}
 function bossModeBox(map) {
   const mvp = bossListOf(map.id, 'mvp');
   const mini = bossListOf(map.id, 'mini');
@@ -6620,36 +6576,7 @@ function refreshBossChallengeBox() {
   if (left) left.textContent = fmtMs(Math.max(0, c.limitMs - (gameNow() - c.startAt)));
   if (hp) hp.textContent = (boss ? Math.max(0, boss.hp / boss.maxHp * 100) : 0).toFixed(1) + '%';
 }
-function doToggleMiniMode(checked) {
-  toggleMiniMode(checked);
-  if (typeof renderMapTab === 'function') renderMapTab();
-}
-function doToggleMvpMode(checked) {
-  toggleMvpMode(checked);
-  if (typeof renderMapTab === 'function') renderMapTab();
-}
 
-function setEncounterMode(mode) {
-  state.encounterMode = mode;
-  state.lastSpawnTime = 0; // 重置生怪計時
-  if (mode === 'off') {
-    state.monsters = [];
-    state.monster = null;
-  }
-  /* 切離近戰就把 MVP 模式關掉：遠攻場上只有 1 隻，不遇怪則完全沒有位置，
-     MVP 的手下一隻都放不下。迷你王不帶小弟，遠攻放得下，但沒有怪可出時也沒意義。 */
-  if (mode !== 'melee' && state.mvpMode) {
-    state.mvpMode = false;
-    logMsg(mode === 'off'
-      ? '🎯 停止遇怪，MVP 模式已自動關閉。'
-      : '🎯 切換到遠攻模式，MVP 模式已自動關閉。');
-  }
-  recomputeDerived(false);  // maxMonsters 由遇怪模式推導，改完要重算
-  saveGame();
-  renderAutoBattleTab();
-  if (typeof renderMonster === 'function') renderMonster();
-  if (typeof renderMapTab === 'function') renderMapTab();
-}
 /* ---------------- 技能分頁（可縮放、按職業分組） ---------------- */
 let expandedJobs = {}; // { jobId: true/false }
 
@@ -7954,21 +7881,6 @@ function shopIconFallback(img) {
   s.textContent = img.getAttribute('data-fb') || '📦';
   img.replaceWith(s);
 }
-/* 敘述尾巴的「系列／重量／裝備」跟前面的句子拆開，跟裝備說明同一種排法。 */
-function itemDescParts(desc) {
-  const s = String(desc || '').trim();
-  if (!s) return { flavor: '', meta: '' };
-  const idx = s.indexOf('系列:');
-  if (idx >= 0) return { flavor: s.slice(0, idx).trim(), meta: s.slice(idx).trim() };
-  const u = s.indexOf('_');
-  if (u >= 0) {
-    const tail = s.slice(u + 1).trim();
-    if (/^(重量|系列|裝備|攻擊|防禦|武器等級)/.test(tail)) {
-      return { flavor: s.slice(0, u).trim(), meta: tail };
-    }
-  }
-  return { flavor: s, meta: '' };
-}
 /* 浮層敘述：一句一行，本服註記拆到下方。註記裡的 ** 是粗體，不印星號。 */
 /* original：上面已經有從資料產生的效果（5d），原文只當參考——加標題、不附「本服實作」舊註記 */
 function tooltipDescHtml(desc, original) {
@@ -8105,10 +8017,6 @@ function showBagTooltip(event, itemId, instanceId) {
     ? event.currentTarget
     : (event.target && event.target.closest ? event.target.closest('.inv-row, .wh-row, .market-row, .town-npc-card, .shop-row') : null);
   placeEquipTooltip(tt, row || event.currentTarget);
-}
-function hideBagTooltip() {
-  if (bagTipPinned) return;
-  hideEquipTooltip();
 }
 function dismissBagTip(ev) {
   const t = ev && ev.target;
@@ -8340,10 +8248,6 @@ const EQUIPWIN_POS = {
   accessory2:  { x: 93.6, y: 92.3, name: '飾品2' },
   ammo:        { x: 50.4, y: 88.5, name: '箭矢' },   // 中間那顆大橢圓（原本是角色影子）
 };
-/* 裝備欄摺疊：釘住的區塊（裝備欄 286px + 切換鈕 46px）在 1280×720 會吃掉分頁高度的 65%，
-   下面的清單只剩兩列。摺起來就只剩標題列，換裝備時再展開。預設展開，狀態寫進存檔。 */
-function getEquipPanelCollapsed() { return !!(state && state.equipPanelCollapsed); }
-function toggleEquipPanel() { state.equipPanelCollapsed = !state.equipPanelCollapsed; saveGame(); renderEquipTab(); }
 
 function buildEquipPanelHtml() {
   return buildEquipWinHtml();
@@ -9078,16 +8982,6 @@ function hideEquipTooltip() {
   if (tt) tt.classList.remove('show', 'interactive');
 }
 
-function onEquipSlotClick(slotKey) {
-  const sel = document.querySelector('.equipwin-slot[onclick*="\'' + slotKey + '\'"]');
-  openEquipSlotPanel({
-    target: sel,
-    currentTarget: sel,
-    preventDefault() {},
-    stopPropagation() {},
-  }, slotKey);
-}
-
 /* ---------------- 角色分頁 ---------------- */
 /* 素質加成的來源明細（給 title 用，滑過去就看得到是哪件裝備／哪張卡給的）。
    走訪所有裝備欄與已插的卡片，把有貢獻這項素質的列出來。 */
@@ -9105,33 +8999,6 @@ function statGearSources(stat) {
     if (c && c.bonus && c.bonus[stat]) out.push({ name: c.name, v: c.bonus[stat] });
   });
   return out;
-}
-// title 屬性不能直接放引號/HTML，統一轉成純文字多行
-function statGearSourceTitle(stat) {
-  const src = statGearSources(stat);
-  if (!src.length) return '裝備／卡片加成';
-  const total = src.reduce((a, b) => a + b.v, 0);
-  return ['裝備／卡片加成　合計 ' + (total > 0 ? '+' : '') + total]
-    .concat(src.map(s => `・${s.name}　${s.v > 0 ? '+' : ''}${s.v}`))
-    .join('\n').replace(/"/g, '＂');
-}
-function statJobSourceTitle(stat, bonus) {
-  // 職業加成是跨職業累計繼承的，把整條職業鏈列出來比較好懂
-  const chain = (typeof getAllLearnedJobs === 'function' ? getAllLearnedJobs() : [state.jobId])
-    .map(j => (JOB_TREE[j] && JOB_TREE[j].name) || j);
-  return `職業加成　+${bonus}\n來自：${chain.join(' → ')}`.replace(/"/g, '＂');
-}
-// 技能／buff 的素質加成來源（鶚梟之眼、物品鑑定、天使之賜福…）
-function statListTitle(head, list) {
-  if (!list || !list.length) return head;
-  return [head].concat(list.map(x => `・${x.name}　${x.v > 0 ? '+' : ''}${x.v}`))
-    .join('\n').replace(/"/g, '＂');
-}
-function statPctTitle(pctSrc, added) {
-  const head = `百分比加成　實際 +${added}`;
-  if (!pctSrc || !pctSrc.length) return head;
-  return [head].concat(pctSrc.map(x => `・${x.name}　+${Math.round(x.v * 100)}%`))
-    .join('\n').replace(/"/g, '＂');
 }
 
 let charSheetOpen = true;
@@ -10475,13 +10342,12 @@ function resumeFromHidden() {
     try { off = computeOfflineProgress(IDLE_SETTLE_MIN_MS); }
     catch (e) { console.error('切回分頁結算失敗', e); }
     /* 沒結算（離開不到 5 秒）時**也要把時間錨點推回現在**。
-       結算那條路的尾端本來就會重設這三格，但 return null 那條不會——
+       結算那條路的尾端本來就會重設這些時間錨點，但 return null 那條不會——
        不重設的話 gameTick 會看到「距離上次攻擊 4.9 秒」，一口氣把那些刀補完，
        正是要修掉的爆衝畫面。 */
     if (!off) {
       state.lastAttackTime = gameNow();
       state.attackAccumulator = 0;
-      state.lastMonsterAttackTime = gameNow();
       (state.monsters || []).forEach(m => { m.lastAttackTime = gameNow(); });
       state._lastSlowTick = gameNow();
     }
@@ -10498,12 +10364,6 @@ window.addEventListener('focus', () => {
   if (typeof resyncPartyAllies === 'function') resyncPartyAllies();
   if (allyPanelOpen) renderAllyPanel();
 });
-
-/* ---------------- 手動存檔 ---------------- */
-function manualSave() {
-  saveGame();
-  showToast('💾 已儲存進度');
-}
 
 let toastTimer = null;
 /* 遊戲內彈窗，取代 alert／confirm／prompt（使用者 2026-12-08：原生對話框會卡住整個畫面和戰鬥迴圈）。
@@ -10616,11 +10476,6 @@ function currentRefineMat(slotKey, ctx) {
   const hit = ctx.mats.find(m => m.key === picked && m.qty > 0);
   if (hit) return hit;
   return ctx.mats.find(m => m.qty > 0) || null;
-}
-
-function setRefineMat(slotKey, key) {
-  _refineMatChoice[slotKey] = key;
-  showRefinePanel(slotKey);
 }
 
 /* T28 RO 式精煉視窗（素材 images/ui/refine，由 scripts/gen_refine_ui.py 產生）。
@@ -10939,27 +10794,6 @@ function doRefineBulk(slotKey) {
     setTimeout(step, 1000);   // 每 1 秒一次
   };
   step();
-}
-
-function doRefineSlot(slotKey) {
-  const ctx = refineContext(slotKey);
-  if (!ctx) return;
-  // 從別處（舊入口）直接呼叫時，先把面板打開再說
-  if (ctx.maxed) { showToast(`${ctx.item.name} 已達最大精煉 +${REFINEMENT_MAX}！`); showRefinePanel(slotKey); return; }
-  const sel = currentRefineMat(slotKey, ctx);
-  if (!sel || state.gold < ctx.cost) { showRefinePanel(slotKey); return; }
-
-  const before = ctx.level;
-  const success = refineItem(slotKey, sel.key);
-  const after = getRefinementLevel(slotKey);
-  const name = ctx.item.name;
-  _refineLog.unshift(success
-    ? `🔨 成功　${name} +${before} → +${after}（${sel.mat.name}）`
-    : `💥 失敗　${name} +${before} → +${after}（${sel.mat.name}）`);
-  _refineLog = _refineLog.slice(0, 8);
-
-  showRefinePanel(slotKey);   // 停在面板上，才能連續按
-  renderTopBar();
 }
 
 /* ---------------- 露天商店 UI ---------------- */

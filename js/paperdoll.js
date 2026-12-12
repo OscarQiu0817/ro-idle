@@ -139,11 +139,6 @@ function equipRefItem(who, slot) {
   if (ref && who.instances && who.instances[ref]) return who.instances[ref].item;
   return ref || null;
 }
-function paperdollWeaponId(job, gender, itemId) {
-  let cat = 'bare';
-  try { cat = (typeof aspdCategoryOf === 'function' && aspdCategoryOf(itemId)) || 'bare'; } catch (e) { cat = 'bare'; }
-  return paperdollWeaponPartFor(job, gender, cat);
-}
 /* 由外觀參數組圖層清單（身體一定在第一層）。
    look = { job, gender, hairStyle, hairColor, hatViews: [view…], weaponCat }
    job 是圖層用的職業名（已套 SPRITE_ALIAS）；身體圖層不存在時回 null。 */

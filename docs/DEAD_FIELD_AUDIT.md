@@ -1,7 +1,22 @@
 # 寫了沒人讀／讀了沒人寫／沒人呼叫 盤查（第二輪）
 
 2026-12-12。起因：`state._totalInt` 只讀不寫，治癒術與詠唱只算基礎 INT（c4f810748 已修）。
-只出報告，未改遊戲程式。
+
+## 處理結果（同日）
+
+- 確定有問題 3 筆：全部修好，聚焦測試 `tools/test_dead_field_fixes.js`。
+  - 魔法懲罰：`monsterCastSkillInner` 在黃金蟲卡判定後呼叫 `tryMagicRod()`（照技能說明，任何攻擊技能都算）。
+  - 攻速藥水：刪 `data.js` 那份同名函式；`ASPD_POTIONS` 的等級、`excludeJobs` 併進 `getAspdPotionBlockReason`；菠色克的職業清單改看道具 `reqJob`（已含三轉）。
+  - 角色替身：`def`／`mdef` 改讀 `defHard`／`mdefHard`。
+- 可能有問題：
+  - 屬性石製造的定時掉落整段刪除（`bs_enchantedstone` 早已改成鍛造頁解鎖）。
+  - 隊友 `_pendingExp`／`_pendingJobExp`、`_buffStatPct`、`_passiveDexBonus`、`hasAspdFlatPassive`、`lastMonsterAttackTime`：刪除。
+  - `partySupportCasters`／`casterName`：刪除（隊友輔助走 `withAlly`，`test_party` 全過）。
+- 遺留函式：清單內全部刪除。連帶沒人用的 `doToggleMiniMode`／`doToggleMvpMode`、`toggleMiniMode`／`toggleMvpMode`、`miniModeBlockReason`／`mvpModeBlockReason` 也刪；`state.mvpMode`／`miniMode` 已無人讀，預設值與存檔遷移一併拿掉。
+- 保留：測試與模擬工具用的 8 支（見文末）。
+- 驗證：冒煙 32 項、聚焦測試 14 支全過；瀏覽器開角色、裝備、背包、素質說明、精煉、地圖、自動戰鬥頁無錯誤。
+
+以下為盤查當時的原始紀錄。
 
 ## 摘要
 

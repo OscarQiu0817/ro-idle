@@ -186,11 +186,6 @@ function depositToWarehouse(itemId, qty) {
   logMsg(`📦 將 ${getItemDisplayName(itemId)} x${qty} 存入倉庫。`);
   return true;
 }
-function depositToWarehouseAll(itemId) {
-  const row = state.inventory.find(r => r.item === itemId && !r.instanceId);
-  if (!row || row.qty < 1) return false;
-  return depositToWarehouse(itemId, row.qty);
-}
 function withdrawFromWarehouse(itemId, qty) {
   const wh = loadWarehouse();
   const whRow = wh.items.find(r => r.item === itemId && !r.instanceId);
@@ -202,12 +197,6 @@ function withdrawFromWarehouse(itemId, qty) {
   saveGame();
   logMsg(`📦 從倉庫領出 ${getItemDisplayName(itemId)} x${qty}。`);
   return true;
-}
-function withdrawFromWarehouseAll(itemId) {
-  const wh = loadWarehouse();
-  const whRow = wh.items.find(r => r.item === itemId && !r.instanceId);
-  if (!whRow || whRow.qty < 1) return false;
-  return withdrawFromWarehouse(itemId, whRow.qty);
 }
 /* 個體裝備進出倉庫：精煉度與卡片直接寫在倉庫那一行資料裡。
    倉庫是全帳號共用的，不能引用任何角色自己的 state.instances，
@@ -401,8 +390,6 @@ function createCharacter(name, statAlloc, gender, look) {
        近戰一次五隻對剛進遊戲的人來說畫面太滿。
        舊存檔沒有這個欄位時照樣退回 'melee'（見 loadGame），不改變既有角色的行為。 */
     encounterMode: 'melee', // 遇怪模式已移除（v2）：固定近戰（場上最多 5 隻、有補怪間隔）
-    mvpMode: false,         // MVP 模式開關（#147 之後只管正牌 MVP）
-    miniMode: false,        // 迷你王模式開關（#147）：跟 MVP 各自獨立勾選
     lastSpawnTime: 0,     // 上次生怪時間
     hp: 1, sp: 1, maxHp: 1, maxSp: 1,
     cooldowns: {},         // {skillId: msRemaining}
@@ -558,11 +545,6 @@ function hasSpearEquipped() {
   return !!(w && w.weaponType === 'spear');
 }
 
-function equippedWeaponType() {
-  const wId = getEquipBaseItemId('weapon');
-  const w = wId ? ITEMS[wId] : null;
-  return w ? w.weaponType : null;
-}
 // 體型傷害修正：只影響物理傷害，怪物沒有size資料（尚未套用新資料）時視為無修正
 function getSizeMultiplier(monDef) {
   if (!monDef || !monDef.size) return 1;
@@ -1083,7 +1065,6 @@ function recomputeDerivedInner(fullHeal) {
   const passiveDexBonus = skillFlat.dex + buffFlat.dex;
   const buffAgiBonus = buffFlat.agi;
   const buffLukBonus = buffFlat.luk;
-  state._passiveDexBonus = passiveDexBonus;
 
   // 心神凝聚buff：DEX/AGI 百分比加成（影響下面所有衍生自DEX/AGI的數值，含攻速）
   let buffStatPct = 0;
@@ -1093,7 +1074,6 @@ function recomputeDerivedInner(fullHeal) {
     buffStatPct += b.mult;
     pctSrc.push({ name: buffSourceLabel(b), v: b.mult });
   });
-  state._buffStatPct = buffStatPct;
   // 全素質 %（烈火戰車 +20%）
   const allPct = buffMult('allstatpct').flatBonus / 100;
   buffStatPct += allPct;
@@ -1233,8 +1213,6 @@ function recomputeDerivedInner(fullHeal) {
   state.cartItemIntervalSec = 15;
   state.cartItemPool = ['carrot'];
   state.cartDmgBonusMult = 0;
-  state.hasElementalStoneProc = false;
-  state.elementalStoneChance = 0;
   state.craftBonusPct = 0;
   state.unlockedCraftCategories = [];
   state.unlockedMaterialCrafts = [];
@@ -1266,7 +1244,6 @@ function recomputeDerivedInner(fullHeal) {
      修法一樣——加總前先歸零。 */
   state.hpRegenMult = 1;
   state.spRegenMult = 1;
-  state.hasAspdFlatPassive = false;
   state.hasAngelusProc = false;
   state.angelusCooldownSec = 10;
   state.hasAutoRevive2 = false;
@@ -2286,7 +2263,6 @@ function recomputeDerivedInner(fullHeal) {
           break;
         }
         case 'aspdFlat': {
-          state.hasAspdFlatPassive = true;
           state.passiveAspdFlat += val;
           break;
         }
@@ -6035,19 +6011,6 @@ function gameTick() {
     trySpearBoomerangProc();
     // 衝鋒攻擊：敵人數≥2時定時隨機攻擊
     tryChargeRandomProc();
-    // 屬性石製造被動：定時機率隨機獲得一顆屬性石
-    if (state.hasElementalStoneProc) {
-      const readyAt = state.elementalStoneReadyAt || 0;
-      if (gameNow() >= readyAt) {
-        state.elementalStoneReadyAt = gameNow() + (state.elementalStoneCooldownSec || 60) * 1000;
-        if (rng() * 100 < state.elementalStoneChance) {
-          const stones = ['gemstone_wind', 'gemstone_water', 'gemstone_fire', 'gemstone_earth'];
-          const stoneId = stones[Math.floor(rng() * stones.length)];
-          addItem(stoneId, 1);
-          logMsg(`💎 屬性石製造發動！獲得了 ${ITEMS[stoneId].name}！`);
-        }
-      }
-    }
     tickFieldEffects();   // 場域持續效果（光耀之堂、十字驅魔攻擊、聖音…）
   }
 
@@ -6437,19 +6400,6 @@ function setAutoPotionFallback(tier) { state.autoPotion.fallback = tier; saveGam
 function setAutoPotionEnabled(v) { state.autoPotion.enabled = !!v; saveGame(); }
 function setAutoPotionThreshold(v) { state.autoPotion.hpThreshold = Math.max(10, Math.min(90, parseInt(v) || 50)); saveGame(); }
 
-// 技能補血：HP%觸發門檻 / SP%下限保護（依技能各自設定）
-function setAutoHealHpThreshold(skillId, v) {
-  if (!state.autoHealConfig) state.autoHealConfig = {};
-  if (!state.autoHealConfig[skillId]) state.autoHealConfig[skillId] = { hpThreshold: 70, spThreshold: 0 };
-  state.autoHealConfig[skillId].hpThreshold = Math.max(1, Math.min(99, parseInt(v) || 70));
-  saveGame();
-}
-function setAutoHealSpThreshold(skillId, v) {
-  if (!state.autoHealConfig) state.autoHealConfig = {};
-  if (!state.autoHealConfig[skillId]) state.autoHealConfig[skillId] = { hpThreshold: 70, spThreshold: 0 };
-  state.autoHealConfig[skillId].spThreshold = Math.max(0, Math.min(100, parseInt(v) || 0));
-  saveGame();
-}
 function setAutoBuyPotion(v) { state.autoBuyPotion = !!v; saveGame(); }
 
 // 能量外套：勾選開關與SP%下限
@@ -8292,6 +8242,11 @@ function monsterCastSkillInner(mon, monDef, sk) {
     if (typeof showPlayerFloat === 'function') showPlayerFloat('免疫', 'miss');
     return;
   }
+  // 魔法懲罰（#71）：受怪物攻擊技能時機率完全免傷並回 SP
+  if (tryMagicRod()) {
+    if (typeof showPlayerFloat === 'function') showPlayerFloat('免傷', 'miss');
+    return;
+  }
 
   // 命中判定：魔法無視閃避，物理照常擲
   if (!sk.magic) {
@@ -9686,8 +9641,6 @@ function buildAllySnapshot(raw, slot) {
   ally._reviveAt = 0;
   ally._atkAccum = 0;
   ally._lastAttackAt = 0;
-  ally._pendingExp = 0;
-  ally._pendingJobExp = 0;
   // 用玩家的 state 之外的一份 context 跑重算：換身進去算完再換回來
   const saved = state;
   state = ally;
@@ -10414,24 +10367,6 @@ function tickAllyCooldowns() {
   });
 }
 
-/* ---------------- 隊伍支援技的施術者（#105）----------------
-
-   復活術與治療術本來只認**玩家自己身上**的那一份：兩支都跑在玩家的 state 上、
-   讀 `state.hasAutoRevive1`（T9 起復活術改成主動技，見 downedAllyToRevive）。
-   結果是「雇一個祭司當隊友，他的復活術與治療術完全不會作用」——
-   使用者 2026-08-16 指定要讓隊友那份也算數。
-
-   施術者名單 = 玩家 + 還站著的隊友。**倒地的隊友不能施術**（他自己都躺著了），
-   所以復活術不會出現「倒地的祭司自己把自己扶起來」。
-   冷卻與 SP 記在**各自身上**：兩個祭司就是兩份，這跟官方一樣是兩個人各放各的。 */
-function partySupportCasters() {
-  const out = [state];
-  allyList().forEach(a => { if (a && !a._downed && allyOnThisMap(a)) out.push(a); });
-  return out;
-}
-// 施術者的稱呼（玩家沒有 _allyName）
-function casterName(c) { return c === state ? '你' : (c._allyName || '隊友'); }
-
 /* 復活術（T9）的對象：還倒在這張地圖上的隊友（不含施術者自己） */
 function downedAllyToRevive() {
   const owner = allyOwnerState();
@@ -11090,9 +11025,6 @@ function repairQuestSkills() {
   });
   return fixed;
 }
-
-// Keep old function name as alias for compatibility
-function learnSkill(skillId) { return levelUpSkill(skillId); }
 
 /* 沒有 rAthena 冷卻資料的技能（自動念咒等）退回 skills.js 的冷卻秒數。
    舊的 skillCdFlat（卡片冷卻 ±秒）魔改已廢除（D2），裝備改用 js/item_effects.js 的官方語意。
@@ -15056,6 +14988,13 @@ function getAspdPotionBlockReason(itemId) {
       return `${currentJob().name}無法使用此藥水`;
     }
   }
+  /* 道具資料沒寫的限制補在 ASPD_POTIONS（js/data.js）：覺醒藥水 Lv40、服事／祭司不可。
+     以前 data.js 另有一支同名 aspdPotionBlockReason 讀這張表，被這裡的同名函式蓋掉，限制等於沒有。 */
+  const rule = typeof ASPD_POTIONS !== 'undefined' && ASPD_POTIONS[itemId];
+  if (rule) {
+    if (rule.minLevel && state.baseLevel < rule.minLevel) return `需要等級 ${rule.minLevel}`;
+    if (rule.excludeJobs && rule.excludeJobs.includes(state.jobId)) return `${currentJob().name}無法使用此藥水`;
+  }
   return null;
 }
 function aspdPotionBlockReason(itemId){ return getAspdPotionBlockReason(itemId); }
@@ -15258,10 +15197,6 @@ function unequipItem(slotKey) {
 /* ---------------- 原石合成 ----------------
    神之金屬原石 ×5 → 神之金屬、鋁原石 ×5 → 鋁。免費，隨時可做。
 ------------------------------------------------- */
-function canSynthesizeOre(key) {
-  const r = ORE_SYNTHESIS[key];
-  return !!r && getItemQty(r.from) >= r.need;
-}
 function synthesizeOre(key) {
   const r = ORE_SYNTHESIS[key];
   if (!r) return false;
@@ -15446,11 +15381,6 @@ function cardSlotLabel(card) {
 function getEquippedCards(slot) {
   const inst = getEquipInstance(slot);
   return (inst && inst.cards) ? inst.cards : [];
-}
-// 舊介面：回傳第一張，仍有呼叫端在用
-function getEquippedCard(slot) {
-  const list = getEquippedCards(slot);
-  return list.length ? list[0] : null;
 }
 // 全身已插的卡片，攤平成一維
 function allEquippedCards() {
@@ -16104,11 +16034,6 @@ function tryCardSplashProc(dmg, mainTarget) {
   if (!state.monsters || state.monsters.length < 2) return;
   const n = applySplashDamage(dmg, mainTarget);
   if (n > 0) logMsg(`💥 攻擊範圍擴散！額外打中 ${n} 隻敵人，各 ${dmg} 點傷害。`);
-}
-
-function getDevotionTargetPct() {
-  const b = state.buffs.find(x => x.type === 'devotion' && (x.msRemaining || 0) > 0);
-  return b ? b.targetPlayerPct : 0;
 }
 
 
@@ -16793,45 +16718,6 @@ function takeFerry(to) {
   return changeMap(to, { party: true });
 }
 
-/* ---------------- MVP／迷你王 模式切換 ----------------
-
-   **MVP 只能在近戰模式開啟**（使用者 2026-08-09 指定）。理由是召喚小弟：
-   MVP 一出場就把場上空位填滿，而遠攻模式的 `maxMonsters` 是 1，
-   一隻小弟都放不下——開了等於只有 MVP 沒有隨從，跟設計意圖不符。
-
-   **迷你王沒有這個限制**（#147）：牠不帶小弟，遠攻模式一隻也放得下。 */
-function mvpModeBlockReason() {
-  if ((state.encounterMode || 'melee') !== 'melee') return 'MVP 模式只能在近戰模式開啟（遠攻模式場上只有 1 隻，放不下 MVP 的手下）。';
-  const map = currentMap();
-  if (!map || !bossListOf(map.id, 'mvp').length) return '這張地圖沒有 MVP。';
-  return null;
-}
-function miniModeBlockReason() {
-  const map = currentMap();
-  if (!map || !bossListOf(map.id, 'mini').length) return '這張地圖沒有迷你王。';
-  return null;
-}
-function toggleMiniMode(enabled) {
-  if (enabled) {
-    const blocked = miniModeBlockReason();
-    if (blocked) { logMsg('⚠️ ' + blocked); state.miniMode = false; saveGame(); return false; }
-  }
-  state.miniMode = enabled;
-  logMsg(enabled ? '👺 迷你王模式已開啟，迷你王可能隨時出現！' : '迷你王模式已關閉。');
-  saveGame();
-  return true;
-}
-function toggleMvpMode(enabled) {
-  if (enabled) {
-    const blocked = mvpModeBlockReason();
-    if (blocked) { logMsg('⚠️ ' + blocked); state.mvpMode = false; saveGame(); return false; }
-  }
-  state.mvpMode = enabled;
-  logMsg(enabled ? '🎯 MVP 模式已開啟，MVP 可能隨時降臨（並會帶著手下一起出現）！' : 'MVP 模式已關閉。');
-  saveGame();
-  return true;
-}
-
 /* ---------------- 存讀檔 ---------------- */
 let lastSaveTs = 0;
 function saveGameThrottled() {
@@ -16915,10 +16801,6 @@ function loadGame() {
     if (typeof state.autoReviveAlly !== 'boolean') state.autoReviveAlly = true;
     if (!state.allyPotion) state.allyPotion = { enabled: true, primary: '', fallback: ALLY_POTION_FALLBACK, hpThreshold: 50 };
     if (typeof state.autoBuyAllyPotion !== 'boolean') state.autoBuyAllyPotion = true;
-    /* 迷你王模式（#147）：以前 mvpMode 一個開關同時管 MVP 與迷你王，
-       所以本來開著 BOSS 模式的人，遷移後兩個都要開——不然他們會突然
-       「迷你王再也不出現了」，而畫面上看不出是為什麼。 */
-    if (typeof state.miniMode !== 'boolean') state.miniMode = !!state.mvpMode;
     delete state.farmMode;   // 打寶模式已移除
     // 隊友藍水（#105）：舊存檔補上預設，不然隊友放完技能就再也沒 SP
     if (!state.allySpPotion) state.allySpPotion = { enabled: true, primary: '', fallback: ALLY_SP_POTION_FALLBACK, spThreshold: 30 };
@@ -17373,9 +17255,6 @@ function computeOfflineProgress(minMs, opts) {
     ammo: a.equip && a.equip.ammo,
     hp: a.hp,
     downed: a._downed,
-    // 抽樣期間打死的怪也會記傭兵經驗，那是 3 秒的量；外推那份等一下才發
-    pendingExp: a._pendingExp,
-    pendingJobExp: a._pendingJobExp,
   }));
   const allyAccum = sampleAllies.map(() => 0);
 
@@ -17459,8 +17338,6 @@ function computeOfflineProgress(minMs, opts) {
     s.a._lastAttackAt = s.lastAttackAt;
     s.a.hp = s.hp;
     s.a._downed = s.downed;
-    s.a._pendingExp = s.pendingExp;
-    s.a._pendingJobExp = s.pendingJobExp;
     if (s.a.equip) s.a.equip.ammo = s.ammo;
   });
   // 也可用傷害外推，避免隨機擊殺數為 0 時的 0/0
@@ -17780,7 +17657,6 @@ function computeOfflineProgress(minMs, opts) {
      （`now - mon.lastAttackTime` 是整段離線時間），慢心跳同理。 */
   state.lastAttackTime = gameNow();
   state.attackAccumulator = 0;
-  state.lastMonsterAttackTime = gameNow();
   state._lastSlowTick = gameNow();
   state.lastSpawnTime = gameNow();
   (state.monsters || []).forEach(m => { m.lastAttackTime = gameNow(); });
@@ -17917,15 +17793,6 @@ function importSaveToSlot(slot, obj) {
   }
   saveGame();   // 把遷移後的正常化版本寫回去
   return { ok: true, slot: slot };
-}
-function deleteSave() {
-  localStorage.removeItem(getSlotKey(currentSlot));
-}
-function hasAnySave() {
-  for (let i = 0; i < MAX_SLOTS; i++) {
-    if (localStorage.getItem(getSlotKey(i))) return true;
-  }
-  return false;
 }
 
 /* ---------------- 訊息紀錄 ---------------- */

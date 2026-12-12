@@ -227,16 +227,3 @@ function checkAchievements() {
   if (typeof onAchievementUnlocked === 'function') onAchievementUnlocked(unlocked);
   saveGame();
 }
-
-function getAchievementSummary() {
-  const av = ensureAchievements();
-  const total = ACHIEVEMENTS.length;
-  const done = Object.keys(av.done).length;
-  const byCat = {};
-  Object.keys(ACHIEVEMENT_CATEGORIES).forEach(c => { byCat[c] = { done: 0, total: 0 }; });
-  ACHIEVEMENTS.forEach(a => {
-    byCat[a.cat].total++;
-    if (av.done[a.id]) byCat[a.cat].done++;
-  });
-  return { done, total, points: av.points, byCat };
-}

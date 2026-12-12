@@ -25494,11 +25494,7 @@ function getBlacksmithBlessNeed(currentLevel) {
 const ASPD_POTIONS = {
   center_potion:    { minLevel: 1,  excludeJobs: [] },
   awakening_potion: { minLevel: 40, excludeJobs: ['acolyte', 'priest'] },
-  berserk_potion:   {
-    minLevel: 85,
-    onlyJobLines: ['swordsman', 'merchant'],                    // 劍士系列／商人系列（含轉生與進階二轉）
-    onlyJobs: ['mage', 'wizard', 'highwizard', 'rogue', 'stalker', 'champion'],
-  },
+  berserk_potion:   { minLevel: 85 },   // 可用職業看道具資料的 reqJob（含三轉），getAspdPotionBlockReason 已檢查
 };
 /* 這個職業是不是某條職業線上的（含自己）。走 parent 鏈，
    之後補三轉也不必回來改這裡。 */
@@ -25519,19 +25515,6 @@ function jobLineRoot(jobId) {
     if (!jd) return null;
     if (jd.tier === 1) return j;
     j = jd.parent;
-  }
-  return null;
-}
-// 回傳 null 表示可用，否則回傳不能用的原因
-function aspdPotionBlockReason(itemId) {
-  const rule = ASPD_POTIONS[itemId];
-  if (!rule) return null;
-  if (state.baseLevel < rule.minLevel) return `需要等級 ${rule.minLevel} 以上`;
-  if (rule.excludeJobs && rule.excludeJobs.includes(state.jobId)) return `${currentJob().name}不能使用`;
-  if (rule.onlyJobs || rule.onlyJobLines) {
-    const ok = (rule.onlyJobs || []).includes(state.jobId)
-      || (rule.onlyJobLines || []).some(root => jobLineHas(state.jobId, root));
-    if (!ok) return `${currentJob().name}不能使用`;
   }
   return null;
 }

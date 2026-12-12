@@ -77,7 +77,8 @@ function actorProxyDef(actor, side, idx) {
   const def = {
     id, name: actor.name || actor._allyName || '冒險者', icon: '🧑', imgId: 0,
     level: actor.baseLevel || 1, hp: actor.maxHp || 1, atk: 0,
-    def: actor.def || 0, defSoft: actor.defSoft || 0, mdef: actor.mdef || 0, mdefSoft: actor.mdefSoft || 0,
+    // 怪物資料的 def／mdef 是硬防（比例減傷），軟防另列；actor.def 是硬＋軟的總和，拿來用會讓軟防算兩次
+    def: actor.defHard || 0, defSoft: actor.defSoft || 0, mdef: actor.mdefHard || 0, mdefSoft: actor.mdefSoft || 0,
     hit: actor.hit || 0, flee: actor.flee || 0, atkInterval: 999,
     race: 'humanoid', size: 'medium', element: actor.playerElement || 'none', elementResistance: neutral,
     isBoss: false, isMvp: false, isVirtual: true, actorProxy: true, exp: 0, jobExp: 0, drops: [],
@@ -123,7 +124,6 @@ const ACTOR_FX_MUTE = ['logMsg', 'playAttackAnim', 'playAttackSound', 'playEvent
   'updatePlayerSprite', 'renderLog', 'renderAll', 'renderMapTab', 'renderMapBackground', 'playMapMusic', 'onTickUI'];
 const _noop = () => {};
 
-function actorBattleActive() { return !!_actorBattle; }
 function startActorBattle(snap, opts) {
   const o = opts || {};
   const why = typeof virtualDuelBlockReason === 'function' ? virtualDuelBlockReason() : null;

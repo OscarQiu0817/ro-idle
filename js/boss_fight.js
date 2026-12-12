@@ -54,7 +54,6 @@ function zoneHas(z, p, margin) {
 }
 // 一招可能有好幾個形狀（連環轟炸）：任一個裡面就算
 const castHas = (c, p, m) => c.zones.some(z => zoneHas(z, p, m));
-function anyZoneHas(p, m) { return (state.bossCasts || []).some(c => castHas(c, p, m)); }
 
 /* 隊員的位置（x／y）：玩家在原點；隊友＝站位位置＋閃避偏移（memberPos 已含偏移） */
 function bossMemberXY(m) { return m === allyOwnerState() ? { x: 0, y: 0 } : polarXY(memberPos(m)); }

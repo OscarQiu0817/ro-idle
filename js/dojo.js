@@ -69,7 +69,6 @@ if (typeof ITEMS !== 'undefined' && !ITEMS[DOJO_TOKEN]) {
     desc: '道館抽獎偶爾抽到的代幣。在冒險者主城的道館館主那裡兌換商城點數。' };
 }
 
-function dojoToday() { return typeof gmtToday === 'function' ? gmtToday() : new Date(gameNow()).toDateString(); }
 function dojoTier(id) { return DOJO_TIERS.find(t => t.id === id) || null; }
 function dojoBlockReason(tierId) {
   const t = dojoTier(tierId);

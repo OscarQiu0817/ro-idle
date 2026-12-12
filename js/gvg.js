@@ -344,7 +344,6 @@ function setGvgGuildName(name) {
   saveGame();
   return null;
 }
-function gvgOwnerLabel(c) { return c.owner.kind === 'player' ? c.owner.guild : c.owner.guild; }
 function gvgIsMine(castleId) { const c = gvgLocal().castles[castleId]; return !!c && c.owner.kind === 'player'; }
 function gvgMyCastles() { return GVG_CASTLES.filter(d => gvgIsMine(d.id)); }
 function gvgLogPush(text) {

@@ -44,7 +44,6 @@ function gmtDaySeed(day) {
 }
 function gmtCoinsFor(r) { return GMT_COINS[r - 1] || 0; }
 function gmtPartyMult() { return 1; }   // 只能單人，不再有組隊倍率
-function gmtPartySize() { return 1 + allyList().filter(a => a && allyOnThisMap(a)).length; }
 
 /* 第 r 輪的對手：比照官方吉芬魔法大賽（使用者 2026-11-13 提供的對照表）。
    名字、職業、技能、屬性（念 2：第 6、12、13 關）、第 3 關三選一（沒觸發城內支線＝盜賊）、第 12 關二選一照表；
