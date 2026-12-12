@@ -283,17 +283,18 @@ const OFFLINE_MIN_MS = 30 * 1000;            // 離線超過 30 秒才顯示結�
      Hits/sec = 50 / (200 - ASPD)
      Attack Interval (ms) = 1000 / Hits/sec = 20 * (200 - ASPD)
    
-   ASPD 範圍：100 ~ 193
+   ASPD 範圍：100 ~ 196（三轉 196、其他 193，見 computeAspd）
    - ASPD 100 → 0.5 hits/s (2000ms) 每 2 秒攻擊一次（極慢）
    - ASPD 150 → 1.0 hits/s (1000ms) 每秒攻擊一次
    - ASPD 175 → 2.0 hits/s (500ms) 每秒攻擊兩次
    - ASPD 190 → 5.0 hits/s (200ms) 每秒攻擊五次
-   - ASPD 193 → 7.14 hits/s (140ms) 最速
+   - ASPD 193 → 7.14 hits/s (140ms)
+   - ASPD 196 → 12.5 hits/s (80ms) 最速
 ------------------------------------------------- */
 function getAttackInterval(finalASPD) {
   // RO 官方公式：Attack Interval (ms) = 20 * (200 - ASPD)
   const interval = 20 * (200 - finalASPD);
-  return Math.max(140, Math.round(interval)); // 最短 140ms（ASPD 193）
+  return Math.max(80, Math.round(interval)); // 最短 80ms（ASPD 196）
 }
 
 let state = null;      // 目前角色狀態
@@ -6554,8 +6555,8 @@ function computeAspd() {
   });
   const finalAspd = Math.floor(195 - (195 - afterSkill) * (1 - equipAspdPct) + aspdFlatBonus);
 
-  // 官方上限：未滿100等 190，100等以上 193
-  const cap = state.baseLevel >= 100 ? 193 : 190;
+  // 上限（使用者 2026-12-12）：三轉 196、其他全部 193（以前是 190，100 等以上 193）
+  const cap = isTier3(state.jobId) ? 196 : 193;
   state.aspd = Math.min(cap, Math.max(100, finalAspd));
   state.attackInterval = getAttackInterval(state.aspd);
 }
