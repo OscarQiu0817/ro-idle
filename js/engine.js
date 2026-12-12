@@ -6845,6 +6845,35 @@ function travelNextMapId() {
   const i = t.path.indexOf(state.mapId);
   return i >= 0 ? t.path[i + 1] || null : null;
 }
+/* 原作小地圖上的傳點（js/minimap_box.js，scripts/gen_minimaps.py 從紅點和 rAthena 傳點對出來）。
+   回傳 { fx, fy }：在「這張圖的範圍」裡的比例（0～1），範圍＝野外的族群範圍、城鎮的可走範圍（mapAreaBounds）。
+   同一個目的地有好幾個出口時挑離人最近的。沒資料回 null（照舊用方向推） */
+function warpSpotFrac(mapId, toId, near) {
+  if (typeof MINIMAP_WARPS === 'undefined' || typeof MINIMAP_BOX === 'undefined') return null;
+  const list = MINIMAP_WARPS[mapId] && MINIMAP_WARPS[mapId][toId];
+  const box = MINIMAP_BOX[mapId];
+  if (!list || !list.length || !box) return null;
+  const fr = ([u, v]) => ({
+    fx: Math.max(0.04, Math.min(0.96, (u - box[0]) / Math.max(0.01, box[2] - box[0]))),
+    fy: Math.max(0.04, Math.min(0.96, (v - box[1]) / Math.max(0.01, box[3] - box[1]))),
+  });
+  const cand = list.map(fr);
+  if (!near || cand.length === 1) return cand[0];
+  return cand.reduce((a, b) => Math.hypot(b.fx - near.fx, b.fy - near.fy) < Math.hypot(a.fx - near.fx, a.fy - near.fy) ? b : a);
+}
+/* 這張圖的範圍（世界座標）：野外＝地圖族群範圍；城鎮＝各區、NPC 外 5 格，補成正方形。小地圖、傳點位置共用 */
+function mapAreaBounds() {
+  const F = state.mobField;
+  if (F && F.mapId === state.mapId && mobFieldOn(currentMap())) return { x0: F.cx - F.half, x1: F.cx + F.half, y0: F.cy - F.half, y1: F.cy + F.half, town: false };
+  const L = typeof townLayout === 'function' ? townLayout() : null;
+  if (!L) return null;
+  const xs = L.districts.map(d => d.x).concat(L.npcs.map(n => n.x));
+  const ys = L.districts.map(d => d.y).concat(L.npcs.map(n => n.y));
+  const m = typeof TOWN_WALK_MARGIN !== 'undefined' ? TOWN_WALK_MARGIN : 5;
+  const x0 = Math.min(...xs) - m, x1 = Math.max(...xs) + m, y0 = Math.min(...ys) - m, y1 = Math.max(...ys) + m;
+  const half = Math.max(x1 - x0, y1 - y0) / 2, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  return { x0: cx - half, x1: cx + half, y0: cy - half, y1: cy + half, town: true, L };
+}
 // 在這張圖放往下一張圖的傳點
 function placeTravelPortal() {
   const t = state.travel;
@@ -6856,6 +6885,19 @@ function placeTravelPortal() {
   const m = currentMap() || {};
   const dist = m.town ? TRAVEL_PORTAL_CELLS.town : m.bg === 'map-dungeon' ? TRAVEL_PORTAL_CELLS.dungeon : TRAVEL_PORTAL_CELLS.field;
   t.portal = { x: (state.worldX || 0) + dist * Math.cos(ang), y: (state.worldY || 0) + dist * Math.sin(ang), to: next };
+  // 有原作小地圖的傳點資料：放在小地圖紅點那個位置（使用者 2026-12-12）
+  if (mobFieldOn(m) && !(state.mobField && state.mobField.mapId === m.id)) buildMobField(m);
+  const A = mapAreaBounds();
+  if (A) {
+    const W = A.x1 - A.x0, H = A.y1 - A.y0;
+    const sp = warpSpotFrac(state.mapId, next, { fx: ((state.worldX || 0) - A.x0) / W, fy: ((state.worldY || 0) - A.y0) / H });
+    if (sp) {
+      t.portal.x = A.x0 + sp.fx * W; t.portal.y = A.y0 + sp.fy * H;
+      state.roamDir = Math.atan2(t.portal.y - (state.worldY || 0), t.portal.x - (state.worldX || 0));
+      t.kills = 0;
+      return;
+    }
+  }
   t.kills = 0;   // 每張圖重新計算打了幾隻
   state.roamDir = ang;      // 怪偏向前方出生（rollMonsterPos）
 }
@@ -7265,6 +7307,24 @@ function mobFieldPlace(F, e) {
     if (Math.hypot(e.x - px, e.y - py) >= MOB_RESPAWN_SAFE) return;
   }
 }
+/* 從別張圖走過來：族群範圍照原作小地圖擺，讓人站在「回上一張圖」那個傳點的位置（使用者 2026-12-12）。
+   沒有傳點資料就讓人站在正中間 */
+function mobFieldAnchor(mapId) {
+  let cx = state.worldX || 0, cy = state.worldY || 0;
+  const back = state._enterFrom && warpSpotFrac(mapId, state._enterFrom);
+  if (back) { cx -= (back.fx - 0.5) * 2 * MOB_FIELD_HALF; cy -= (back.fy - 0.5) * 2 * MOB_FIELD_HALF; }
+  state._enterFrom = null;
+  return { cx, cy };
+}
+/* 回到上次待過的圖：族群（存活、重生倒數）照留，整個平移對齊這次的入口。
+   不平移的話世界座標早就變了，人可能站在族群範圍外幾百格 */
+function mobFieldReanchor(F) {
+  const { cx, cy } = mobFieldAnchor(F.mapId);
+  const dx = cx - F.cx, dy = cy - F.cy;
+  if (!dx && !dy) return;
+  F.cx = cx; F.cy = cy;
+  F.mobs.forEach(e => { e.x += dx; e.y += dy; });
+}
 function buildMobField(map) {
   const list = map.monsters.filter(m => MONSTERS[m.id] && m.weight > 0);
   const W = list.reduce((t, m) => t + m.weight, 0) || 1;
@@ -7275,7 +7335,8 @@ function buildMobField(map) {
     for (let i = 0; i < n; i++) mobs.push({ base: m.id });
   });
   if (!mobs.length && list.length) mobs.push({ base: list.slice().sort((a, b) => b.weight - a.weight)[0].id });
-  const F = { mapId: map.id, cx: state.worldX || 0, cy: state.worldY || 0, half: MOB_FIELD_HALF, rare, rareW: rare.reduce((t, r) => t + r.weight, 0), W, mobs };
+  const { cx, cy } = mobFieldAnchor(map.id);
+  const F = { mapId: map.id, cx, cy, half: MOB_FIELD_HALF, rare, rareW: rare.reduce((t, r) => t + r.weight, 0), W, mobs };
   const near = new Set();
   for (let i = 0; i < 20 && near.size < Math.min(MOB_FIELD_START_NEAR, mobs.length); i++) near.add(Math.floor(rng() * mobs.length));   // 有次數上限：測試把亂數固定時不會卡死
   mobs.forEach((e, i) => {
@@ -7347,6 +7408,7 @@ function mobActiveDist() {
 function tickMobField(map) {
   let F = state.mobField;
   if (!F || F.mapId !== map.id || !Array.isArray(F.mobs)) F = buildMobField(map);
+  else if (state._enterFrom) mobFieldReanchor(F);   // 剛換圖進來（changeMap 設的）
   const now = gameNow();
   const wx = state.worldX || 0, wy = state.worldY || 0;
   // 1. 場上的怪：位置寫回；不在場上了（走遠、被清場）就收回族群
@@ -16572,6 +16634,7 @@ function changeMap(mapId, opt) {
   ensureCodex().maps[mapId] = 1; // 探索成就用
   state.monsters = [];
   state.monster = null;
+  state._enterFrom = prevMapId;   // 地圖族群照「回上一張圖的傳點」擺，人就站在那個傳點上（buildMobField）
   logMsg(`前往「${map.name}」。`);
   spawnMonster();
   prepaidArrivingAllies(prevMapId);

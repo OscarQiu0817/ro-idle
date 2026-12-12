@@ -2697,11 +2697,13 @@ function monsterListKey() {
 function renderMonster() {
   const wrap = document.getElementById('monster-area');
   if (!wrap) return;
-  const graves = takeMonsterGraves(wrap);
   if (!state.monsters || state.monsters.length === 0) {
+    const graves = takeMonsterGraves(wrap);
     lastMonsterDefId = monsterListKey();
     const map = currentMap();
-    if ((map && map.monsters.length === 0) || state.bossHunt) {   // 討伐首領中畫面上有討伐條，不顯示「搜尋中」
+    // 地圖族群模式：整張圖一直有怪，空檔是在走去找下一隻，不顯示「搜尋中」（使用者 2026-12-12）
+    const field = !!(state.mobField && state.mobField.mapId === state.mapId);
+    if ((map && map.monsters.length === 0) || state.bossHunt || field) {   // 討伐首領中畫面上有討伐條，不顯示「搜尋中」
       wrap.innerHTML = '';
     } else {
       wrap.innerHTML = '<div class="monster-empty">搜尋中…</div>';
@@ -2711,16 +2713,39 @@ function renderMonster() {
     return;
   }
 
-  let html = '<div class="monster-semi-circle">';
-
+  /* 只增減有變的格子（使用者 2026-12-12：怪會閃）。地圖族群模式怪是一隻一隻上場、下場，
+     以前整排 innerHTML 重畫：每隻的圖重載、動畫從頭、位置先跳到 0 再歸位，看起來就是一直閃 */
+  let host = wrap.querySelector('.monster-semi-circle');
+  if (!host) {
+    const graves = takeMonsterGraves(wrap);
+    wrap.innerHTML = '<div class="monster-semi-circle"></div>';
+    host = wrap.firstChild;
+    putMonsterGraves(wrap, graves);
+  }
+  // 倒地中的格子留在原地：拔掉再插回去，倒地動畫會從頭播
+  wrap.querySelectorAll('.monster-empty').forEach(el => el.remove());   // 空檔時寫的「搜尋中」
+  const want = new Set(state.monsters.map(m => 'monster-slot-' + m.id));
+  host.querySelectorAll('.monster-slot:not(.dying)').forEach(el => { if (!want.has(el.id)) el.remove(); });
+  const added = [];
   state.monsters.forEach((mon, idx) => {
     const def = MONSTERS[mon.defId];
     const isTarget = idx === 0;
     const big = !!(def && (def.isMvp || def.isBoss));
+    let slot = document.getElementById('monster-slot-' + mon.id);
+    if (slot && !slot.classList.contains('dying')) {
+      if (slot.classList.contains('target') !== isTarget) {
+        slot.classList.toggle('target', isTarget);
+        const nm = slot.querySelector('.monster-name');
+        if (nm) nm.style.fontSize = isTarget ? '12px' : '10px';
+        const bar = slot.querySelector('.monster-hp-bar');
+        if (bar) bar.style.width = (big ? 80 : (isTarget ? 60 : 48)) + 'px';
+      }
+      return;
+    }
     // T2：照原圖大小（mobBoxSize）；沒有動畫表的等靜態圖載入後再定（mobStaticSize）
     const box = mobBoxSize(def) || [56, 56];
-
-    html += `
+    const tmp = document.createElement('div');
+    tmp.innerHTML = `
       <div class="monster-slot ${isTarget ? 'target' : ''}" id="monster-slot-${mon.id}" style="transform:translate(-50%,-50%);">
         ${def.look ? `<canvas class="vfoe-paper" data-vdef="${mon.defId}"></canvas>`
           : `<img src="${monsterImgSrc(mon.defId)}" data-def="${mon.defId}" alt="${def.name}" style="width:${box[0]}px;height:${box[1]}px;" onload="mobStaticSize(this)" onerror="this.onerror=null;this.src='${placeholderImgSrc('monster')}'">`}
@@ -2730,11 +2755,11 @@ function renderMonster() {
         <div id="monster-hp-text-${mon.id}" style="font-size:10px;color:var(--ink-dim);">${Math.floor(mon.hp)}/${mon.maxHp}</div>
         <div id="monster-ail-${mon.id}" class="monster-ail"></div>
       </div>`;
+    slot = tmp.firstElementChild;
+    host.appendChild(slot);
+    added.push(slot);
   });
-  html += '</div>';
-  wrap.innerHTML = html;
-  putMonsterGraves(wrap, graves);
-  wrap.querySelectorAll('.monster-slot:not(.dying) img[data-def]').forEach(img => mobAnimBind(img));
+  added.forEach(sl => sl.querySelectorAll('img[data-def]').forEach(img => mobAnimBind(img)));
   lastMonsterDefId = monsterListKey();
   layoutBattlefield();
 }
@@ -3319,7 +3344,8 @@ const BF_ISO = 0.5;
 const BF_RUNE_SPIN_MS = 6000;   // 詠唱魔法陣轉一圈（跟 css 的 bf-cast-rune 同步）
 /* 戰鬥畫面視野（使用者 2026-12-12）：近／中／遠。一格變小、角色與怪等比例縮小（css 的 --bf-zoom），看得到的格數變多。
    沒選過＝自動：手機（寬 ≤ 860）用中、桌機用近。存在這台裝置，不跟角色走。
-   引擎只拿畫面格數來限制「打不到畫面外的怪」，拉遠不會比桌機打得更遠。 */
+   引擎拿畫面格數限制「打不到畫面外的怪」，所以拉遠時射程長的（弓）左右打得比較遠（近約 6.4 格、遠約 10 格）。
+   使用者 2026-12-12：先維持、觀察看看。 */
 const BF_ZOOM_LEVELS = [{ k: 'near', z: 1, n: '近' }, { k: 'mid', z: 0.8, n: '中' }, { k: 'far', z: 0.65, n: '遠' }];
 const BF_ZOOM_KEY = 'ro_bf_zoom';
 function bfZoomLevel() {

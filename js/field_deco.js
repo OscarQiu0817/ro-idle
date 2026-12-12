@@ -116,7 +116,7 @@ function syncFieldDeco(view, origin) {
   const F = state.mobField;
   const on = !!(F && F.mapId === state.mapId && typeof mobFieldOn === 'function' && mobFieldOn(currentMap()) && view);
   decoLayer.style.display = on ? '' : 'none';
-  syncMiniMap(on ? F : null, view);
+  syncMiniMap(on ? F : null, view || bfWorldView);
   if (!on) { if (decoPool.size) decoClear(); return; }
   if (decoMapKey !== F.mapId + ':' + F.cx + ':' + F.cy) { decoClear(); decoMapKey = F.mapId + ':' + F.cx + ':' + F.cy; }
   const W = scene.clientWidth, H = scene.clientHeight;
@@ -131,11 +131,13 @@ function syncFieldDeco(view, origin) {
   const seed = decoSeed(F.mapId);
   const fx0 = F.cx - F.half, fx1 = F.cx + F.half, fy0 = F.cy - F.half, fy1 = F.cy + F.half;
   const ring = DECO_EDGE_RING * DECO_CHUNK;
+  /* 抽籤格用「族群範圍左上角」當原點：世界座標換圖不歸零，直接用的話同一張圖每次進來都長得不一樣。
+     族群範圍是照進場的傳點擺的，從同一個入口進來就是同一張圖 */
   const seen = new Set();
   let n = 0;
-  for (let i = Math.floor(x0 / DECO_CHUNK); i <= Math.floor(x1 / DECO_CHUNK) && n < DECO_MAX; i++) {
-    for (let j = Math.floor(y0 / DECO_CHUNK); j <= Math.floor(y1 / DECO_CHUNK) && n < DECO_MAX; j++) {
-      const wx = (i + decoHash(seed, i, j, 1)) * DECO_CHUNK, wy = (j + decoHash(seed, i, j, 2)) * DECO_CHUNK;
+  for (let i = Math.floor((x0 - fx0) / DECO_CHUNK); i <= Math.floor((x1 - fx0) / DECO_CHUNK) && n < DECO_MAX; i++) {
+    for (let j = Math.floor((y0 - fy0) / DECO_CHUNK); j <= Math.floor((y1 - fy0) / DECO_CHUNK) && n < DECO_MAX; j++) {
+      const wx = fx0 + (i + decoHash(seed, i, j, 1)) * DECO_CHUNK, wy = fy0 + (j + decoHash(seed, i, j, 2)) * DECO_CHUNK;
       const outside = wx < fx0 || wx > fx1 || wy < fy0 || wy > fy1;
       if (outside && (wx < fx0 - ring || wx > fx1 + ring || wy < fy0 - ring || wy > fy1 + ring)) continue;   // 邊界外更遠的就全黑，不畫
       let kind;
@@ -179,7 +181,7 @@ function syncFieldDeco(view, origin) {
 }
 
 /* ---------- 小地圖 ---------- */
-const MINIMAP_PX = 84;
+const MINIMAP_PX = 100;
 const MINIMAP_OFF_KEY = 'ro_minimap_off';
 let miniMapEl = null, miniMapAt = 0;
 function miniMapOff() {
@@ -189,6 +191,22 @@ function toggleMiniMap() {
   try { localStorage.setItem(MINIMAP_OFF_KEY, miniMapOff() ? '0' : '1'); } catch (e) { /* 存不了就不切 */ }
   miniMapAt = 0;
 }
+/* 原作小地圖當底圖（images/minimap/<id>.webp，scripts/gen_minimaps.py 產生）。
+   MINIMAP_BOX[id]＝圖裡有地圖內容的那塊（0～1）：野外把族群範圍、城鎮把可走範圍照比例對上去。
+   位置只是比例換算，不判斷能不能走（使用者 2026-12-12：障礙物不用做，有「在哪裡」的感覺就好） */
+const miniMapImgs = {};
+function miniMapImg(mapId) {
+  if (typeof MINIMAP_BOX === 'undefined' || !MINIMAP_BOX[mapId]) return null;
+  let im = miniMapImgs[mapId];
+  if (!im) {
+    im = miniMapImgs[mapId] = new Image();
+    im.onload = () => { miniMapAt = 0; };
+    im.src = 'images/minimap/' + mapId + '.webp';
+  }
+  return im.complete && im.naturalWidth ? im : null;
+}
+// 範圍換算跟傳點共用 engine.js 的 mapAreaBounds
+function miniMapArea(F) { return typeof mapAreaBounds === 'function' ? mapAreaBounds() : null; }
 function syncMiniMap(F, view) {
   const scene = document.getElementById('battle-scene');
   if (!scene) return;
@@ -200,7 +218,8 @@ function syncMiniMap(F, view) {
     miniMapEl.addEventListener('click', e => { e.stopPropagation(); toggleMiniMap(); });
     scene.appendChild(miniMapEl);
   }
-  const show = !!F && document.body.classList.contains('manual-drawer') === false;
+  const area = view ? miniMapArea(F) : null;
+  const show = !!area && document.body.classList.contains('manual-drawer') === false;
   miniMapEl.style.display = show ? '' : 'none';
   miniMapEl.classList.toggle('mm-on', show);
   if (!show) return;
@@ -212,43 +231,74 @@ function syncMiniMap(F, view) {
   miniMapAt = now;
   const cv = miniMapEl.querySelector('canvas');
   const g = cv.getContext('2d');
-  const S = cv.width, pad = 8;
-  const span = F.half * 2;
-  const k = (S - pad * 2) / span;
-  const mx = wx => pad + (wx - (F.cx - F.half)) * k;
-  const my = wy => pad + (wy - (F.cy - F.half)) * k;
+  const S = cv.width;
+  const img = miniMapImg(state.mapId);
+  const box = img ? MINIMAP_BOX[state.mapId] : [0.06, 0.06, 0.94, 0.94];
+  const bx0 = box[0] * S, by0 = box[1] * S, bw = (box[2] - box[0]) * S, bh = (box[3] - box[1]) * S;
+  const mx = wx => bx0 + (wx - area.x0) / (area.x1 - area.x0) * bw;
+  const my = wy => by0 + (wy - area.y0) / (area.y1 - area.y0) * bh;
   g.clearRect(0, 0, S, S);
-  g.fillStyle = 'rgba(10, 12, 18, .55)';
+  g.fillStyle = 'rgba(10, 12, 18, .6)';
   g.fillRect(0, 0, S, S);
-  g.strokeStyle = 'rgba(212, 175, 55, .55)';
-  g.lineWidth = 2;
-  g.strokeRect(pad, pad, span * k, span * k);
+  if (img) {
+    g.drawImage(img, 0, 0, S, S);
+    g.fillStyle = 'rgba(0, 0, 0, .18)';   // 壓暗一點，點才看得清楚
+    g.fillRect(0, 0, S, S);
+  } else {
+    g.strokeStyle = 'rgba(212, 175, 55, .55)';
+    g.lineWidth = 2;
+    g.strokeRect(bx0, by0, bw, bh);
+  }
   // 畫面範圍
   if (typeof VIEW_CELLS !== 'undefined' && VIEW_CELLS) {
-    g.strokeStyle = 'rgba(255, 255, 255, .28)';
+    g.strokeStyle = 'rgba(255, 255, 255, .5)';
     g.lineWidth = 1.5;
-    g.strokeRect(mx(view.x - VIEW_CELLS.x), my(view.y - VIEW_CELLS.up), VIEW_CELLS.x * 2 * k, (VIEW_CELLS.up + VIEW_CELLS.down) * k);
+    g.strokeRect(mx(view.x - VIEW_CELLS.x), my(view.y - VIEW_CELLS.up),
+      mx(view.x + VIEW_CELLS.x) - mx(view.x - VIEW_CELLS.x), my(view.y + VIEW_CELLS.down) - my(view.y - VIEW_CELLS.up));
   }
-  const pri = state.priorityMonsters || {};
-  const filt = typeof huntFilterOn === 'function' && huntFilterOn();
-  const live = {};
-  (state.monsters || []).forEach(m => { if (m.fk && m.hp > 0 && Number.isFinite(m.d)) live[m.fk] = m; });
-  F.mobs.forEach(e => {
-    if (!e.alive) return;
-    const def = MONSTERS[e.defId];
-    if (!def) return;
-    const m = live[e.k];
-    const x = m ? (state.worldX || 0) + m.d * Math.cos(m.a || 0) : e.x;
-    const y = m ? (state.worldY || 0) + m.d * Math.sin(m.a || 0) : e.y;
-    const star = !!pri[e.defId];
-    const aggro = typeof monMove === 'function' && monMove({ defId: e.defId }).aggressive;
-    g.globalAlpha = filt && !star && !aggro ? 0.35 : 1;
-    g.fillStyle = def.isBoss ? '#e05cff' : star ? '#ffd54a' : aggro ? '#ff6a5a' : '#cfd3da';
+  const dot = (x, y, r, fill) => {
+    g.fillStyle = fill;
     g.beginPath();
-    g.arc(mx(x), my(y), def.isBoss ? 5 : star ? 4 : 3, 0, Math.PI * 2);
+    g.arc(x, y, r, 0, Math.PI * 2);
     g.fill();
-  });
-  g.globalAlpha = 1;
+    g.lineWidth = 1;
+    g.strokeStyle = 'rgba(0, 0, 0, .7)';
+    g.stroke();
+  };
+  if (area.town) {
+    // 城鎮：NPC 小黃點，正要走去的那個亮一點
+    (typeof townNpcList === 'function' ? townNpcList(area.L) : area.L.npcs).forEach(n => {
+      const tgt = state.townTarget === n.id;
+      dot(mx(n.x), my(n.y), tgt ? 4.5 : 2.6, tgt ? '#fff27a' : '#e8c44a');
+    });
+  } else {
+    const pri = state.priorityMonsters || {};
+    const filt = typeof huntFilterOn === 'function' && huntFilterOn();
+    const live = {};
+    (state.monsters || []).forEach(m => { if (m.fk && m.hp > 0 && Number.isFinite(m.d)) live[m.fk] = m; });
+    F.mobs.forEach(e => {
+      if (!e.alive) return;
+      const def = MONSTERS[e.defId];
+      if (!def) return;
+      const m = live[e.k];
+      const x = m ? (state.worldX || 0) + m.d * Math.cos(m.a || 0) : e.x;
+      const y = m ? (state.worldY || 0) + m.d * Math.sin(m.a || 0) : e.y;
+      const star = !!pri[e.defId];
+      const aggro = typeof monMove === 'function' && monMove({ defId: e.defId }).aggressive;
+      g.globalAlpha = filt && !star && !aggro ? 0.35 : 1;
+      dot(mx(x), my(y), def.isBoss ? 5 : star ? 4 : 3, def.isBoss ? '#e05cff' : star ? '#ffd54a' : aggro ? '#ff5a4a' : '#eef0f4');
+    });
+    g.globalAlpha = 1;
+  }
+  // 趕路中：要去的那個傳點畫一圈
+  const tp = state.travel && state.travel.portal;
+  if (tp) {
+    g.strokeStyle = '#ffe14a';
+    g.lineWidth = 2.5;
+    g.beginPath();
+    g.arc(mx(tp.x), my(tp.y), 7, 0, Math.PI * 2);
+    g.stroke();
+  }
   // 自己
   g.fillStyle = '#5fd0ff';
   g.strokeStyle = '#082030';

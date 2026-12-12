@@ -299,7 +299,9 @@ function jobGuildFor(jobId) {
 function townName(mapId) {
   const m = typeof MAPS !== 'undefined' ? MAPS.find(x => x.id === mapId) : null;
   // 「衛星都市 依斯魯得島」→ 依斯魯得島、「…共和國首都朱諾」→ 朱諾
-  return m && m.name ? m.name.trim().split(/\s+/).pop().replace(/^.*首都/, '') : mapId;
+  if (!m || !m.name) return mapId;
+  const parts = m.name.trim().split(/\s+/).filter(w => !/^\d+$/.test(w));   // 「衛星都市 依斯魯得島 1」結尾的編號不算（使用者 2026-12-12：顯示成「前往1的」）
+  return (parts.pop() || mapId).replace(/^.*首都/, '');
 }
 /* 站在公會 NPC 旁邊才能轉（T29）。查不到公會的職業不擋 */
 function jobGuildBlockReason(jobId) {

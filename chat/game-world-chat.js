@@ -138,7 +138,7 @@ function mountWorldChatLog(root, chat) {
     else {
       const head = document.createElement('div');
       head.className = 'log-line world-chat-local-head';
-      head.textContent = '（單機模擬：還沒進入聊天室，下面是其他冒險者的交易喊話）';
+      head.textContent = '（單機模擬：還沒進入聊天室）';
       list.replaceChildren(head, ...localMsgs.map(renderChatLine));
     }
     root.classList.toggle('world-chat-local', !isOnline());
