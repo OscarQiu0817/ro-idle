@@ -1206,6 +1206,7 @@ function recomputeDerivedInner(fullHeal) {
   // 官方計算機用的是「總 AGI/DEX」（含職業、裝備、卡片、buff），先寄存給 computeAspd() 用
   state._totalAgi = cAgi;
   state._totalDex = cDex;
+  state._totalInt = cInt;   // 治癒術、詠唱時間用（以前沒寄存，那兩處都退回只算基礎 INT）
   state._totalStr = cStr;   // 武器浮動用（官方 1 + STR/200 ± 武器等級×0.05）
   computeAspd();
 
@@ -12740,7 +12741,7 @@ function castSkillInner(skillId, opts) {
       state._healTarget = null;
       if (tgt !== state && (tgt._downed || !(tgt.hp > 0))) tgt = state;   // 詠唱期間倒了就補自己
       const t3 = thirdHealAmount(sk, lv, tgt);   // 點穴-快（engine_third.js）
-      const amt = t3 != null ? t3 : Math.round((state.stats.int + state.baseLevel) * mult * healOutputMult() * healRecvMult(tgt));
+      const amt = t3 != null ? t3 : (sk.id === 'al_heal' ? healSkillAmount(lv, tgt) : Math.round((state.stats.int + state.baseLevel) * mult * healOutputMult() * healRecvMult(tgt)));
       tgt.hp = Math.min(tgt.maxHp, tgt.hp + amt);
       if (sk.cureTypes && tgt === state) thirdCureSelf(sk);
       if (sk.healParty) thirdHealParty(sk, lv, tgt);   // 燦爛聖光：全隊
@@ -15662,6 +15663,16 @@ function healTargetBelow(ratio) {
     if (r <= ratio && r < bestR) { best = m; bestR = r; }
   });
   return best;
+}
+/* 治癒術的量（官方改版後公式，使用者 2026-12-12）：
+     { 3 × floor((BaseLv + 總 INT) ÷ 5) × 技能等級 × (1 + 治癒量加成%) + MATK（在最小～最大之間浮動） } × (1 + 受到的治癒量%)
+   來源：rAthena skill_calc_heal（RENEWAL）。以前是（基礎 INT + BaseLv）× 倍率，沒算裝備 INT 也沒算 MATK，99 等補不到 1000。 */
+function healSkillAmount(hl, tgt) {
+  const int_ = state._totalInt != null ? state._totalInt : (state.stats.int || 0);
+  const base = 3 * Math.floor(((state.baseLevel || 1) + int_) / 5) * Math.max(1, hl);
+  const lo = state.matkMin || 0, hi = Math.max(lo, state.matkMax || lo);
+  const matk = lo + Math.floor(rng() * (hi - lo + 1));
+  return Math.round((base * healOutputMult() + matk) * healRecvMult(tgt));
 }
 function healOutputMult() {
   // 裝備的治癒量加成（bHealPower，5d）跟冥想相加

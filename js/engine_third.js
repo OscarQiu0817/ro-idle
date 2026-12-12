@@ -404,8 +404,7 @@ function thirdHealAmount(sk, lv, tgt) {
   if (sk.healFormula === 'repair') return Math.round(tgt.maxHp * lvArr(sk.healPct, lv) / 100);
   if (sk.healFormula === 'heal') {
     const hl = Math.max(1, skillLv('al_heal'));
-    const base = (state.stats.int + state.baseLevel) * lvArr(SKILLS.al_heal.mult, hl);
-    return Math.round(base * (lvArr(sk.healMult, lv) || 1) * healOutputMult() * healRecvMult(tgt));
+    return Math.round(healSkillAmount(hl, tgt) * (lvArr(sk.healMult, lv) || 1));   // 治癒術新公式（engine.js healSkillAmount）
   }
   return null;
 }

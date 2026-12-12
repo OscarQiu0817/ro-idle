@@ -38,7 +38,9 @@ function snapshotParty() {
   const mats = (state.inventory || [])
     .filter(r => r && !r.instanceId && r.qty > 0 && ITEMS[r.item] && (ITEMS[r.item].type === 'consumable' || ITEMS[r.item].type === 'ammo'))
     .map(r => ({ item: r.item, qty: r.qty }));
-  return { v: PARTY_SNAPSHOT_VERSION, takenAt: gameNow(), leader: state.name || '冒險者', members: members.map(snapshotOfActor), mats };
+  // 站位（前到後，members 的索引）：隊友的 _fid 不進快照，所以換成索引存（使用者 2026-12-12：攻城也照站位挨打）
+  const order = formationOrder().map(k => members.indexOf(formationMember(k))).filter(i => i >= 0);
+  return { v: PARTY_SNAPSHOT_VERSION, takenAt: gameNow(), leader: state.name || '冒險者', members: members.map(snapshotOfActor), mats, order };
 }
 /* 還原成一個「世界」：隊長的 state，隊友掛在 allies。mapId 對齊目前地圖 */
 function restoreSnapshotParty(snap, mapId) {
@@ -52,6 +54,10 @@ function restoreSnapshotParty(snap, mapId) {
   W.inventory = (snap.mats || []).map(r => ({ item: r.item, qty: r.qty }));
   W.monsters = []; W.monster = null; W.buffs = W.buffs || []; W.cooldowns = W.cooldowns || {};
   W._lastSlowTick = 0; W._lastMoveTick = 0;
+  // 站位順序（前到後）：快照有記就照記的，沒有（NPC 守城隊）就照隊員順序
+  const ord = Array.isArray(snap.order) ? snap.order.filter(i => actors[i]) : [];
+  actors.forEach((a, i) => { if (!ord.includes(i)) ord.push(i); });
+  W._front = ord.map(i => actors[i]);
   return W;
 }
 
@@ -128,7 +134,8 @@ function startActorBattle(snap, opts) {
   const now = gameNow();
   state.monsters = [];
   state.bossCasts = [];
-  const foes = [W].concat(W.allies).map((a, i) => {
+  /* 前排排在最前面、站得最近：雙方都是先打 monsters[0]（使用者 2026-12-12：攻城照站位挨打） */
+  const foes = (W._front || [W].concat(W.allies)).map((a, i) => {
     const def = actorProxyDef(a, 'foe', i);
     state.monsterIdCounter = (state.monsterIdCounter || 0) + 1;
     const mon = { defId: def.id, hp: a.hp, maxHp: a.maxHp, id: state.monsterIdCounter, spawnedAt: now, d: 6 + i * 1.2, a: -0.4 + i * 0.4, vfoe: true };
@@ -136,7 +143,7 @@ function startActorBattle(snap, opts) {
     state.monsters.push(mon);
     return { monId: mon.id, defId: def.id, actor: a, syncHp: a.hp, down: false };
   });
-  const mine = [state].concat(allyList().filter(a => a && allyOnThisMap(a) && !a._downed)).map((m, i) => {
+  const mine = formationOrder().map(formationMember).filter(m => m && (m === state || (allyOnThisMap(m) && !m._downed))).map((m, i) => {
     const def = actorProxyDef(m, 'mine', i);
     const mon = { defId: def.id, hp: m.hp, maxHp: m.maxHp, id: 900000 + i, spawnedAt: now, d: 5 + i * 1.2, a: 0.3 - i * 0.3, vfoe: true };
     if (o.dmgRate != null) setMonDamageRule(mon, { rate: o.dmgRate });
@@ -168,9 +175,29 @@ function actorBattleHurtFoe(W, actor, dmg) {
   actor.hp = Math.max(0, (actor.hp || 0) - dmg);
   if (actor !== W && actor.hp <= 0) actor._downed = true;
 }
+/* 敵方打我方的傷害寫進戰鬥訊息（使用者 2026-12-12：城戰只看得到我打敵人）。
+   敵方世界是靜音跑的，每拍（0.1 秒）又可能好幾下，所以每人每秒合併成一行 */
+const ACTOR_HURT_LOG_MS = 1000;
+function actorHurtNote(member, dmg) {
+  const B = _actorBattle;
+  if (!B) return;
+  const who = member === state ? '你' : (member._allyName || '隊友');
+  B.hurt = B.hurt || {};
+  B.hurt[who] = (B.hurt[who] || 0) + dmg;
+}
+function flushActorHurt(force) {
+  const B = _actorBattle;
+  if (!B || !B.hurt) return;
+  const now = gameNow();
+  if (!force && now - (B.hurtAt || 0) < ACTOR_HURT_LOG_MS) return;
+  B.hurtAt = now;
+  Object.keys(B.hurt).forEach(who => logMsg(`🩸 敵方隊伍對${who}造成 ${B.hurt[who]} 點傷害`));
+  B.hurt = {};
+}
 function actorBattleHurtMine(member, dmg) {
   dmg = Math.round(dmg);
   if (!(dmg > 0)) return;
+  actorHurtNote(member, dmg);
   if (member === state) {
     state.hp -= dmg;
     if (typeof showPlayerFloat === 'function') showPlayerFloat('-' + dmg, 'element-bad');
@@ -245,9 +272,10 @@ function tickActorBattle(now) {
     if (!alive) { if (inList) W.monsters = W.monsters.filter(x => x !== p.mon); return; }
     MONSTERS[p.def.id] = p.def;
     setRawHp(p.mon, m.hp); p.mon.maxHp = m.maxHp;
-    if (!inList) W.monsters.push(p.mon);
     p.syncHp = m.hp;
   });
+  // 照站位排（被扶起來的放回原本那排，不是排到最後）
+  W.monsters = B.mine.filter(p => (p.ref === state ? state.hp > 0 : !p.ref._downed)).map(p => p.mon);
   W.monster = W.monsters[0] || null;
   runActorWorldTick(B, now);
   // 3. 敵方這一拍打掉的 → 扣到我方
@@ -258,6 +286,7 @@ function tickActorBattle(now) {
     const cur = W.monsters.includes(p.mon) ? Math.max(0, p.mon.hp) : 0;
     if (p.syncHp - cur > 0) actorBattleHurtMine(m, p.syncHp - cur);
   });
+  flushActorHurt(!_actorBattle || !state.vDuel);
   if (!_actorBattle || !state.vDuel) return;
   // 4. 敵方的補血、增益 → 代理怪血量
   B.foes.forEach(f => {
