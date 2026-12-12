@@ -7415,8 +7415,10 @@ function mobFieldEntry(mon) {
   if (!F || !mon || !mon.fk || mon.fkMap !== F.mapId) return null;
   return F.mobs.find(e => e.k === mon.fk) || null;
 }
-// killMonster 開頭呼叫：排重生
+// killMonster 開頭呼叫：排重生。
+// 隊友打死的（換身中 state 是隊友）要回到玩家身上找族群，不然那隻在族群裡還算活著、下一拍在原地又上場
 function mobFieldOnKill(mon) {
+  if (typeof _allyOwnerState !== 'undefined' && _allyOwnerState && state !== _allyOwnerState) return withOwner(() => mobFieldOnKill(mon));
   const e = mobFieldEntry(mon);
   if (!e) return;
   e.alive = false;
