@@ -8488,6 +8488,7 @@ function monsterCastSkillInner(mon, monDef, sk) {
     dmg = Math.max(1, Math.round(mitigatePlayerIncoming(raw, hardDef, softDef) * playerDmgTakenMult()));
     dmg = rejectSwordAbsorb(dmg, mon, monDef);  // 霸王魂（#79）
     state.hp -= dmg;
+    noteTakenDamage(state, dmg, mon, MOB_SKILL_NAMES[sk.s] || sk.s);
     logMsg(`✨ ${nameOf()} 造成了 ${dmg} 點傷害！`);
     if (sk.magic && state.hp > 0) tryAutoSpells('hitMagic', mon);   // 被魔法打到時（BF_MAGIC 的 autoSpellWhenHit）
     if (typeof showPlayerFloat === 'function') showPlayerFloat('-' + dmg, 'normal');
@@ -8740,6 +8741,7 @@ function monsterMeleeHit(mon, monDef, pre) {
   dmg = fogWallCut(state, dmg, ranged);
   dmg = absorbWithShields(state, dmg, _allyActing ? state._allyName : undefined, _allyActing ? 'ally' : undefined, ranged);
   state.hp -= dmg;
+  noteTakenDamage(state, dmg, mon, '普攻');
   // 同上：睡眠「被打就醒」以前也只寫在技能那條路徑，普攻打不醒
   playerAilBreakOnDamage();
   castBreakOnDamage(dmg);
@@ -9154,6 +9156,11 @@ function noteMonsterDamage(mon, dmg) {
   const key = monsterDamageKey();
   mon._dmgBy[key] = (mon._dmgBy[key] || 0) + n;
   if (_sampleDmgBy) _sampleDmgBy[key] = (_sampleDmgBy[key] || 0) + n;
+  if (typeof dojoStatDealt === 'function') dojoStatDealt(mon, n);   // 道館戰鬥統計（js/dojo.js）
+}
+/* 怪打到人（玩家或換身中的隊友）：道館戰鬥統計記承受傷害、被誰用什麼打倒（js/dojo.js） */
+function noteTakenDamage(victim, dmg, mon, what) {
+  if (typeof dojoStatTaken === 'function') dojoStatTaken(victim, dmg, mon, what);
 }
 /* 卡片、裝備、經驗 buff 吃「拿到這份經驗的那個人」。 */
 function memberKillExpMult(def) {
@@ -10617,8 +10624,9 @@ function pickMonsterTarget() {
   return null;
 }
 
-function allyTakeDamage(ally, dmg, sourceName) {
+function allyTakeDamage(ally, dmg, sourceName, srcMon, what) {
   ally.hp = Math.max(0, (ally.hp || 0) - Math.max(1, Math.round(dmg)));
+  if (dmg > 0 && srcMon) noteTakenDamage(ally, Math.round(dmg), srcMon, what);
   // 頭上跳數字（盤查 A4）：換身中飄在這位隊友頭上。dmg 0 是「已經扣過、只走倒地」的呼叫
   if (dmg > 0 && typeof showPlayerFloat === 'function') withAlly(ally, () => showPlayerFloat('-' + Math.round(dmg), 'element-bad'));
   // 隊友詠唱中被打到就斷（T8，跟玩家同一條規則；CastCancel:false 與劍魚卡免疫）

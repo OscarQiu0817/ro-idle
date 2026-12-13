@@ -2792,6 +2792,7 @@ details.map-preview-box:not([open]) > summary.map-preview-title::after { content
 .dojo-toasts { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); z-index: 160; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; }
 .dojo-toast { pointer-events: auto; cursor: pointer; padding: 10px 18px; border-radius: 10px; border: 1px solid var(--gold, #e8c34b); background: rgba(10,12,20,.92); color: #f3ecd6; font-size: 14px; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,.5); animation: dojo-toast-in .25s ease-out; transition: opacity .3s, transform .3s; }
 .dojo-toast b { color: #ffd479; }
+body:has(#gvg-stats) .dojo-toasts { top: 6px; }   /* 道館每關統計表開著時，過關提示移到最上面，不蓋標題 */
 .dojo-toast.out { opacity: 0; transform: translateY(-8px); }
 @keyframes dojo-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .bf-manual-bar.hidden, .manual-pad.hidden { display: none; }

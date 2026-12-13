@@ -18,6 +18,8 @@ const DOJO_TOWN = 'hub';   // T61 搬到冒險者主城（HUB_TOWN，towns.js �
 const DOJO_FLOORS = 5;
 const DOJO_REVIVE_WAIT_MS = 15000;   // 主角倒下後，隊友撐過這麼久才扶得起來
 const DOJO_TOKEN = 'dojo_token';
+// 道館配樂（使用者 2026-12-13）：BGM 07「Wind of Tragedy」；道館地圖是本作自己加的，官方對照表沒有
+if (typeof MAP_BGM !== 'undefined') MAP_BGM[DOJO_MAP] = '07';
 const DOJO_ENTRY_FEE = 1000000;   // 入場費（使用者 2026-11-14：拿掉每日次數，改收費）
 // mobs＝怪物編號（imgId，跟官方編號同一套），使用者 2026-11-14 指定；排越後面越難
 const DOJO_TIERS = [
@@ -105,6 +107,71 @@ function dojoFloorPlan(t, floor, seed) {
   return ids.length ? [ids[(floor - 1) % ids.length]] : [];
 }
 
+/* 道館戰鬥統計（使用者 2026-12-13：攻城那張結算表道館也要一份，每打完一關的王就跳一張）。
+   跟攻城共用 js/actor_battle.js 的統計列（actorStatRow…）：我方每人造成／承受傷害、技能與藥水回復、被誰打倒；
+   對手是每一關的王。傷害在 noteMonsterDamage／noteTakenDamage（js/engine.js）記，補血走 healStatScope。
+   只放在記憶體：讀檔時道館本來就結束了 */
+let _dojoStatB = null;
+let dojoLastStats = null;
+function dojoStatB() { return _dojoStatB; }
+function dojoStatStart() {
+  if (typeof actorStatRow !== 'function') { _dojoStatB = null; return; }
+  const mates = (state.allies || []).filter(a => a && (typeof allyOnThisMap !== 'function' || allyOnThisMap(a)));
+  _dojoStatB = { stats: [state].concat(mates).map(r => actorStatRow(r, 'mine')) };
+}
+function dojoStatFoe(mon, floor) {
+  if (!_dojoStatB) return;
+  const src = String(mon.defId).replace(/^dojo_/, '');
+  _dojoStatB.floor = floor;
+  _dojoStatB.stats.push({ ref: mon, side: 'foe', name: (MONSTERS[src] || MONSTERS[mon.defId]).name, job: '',
+    dmg: 0, taken: 0, heal: 0, potion: 0, downs: [], skills: {} });
+}
+function dojoStatDealt(mon, n) {
+  const B = _dojoStatB;
+  const t = B && actorStatOf(B, mon);
+  if (!t) return;
+  const a = actorStatOf(B, _allyActing || allyOwnerState());
+  const label = actorStatHitLabel(_hitKind, _hitWhat);
+  t.taken += n;
+  t._last = { by: a ? a.name : '隊伍', what: label, row: a };
+  if (!a) return;
+  a.dmg += n;
+  const k = actorStatSkill(a, label);
+  k.dmg += n; k.hits++;
+}
+function dojoStatTaken(victim, dmg, mon, what) {
+  const B = _dojoStatB;
+  if (!B || !(dmg > 0)) return;
+  const t = actorStatOf(B, victim), a = actorStatOf(B, mon);
+  const label = what || '普攻';
+  if (a) { a.dmg += dmg; const k = actorStatSkill(a, label); k.dmg += dmg; k.hits++; if (!(victim.hp > 0)) k.kills++; }
+  if (!t) return;
+  t.taken += dmg;
+  if (!(victim.hp > 0)) t.downs.push({ by: a ? a.name : ((MONSTERS[mon && mon.defId] || {}).name || '敵人'), what: label });
+}
+// 這一關的王倒了：記給最後一下的人
+function dojoStatFloorDown() {
+  (_dojoStatB ? _dojoStatB.stats : []).forEach(r => {
+    if (r.side !== 'foe' || r.downs.length || r.ref.hp > 0 || !r._last) return;
+    r.downs.push({ by: r._last.by, what: r._last.what });
+    if (r._last.row) actorStatSkill(r._last.row, r._last.what).kills++;
+  });
+}
+function dojoStatEnd(clear, why, tierName) {
+  const B = _dojoStatB;
+  if (!B) return null;
+  dojoStatFloorDown();
+  _dojoStatB = null;
+  const alive = r => r.side === 'foe' ? r.ref.hp > 0 : r.ref.hp > 0 && !r.ref._downed;
+  dojoLastStats = { kind: 'dojo', title: `道館（${tierName}）第 ${B.floor || '?'} 關`, win: !!clear, why: why || '', rows: B.stats.map(r => ({
+    side: r.side, name: r.name, job: r.job, dmg: Math.round(r.dmg), taken: Math.round(r.taken),
+    heal: Math.round(r.heal), potion: Math.round(r.potion), alive: alive(r), downs: r.downs.slice(),
+    skills: Object.keys(r.skills).map(name => ({ name, dmg: Math.round(r.skills[name].dmg), hits: r.skills[name].hits,
+      kills: r.skills[name].kills, heal: Math.round(r.skills[name].heal) })).sort((x, y) => (y.dmg + y.heal) - (x.dmg + x.heal)) })) };
+  if (typeof showGvgStats === 'function') showGvgStats(dojoLastStats);
+  return dojoLastStats;
+}
+
 /* 場上的怪是複製出來的（不給經驗、掉落、圖鑑），打完就清掉 */
 function dojoSpawnFloor() {
   const d = state.dojo;
@@ -122,6 +189,7 @@ function dojoSpawnFloor() {
     const def = MONSTERS[id];
     state.monsterIdCounter = (state.monsterIdCounter || 0) + 1;
     state.monsters.push({ defId: id, hp: def.hp, maxHp: def.hp, id: state.monsterIdCounter, spawnedAt: now, d: 6 + (i % 3), a: -0.6 + (i % 5) * 0.3 });
+    dojoStatFoe(state.monsters[state.monsters.length - 1], d.floor);
   });
   state.monster = state.monsters[0];
   logMsg(`🥋 道館第 ${d.floor}／${DOJO_FLOORS} 關：${ids.map(x => MONSTERS[x].name).join('、')}！`);
@@ -153,6 +221,7 @@ function dojoNextFloor() {
   if (!d || d.phase !== 'talk' || !(state.hp > 0)) return false;
   d.floor++;
   d.phase = 'fight';
+  dojoStatStart();   // 每一關一張表
   dojoSpawnFloor();
   return true;
 }
@@ -194,6 +263,7 @@ function dojoFinish(clear, why, floorPrize) {
   if (!d) return;
   state.dojo = null;
   const t = dojoTier(d.tier);
+  dojoStatFloorDown();
   dojoClearMonsters();
   const got = {};
   const add = (id, n) => { got[id] = (got[id] || 0) + n; };
@@ -205,6 +275,7 @@ function dojoFinish(clear, why, floorPrize) {
   const list = Object.entries(got).map(([id, n]) => `${ITEMS[id] ? ITEMS[id].name : id} ×${n}`).join('、') || '沒有獎勵';
   state.dojoLast = { tier: t.id, cleared: d.cleared, clear: !!clear, at: gameNow() };
   if (clear) state.dojoBest = Object.assign({}, state.dojoBest, { [t.id]: true });
+  dojoStatEnd(false, why || '中斷', t.name);   // 打到一半結束才有（打完的那關已經在過關時跳過）
   logMsg(clear ? `🏆 道館（${t.name}）全破！獲得：${list}。` : `🥋 道館（${t.name}）結束（${why || '中斷'}）：過了 ${d.cleared} 關，獲得：${list}。`);
   if (clear) dojoNotify(`🏆 道館（${t.name}）全破！`, `🎁 ${[floorPrize, Object.keys(got).length ? list : ''].filter(Boolean).join('、')}`);
   else if (why !== '放棄') dojoNotify(`🥋 道館結束（${why || '中斷'}）`, `過了 ${d.cleared} 關${Object.keys(got).length ? '・🎁 ' + list : ''}`);
@@ -245,6 +316,7 @@ function tickDojo(now) {
   d.cleared = d.floor;
   d.phase = 'reward';
   logMsg(`✅ 第 ${d.floor} 關通過！`);
+  dojoStatEnd(true, '', (dojoTier(d.tier) || {}).name || '');
   dojoClearMonsters();
   dojoClaimFloor();   // 獎勵直接發（最後一關會順便結算回城）
 }

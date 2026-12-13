@@ -8187,7 +8187,7 @@ const ITEM_SUBTYPE_LABELS = { consumable: '消耗品', material: '素材', ammo:
 const ITEM_USE_LABELS = {
   ammo: '🏹 箭矢', heal: '🧪 回復', buff: '✨ 增益', pet: '🐾 寵物', refine: '🔨 精煉',
   box: '🎁 箱子／轉蛋', skill: '💎 技能耗材', enchant: '🔮 附魔', shadow: '👤 影子裝備',
-  ticket: '🎫 兌換券', look: '💇 外觀',
+  ticket: '🎫 兌換券', look: '💇 外觀', third: '🏛️ 三轉材料',
   consumable: '其他消耗品', material: '素材', etc: '雜物'
 };
 let _itemUseSets = null;
@@ -8206,6 +8206,7 @@ function itemUseOf(itemId) {
   const n = d.name || '';
   const S = itemUseSets();
   if (d.type === 'ammo') return 'ammo';
+  if (typeof isGodlyMat === 'function' && isGodlyMat(itemId)) return 'third';   // 三轉信物（使用者 2026-12-13：不要混在素材裡）
   if (/^影子/.test(n)) return 'shadow';
   if (S.pet.has(itemId) || /寵物/.test(n)) return 'pet';
   if (S.refine.has(itemId) || /精煉|神之金屬|鋁原石/.test(n)) return 'refine';
@@ -9746,6 +9747,7 @@ function stopMusic() {
 }
 
 function toggleMute() {
+  if (!state) return;   // 標題畫面還沒有角色
   state.muted = !state.muted;
   const btn = document.getElementById('btn-mute');
   if (btn) btn.textContent = state.muted ? '🔇 取消靜音' : '🔊 靜音';
@@ -12608,15 +12610,17 @@ function showGvgStats(st) {
         <td>${n(r.dmg)}</td><td>${n(r.taken)}</td><td>${n(r.heal)}</td><td>${n(r.potion)}</td></tr>${skills(r)}`).join('')}
       <tr class="gvg-st-sum"><td>合計</td><td>${n(tot('dmg'))}</td><td>${n(tot('taken'))}</td><td>${n(tot('heal'))}</td><td>${n(tot('potion'))}</td></tr></tbody></table>`;
   };
-  const res = st.captured ? '🎉 攻城成功' : st.win ? '守城隊伍已擊敗，但沒打破華麗金屬' : '攻城失敗';
+  // 道館也用這張（使用者 2026-12-13，js/dojo.js dojoStatEnd）
+  const dojo = st.kind === 'dojo';
+  const res = dojo ? (st.win ? '✅ 過關' : '結束') : st.captured ? '🎉 攻城成功' : st.win ? '守城隊伍已擊敗，但沒打破華麗金屬' : '攻城失敗';
   const m = document.createElement('div');
   m.id = 'gvg-stats';
   m.className = 'modal-overlay';
   m.onclick = e => { if (e.target === m) closeGvgStats(); };
   m.innerHTML = `<div class="modal-box gvg-stats">
-    <h3 class="modal-title">🏰 ${shopEsc(st.castle || '攻城戰')} 戰鬥統計<small>${res}${st.why ? `：${shopEsc(st.why.replace(/^攻城失敗/, '').replace(/^（(.*)）。?$/, '$1'))}` : ''}</small></h3>
-    <div class="gvg-st-body">${table('mine', '⚔️ 我方')}${table('foe', '🛡️ 守城方')}
-      <div class="dim gvg-st-note">數字是實際扣掉／補回的血量（已乘攻城倍率 ×${GVG_DMG_RATE}）</div></div>
+    <h3 class="modal-title">${dojo ? '🥋' : '🏰'} ${shopEsc(dojo ? st.title : (st.castle || '攻城戰'))} 戰鬥統計<small>${res}${st.why ? `：${shopEsc(st.why.replace(/^攻城失敗/, '').replace(/^（(.*)）。?$/, '$1'))}` : ''}</small></h3>
+    <div class="gvg-st-body">${table('mine', '⚔️ 我方')}${table('foe', dojo ? '👹 這關的王' : '🛡️ 守城方')}
+      <div class="dim gvg-st-note">${dojo ? '數字是實際扣掉／補回的血量' : `數字是實際扣掉／補回的血量（已乘攻城倍率 ×${GVG_DMG_RATE}）`}</div></div>
     <div class="modal-confirm"><button class="btn-small active" onclick="closeGvgStats()">關閉</button></div></div>`;
   document.body.appendChild(m);
 }

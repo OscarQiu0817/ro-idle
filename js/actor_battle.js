@@ -415,7 +415,7 @@ function actorStatDot(victim, src, d) {
 /* 補血：fn 前後每個人血量多了多少。'skill' 記給施放者，'potion' 記給喝的人。
    巢狀（技能連發另一個技能）只在最外層記，不重複算；倒地被救起來的不算補血 */
 function actorStatHeal(mode, fn) {
-  const B = typeof _actorBattle !== 'undefined' ? _actorBattle : null;
+  const B = (typeof _actorBattle !== 'undefined' && _actorBattle) || (typeof dojoStatB === 'function' ? dojoStatB() : null);
   if (!B || !B.stats || B._healDepth) return fn();
   const caster = actorStatOf(B, _allyActing || state);
   const label = _hitWhat || '其他';

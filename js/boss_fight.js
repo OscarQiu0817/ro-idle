@@ -175,7 +175,7 @@ function bossResolve(c) {
       // 隊友也乘受傷倍率（睡眠、永恆之光），被打醒、受擊觸發照玩家同一套（盤查 B1）
       dmg = Math.max(1, Math.round(dmg * withHolder(m, playerDmgTakenMult)));
       drained += dmg;
-      allyTakeDamage(m, dmg, def.name);
+      allyTakeDamage(m, dmg, def.name, mon, c.name);
       if (m.hp > 0 && !m._downed) withAlly(m, () => { playerAilBreakOnDamage(); monsterHitProcs(mon, def, dmg); });
     }
     // 官方技能附帶的異常（暴風雪冰凍、隕石暈眩…）：卡片抗性照樣擋（applyPlayerAilment 讀 ailResist）
@@ -264,6 +264,7 @@ function tickBossManual(dt) {
 function bossHurtPlayer(dmg, def, c, mon) {
   dmg = Math.max(1, Math.round(dmg * playerDmgTakenMult()));
   state.hp -= dmg;
+  if (typeof noteTakenDamage === 'function') noteTakenDamage(state, dmg, mon, c.name);
   playerAilBreakOnDamage();   // 睡著被紅圈打會醒（盤查 B1）
   castBreakOnDamage(dmg);
   logMsg(`💥 「${c.name}」對你造成 ${dmg} 點傷害！`);
