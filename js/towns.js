@@ -125,7 +125,7 @@ const TOWN_TEMPLATE = {
 /* ---- T61 獨立主城（使用者 2026-11-19）----
    比照私服：主城不在世界地圖上，只能找各城卡普拉「前往主城」（免費）進來，
    出去找主城的卡普拉「傳送服務」（傳到各城，費用照原本）。主城傳送師跟卡普拉重複，2026-12-08 拿掉。
-   放攻城／副本／附魔／精煉／小遊戲／商人／活動／交易所。交易所 NPC 開 ☰ 那個交易所（T12）；小遊戲、活動還沒內容，先放佔位 NPC。 */
+   放攻城／副本／附魔／精煉／小遊戲／商人／活動／交易所。交易所 NPC 開 ☰ 那個交易所（T12）；小遊戲、活動 NPC 接 js/minigames.js、js/events.js（2026-12-13）。 */
 /* 特殊地區傳送（使用者 2026-11-24）：副本、夢魘版、任務地圖沒有傳送點連得到，放進城鎮傳送 NPC 的「特殊地區」分頁。
    town＝在那邊倒下或回城回哪個城；lv＝隊伍最高等級要到多少才開放（地圖怪物平均等級 −10）。
    名字是 id 的四張客戶端沒有中文名，這裡先給暫定名稱 */
@@ -193,7 +193,7 @@ const HUB_LAYOUT = {
     { id: 'kafra', name: '卡普拉職員', bubble: '傳送服務', role: 'kafra', district: 'gate', x: 1.8, y: -0.5, spr: '4_f_kafra6' },
     { id: 'peco', name: '大嘴鳥・獵鷹飼育員', bubble: '大嘴鳥・獵鷹租借', role: 'peco', district: 'gate', x: 4, y: 1, spr: '4_m_knight_silver' },
     { id: 'guide', name: '冒險指南員', bubble: '練功指南', role: 'guide', district: 'gate', x: -4, y: 1, spr: '1_m_jobguider' },   // 練功指南（js/job_guide.js，使用者 2026-12-05）
-    { id: 'event', name: '活動 NPC', bubble: '活動', role: 'soon', district: 'gate', x: 0, y: -2.5, spr: '4_f_jpn2', soon: '目前沒有舉辦中的活動。' },
+    { id: 'event', name: '活動 NPC', bubble: '活動', role: 'event', district: 'gate', x: 0, y: -2.5, spr: '4_f_jpn2' },
     { id: 'weapon', name: '武器商人', role: 'shop', shop: 'hub_weapon', district: 'shops', x: -3, y: -15, spr: '1_m_merchant' },
     { id: 'armor', name: '防具商人', role: 'shop', shop: 'hub_armor', district: 'shops', x: -1, y: -15, spr: '1_f_merchant_01' },
     { id: 'item', name: '道具商人', role: 'shop', shop: 'item', district: 'shops', x: 1, y: -15, spr: '1_m_innkeeper' },
@@ -204,7 +204,7 @@ const HUB_LAYOUT = {
     { id: 'gvg', name: '攻城戰管理員', bubble: '攻城戰', role: 'gvg', district: 'dungeon', x: -16.5, y: -2, spr: '1_m_knightmaster' },
     { id: 'gmt', name: '吉芬魔法大賽報名處', bubble: '魔法大賽報名', role: 'gmt', district: 'dungeon', x: -13.5, y: -1, spr: '2_f_magicmaster' },
     { id: 'exchange', name: '交易所', bubble: '交易所', role: 'market', district: 'trade', x: 0, y: 13, spr: '1_f_merchant_02' },
-    { id: 'minigame', name: '小遊戲管理員', bubble: '小遊戲', role: 'soon', district: 'fun', x: 15, y: -15, spr: '4w_f_01', soon: '小遊戲還在準備中。' },
+    { id: 'minigame', name: '小遊戲管理員', bubble: '小遊戲', role: 'minigame', district: 'fun', x: 15, y: -15, spr: '4w_f_01' },
   ],
 };
 /* 大嘴鳥租借（使用者 2026-11-21）：學過騎乘術（騎士、十字軍與其進階）才能租；只換外觀，存在 state.riding */

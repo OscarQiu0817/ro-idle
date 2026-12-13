@@ -5639,6 +5639,106 @@ function pecoNpcPanelHtml(n, back) {
   return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🐤 ${shopEsc(n.name)}</h3></div>${body}
     <div class="town-npc-hint">大嘴鳥租給學過騎乘術的騎士、十字軍（含進階）；獵鷹租給學過馴鷹術的獵人、神射手。只換外觀，技能效果照舊。</div></div>`;
 }
+/* 活動 NPC（js/events.js）：目前舉辦中的活動 */
+function eventNpcPanelHtml(n, back) {
+  const w = weekendEventInfo();
+  const fmt = ms => { const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()}（${'日一二三四五六'[d.getDay()]}）${String(d.getHours()).padStart(2, '0')}:00`; };
+  const say = w.on
+    ? `週末加倍活動進行中！打怪的經驗、掉寶都是 ×${WEEKEND_BOOST}，到 ${fmt(w.until)} 結束。`
+    : `目前沒有舉辦中的活動。下一場週末加倍從 ${fmt(w.from)} 開始。`;
+  return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🎉 ${shopEsc(n.name)}</h3></div>
+    <div class="town-npc-say">${say}</div>
+    <div class="mg-event ${w.on ? 'on' : ''}"><b>🎉 週末加倍</b><span>每週六、週日　經驗 ×${WEEKEND_BOOST}、掉寶 ×${WEEKEND_BOOST}</span></div>
+    <div class="town-npc-hint">自動開始，不用報名；隊友、離線掛機也算（離線只算落在週末的那段）。可以跟經驗書、掉寶糖疊加。</div></div>`;
+}
+/* 小遊戲管理員（js/minigames.js）：怪物賽跑、卡片翻牌 */
+let _mgView = 'menu', _mgRaceSel = 0, _mgRaceBet = RACE_BETS[0], _mgRaceAnim = null;
+function minigameNpcPanelHtml(n, back) {
+  const q = minigameDay();
+  const head = `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🎪 ${shopEsc(n.name)}</h3></div>`;
+  const tabs = `<div class="mg-tabs">
+    <button class="btn-small ${_mgView === 'race' ? 'active' : ''}" onclick="mgOpen('race')">🏁 怪物賽跑（${q.race}/${RACE_DAILY}）</button>
+    <button class="btn-small ${_mgView === 'flip' ? 'active' : ''}" onclick="mgOpen('flip')">🃏 卡片翻牌（有獎 ${Math.max(0, FLIP_DAILY - q.flip)} 次）</button></div>`;
+  let body = '';
+  if (_mgView === 'race') body = mgRaceHtml(q);
+  else if (_mgView === 'flip') body = mgFlipHtml(q);
+  else body = `<div class="town-npc-say">來玩玩看吧！賽跑押中有鋅幣，翻牌翻得快送轉蛋碎片。</div>`;
+  return head + tabs + body + '</div>';
+}
+function mgOpen(v) {
+  _mgView = v;
+  if (v === 'flip' && !flipCurrent()) flipNew();
+  openTownNpc('minigame');
+}
+function mgMonName(id) { return (MONSTERS[id] && MONSTERS[id].name) || id; }
+function mgRaceHtml(q) {
+  const anim = _mgRaceAnim;
+  const race = anim ? anim.res.race : raceCurrent();
+  const at = anim ? anim.res.frames[Math.min(anim.i, anim.res.frames.length - 1)] : null;   // 重畫時停在目前位置
+  const lanes = race.runners.map((r, i) => {
+    const mark = anim && anim.done && anim.res.winner === i ? ' 🏆' : '';
+    const pick = anim ? anim.res.pick === i : _mgRaceSel === i;
+    return `<div class="mg-lane ${pick ? 'sel' : ''}" ${anim ? '' : `onclick="_mgRaceSel=${i};openTownNpc('minigame')"`}>
+      <span class="mg-lane-name">${i + 1}. ${shopEsc(mgMonName(r.id))}${mark}</span><span class="mg-lane-odds">×${r.odds}</span>
+      <div class="mg-track"><img class="mg-runner" id="mg-run-${i}" src="${monsterImgSrc(r.id)}" style="left:${at ? at[i] / RACE_LEN * 88 : 0}%"></div></div>`;
+  }).join('');
+  let foot;
+  if (anim && !anim.done) foot = `<div class="town-npc-say">跑囉！</div>`;
+  else if (anim && anim.done) {
+    const r = anim.res;
+    foot = `<div class="town-npc-say">${r.payout ? `恭喜押中！拿回 <b>${r.payout.toLocaleString()}z</b>` : `可惜，${shopEsc(mgMonName(r.race.runners[r.winner].id))} 跑第一。`}</div>
+      <button class="btn-small" onclick="_mgRaceAnim=null;openTownNpc('minigame')">下一場</button>`;
+  } else {
+    const left = RACE_DAILY - q.race;
+    foot = `<div class="mg-bets">${RACE_BETS.map(b => `<button class="btn-small ${_mgRaceBet === b ? 'active' : ''}" onclick="_mgRaceBet=${b};openTownNpc('minigame')">${b >= 10000 ? b / 10000 + ' 萬' : b}z</button>`).join('')}</div>
+      <button class="btn-small" ${left > 0 ? '' : 'disabled'} onclick="mgRaceGo()">🏁 押 ${shopEsc(mgMonName(race.runners[_mgRaceSel].id))} ${_mgRaceBet.toLocaleString()}z 開跑</button>`;
+  }
+  return `<div class="mg-race">${lanes}</div>${foot}
+    <div class="town-npc-hint">點一隻怪再選押注；押中拿回押注 × 賠率。賠率照試跑的勝率算（冷門最多 ×${RACE_ODDS_MAX}），每天 ${RACE_DAILY} 場。</div>`;
+}
+function mgRaceGo() {
+  const res = raceStart(_mgRaceSel, _mgRaceBet);
+  if (!res.ok) { showToast(res.msg); return; }
+  _mgRaceAnim = { res, i: 0, done: false };
+  renderAll();
+  openTownNpc('minigame');
+  const tick = () => {
+    const a = _mgRaceAnim;
+    if (!a || a.res !== res) return;
+    a.i++;
+    const f = res.frames[Math.min(a.i, res.frames.length - 1)];
+    f.forEach((p, k) => { const el = document.getElementById('mg-run-' + k); if (el) el.style.left = (p / RACE_LEN * 88) + '%'; });
+    if (a.i >= res.frames.length - 1) { a.done = true; renderAll(); openTownNpc('minigame'); return; }
+    setTimeout(tick, RACE_STEP_MS);
+  };
+  setTimeout(tick, RACE_STEP_MS);
+}
+function mgFlipHtml(q) {
+  const f = flipCurrent() || flipNew();
+  const cells = f.deck.map((id, i) => {
+    const up = f.matched[i] || f.open.indexOf(i) >= 0;
+    return `<div class="mg-card ${up ? 'up' : ''} ${f.matched[i] ? 'ok' : ''}" onclick="mgFlip(${i})">${up ? `<img src="${cardArtSrc(id)}" alt="">` : '<span>?</span>'}</div>`;
+  }).join('');
+  let foot = `<div class="town-npc-say">步數：<b>${f.moves}</b>　${f.paid ? `${FLIP_PERFECT} 步內碎片 ×2、${FLIP_GOOD} 步內 ×1` : '今天的獎勵次數用完了，這局只是練習'}</div>`;
+  if (f.done) {
+    const r = f.reward || {};
+    foot = `<div class="town-npc-say">${f.moves} 步配完！${f.paid ? (r.shards ? `轉蛋碎片 ×${r.shards}` : `${(r.zeny || 0).toLocaleString()}z`) : '（練習局）'}</div>
+      <button class="btn-small" onclick="flipNew();openTownNpc('minigame')">再一局</button>`;
+  }
+  return `<div class="mg-flip">${cells}</div>${foot}
+    <div class="town-npc-hint">翻兩張一樣的就配對成功；翻開兩張算一步。每天前 ${FLIP_DAILY} 局有獎（開局就算），沒進 ${FLIP_GOOD} 步給 ${FLIP_ZENY.toLocaleString()}z。</div>`;
+}
+let _mgFlipHide = null;
+function mgFlip(i) {
+  const f = flipCurrent();
+  if (!f) return;
+  if (_mgFlipHide) { clearTimeout(_mgFlipHide); _mgFlipHide = null; if (f.open.length >= 2) f.open = []; }
+  const r = flipPick(i);
+  if (!r.ok) return;
+  if (r.state === 'miss') _mgFlipHide = setTimeout(() => { _mgFlipHide = null; if (f.open.length >= 2) f.open = []; if (_mgView === 'flip') openTownNpc('minigame'); }, 700);
+  if (r.state === 'done') renderAll();
+  openTownNpc('minigame');
+}
 /* 測傷員（js/training.js）：換木樁的屬性／種族／體型、走進測傷區 */
 function trainerNpcPanelHtml(n, back) {
   const c = trainCfg();
@@ -5948,6 +6048,8 @@ function openTownNpc(id) {
   if (n.role === 'dojo') { el.innerHTML = dojoNpcPanelHtml(n, back); scrollTabIntoView('tab-map'); return; }
   if (n.role === 'enchant') { el.innerHTML = enchantNpcPanelHtml(n, back); return; }
   if (n.role === 'peco') { el.innerHTML = pecoNpcPanelHtml(n, back); return; }
+  if (n.role === 'event') { el.innerHTML = eventNpcPanelHtml(n, back); return; }
+  if (n.role === 'minigame') { el.innerHTML = minigameNpcPanelHtml(n, back); return; }
   if (n.role === 'trainer') { el.innerHTML = trainerNpcPanelHtml(n, back); return; }
   if (n.role === 'costume_recycle') { el.innerHTML = costumeRecycleNpcPanelHtml(n, back); return; }
   if (n.role === 'guide') { el.innerHTML = guideNpcPanelHtml(n, back); scrollTabIntoView('tab-map'); return; }
@@ -5991,7 +6093,7 @@ function townNpcPanelHtml() {
   if (!L) return `<div class="town-npcs"><div class="empty-hint">🏪 商店、精煉、附魔都在冒險者主城，各大城的卡普拉可以免費「前往主城」。</div></div>`;
   const here = townDistrictHere();
   const icon = n => n.role === 'shop' ? ((NPC_SHOPS[n.shop] || {}).icon || '🏪')
-    : n.role === 'kafra' ? '💁' : n.role === 'vendor' ? '🛒' : n.role === 'buyer' ? '💰' : n.role === 'refine' ? '🔨' : n.role === 'job' ? '🎓' : n.role === 'soon' ? '🔒' : n.role === 'gmt' ? '🏟️' : n.role === 'gvg' ? '🏰' : n.role === 'dojo' ? '🥋' : n.role === 'enchant' ? '💠' : n.role === 'peco' ? '🐤' : n.role === 'costume_recycle' ? '♻️' : '🧑';
+    : n.role === 'kafra' ? '💁' : n.role === 'vendor' ? '🛒' : n.role === 'buyer' ? '💰' : n.role === 'refine' ? '🔨' : n.role === 'job' ? '🎓' : n.role === 'soon' ? '🔒' : n.role === 'gmt' ? '🏟️' : n.role === 'gvg' ? '🏰' : n.role === 'dojo' ? '🥋' : n.role === 'enchant' ? '💠' : n.role === 'peco' ? '🐤' : n.role === 'event' ? '🎉' : n.role === 'minigame' ? '🎪' : n.role === 'costume_recycle' ? '♻️' : '🧑';
   /* NPC 列表（使用者 2026-12-05）：拿掉各區的 📍 按鈕，改成跟遇怪列表一樣可收合；區名只當分組標題 */
   return `<details class="map-preview-box town-npcs" ${townNpcListOpen ? 'open' : ''} ontoggle="setTownNpcListOpen(this.open)">
     <summary class="map-preview-title">🧑 NPC 列表　<span class="town-here">目前在：${here ? shopEsc(here.name) : '—'}</span></summary>

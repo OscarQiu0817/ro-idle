@@ -15072,7 +15072,8 @@ const EXP_DROP_CANDY = {
 
 function candyMult(kind) {
   const b = state && state.buffs && state.buffs.find(x => x.type === kind);
-  return (b && typeof b.mult === 'number') ? b.mult : 1;
+  const ev = typeof eventBoostMult === 'function' ? eventBoostMult(kind) : 1;   // 活動（週末加倍，js/events.js）
+  return ((b && typeof b.mult === 'number') ? b.mult : 1) * ev;
 }
 
 const FOOD_STAT_SEC = 1200;
