@@ -118,7 +118,18 @@ function dojoStatB() { return _dojoStatB; }
 function dojoStatStart() {
   if (typeof actorStatRow !== 'function') { _dojoStatB = null; return; }
   const mates = (state.allies || []).filter(a => a && (typeof allyOnThisMap !== 'function' || allyOnThisMap(a)));
-  _dojoStatB = { stats: [state].concat(mates).map(r => actorStatRow(r, 'mine')), startAt: gameNow() };
+  const stats = [state].concat(mates).map(r => Object.assign(actorStatRow(r, 'mine'), { slot: r === state ? 'self' : String(r._slot) }));
+  _dojoStatB = { stats, startAt: gameNow(), rowOf: dojoRowOf };
+}
+/* 同一個人換了物件（切回視窗時 resyncPartyAllies 從存檔重建隊友；讀檔重建主角）：照存檔格認人，並改指新物件。
+   怪物（有 defId）不認——場上的王不會被換掉 */
+function dojoRowOf(ref) {
+  const B = _dojoStatB;
+  if (!B || !ref || ref.defId) return null;
+  const key = ref._slot != null ? String(ref._slot) : (ref === allyOwnerState() ? 'self' : null);
+  const r = key && B.stats.find(x => x.side === 'mine' && x.slot === key);
+  if (r) r.ref = ref;
+  return r || null;
 }
 function dojoStatFoe(mon, floor) {
   if (!_dojoStatB) return;

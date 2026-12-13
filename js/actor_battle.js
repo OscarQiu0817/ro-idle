@@ -381,7 +381,8 @@ function actorStatRow(ref, side) {
   // skills：每一招的明細 { 招式: { dmg, hits, kills, heal } }（使用者 2026-12-13：自動戰鬥不只放一招）
   return { ref, side, name: ref.name || ref._allyName || '冒險者', job: job ? job.name : '', dmg: 0, taken: 0, heal: 0, potion: 0, downs: [], skills: {} };
 }
-const actorStatOf = (B, ref) => (B.stats || []).find(r => r.ref === ref) || null;
+/* B.rowOf：找不到同一個物件時的備援（道館：切回視窗會把隊友從存檔重讀成新物件，見 dojo.js dojoRowOf） */
+const actorStatOf = (B, ref) => (B.stats || []).find(r => r.ref === ref) || (B.rowOf ? B.rowOf(ref) : null) || null;
 function actorStatHitLabel(kind, what) {
   if (kind === 'melee') return '普攻';
   return what || '持續效果';
