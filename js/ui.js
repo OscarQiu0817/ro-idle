@@ -12620,6 +12620,8 @@ function showGvgStats(st) {
   m.onclick = e => { if (e.target === m) closeGvgStats(); };
   m.innerHTML = `<div class="modal-box gvg-stats">
     <h3 class="modal-title">${dojo ? '🥋' : '🏰'} ${shopEsc(dojo ? st.title : (st.castle || '攻城戰'))} 戰鬥統計<small>${res}${st.why ? `：${shopEsc(st.why.replace(/^攻城失敗/, '').replace(/^（(.*)）。?$/, '$1'))}` : ''}</small></h3>
+    ${dojo && st.ms != null ? `<div class="dojo-st-time">⏱ 這關用時 <b>${fmtMs(st.ms)}</b></div>` : ''}
+    ${dojo && st.floorTimes && st.floorTimes.length > 1 ? `<div class="dojo-st-times">${st.floorTimes.map(f => `<span>第 ${f.floor} 關 ${fmtMs(f.ms)}${f.clear ? '' : '（未過）'}</span>`).join('')}<span class="dojo-st-total">合計 ${fmtMs(st.floorTimes.reduce((a, f) => a + f.ms, 0))}</span></div>` : ''}
     <div class="gvg-st-body">${table('mine', '⚔️ 我方')}${table('foe', dojo ? '👹 這關的王' : '🛡️ 守城方')}
       <div class="dim gvg-st-note">${dojo ? '數字是實際扣掉／補回的血量' : `數字是實際扣掉／補回的血量（已乘攻城倍率 ×${GVG_DMG_RATE}）`}</div></div>
     <div class="modal-confirm"><button class="btn-small active" onclick="closeGvgStats()">關閉</button></div></div>`;

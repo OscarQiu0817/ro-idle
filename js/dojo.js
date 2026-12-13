@@ -113,11 +113,12 @@ function dojoFloorPlan(t, floor, seed) {
    只放在記憶體：讀檔時道館本來就結束了 */
 let _dojoStatB = null;
 let dojoLastStats = null;
+let _dojoFloorTimes = [];   // 這一場每關用時 [{ floor, ms, clear }]（使用者 2026-12-13），最後一張表列出全部
 function dojoStatB() { return _dojoStatB; }
 function dojoStatStart() {
   if (typeof actorStatRow !== 'function') { _dojoStatB = null; return; }
   const mates = (state.allies || []).filter(a => a && (typeof allyOnThisMap !== 'function' || allyOnThisMap(a)));
-  _dojoStatB = { stats: [state].concat(mates).map(r => actorStatRow(r, 'mine')) };
+  _dojoStatB = { stats: [state].concat(mates).map(r => actorStatRow(r, 'mine')), startAt: gameNow() };
 }
 function dojoStatFoe(mon, floor) {
   if (!_dojoStatB) return;
@@ -162,8 +163,13 @@ function dojoStatEnd(clear, why, tierName) {
   if (!B) return null;
   dojoStatFloorDown();
   _dojoStatB = null;
+  const ms = Math.max(0, gameNow() - (B.startAt || gameNow()));
+  if (B.floor === 1) _dojoFloorTimes = [];
+  _dojoFloorTimes.push({ floor: B.floor, ms, clear: !!clear });
+  const last = !clear || B.floor >= DOJO_FLOORS;   // 最後一關或中途結束：附上每關用時
   const alive = r => r.side === 'foe' ? r.ref.hp > 0 : r.ref.hp > 0 && !r.ref._downed;
-  dojoLastStats = { kind: 'dojo', title: `道館（${tierName}）第 ${B.floor || '?'} 關`, win: !!clear, why: why || '', rows: B.stats.map(r => ({
+  dojoLastStats = { kind: 'dojo', title: `道館（${tierName}）第 ${B.floor || '?'} 關`, win: !!clear, why: why || '', ms,
+    floorTimes: last ? _dojoFloorTimes.slice() : null, rows: B.stats.map(r => ({
     side: r.side, name: r.name, job: r.job, dmg: Math.round(r.dmg), taken: Math.round(r.taken),
     heal: Math.round(r.heal), potion: Math.round(r.potion), alive: alive(r), downs: r.downs.slice(),
     skills: Object.keys(r.skills).map(name => ({ name, dmg: Math.round(r.skills[name].dmg), hits: r.skills[name].hits,
