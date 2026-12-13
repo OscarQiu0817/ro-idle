@@ -149,6 +149,18 @@ const BOSS_OFFICIAL_SKILLS = {
   NPC_DARKNESSBREATH: { use: 'beam', w: 2.4, dmg: 0.22, elem: 'shadow', pri: 2 },
   NPC_GRANDDARKNESS: { use: 'burst', r: 4.5, wind: 1800, dmg: 0.36, kind: 'magic', elem: 'shadow', pri: 3 },
   NPC_DARKCROSS: { normal: true },
+  // 2026-12-13 最後一大批：單體的照一般技能放，範圍的畫紅圈
+  NPC_STOP: { normal: true }, HP_ASSUMPTIO: { normal: true }, MO_BODYRELOCATION: { normal: true }, ASC_BREAKER: { normal: true },
+  NPC_EXPULSION: { normal: true }, NPC_LICK: { normal: true }, ST_FULLSTRIP: { normal: true }, RG_STRIPWEAPON: { normal: true },
+  RG_STRIPARMOR: { normal: true }, RG_INTIMIDATE: { normal: true }, TF_HIDING: { normal: true }, PR_SANCTUARY: { normal: true },
+  KN_SPEARBOOMERANG: { normal: true }, HT_SHOCKWAVE: { normal: true }, HW_NAPALMVULCAN: { normal: true },
+  AS_GRIMTOOTH:     { use: 'spot', r: 2, wind: 1100, dmg: 0.15, pri: 2 },
+  NPC_SPLASHATTACK: { use: 'spot', r: 2.5, wind: 1100, dmg: 0.15, pri: 1 },
+  CR_GRANDCROSS:    { use: 'burst', r: 4.5, wind: 1800, dmg: 0.36, kind: 'magic', elem: 'holy', pri: 3 },
+  HT_CLAYMORETRAP:  { use: 'spot', r: 2.2, wind: 1400, dmg: 0.2, kind: 'magic', elem: 'fire', pri: 2 },
+  HT_SANDMAN:       { use: 'spot', r: 2.2, wind: 1400, dmg: 0.03, ail: 'sleep', ailPct: 60, pri: 2 },
+  NPC_COMET:        { use: 'spot', r: 4.5, wind: 2200, dmg: 0.45, kind: 'magic', pri: 3 },
+  NPC_ACIDBREATH:   { use: 'beam', w: 2.4, dmg: 0.2, elem: 'poison', ail: 'poison', ailPct: 60, pri: 2 },
   NPC_WIDESTONE:    { use: 'nova', dmg: 0.10, ail: 'stone', ailPct: 50, pri: 2 },
   NPC_WIDEFREEZE:   { use: 'nova', dmg: 0.10, elem: 'water', ail: 'freeze', ailPct: 50, pri: 2 },
   // ---- 自身行為 ----

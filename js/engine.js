@@ -3531,7 +3531,13 @@ const ailDefMult = mon => ailFold(mon, 'defMult', 1);          // 石化↑／�
 /* 睡眠 ×1.5，以及潛擊（#69）掛上去的「受到的傷害 +30%」。
    併在同一支而不是另開消費點：這條被八個傷害路徑呼叫，另開等於要改八個地方，
    而這個 repo 已經因為「推了沒人讀」踩過四次。 */
-const ailDmgTakenMult = mon => ailFold(mon, 'dmgTakenMult', 1) * monDmgTakenBoost(mon) * lexAeternaMult(mon);
+const ailDmgTakenMult = mon => ailFold(mon, 'dmgTakenMult', 1) * monDmgTakenBoost(mon) * lexAeternaMult(mon) * monSelfGuardMult(mon);
+/* 怪物替自己掛的護身（2026-12-13）：聖母之祈福減傷、隱匿打不到。所有打怪的傷害都乘這一項 */
+function monSelfGuardMult(mon) {
+  if (!mon || !mon.mbuff) return 1;
+  if (monBuff(mon, 'hide') > 0) return 0;
+  return Math.max(0, 1 - monBuff(mon, 'assumptio') / 100);
+}
 /* 天使之怒（T9，PR_LEXAETERNA）：目標下一次受到的傷害 ×2，用掉就消失；冰凍、石化中無效 */
 function lexAeternaMult(mon) {
   if (!mon || !mon.lexAeterna) return 1;
@@ -3837,6 +3843,8 @@ const PLAYER_AILMENTS = {
   silence:   { name: '沉默', icon: '🤐', sec: 8, noSkill: true },
   poison:    { name: '中毒', icon: '☠️', sec: 10, dotPctMaxHp: 0.8 },
   bleed:     { name: '出血', icon: '🩸', sec: 10, dotPctMaxHp: 1, noRegen: true },
+  // 定身（怪物的 NPC_STOP，2026-12-13）：不能走，照樣能打能放技能；打王時也就閃不了紅圈
+  stop:      { name: '定身', icon: '⛓️', sec: 5, noMove: true },
 };
 
 function playerAilActive(type) {
@@ -3853,6 +3861,8 @@ function playerAilFold(key, init) {
   return v;
 }
 const playerImmobile = () => playerAilList().some(t => PLAYER_AILMENTS[t].immobile);
+// 走不了：昏迷這類一切停擺的，加上只是不能動的定身
+const playerCantMove = () => playerAilList().some(t => PLAYER_AILMENTS[t].immobile || PLAYER_AILMENTS[t].noMove);
 const playerSilenced = () => playerAilList().some(t => PLAYER_AILMENTS[t].noSkill);
 const playerNoRegen = () => playerAilList().some(t => PLAYER_AILMENTS[t].noRegen);
 const playerAilAtkMult = () => playerAilFold('atkMult', 1);
@@ -4001,15 +4011,16 @@ const EQUIP_BREAK = {
   helm:   { name: '頭盔', slot: 'head_top', key: 'fleeFlat',    v: -20, cp: 'am_cp_helm' },
 };
 const EQUIP_BREAK_SEC = 20;
-function applyEquipBreak(part, srcName) {
+function applyEquipBreak(part, srcName, verb) {
+  verb = verb || '破壞';
   const b = EQUIP_BREAK[part];
   if (!b || (b.slot && !(state.equip && state.equip[b.slot]))) return false;
   if ((state.buffs || []).some(x => x.skillId === b.cp || x.skillId === 'cr_fullprotection')) {
-    logMsg(`🧪 化學保護擋下了${srcName}的破壞${b.name}！`);
+    logMsg(`🧪 化學保護擋下了${srcName}的${verb}${b.name}！`);
     return false;
   }
   pDebuffAdd(b.key, b.v, EQUIP_BREAK_SEC);
-  logMsg(`🔨 ${srcName}破壞了你的${b.name}：${PLAYER_DEBUFF_META[b.key].name} ${b.v > 0 ? '+' : ''}${b.v}${b.key === 'fleeFlat' ? '' : '%'}（${EQUIP_BREAK_SEC}秒）`);
+  logMsg(`🔨 ${srcName}${verb}了你的${b.name}：${PLAYER_DEBUFF_META[b.key].name} ${b.v > 0 ? '+' : ''}${b.v}${b.key === 'fleeFlat' ? '' : '%'}（${EQUIP_BREAK_SEC}秒）`);
   return true;
 }
 /* 受到傷害時的防禦：把 defPct 套上去。硬防軟防一起打折，跟狂暴那條同樣的做法。 */
@@ -4101,8 +4112,10 @@ function defenderNegates() {
      pneuma   光之障壁：擋下所有遠距離普攻（官方 AL_PNEUMA，10 秒）
      landprot 大地結界：腳邊 3.5 格內放不住玩家的地面技能（官方 SA_LANDPROTECTOR）
      stoneskin 石膚：物防 +N%、魔防 −N%（官方 NPC_STONESKIN）
-     mmirror  魔法反射：N% 機率把打中自己的魔法彈回施法者（官方 NPC_MAGICMIRROR） */
-const MON_BUFF_KEYS = ['atkPct', 'aspdPct', 'fleeFlat', 'cutPct', 'block', 'reflect', 'maxRoll', 'pneuma', 'landprot', 'stoneskin', 'mmirror'];
+     mmirror  魔法反射：N% 機率把打中自己的魔法彈回施法者（官方 NPC_MAGICMIRROR）
+     hide     隱匿：打不到（普攻落空、技能傷害歸零；官方 TF_HIDING）
+     assumptio 聖母之祈福：受到的所有傷害 −N%（官方 HP_ASSUMPTIO） */
+const MON_BUFF_KEYS = ['atkPct', 'aspdPct', 'fleeFlat', 'cutPct', 'block', 'reflect', 'maxRoll', 'pneuma', 'landprot', 'stoneskin', 'mmirror', 'hide', 'assumptio'];
 function monBuffAdd(mon, key, value, sec) {
   if (!mon || !MON_BUFF_KEYS.includes(key)) return;
   mon.mbuff = mon.mbuff || {};
@@ -6012,7 +6025,7 @@ function playerCombatStep(moveDt) {
       const walkStep = Math.min(tgt.d - engage, moveDt / PLAYER_WALK_MS);
       // 紅圈還在：走過去會踩進預警範圍就停著（不然閃出去又走回來，來回抖）
       const castHold = typeof bossWalkBlocked === 'function' && bossWalkBlocked(walkStep, tgt.a || 0);
-      if (!playerImmobile() && !manualHold && !castHold) playerMoveBy(walkStep, tgt.a || 0);
+      if (!playerCantMove() && !manualHold && !castHold) playerMoveBy(walkStep, tgt.a || 0);
       // 這一拍就追進普攻射程（目標慢慢退、例如節慶怪被隊友打到在逃）：攻擊計時不清，
       // 不然隊友一直打、怪一直退，玩家永遠在走（使用者 2026-11-26）
       if (!(tgt.d <= engage + DIST_EPS && targetInAttackRange(tgt))) state.attackAccumulator = 0;
@@ -8122,6 +8135,12 @@ function playerAttackInner() {
 
   /* 怪物身上的增益（#36）：自動防禦擋下整下、防禦型增益減傷、反射盾把傷害彈回來。
      只有近距離攻擊會被反射（官方 CR_REFLECTSHIELD 就是這樣）。 */
+  // 隱匿中的怪打不到
+  if (monBuff(target, 'hide') > 0) {
+    logMsg(`👻 ${monDef.name} 躲起來了，打不到！`);
+    if (typeof showPlayerFloat === 'function') showPlayerFloat('MISS', 'miss');
+    return;
+  }
   // 光之障壁（怪物的 AL_PNEUMA）：遠距離普攻整下擋掉
   if (monBuff(target, 'pneuma') > 0 && playerAttackRange() >= RANGED_ATTACK_CELLS) {
     logMsg(`✨ ${monDef.name} 的光之障壁擋下了你的遠距離攻擊！`);
@@ -8552,6 +8571,7 @@ function monsterCastSkillInner(mon, monDef, sk) {
       hardDef = state.mdefHard * mBuff; softDef = state.mdefSoft * mBuff;
     } else {
       [hardDef, softDef] = debuffedDef(state.defHard, state.defSoft);   // 挑釁：DEF 下降
+      if (sk.ignoreDef) { hardDef = 0; softDef = 0; }   // 破碎之心：無視防禦
       // 狂暴狀態：DEF -55%（硬軟一起打折）
       if (state.hasBerserk && state.hp < state.maxHp * 0.25) {
         hardDef = Math.round(hardDef * 0.45); softDef = Math.round(softDef * 0.45);
@@ -8605,6 +8625,18 @@ function monsterCastSkillInner(mon, monDef, sk) {
   }
   // 龍之恐懼：幾種異常隨機挑一種
   if (sk.ails && sk.ails.length) applyPlayerAilment(sk.ails[Math.floor(rng() * sk.ails.length)], { srcLv: monDef.level || 1 });
+  // 脫裝（脫武器／脫鎧甲／全身脫裝）：本作不脫裝備，跟破壞裝備一樣換成暫時減益，化學保護擋得掉
+  if (sk.strip && state.hp > 0 && rng() * 100 < (sk.stripPct || 20)) sk.strip.forEach(p => applyEquipBreak(p, monDef.name, '卸除'));
+  // 強制驅逐：把人推開 N 格（王戰也會被推出原本站的位置）
+  if (sk.push && state.hp > 0 && !_allyActing) {
+    playerMoveBy(sk.push, (mon.a || 0) + Math.PI);
+    logMsg(`💨 ${nameOf()}：你被推開了 ${sk.push} 格！`);
+  }
+  // 殘影：王瞬間移動到你面前
+  if (sk.blink && Number.isFinite(mon.d) && mon.d > 1) {
+    mon.d = 1;
+    logMsg(`💨 ${nameOf()}：瞬間移動到你面前！`);
+  }
   // 破壞裝備：打中才擲（官方 1.5%×等級）
   if (sk.brk && state.hp > 0 && rng() * 100 < (sk.brkPct || 15)) applyEquipBreak(sk.brk, monDef.name);
 
@@ -8631,7 +8663,7 @@ const MOB_SKILL_NAMES = {
   // ---- 使用者 2026-12-13 補的王招（scripts/add_mob_skills.js） ----
   WZ_VERMILION: '怒雷強擊', NPC_EARTHQUAKE: '地震', NPC_HELLJUDGEMENT: '地獄審判',
   NPC_WEAPONBRAKER: '破壞武器', NPC_ARMORBRAKE: '破壞鎧甲', NPC_SHIELDBRAKE: '破壞盾牌', NPC_HELMBRAKE: '破壞頭盔',
-  NPC_DRAGONFEAR: '龍之恐懼', NPC_WIDESTONE: '廣域石化', NPC_DARKBLESSING: '黑暗祝福', NPC_DARKNESSBREATH: '暗黑吐息', NPC_GRANDDARKNESS: '大黑暗十字', NPC_DARKCROSS: '黑暗十字', NPC_WIDEFREEZE: '廣域冰凍', SA_LANDPROTECTOR: '大地結界', HW_GANBANTEIN: '咖般塔音', NPC_STONESKIN: '石膚', NPC_MAGICMIRROR: '魔法反射', NPC_ALLHEAL: '全體治癒', NPC_SLOWCAST: '緩慢詠唱',
+  NPC_DRAGONFEAR: '龍之恐懼', NPC_WIDESTONE: '廣域石化', NPC_STOP: '定身術', HP_ASSUMPTIO: '聖母之祈福', MO_BODYRELOCATION: '殘影', AS_GRIMTOOTH: '無影之牙', ASC_BREAKER: '破碎之心', NPC_EXPULSION: '強制驅逐', NPC_LICK: '舔舐', ST_FULLSTRIP: '全身脫裝', NPC_SPLASHATTACK: '範圍攻擊', CR_GRANDCROSS: '聖十字審判', RG_INTIMIDATE: '強奪', TF_HIDING: '隱匿', PR_SANCTUARY: '聖域', KN_SPEARBOOMERANG: '投擲長矛', HT_CLAYMORETRAP: '集束地雷', HT_SANDMAN: '睡眠陷阱', HT_SHOCKWAVE: '衝擊陷阱', HW_NAPALMVULCAN: '念力連擊', NPC_COMET: '彗星', NPC_ACIDBREATH: '酸液吐息', RG_STRIPWEAPON: '卸除武器', RG_STRIPARMOR: '卸除鎧甲', NPC_DARKBLESSING: '黑暗祝福', NPC_DARKNESSBREATH: '暗黑吐息', NPC_GRANDDARKNESS: '大黑暗十字', NPC_DARKCROSS: '黑暗十字', NPC_WIDEFREEZE: '廣域冰凍', SA_LANDPROTECTOR: '大地結界', HW_GANBANTEIN: '咖般塔音', NPC_STONESKIN: '石膚', NPC_MAGICMIRROR: '魔法反射', NPC_ALLHEAL: '全體治癒', NPC_SLOWCAST: '緩慢詠唱',
   // ---- #36 補的那批 ----
   KN_SPEARSTAB: '長矛突刺', CR_SHIELDCHARGE: '盾牌衝擊', CR_HOLYCROSS: '聖十字架',
   BS_HAMMERFALL: '重擊', AC_CHARGEARROW: '衝鋒箭', SN_SHARPSHOOTING: '銳利射擊',
@@ -11494,7 +11526,7 @@ function tickPassiveProcs(now) {
       const m = Math.min(cap, 3 + Math.floor((d - 1) / 3));
       // 隊友不能 playerMoveBy（那會把整個場景平移）：改成往前推進站位（_adv）
       if (_allyActing) _allyActing._adv = Math.min(ALLY_ADV_MAX, (_allyActing._adv || 0) + Math.max(0, d - playerAttackRange()));
-      else if (!playerImmobile()) playerMoveBy(Math.max(0, d - playerAttackRange()), tgt.a || 0);
+      else if (!playerCantMove()) playerMoveBy(Math.max(0, d - playerAttackRange()), tgt.a || 0);
       logMsg(`🐎 ${sk.name.split(' ')[0]}！衝刺 ${d.toFixed(1)} 格`, 'skill');
       procCastSkill(sk, lv, tgt, { mult: [m] });
       break;

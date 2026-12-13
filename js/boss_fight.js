@@ -249,7 +249,7 @@ function bossManualSetDir(dir) { if (state) state._manualDir = dir && (dir.x || 
 function bossManualMoveTo(to) { if (state) state._manualTo = to || null; }
 function tickBossManual(dt) {
   if (!bossManualActive()) { if (state) { state._manualTo = null; } return false; }
-  if (playerImmobile()) return false;
+  if (playerCantMove()) return false;
   const step = dt / PLAYER_WALK_MS;
   const dir = state._manualDir;
   if (dir) { state._manualTo = null; playerMoveBy(step, Math.atan2(dir.y, dir.x)); return true; }
@@ -335,7 +335,7 @@ function bossDodgeTick(m, dt, now) {
     if (d < 0.05 || !threat) { m._dodgeTo = null; return; }
     const step = Math.min(d, dt / PLAYER_WALK_MS);
     if (isOwner) {
-      if (!playerImmobile()) {
+      if (!playerCantMove()) {
         playerMoveBy(step, Math.atan2(dy, dx));
         m._dodgeTo = { x: m._dodgeTo.x - dx / d * step, y: m._dodgeTo.y - dy / d * step };   // 世界平移了，目標跟著換算
       }

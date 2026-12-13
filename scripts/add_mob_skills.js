@@ -44,6 +44,29 @@ const PARAMS = {
   NPC_DARKNESSBREATH: { elem: 'shadow', mult: 1 },
   NPC_GRANDDARKNESS: { elem: 'shadow', magic: 1, mult: 1 },
   NPC_DARKCROSS: { elem: 'shadow', mult: 2, ail: 'blind' },
+  // ---- 2026-12-13 最後一大批（變換屬性不做）----
+  NPC_STOP: { magic: 1, mult: 0, ail: 'stop' },                       // 定身 5 秒（官方 15 秒，打王會一直閃不了紅圈）
+  HP_ASSUMPTIO: { buff: { assumptio: 50 }, dur: 30 },                   // 受到的傷害減半
+  MO_BODYRELOCATION: { magic: 1, mult: 0, blink: 1 },                   // 瞬間移動到面前
+  AS_GRIMTOOTH: { mult: 1 },                                            // 倍率另算 100+20×等級
+  ASC_BREAKER: { mult: 1, ignoreDef: 1 },                               // 倍率另算，無視防禦
+  NPC_EXPULSION: { magic: 1, mult: 0, push: 5 },                        // 推開 5 格
+  NPC_LICK: { mult: 0, ail: 'stun' },                                   // 不打傷害，暈眩
+  ST_FULLSTRIP: { mult: 0, strip: ['weapon', 'armor', 'shield', 'helm'] },
+  RG_STRIPWEAPON: { mult: 0, strip: ['weapon'] },
+  RG_STRIPARMOR: { mult: 0, strip: ['armor'] },
+  NPC_SPLASHATTACK: { mult: 1 },
+  CR_GRANDCROSS: { elem: 'holy', magic: 1, mult: 1 },                   // 倍率另算 100+40×等級
+  RG_INTIMIDATE: { mult: 1 },                                           // 倍率另算 100+30×等級；偷東西、一起瞬移不做
+  TF_HIDING: { buff: { hide: 1 }, dur: 5 },
+  PR_SANCTUARY: { heal: 1, healAll: 1 },                                // 補量看等級
+  KN_SPEARBOOMERANG: { mult: 1 },                                       // 倍率另算 100+50×等級
+  HT_CLAYMORETRAP: { elem: 'fire', magic: 1, mult: 1.5 },
+  HT_SANDMAN: { magic: 1, mult: 0, ail: 'sleep' },
+  HT_SHOCKWAVE: { magic: 1, mult: 0, drainSp: 1 },
+  HW_NAPALMVULCAN: { elem: 'ghost', magic: 1, mult: 1, ail: 'curse' },  // 倍率 70%×等級、詛咒 5%×等級
+  NPC_COMET: { magic: 1, mult: 5 },
+  NPC_ACIDBREATH: { elem: 'poison', mult: 1, ail: 'poison' },
 };
 
 const [src, ...want] = process.argv.slice(2);
@@ -82,7 +105,16 @@ fs.readFileSync(src, 'latin1').split(/\r?\n/).forEach(ln => {
   const e = { s, lv: +c[4], rate: Math.min(100, +c[5] / 100), cd: Math.max(1, Math.round(+c[7] / 1000)) };
   Object.assign(e, PARAMS[s]);
   if (e.brk) e.brkPct = Math.min(100, 1.5 * e.lv);
-  if (s === 'NPC_GRANDDARKNESS') e.mult = +(1 + 0.4 * e.lv).toFixed(2);
+  if (s === 'NPC_GRANDDARKNESS' || s === 'CR_GRANDCROSS') e.mult = +(1 + 0.4 * e.lv).toFixed(2);
+  if (s === 'AS_GRIMTOOTH') e.mult = +(1 + 0.2 * e.lv).toFixed(2);
+  if (s === 'RG_INTIMIDATE') e.mult = +(1 + 0.3 * e.lv).toFixed(2);
+  if (s === 'KN_SPEARBOOMERANG' || s === 'ASC_BREAKER') e.mult = +(1 + 0.5 * e.lv).toFixed(2);
+  if (s === 'HW_NAPALMVULCAN') { e.mult = +(0.7 * e.lv).toFixed(2); e.ailPct = Math.min(100, 5 * e.lv); }
+  if (s === 'HT_SANDMAN') e.ailPct = Math.min(100, 10 + 10 * e.lv);
+  if (e.strip) e.stripPct = Math.min(100, 5 + 5 * e.lv);
+  if (s === 'PR_SANCTUARY') e.healLv = e.lv;
+  // 隱匿、聖母之祈福冷卻至少 20 秒（官方冷卻很短，會變成一直打不到）
+  if (s === 'TF_HIDING' || s === 'HP_ASSUMPTIO') e.cd = Math.max(e.cd, 20);
   if (s === 'NPC_DARKCROSS') e.ailPct = Math.min(100, 3 * e.lv);
   // 黑暗祝福官方冷卻只有 2~5 秒，打中就 HP 剩 1，本作冷卻至少 20 秒，不然等於秒殺
   if (s === 'NPC_DARKBLESSING') e.cd = Math.max(e.cd, 20);
