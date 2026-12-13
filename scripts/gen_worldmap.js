@@ -141,14 +141,18 @@ for (const f of warpFiles) {
 }
 
 // 刷怪：每張圖每種怪的數量（同種多行相加）
+const aegisId = {};
+for (const m of fs.readFileSync(path.join(ROOT, 'grf_ex', 'mob_db.yml'), 'utf8').matchAll(/^ {2}- Id: (\d+)\r?\n {4}AegisName: (\w+)/mg)) aegisId[m[2]] = m[1];
 const spawns = {};
 // 不收：訓練場測試魔物、攻城、公會地城、冠軍魔物
 const MOB_SKIP_FILES = /^(tra_fild.*|prt_cas|championmobs|gld_dunSE|gld_re)\.txt$/;
 // 沒寫座標的刷怪行（整張圖亂刷）也要算
 for (const f of walk(path.join(SRC, 'mobs')).filter(f => !MOB_SKIP_FILES.test(path.basename(f)))) {
   for (const line of fs.readFileSync(f, 'latin1').split('\n')) {
-    const m = line.match(/^([\w@-]+)(?:,\d+,\d+(?:,\d+,\d+)?)?\t(boss_)?monster\t[^\t]+\t(\d+),(\d+)/);
+    const m = line.match(/^([\w@-]+)(?:,\d+,\d+(?:,\d+,\d+)?)?\t(boss_)?monster\t[^\t]+\t(\w+),(\d+)/);
     if (!m) continue;
+    // 新版刷怪檔有的寫 AegisName（GAN_CEANN）不寫數字 id：換回 id
+    if (!/^\d+$/.test(m[3])) { m[3] = aegisId[m[3]]; if (!m[3]) continue; }
     const id = m[1].toLowerCase();
     const s = spawns[id] || (spawns[id] = {});
     s[m[3]] = (s[m[3]] || 0) + +m[4];
