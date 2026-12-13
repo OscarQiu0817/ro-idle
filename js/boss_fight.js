@@ -141,7 +141,7 @@ function bossCast(mon, skill, now) {
   const c = { uid: state.bossCastSeq, id, name: sk.name, monId: mon.id, zones, t0: now, end: now + sk.wind, dmg: sk.dmg, ang,
     kind: sk.kind || 'phys', share: id === 'share', nova: id === 'nova', heal: sk.heal || 0,
     elem: sk.elem || null, ail: sk.ails ? sk.ails[Math.floor(rng() * sk.ails.length)] : (sk.ail || null), ailPct: sk.ail || sk.ails ? (sk.ailPct || 50) : 0,   // ails：幾種隨機挑一種（龍之恐懼）
-    drain: !!sk.drain, fx: sk.fx || null };
+    drain: !!sk.drain, fx: sk.fx || null, coma: sk.coma || 0 };
   (state.bossCasts = state.bossCasts || []).push(c);
   mon._bossCast = c.uid;
   const ailTxt = c.ail && PLAYER_AILMENTS[c.ail] ? `，${PLAYER_AILMENTS[c.ail].icon}${PLAYER_AILMENTS[c.ail].name}` : '';
@@ -181,6 +181,8 @@ function bossResolve(c) {
     }
     // 官方技能附帶的異常（暴風雪冰凍、隕石暈眩…）：卡片抗性照樣擋（applyPlayerAilment 讀 ailResist）
     if (c.ail && m.hp > 0 && !m._downed && rng() * 100 < c.ailPct) withHolder(m, () => applyPlayerAilment(c.ail));
+    // 黑暗祝福：站在圈裡就有機率昏迷，HP 掉到 1
+    if (c.coma && m.hp > 1 && !m._downed && rng() * 100 < c.coma) { m.hp = 1; logMsg(`💀 ${def.name} 的「${c.name}」讓${m === allyOwnerState() ? '你' : (m._allyName || '隊友')}陷入昏迷，HP 掉到 1！`); }
   });
   // 吸血：打中多少補多少
   if (c.drain && drained > 0 && mon.hp > 0) {

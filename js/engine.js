@@ -8595,7 +8595,14 @@ function monsterCastSkillInner(mon, monDef, sk) {
   }
 
   // 附加的異常狀態
-  if (sk.ail) applyPlayerAilment(sk.ail, { srcLv: monDef.level || 1 });
+  // ailPct：有寫就照機率（黑暗十字的致盲 3%×等級），沒寫照舊打中必上
+  if (sk.ail && (!sk.ailPct || rng() * 100 < sk.ailPct)) applyPlayerAilment(sk.ail, { srcLv: monDef.level || 1 });
+  /* 黑暗祝福（NPC_DARKBLESSING）：官方 SC_COMA，HP 直接掉到 1（SP 不動）。必中的魔法，不擲迴避 */
+  if (sk.coma && state.hp > 1 && rng() * 100 < sk.coma) {
+    state.hp = 1;
+    logMsg(`💀 ${nameOf()}：你陷入昏迷，HP 掉到 1！`);
+    if (typeof showPlayerFloat === 'function') showPlayerFloat('COMA', 'element-bad');
+  }
   // 龍之恐懼：幾種異常隨機挑一種
   if (sk.ails && sk.ails.length) applyPlayerAilment(sk.ails[Math.floor(rng() * sk.ails.length)], { srcLv: monDef.level || 1 });
   // 破壞裝備：打中才擲（官方 1.5%×等級）
@@ -8624,7 +8631,7 @@ const MOB_SKILL_NAMES = {
   // ---- 使用者 2026-12-13 補的王招（scripts/add_mob_skills.js） ----
   WZ_VERMILION: '怒雷強擊', NPC_EARTHQUAKE: '地震', NPC_HELLJUDGEMENT: '地獄審判',
   NPC_WEAPONBRAKER: '破壞武器', NPC_ARMORBRAKE: '破壞鎧甲', NPC_SHIELDBRAKE: '破壞盾牌', NPC_HELMBRAKE: '破壞頭盔',
-  NPC_DRAGONFEAR: '龍之恐懼', NPC_WIDESTONE: '廣域石化', NPC_WIDEFREEZE: '廣域冰凍', SA_LANDPROTECTOR: '大地結界', HW_GANBANTEIN: '咖般塔音', NPC_STONESKIN: '石膚', NPC_MAGICMIRROR: '魔法反射', NPC_ALLHEAL: '全體治癒', NPC_SLOWCAST: '緩慢詠唱',
+  NPC_DRAGONFEAR: '龍之恐懼', NPC_WIDESTONE: '廣域石化', NPC_DARKBLESSING: '黑暗祝福', NPC_DARKNESSBREATH: '暗黑吐息', NPC_GRANDDARKNESS: '大黑暗十字', NPC_DARKCROSS: '黑暗十字', NPC_WIDEFREEZE: '廣域冰凍', SA_LANDPROTECTOR: '大地結界', HW_GANBANTEIN: '咖般塔音', NPC_STONESKIN: '石膚', NPC_MAGICMIRROR: '魔法反射', NPC_ALLHEAL: '全體治癒', NPC_SLOWCAST: '緩慢詠唱',
   // ---- #36 補的那批 ----
   KN_SPEARSTAB: '長矛突刺', CR_SHIELDCHARGE: '盾牌衝擊', CR_HOLYCROSS: '聖十字架',
   BS_HAMMERFALL: '重擊', AC_CHARGEARROW: '衝鋒箭', SN_SHARPSHOOTING: '銳利射擊',

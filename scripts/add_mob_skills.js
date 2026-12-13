@@ -39,6 +39,11 @@ const PARAMS = {
   // 廣域石化／冰凍：跟其他 NPC_WIDE* 同一格式（一般攻擊力一擊＋異常；王戰是全場紅圈，見 js/boss_patterns.js）
   NPC_WIDESTONE: { ail: 'stone', mult: 1 },
   NPC_WIDEFREEZE: { ail: 'freeze', elem: 'water', mult: 1 },
+  // 黑暗系：黑暗祝福 昏迷（HP→1）55%；暗黑吐息 暗屬性 100% 物理；大黑暗十字 (100+40×等級)% 暗屬性魔法（另算，見下）；黑暗十字 兩段 100%、致盲 3%×等級
+  NPC_DARKBLESSING: { magic: 1, mult: 0, coma: 55 },
+  NPC_DARKNESSBREATH: { elem: 'shadow', mult: 1 },
+  NPC_GRANDDARKNESS: { elem: 'shadow', magic: 1, mult: 1 },
+  NPC_DARKCROSS: { elem: 'shadow', mult: 2, ail: 'blind' },
 };
 
 const [src, ...want] = process.argv.slice(2);
@@ -77,6 +82,10 @@ fs.readFileSync(src, 'latin1').split(/\r?\n/).forEach(ln => {
   const e = { s, lv: +c[4], rate: Math.min(100, +c[5] / 100), cd: Math.max(1, Math.round(+c[7] / 1000)) };
   Object.assign(e, PARAMS[s]);
   if (e.brk) e.brkPct = Math.min(100, 1.5 * e.lv);
+  if (s === 'NPC_GRANDDARKNESS') e.mult = +(1 + 0.4 * e.lv).toFixed(2);
+  if (s === 'NPC_DARKCROSS') e.ailPct = Math.min(100, 3 * e.lv);
+  // 黑暗祝福官方冷卻只有 2~5 秒，打中就 HP 剩 1，本作冷卻至少 20 秒，不然等於秒殺
+  if (s === 'NPC_DARKBLESSING') e.cd = Math.max(e.cd, 20);
   if (e.buffPerLv) { e.buff = {}; for (const k in e.buffPerLv) e.buff[k] = Math.min(100, e.buffPerLv[k] * e.lv); delete e.buffPerLv; }
   if (e.cond) e.cond = Object.assign({}, e.cond);
   if (cond === 'groundattacked') e.cond = Object.assign({}, e.cond, { ground: 1 });

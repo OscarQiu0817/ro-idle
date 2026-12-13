@@ -144,6 +144,11 @@ const BOSS_OFFICIAL_SKILLS = {
   NPC_WIDESTUN:     { use: 'nova', dmg: 0.10, ail: 'stun', ailPct: 50, pri: 2 },
   NPC_WIDESLEEP:    { use: 'nova', dmg: 0.10, ail: 'sleep', ailPct: 50, pri: 2 },
   NPC_WIDEBLEEDING: { use: 'nova', dmg: 0.10, ail: 'bleed', ailPct: 70, pri: 2 },
+  // 黑暗系（2026-12-13）：黑暗祝福是單體昏迷，王戰改成落在腳下的小圈，閃得掉
+  NPC_DARKBLESSING: { use: 'spot', r: 2, wind: 1600, dmg: 0.02, kind: 'magic', elem: 'shadow', coma: 55, pri: 3 },
+  NPC_DARKNESSBREATH: { use: 'beam', w: 2.4, dmg: 0.22, elem: 'shadow', pri: 2 },
+  NPC_GRANDDARKNESS: { use: 'burst', r: 4.5, wind: 1800, dmg: 0.36, kind: 'magic', elem: 'shadow', pri: 3 },
+  NPC_DARKCROSS: { normal: true },
   NPC_WIDESTONE:    { use: 'nova', dmg: 0.10, ail: 'stone', ailPct: 50, pri: 2 },
   NPC_WIDEFREEZE:   { use: 'nova', dmg: 0.10, elem: 'water', ail: 'freeze', ailPct: 50, pri: 2 },
   // ---- 自身行為 ----
