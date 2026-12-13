@@ -3224,3 +3224,26 @@ img#player-transform { transform: translateX(-50%); image-rendering: pixelated; 
 .monster-slot.hunt-show .hunt-show-note { font-size: 10px; color: #ffcf6a; text-shadow: 0 1px 2px #000; }
 .monster-slot.hunt-show.dying .hunt-show-note { display: none; }
 .hunt-mvp-tag { color: #ffd23f; font-size: 10px; padding: 0 3px; border: 1px solid #d99a00; border-radius: 3px; background: rgba(60,30,0,0.6); }
+
+/* 道館館主面板（使用者 2026-12-13：難度分頁、MVP 清單、挑戰鈕在最下面） */
+.dojo-tabs { margin: 8px 0; }
+.dojo-tabs .btn-small.active { background: var(--gold); color: var(--bg-deep); border-color: var(--gold); }
+.dojo-tier { border: 1px solid var(--gold, #e8c34b); border-radius: 8px; padding: 10px 12px; background: var(--bg-panel-2); }
+.dojo-info { display: grid; gap: 4px; font-size: 13px; }
+.dojo-info > div { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.dojo-info span { color: var(--ink-dim); min-width: 48px; }
+.dojo-info b { color: #f0c040; }
+.dojo-tok { width: 18px; height: 18px; vertical-align: -4px; image-rendering: pixelated; }
+.dojo-h { margin: 12px 0 6px; font-size: 13px; color: #ffd479; }
+.dojo-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.dojo-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 4px; border: 1px solid rgba(232,195,75,.35); border-radius: 12px; font-size: 12px; }
+.dojo-chip img { width: 20px; height: 20px; image-rendering: pixelated; }
+.dojo-chip small { color: var(--ink-dim); }
+.dojo-mvps { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
+.dojo-mvp { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; border-radius: 6px; background: rgba(0,0,0,.2); font-size: 11px; text-align: center; }
+.dojo-mvp img { width: 48px; height: 48px; object-fit: contain; image-rendering: pixelated; }
+.dojo-mvp small { color: var(--ink-dim); }
+.dojo-go-btn { display: block; width: 100%; margin-top: 12px; padding: 10px; font-size: 15px; }
+.dojo-go-btn:disabled { opacity: .45; filter: grayscale(.8); cursor: not-allowed; box-shadow: none; }
+.dojo-why { margin-top: 4px; text-align: center; font-size: 12px; color: #ff9a8a; }
+.dojo-shop-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; }

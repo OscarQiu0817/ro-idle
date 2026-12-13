@@ -12715,28 +12715,46 @@ function enchantNpcPanelHtml(n, back) {
     <div class="town-npc-say">每件裝備最多 ${ENCHANT_MAX_SLOTS} 個附魔孔，不佔卡片孔。有附魔石就直接裝；沒有就隨機附魔。孔上已經有的會被換掉。隨機附魔要道館代幣。　持有 ${(state.gold || 0).toLocaleString()}z・🪙 ${getItemQty(DOJO_TOKEN)}</div>
     <div class="town-npc-list">${rows || '<div class="empty-hint">身上沒有裝備。</div>'}</div></div>`;
 }
+/* 道館館主（使用者 2026-12-13：四種難度改分頁、資訊重排、加 MVP 清單，挑戰鈕放最下面）。
+   🪙 在部分裝置的字型畫不出來，代幣一律用道具圖示 */
+let dojoTierSel = null;
+function setDojoTierSel(id) { dojoTierSel = id; openTownNpc('dojo'); }
+function dojoTokenIcon() { return `<img class="dojo-tok" src="${itemImgSrc(DOJO_TOKEN)}" alt="道館代幣">`; }
 function dojoNpcPanelHtml(n, back) {
-  const poolText = id => { const pl = dojoRewardPool(id), tw = pl.reduce((a, e) => a + e.w, 0);
-    return pl.map(e => `${ITEMS[e.item] ? ITEMS[e.item].name : e.item}${e.qty > 1 ? ' ×' + e.qty : ''}（${Math.round(e.w / tw * 100)}%）`).join('、'); };
   const tok = getItemQty(DOJO_TOKEN);
-  const tiers = DOJO_TIERS.map(t => {
-    const why = dojoBlockReason(t.id);
-    const best = (state.dojoBest || {})[t.id] ? '　✔ 全破過' : '';
-    return `<div class="town-npc-card"><div class="town-npc-name">${t.name}${best}</div>
-      <div class="gmt-price">Lv${t.minLv}↑・入場 ${DOJO_ENTRY_FEE / 10000} 萬z・${dojoPool(t).length} 隻 MVP 抽 5 隻</div>
-      <div class="gmt-price">每關抽 1 次・全破加抽 ${t.bonusDraws} 次＋🪙 ${t.clearTokens}</div>
-      <div class="gmt-price" style="white-space:normal">獎品：${poolText(t.id)}</div>
-      <button class="btn-small" ${why ? `disabled title="${shopEsc(why)}"` : ''} onclick="dojoEnter('${t.id}');renderMapTab()">挑戰</button></div>`;
-  }).join('');
-  const shop = DOJO_SHOP.map((e, i) => `<div class="town-npc-card">
-      <div class="town-npc-name">${e.points ? e.points + ' ' + CASH_POINT_NAME : shopEsc(ITEMS[e.item].name)}</div><div class="gmt-price">🪙 ${e.price}</div>
+  if (!dojoTier(dojoTierSel)) {   // 預設：能挑戰的最高難度
+    const open = DOJO_TIERS.filter(t => !dojoBlockReason(t.id));
+    dojoTierSel = (open[open.length - 1] || DOJO_TIERS[0]).id;
+  }
+  const t = dojoTier(dojoTierSel);
+  const why = dojoBlockReason(t.id);
+  const tabs = DOJO_TIERS.map(x => `<button class="btn-small ${x.id === t.id ? 'active' : ''}" onclick="setDojoTierSel('${x.id}')">${x.name}${(state.dojoBest || {})[x.id] ? ' ✔' : ''}</button>`).join('');
+  const pl = dojoRewardPool(t.id), tw = pl.reduce((a, e) => a + e.w, 0);
+  const prizes = pl.map(e => `<span class="dojo-chip"><img src="${itemImgSrc(e.item)}" alt="" onerror="this.style.display='none'">${shopEsc(ITEMS[e.item] ? ITEMS[e.item].name : e.item)}${e.qty > 1 ? ' ×' + e.qty : ''}<small>${Math.round(e.w / tw * 100)}%</small></span>`).join('');
+  const pool = dojoPool(t);
+  const mvps = pool.map(m => `<span class="dojo-mvp" title="${shopEsc(m.name)}　Lv${m.level}"><img src="${monsterImgSrc(m.id)}" alt="" onerror="this.style.visibility='hidden'"><span>${shopEsc(m.name)}</span><small>Lv${m.level}</small></span>`).join('');
+  const shop = DOJO_SHOP.map((e, i) => `<div class="dojo-shop-row">
+      <span>${dojoTokenIcon()} ${e.price} 枚 → ${e.points ? e.points + ' ' + CASH_POINT_NAME : shopEsc(ITEMS[e.item].name)}</span>
       <button class="btn-small" ${tok < e.price ? 'disabled' : ''} onclick="dojoBuy(${i});openTownNpc('dojo')">兌換</button>
       <button class="btn-small ghost" ${tok < e.price ? 'disabled' : ''} onclick="dojoBuy(${i},Infinity);openTownNpc('dojo')">全部兌換</button></div>`).join('');
   return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🥋 ${shopEsc(n.name)}</h3></div>
-    <div class="town-npc-say">道館每個難度 ${DOJO_FLOORS} 關、每關一隻 MVP，可以帶隊友；難度越高，王的版本越新越強。入場費 ${DOJO_ENTRY_FEE / 10000} 萬z，不限次數。每過一關抽 1 次，全破加抽並固定給道館代幣；全隊倒下或放棄就結束，照過的關數抽。難度越高獎品池的精煉材料越高階。道館代幣可以隨機附魔、換商城點數。</div>
-    <div class="town-npc-list">${tiers}</div>
-    <div class="gmt-stat">道館代幣：${tok} 枚</div>
-    <div class="town-npc-list">${shop}</div></div>`;
+    <div class="town-npc-say">每個難度 ${DOJO_FLOORS} 關、每關一隻 MVP，可以帶隊友。全隊倒下或放棄就結束，打完的關獎勵照發。</div>
+    <div class="pet-filter dojo-tabs">${tabs}</div>
+    <div class="dojo-tier">
+      <div class="dojo-info">
+        <div><span>等級</span><b>Lv${t.minLv} 以上</b></div>
+        <div><span>入場費</span><b>${DOJO_ENTRY_FEE / 10000} 萬z</b>　<small class="dim">持有 ${Math.floor((state.gold || 0) / 10000).toLocaleString()} 萬z</small></div>
+        <div><span>關卡</span><b>從 ${pool.length} 隻 MVP 隨機抽 ${DOJO_FLOORS} 隻</b></div>
+        <div><span>獎勵</span><b>每關抽 1 次，全破加抽 ${t.bonusDraws} 次＋${dojoTokenIcon()} ${t.clearTokens} 枚</b></div>
+        ${(state.dojoBest || {})[t.id] ? '<div><span>紀錄</span><b class="gvg-st-alive">✔ 全破過</b></div>' : ''}
+      </div>
+      <h4 class="dojo-h">🎁 每次抽獎</h4><div class="dojo-chips">${prizes}</div>
+      <h4 class="dojo-h">👑 MVP 清單（${pool.length} 隻）</h4><div class="dojo-mvps">${mvps}</div>
+      <button class="btn btn-primary dojo-go-btn" ${why ? 'disabled' : ''} onclick="dojoEnter('${t.id}');renderMapTab()">⚔️ 挑戰${t.name}</button>
+      ${why ? `<div class="dojo-why">${shopEsc(why)}</div>` : ''}
+    </div>
+    <h4 class="dojo-h">${dojoTokenIcon()} 代幣兌換　<small class="dim">持有 ${tok} 枚・也能拿去附魔師隨機附魔</small></h4>
+    ${shop}</div>`;
 }
 function syncDojoHud() {
   const scene = document.getElementById('battle-scene');
