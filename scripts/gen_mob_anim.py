@@ -2,6 +2,8 @@
 
   python scripts/gen_mob_anim.py <怪物編號> [...]
   python scripts/gen_mob_anim.py --missing       # 地圖上會出現、但還沒有動畫圖的怪（清單由 node 先算好，見下方）
+  python scripts/gen_mob_anim.py 1002_acc=poring_책가방:poring   # 寵物戴裝圖：輸出編號=動作檔[:圖檔]
+    舊寵物的戴裝圖只有動作檔，飾品畫在寵物本體的圖檔裡，所以要指定本體圖檔；新寵物另有同名圖檔，可省略
 
 來源：grf_ex/sprite/몬스터/<sprite>.spr／.act；sprite 名稱查 grf_ex/jobname.lub（JT_<AegisName>），
 怪物編號 → AegisName 查 mob_db_re.yml。
@@ -62,14 +64,16 @@ process.stdout.write('IDS:' + JSON.stringify([...new Set(ids)]));
     return json.loads(out[out.index('IDS:') + 4:])     # harness 會印 [data] 訊息
 
 
-def export(mid, spr_name):
-    spr_path, act_path = (os.path.join(SPR_DIR, spr_name + ext) for ext in ('.spr', '.act'))
+def export(mid, spr_name, act_name=None):
+    spr_path, act_path = os.path.join(SPR_DIR, spr_name + '.spr'), os.path.join(SPR_DIR, (act_name or spr_name) + '.act')
     if not (os.path.exists(spr_path) and os.path.exists(act_path)):
         return None, '找不到 ' + spr_name + '.spr／.act'
     spr = read_spr(spr_path)
     acts, delays = read_act(act_path)
     frames, meta = [], {}
-    for name, group in ACTIONS:
+    # 寵物戴裝圖只用得到待機、走路（跟在身邊）；其他動作的動作檔常有離很遠的零碎圖塊，會把整格撐大
+    pet_acc = str(mid).endswith('_acc')
+    for name, group in (ACTIONS[:2] if pet_acc else ACTIONS):
         i = group * 8
         if i >= len(acts) or not acts[i]:
             i = 0                                   # 動作不夠的（物件類）用待機代替
@@ -77,6 +81,9 @@ def export(mid, spr_name):
         for layers in acts[i]:
             frames.append(render_motion(layers, spr))
         meta[name] = {'start': start, 'frames': len(acts[i]), 'delay': round(delays[i] * 25) if i < len(delays) else 100}
+    if pet_acc:
+        for name, _ in ACTIONS[2:]:
+            meta[name] = dict(meta['idle'])
     boxes = [im.getbbox() for im, _ in frames]
     if not any(boxes):
         return None, '所有格都是空的'
@@ -97,7 +104,7 @@ def export(mid, spr_name):
     sheet.quantize(colors=255, method=Image.Quantize.FASTOCTREE).save(out, optimize=True)
     v = hashlib.md5(open(out, 'rb').read()).hexdigest()[:8]
     static = os.path.join(STATIC_DIR, f'{mid}.png')
-    if not os.path.exists(static):
+    if not os.path.exists(static) and '_' not in str(mid):   # 寵物戴裝圖不另存靜態圖
         first = frames[meta['idle']['start']][0]
         first.crop(first.getbbox()).save(static, optimize=True)
     return {'cell': [cw, ch], 'anchor': [ox - x0, oy - y0], 'fit': fit, 'cols': cols, 'actions': meta, 'spr': None, 'v': v}, None
@@ -105,13 +112,18 @@ def export(mid, spr_name):
 
 def main():
     args = sys.argv[1:]
-    ids = missing_ids() if args == ['--missing'] else [int(a) for a in args]
+    ids = missing_ids() if args == ['--missing'] else [a if '=' in a else int(a) for a in args]
     names = sprite_names()
     names.update(SPRITE_FIX)
     table = json.load(open(INDEX_JSON, encoding='utf8'))
     done, failed = [], []
     for mid in ids:
-        entry, why = export(mid, names.get(str(mid), ''))
+        if isinstance(mid, str):
+            mid, src = mid.split('=', 1)
+            act, _, spr = src.partition(':')
+            entry, why = export(mid, spr or act, act)
+        else:
+            entry, why = export(mid, names.get(str(mid), ''))
         if entry:
             table[str(mid)] = entry
             done.append(mid)

@@ -14403,12 +14403,41 @@ function setActivePet(id) {
   recomputeDerived(false); saveGame();
   return true;
 }
+/* 寵物飾品（使用者 2026-12-13）：每隻只能戴 PET_ACCESSORY 指定的那件，戴上從背包扣、卸下退回。
+   只換外觀（本作寵物沒有寵物技能），不影響素質 */
+function petAccOf(id) { return (typeof PET_ACCESSORY !== 'undefined' && PET_ACCESSORY[id]) || null; }
+function petAccReturn(rec) {
+  if (!rec || !rec.acc) return;
+  addItem(rec.acc, 1);
+  rec.acc = null;
+}
+function equipPetAcc(id) {
+  const rec = ensurePets().list.find(x => x.id === id);
+  const acc = petAccOf(id);
+  if (!rec || !acc || rec.acc) return false;
+  if (getItemQty(acc) < 1) { logMsg(`⚠️ 背包沒有【${(ITEMS[acc] || {}).name || acc}】。`); return false; }
+  removeItem(acc, 1);
+  rec.acc = acc;
+  logMsg(`🎀 ${(PETS_BY_ID[id] || {}).name || id}戴上了${(ITEMS[acc] || {}).name || acc}。`);
+  saveGame();
+  return true;
+}
+function unequipPetAcc(id) {
+  const rec = ensurePets().list.find(x => x.id === id);
+  if (!rec || !rec.acc) return false;
+  const nm = (ITEMS[rec.acc] || {}).name || rec.acc;
+  petAccReturn(rec);
+  logMsg(`🎀 ${(PETS_BY_ID[id] || {}).name || id}的${nm}卸下來了。`);
+  saveGame();
+  return true;
+}
 function releasePet(id, confirmed) {
   if (confirmed !== true) return false;
   const ps = ensurePets();
   const i = ps.list.findIndex(x => x && x.id === id);
   if (i < 0) return false;
   const name = (PETS_BY_ID[id] || {}).name || id;
+  petAccReturn(ps.list[i]);
   ps.list.splice(i, 1);
   if (ps.active === id) ps.active = null;
   logMsg(`👋 ${name} 被放生了。`);
@@ -14432,6 +14461,7 @@ function evolvePet(id) {
     }
   }
   def.evo.items.forEach(([it, n]) => removeItem(it, n));
+  petAccReturn(rec);   // 進化後是另一隻，飾品不一定戴得上，先退回背包
   rec.id = def.evo.to;
   rec.intim = PET_INTIM_CORDIAL;
   if (ps.active === id) ps.active = rec.id;

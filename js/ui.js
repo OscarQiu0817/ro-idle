@@ -4747,7 +4747,8 @@ function petsSig() {
   const ps = (state && state.pets) || { list: [] };
   const foodId = ps.active && typeof PETS_BY_ID !== 'undefined' && PETS_BY_ID[ps.active] && PETS_BY_ID[ps.active].food;
   const food = foodId ? getItemQty(foodId) : 0;
-  return (ps.active || '') + ':' + food + '|' + (ps.list || []).map(p => p.id + ':' + p.intim).join(',') + '|' + (state && state.mapId);
+  const accQ = id => { const a = typeof petAccOf === 'function' && petAccOf(id); return a ? getItemQty(a) : ''; };
+  return (ps.active || '') + ':' + food + '|' + (ps.list || []).map(p => p.id + ':' + p.intim + ':' + (p.acc || accQ(p.id))).join(',') + '|' + (state && state.mapId);
 }
 function petBonusText(def, tier) {
   const b = (def && def[tier]) || {};
@@ -4939,6 +4940,17 @@ function renderGuildTab() {
 /* H5（使用者 2026-12-06）：可捕捉一覽 73 種全展開太長，加篩選；預設只看目前地圖抓得到的 */
 let petListFilter = 'here';
 function setPetListFilter(f) { petListFilter = f; renderPetsTab(); }
+/* 寵物飾品（使用者 2026-12-13）：只換外觀 */
+function petAccLine(rec) {
+  const acc = typeof petAccOf === 'function' && petAccOf(rec.id);
+  if (!acc || !ITEMS[acc]) return '';
+  const nm = shopEsc(ITEMS[acc].name);
+  const img = `<img class="pet-acc-img" src="${itemImgSrc(acc)}" alt="" onerror="this.style.display='none'">`;
+  if (rec.acc) return `<div class="acv-desc pet-acc">🎀 飾品：${img}${nm}　<button class="btn-small" onclick="unequipPetAcc('${rec.id}');renderPetsTab();">卸下</button></div>`;
+  const have = getItemQty(acc);
+  return `<div class="acv-desc pet-acc">🎀 飾品：${img}${nm}（背包 ${have}）　<button class="btn-small${have ? ' active' : ''}" ${have ? '' : 'disabled title="背包沒有這件飾品"'} onclick="equipPetAcc('${rec.id}');renderPetsTab();">戴上</button>
+    <span class="dim">只換外觀</span></div>`;
+}
 function renderPetsTab() {
   const el = document.getElementById('tab-pets');
   if (!el || !state) return;
@@ -4979,6 +4991,7 @@ function renderPetsTab() {
           <div class="acv-desc">親密度 ${rec.intim} / 1000　飼料：${shopEsc((ITEMS[def.food] || { name: def.food }).name)}（背包 ${getItemQty(def.food)}）</div>
           <div class="acv-bar"><div class="acv-bar-fill" style="width:${pc}%"></div></div>
           <div class="acv-desc">親密：${petBonusText(def, 'cordial')}　|　忠誠：${petBonusText(def, 'loyal')}</div>
+          ${petAccLine(rec)}
         </div>
         <div class="acv-side">
           ${isOn
@@ -12405,7 +12418,11 @@ function syncPet(faceRight, playerWalking) {
   let el = document.getElementById('bf-pet');
   const ps = state.pets;
   const def = ps && ps.active && MONSTERS[ps.active];
-  const d = def && MOB_ANIM && MOB_ANIM[String(def.imgId)];
+  const rec = def && ps.list.find(x => x.id === ps.active);
+  // 戴了飾品：有戴裝圖就換圖（images/mob_anim/<圖編號>_acc.png），沒有就在名字前面放飾品圖示
+  const accKey = rec && rec.acc && MOB_ANIM && MOB_ANIM[def.imgId + '_acc'] ? def.imgId + '_acc' : null;
+  const animKey = def ? (accKey || String(def.imgId)) : '';
+  const d = def && MOB_ANIM && MOB_ANIM[animKey];
   if (!d || !d.actions || state.hp <= 0) { if (el) el.remove(); bfPet.pos = null; return; }
   mobAnimEnsureRows(d);
   if (!el) {
@@ -12413,10 +12430,13 @@ function syncPet(faceRight, playerWalking) {
     el.innerHTML = '<div class="bf-pet-img"></div><div class="bf-pet-name"></div>';   // 名字跟正版一樣標在腳下，免得跟同種的怪搞混
     area.appendChild(el);
   }
-  const rec = ps.list.find(x => x.id === ps.active);
   const pname = (rec && rec.name) || ((typeof PETS_BY_ID !== 'undefined' && PETS_BY_ID[ps.active]) || def).name;
   const nameEl = el.lastChild;
-  if (nameEl.textContent !== pname) nameEl.textContent = pname;
+  const badge = rec && rec.acc && !accKey ? rec.acc : '';
+  if (nameEl.dataset.k !== pname + '|' + badge) {
+    nameEl.dataset.k = pname + '|' + badge;
+    nameEl.innerHTML = (badge ? `<img class="bf-pet-acc" src="${itemImgSrc(badge)}" alt="" onerror="this.remove()">` : '') + shopEsc(pname);
+  }
   const now = gameNow();
   const dt = bfPet.last ? Math.min(0.12, (now - bfPet.last) / 1000) : 0;
   bfPet.last = now;
@@ -12434,12 +12454,12 @@ function syncPet(faceRight, playerWalking) {
   const f = a.start + Math.floor((now - bfPet.t0) / delay) % a.frames;
   const k = Math.min(MOB_PX_SCALE, PET_MAX_H / d.fit[1]);
   const w = d.cell[0] * k, h = d.cell[1] * k;
-  const key = def.imgId + ':' + k.toFixed(3) + ':' + f;
+  const key = animKey + ':' + k.toFixed(3) + ':' + f;
   const img = el.firstChild;
   if (el._k !== key) {
     el._k = key;
     el.style.width = w.toFixed(1) + 'px'; el.style.height = h.toFixed(1) + 'px';
-    img.style.background = `url(${MOB_ANIM_DIR}${def.imgId}.png?v=${d.v}) ${(-(f % d.cols) * w).toFixed(1)}px ${(-Math.floor(f / d.cols) * h).toFixed(1)}px / ${(d.cols * w).toFixed(1)}px ${(d._rows * h).toFixed(1)}px no-repeat`;
+    img.style.background = `url(${MOB_ANIM_DIR}${animKey}.png?v=${d.v}) ${(-(f % d.cols) * w).toFixed(1)}px ${(-Math.floor(f / d.cols) * h).toFixed(1)}px / ${(d.cols * w).toFixed(1)}px ${(d._rows * h).toFixed(1)}px no-repeat`;
   }
   const local = sceneToLocal(area, bfPet.pos.x, bfPet.pos.y);
   if (!local) return;
