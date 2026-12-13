@@ -42,6 +42,19 @@ function questCount(kind, n, owner) {
   q.d[kind] = (q.d[kind] || 0) + n;
   q.w[kind] = (q.w[kind] || 0) + n;
 }
+/* 隊友一起進副本（道館／吉芬大賽／打王）：任務是各角色自己的，寫回他們的存檔（使用者 2026-12-13） */
+function questCountParty(kind, n) {
+  if (!state || !Array.isArray(state.allies) || typeof readSaveSlot !== 'function') return;
+  const done = new Set([String(currentSlot)]);
+  state.allies.forEach(a => {
+    if (!a || a._slot == null || done.has(String(a._slot))) return;
+    done.add(String(a._slot));
+    const raw = readSaveSlot(a._slot);
+    if (!raw || !raw.jobId) return;
+    questCount(kind, n, raw);
+    writeSaveSlot(a._slot, raw);
+  });
+}
 function periodQuestList(type) {
   const q = ensurePeriodQuests();
   const defs = type === 'd' ? DAILY_QUESTS : WEEKLY_QUESTS;
@@ -78,7 +91,7 @@ function periodQuestClaimable() {
     if (typeof f !== 'function') return;
     g[name] = function () {
       const r = f.apply(this, arguments);
-      if (ok(r)) questCount(kind, 1);
+      if (ok(r)) { questCount(kind, 1); if (kind === 'dungeon') questCountParty(kind, 1); }
       return r;
     };
   };
