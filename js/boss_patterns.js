@@ -63,6 +63,7 @@ const BOSS_OFFICIAL_SKILLS = {
   NPC_DRAGONFEAR:   { use: 'burst', r: 6, wind: 1600, dmg: 0.06, ails: ['stun', 'silence', 'confusion', 'bleed'], ailPct: 70, pri: 2 },
   // 單體或自身的：照一般技能放（光之障壁擋遠距離普攻、緩慢詠唱拉長詠唱、全體治癒補血）
   AL_PNEUMA: { normal: true }, NPC_SLOWCAST: { normal: true }, NPC_ALLHEAL: { normal: true },
+  SA_LANDPROTECTOR: { normal: true }, HW_GANBANTEIN: { normal: true }, NPC_STONESKIN: { normal: true }, NPC_MAGICMIRROR: { normal: true },
   NPC_WEAPONBRAKER: { normal: true }, NPC_ARMORBRAKE: { normal: true },
   NPC_SHIELDBRAKE: { normal: true },  NPC_HELMBRAKE: { normal: true },
   WZ_STORMGUST:     { use: 'spot', r: 4.5, wind: 1900, dmg: 0.35, elem: 'water', ail: 'freeze', ailPct: 60, pri: 3 },

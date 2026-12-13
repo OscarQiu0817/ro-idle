@@ -2863,10 +2863,10 @@ function defOf(mon, scale, magic, inst) {
     const ig = (state.cardMdefIgnorePct || 0) + (mon.isBoss ? (state.cardBossMdefIgnorePct || 0) : 0)
       + (mon.race ? getCardBonus('mdefIgnoreRace_' + mon.race) : 0)
       + (!mon.isBoss ? getCardBonus('normalMdefIgnorePct') : 0) + buffMult('defignore').flatBonus;
-    const ms = s * Math.max(0, 1 - ig / 100) * monDebuffMdef(inst);
+    const ms = s * Math.max(0, 1 - ig / 100) * monDebuffMdef(inst) * Math.max(0, 1 - monBuff(inst, 'stoneskin') / 100);   // 石膚：魔防下降
     return [(mon.mdef || 0) * ms, (mon.mdefSoft || 0) * ms];
   }
-  const d = s * monDebuffDef(inst) * Math.max(0, 1 - physDefIgnorePct(mon) / 100);
+  const d = s * monDebuffDef(inst) * Math.max(0, 1 - physDefIgnorePct(mon) / 100) * (1 + monBuff(inst, 'stoneskin') / 100);   // 石膚：物防上升
   // 破甲短錐／魔劍卡：前段（軟防）、後段（硬防）的減傷全部消失
   if (state.cardDefRatioAtk) return [0, 0];
   return [(mon.def || 0) * d, (mon.defSoft || 0) * d];
@@ -4098,8 +4098,11 @@ function defenderNegates() {
      block    機率完全擋下玩家的攻擊（自動防禦）
      reflect  把受到的近距離傷害反彈 N% 回去
      maxRoll  傷害固定取最大值
-     pneuma   光之障壁：擋下所有遠距離普攻（官方 AL_PNEUMA，10 秒） */
-const MON_BUFF_KEYS = ['atkPct', 'aspdPct', 'fleeFlat', 'cutPct', 'block', 'reflect', 'maxRoll', 'pneuma'];
+     pneuma   光之障壁：擋下所有遠距離普攻（官方 AL_PNEUMA，10 秒）
+     landprot 大地結界：腳邊 3.5 格內放不住玩家的地面技能（官方 SA_LANDPROTECTOR）
+     stoneskin 石膚：物防 +N%、魔防 −N%（官方 NPC_STONESKIN）
+     mmirror  魔法反射：N% 機率把打中自己的魔法彈回施法者（官方 NPC_MAGICMIRROR） */
+const MON_BUFF_KEYS = ['atkPct', 'aspdPct', 'fleeFlat', 'cutPct', 'block', 'reflect', 'maxRoll', 'pneuma', 'landprot', 'stoneskin', 'mmirror'];
 function monBuffAdd(mon, key, value, sec) {
   if (!mon || !MON_BUFF_KEYS.includes(key)) return;
   mon.mbuff = mon.mbuff || {};
@@ -4197,6 +4200,8 @@ function monsterSkillCondMet(e, mon) {
   }
   // 被遠距離攻擊時（官方 longrangeattacked）：看眼前這位是不是遠距離攻擊的
   if (c.ranged && !(playerAttackRange() >= RANGED_ATTACK_CELLS)) return false;
+  // 地上有玩家的地面技能時（官方 groundattacked；咖般塔音沒東西可清就不放）
+  if (c.ground && !playerGroundCount()) return false;
   return true;
 }
 
@@ -5831,6 +5836,7 @@ function fieldStatScope(f, fn) {
   try { return healStatScope('skill', fn); } finally { _hitWhat = prev; }
 }
 function tickFieldEffects() {
+  if (state.activeFieldEffects && state.activeFieldEffects.length > 0) landProtectSweep();
   if (state.activeFieldEffects && state.activeFieldEffects.length > 0) {
     const now = gameNow();
     state.activeFieldEffects = state.activeFieldEffects.filter(f => now < f.endsAt);
@@ -7256,8 +7262,27 @@ function pickGroundTarget() {
   for (const m of state.monsters || []) if (m.hp > 0 && Number.isFinite(m.d) && (!best || m.d < best.d)) best = m;
   return best;
 }
+/* 大地結界／咖般塔音（怪物版，2026-12-13）：消除玩家放在這隻怪附近的地面技能——陷阱、牆、泥沼、有落點的場地魔法。
+   地面技能是施放者各自的（換身中就是那位隊友的），所以只清目前這個人的。 */
+const GROUND_CLEAR_R = 3.5;
+function playerGroundCount() {
+  return (state.groundUnits || []).length + (state.activeFieldEffects || []).filter(f => f.center).length;
+}
+function clearGroundNear(mon, r) {
+  if (!mon || !Number.isFinite(mon.d)) return 0;
+  const near = p => !!p && Number.isFinite(p.d) && planarDist(p, mon) <= r;
+  const n0 = playerGroundCount();
+  if (state.groundUnits) state.groundUnits = state.groundUnits.filter(u => !near(u));
+  if (state.activeFieldEffects) state.activeFieldEffects = state.activeFieldEffects.filter(f => !near(f.center));
+  return n0 - playerGroundCount();
+}
+// 掛著大地結界的怪：腳邊的地面技能一放就消失
+function landProtectSweep() {
+  (state.monsters || []).forEach(m => { if (m.hp > 0 && monBuff(m, 'landprot') > 0) clearGroundNear(m, GROUND_CLEAR_R); });
+}
 function tickGroundUnits(now) {
   if (!state.groundUnits) state.groundUnits = [];
+  landProtectSweep();
   state.groundUnits = state.groundUnits.filter(u => u.endsAt > now && !u.used && !(u.kind === 'wall' && u.hits <= 0));
   // 陷阱：怪站在附近就觸發（不只走過去的那一刻，站著不動的怪也會踩到）
   for (const t of state.groundUnits.filter(u => u.kind === 'trap')) {
@@ -8362,6 +8387,12 @@ function monsterCastSkillInner(mon, monDef, sk) {
 
   /* 自我增益（#36）：不打人，替自己掛一個 buff。
      `buff` 是 { 鍵: 值 } 的表，`dur` 是持續秒數（工具那邊給預設）。 */
+  /* 大地結界、咖般塔音：先清掉玩家放在附近的地面技能（大地結界接著走下面的增益，替自己掛上結界） */
+  if (sk.clearGround) {
+    const n = clearGroundNear(mon, GROUND_CLEAR_R);
+    if (n) logMsg(`🟫 ${nameOf()}：消除了你的 ${n} 個地面技能！`);
+    if (!sk.buff) { if (!n) logMsg(`✨ ${nameOf()} 發動了！`); return; }
+  }
   if (sk.buff) {
     let any = false;
     for (const [k, v] of Object.entries(sk.buff)) {
@@ -8593,7 +8624,7 @@ const MOB_SKILL_NAMES = {
   // ---- 使用者 2026-12-13 補的王招（scripts/add_mob_skills.js） ----
   WZ_VERMILION: '怒雷強擊', NPC_EARTHQUAKE: '地震', NPC_HELLJUDGEMENT: '地獄審判',
   NPC_WEAPONBRAKER: '破壞武器', NPC_ARMORBRAKE: '破壞鎧甲', NPC_SHIELDBRAKE: '破壞盾牌', NPC_HELMBRAKE: '破壞頭盔',
-  NPC_DRAGONFEAR: '龍之恐懼', NPC_ALLHEAL: '全體治癒', NPC_SLOWCAST: '緩慢詠唱',
+  NPC_DRAGONFEAR: '龍之恐懼', SA_LANDPROTECTOR: '大地結界', HW_GANBANTEIN: '咖般塔音', NPC_STONESKIN: '石膚', NPC_MAGICMIRROR: '魔法反射', NPC_ALLHEAL: '全體治癒', NPC_SLOWCAST: '緩慢詠唱',
   // ---- #36 補的那批 ----
   KN_SPEARSTAB: '長矛突刺', CR_SHIELDCHARGE: '盾牌衝擊', CR_HOLYCROSS: '聖十字架',
   BS_HAMMERFALL: '重擊', AC_CHARGEARROW: '衝鋒箭', SN_SHARPSHOOTING: '銳利射擊',
@@ -9202,6 +9233,18 @@ function monsterDamageKey() {
 function noteMonsterDamage(mon, dmg) {
   const n = Number(dmg) || 0;
   if (!mon || !(n > 0)) return;
+  /* 魔法反射（怪物的 NPC_MAGICMIRROR）：這一下魔法彈回施法者，怪不掉血。
+     每個呼叫點都是先記帳再扣血，所以這裡先把血補回去、不記傷害，接著那一下扣掉剛好抵銷 */
+  const mm = _hitKind === 'magic' ? monBuff(mon, 'mmirror') : 0;
+  if (mm > 0 && rng() * 100 < mm) {
+    mon.hp += n;
+    const def = MONSTERS[mon.defId] || {};
+    const back = Math.max(1, Math.round(mitigatePlayerIncoming(n, state.mdefHard, state.mdefSoft)));
+    state.hp = Math.max(1, state.hp - back);   // 跟反射盾一樣不會被自己的魔法打死
+    logMsg(`🪞 ${def.name || '怪物'} 的魔法反射把你的魔法彈了回來，你受到 ${back} 點傷害！`);
+    if (typeof showPlayerFloat === 'function') showPlayerFloat('-' + back, 'element-bad');
+    return;
+  }
   if (mon.charmUntil) delete mon.charmUntil;   // 眨眼之誘：受到傷害就解除
   if (!mon._dmgBy) mon._dmgBy = {};
   const key = monsterDamageKey();
