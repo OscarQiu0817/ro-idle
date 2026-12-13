@@ -3990,6 +3990,27 @@ function pDebuffConsumeOnce(key) {
   const b = state.pdebuff && state.pdebuff[key];
   if (b && b.once) delete state.pdebuff[key];
 }
+/* 破壞裝備（NPC_WEAPONBRAKER／ARMORBRAKE／SHIELDBRAKE／HELMBRAKE）：本作裝備不會壞（#17），
+   改成該部位的暫時減益；身上有對應的化學保護（或所有化學武器保護）就擋掉（使用者 2026-12-13）。
+   那個部位沒穿東西就沒得破壞（鎧甲除外：沒有空鎧甲欄的判斷，一律算有）。 */
+const EQUIP_BREAK = {
+  weapon: { name: '武器', slot: 'weapon',   key: 'atkPct',      v: -25, cp: 'am_cp_weapon' },
+  armor:  { name: '鎧甲', slot: null,       key: 'defPct',      v: -30, cp: 'am_cp_armor' },
+  shield: { name: '盾牌', slot: 'shield',   key: 'dmgTakenPct', v: 15,  cp: 'am_cp_shield' },
+  helm:   { name: '頭盔', slot: 'head_top', key: 'fleeFlat',    v: -20, cp: 'am_cp_helm' },
+};
+const EQUIP_BREAK_SEC = 20;
+function applyEquipBreak(part, srcName) {
+  const b = EQUIP_BREAK[part];
+  if (!b || (b.slot && !(state.equip && state.equip[b.slot]))) return false;
+  if ((state.buffs || []).some(x => x.skillId === b.cp || x.skillId === 'cr_fullprotection')) {
+    logMsg(`🧪 化學保護擋下了${srcName}的破壞${b.name}！`);
+    return false;
+  }
+  pDebuffAdd(b.key, b.v, EQUIP_BREAK_SEC);
+  logMsg(`🔨 ${srcName}破壞了你的${b.name}：${PLAYER_DEBUFF_META[b.key].name} ${b.v > 0 ? '+' : ''}${b.v}${b.key === 'fleeFlat' ? '' : '%'}（${EQUIP_BREAK_SEC}秒）`);
+  return true;
+}
 /* 受到傷害時的防禦：把 defPct 套上去。硬防軟防一起打折，跟狂暴那條同樣的做法。 */
 function debuffedDef(hardDef, softDef) {
   /* `type:'def'` 的 buff 以前**推了卻沒有任何地方讀**——霸體從來沒有真的提升過 DEF，
@@ -8522,6 +8543,8 @@ function monsterCastSkillInner(mon, monDef, sk) {
 
   // 附加的異常狀態
   if (sk.ail) applyPlayerAilment(sk.ail, { srcLv: monDef.level || 1 });
+  // 破壞裝備：打中才擲（官方 1.5%×等級）
+  if (sk.brk && state.hp > 0 && rng() * 100 < (sk.brkPct || 15)) applyEquipBreak(sk.brk, monDef.name);
 
   // 自爆：打完自己也死
   if (sk.suicide) {
@@ -8545,6 +8568,7 @@ function monsterCastSkillInner(mon, monDef, sk) {
 const MOB_SKILL_NAMES = {
   // ---- 使用者 2026-12-13 補的王招（scripts/add_mob_skills.js） ----
   WZ_VERMILION: '怒雷強擊', NPC_EARTHQUAKE: '地震', NPC_HELLJUDGEMENT: '地獄審判',
+  NPC_WEAPONBRAKER: '破壞武器', NPC_ARMORBRAKE: '破壞鎧甲', NPC_SHIELDBRAKE: '破壞盾牌', NPC_HELMBRAKE: '破壞頭盔',
   // ---- #36 補的那批 ----
   KN_SPEARSTAB: '長矛突刺', CR_SHIELDCHARGE: '盾牌衝擊', CR_HOLYCROSS: '聖十字架',
   BS_HAMMERFALL: '重擊', AC_CHARGEARROW: '衝鋒箭', SN_SHARPSHOOTING: '銳利射擊',

@@ -1938,6 +1938,7 @@ const SKILLS = {
 
   /* 化學保護 ×4。官方是「使裝備不會被卸除或損壞」——
      **本作裝備不會損壞，也沒有任何一隻怪的技能會卸除玩家裝備**，所以那個效果沒有對象。
+     怪物的破壞裝備換成暫時減益之後（2026-12-13），四個各擋對應那一種（engine.js applyEquipBreak）。
      使用者 2026-08-10 指定四個各換一種實際的防護效果，全部消耗 5,000 鋅幣。 */
   am_cp_helm: {
     id: 'am_cp_helm', name: '化學頭盔保護 Chemical Protection Helm', maxLv: 5,
@@ -1947,7 +1948,7 @@ const SKILLS = {
     zenyCost: [5000, 5000, 5000, 5000, 5000], alchemyCost: true,
     mult: [100, 100, 100, 100, 100], chemKind: 'def',
     duration: [120, 240, 360, 480, 600],
-    desc: '消耗 5,000 鋅幣，DEF +100，持續 2~10 分鐘。'
+    desc: '消耗 5,000 鋅幣，DEF +100，持續 2~10 分鐘；期間不會被破壞頭盔（迴避下降）。'
   },
   am_cp_shield: {
     id: 'am_cp_shield', name: '化學盾牌保護 Chemical Protection Shield', maxLv: 5,
@@ -1957,7 +1958,7 @@ const SKILLS = {
     zenyCost: [5000, 5000, 5000, 5000, 5000], alchemyCost: true,
     mult: [20, 20, 20, 20, 20], chemKind: 'block', internalCooldown: [10, 10, 10, 10, 10],
     duration: [120, 240, 360, 480, 600],
-    desc: '消耗 5,000 鋅幣，被攻擊時 20% 機率完全免除傷害（內部冷卻 10 秒），持續 2~10 分鐘。需裝備盾牌。'
+    desc: '消耗 5,000 鋅幣，被攻擊時 20% 機率完全免除傷害（內部冷卻 10 秒），持續 2~10 分鐘。需裝備盾牌。期間不會被破壞盾牌（受傷加重）。'
   },
   am_cp_armor: {
     id: 'am_cp_armor', name: '化學鎧甲保護 Chemical Protection Armor', maxLv: 5,
@@ -1967,7 +1968,7 @@ const SKILLS = {
     zenyCost: [5000, 5000, 5000, 5000, 5000], alchemyCost: true,
     mult: [10, 10, 10, 10, 10], chemKind: 'maxhp',
     duration: [120, 240, 360, 480, 600],
-    desc: '消耗 5,000 鋅幣，最大HP +10%，持續 2~10 分鐘。'
+    desc: '消耗 5,000 鋅幣，最大HP +10%，持續 2~10 分鐘；期間不會被破壞鎧甲（防禦下降）。'
   },
   am_cp_weapon: {
     id: 'am_cp_weapon', name: '化學武器保護 Chemical Protection Weapon', maxLv: 5,
@@ -1977,7 +1978,7 @@ const SKILLS = {
     zenyCost: [5000, 5000, 5000, 5000, 5000], alchemyCost: true,
     mult: [20, 20, 20, 20, 20], chemKind: 'weaponatk',
     duration: [120, 240, 360, 480, 600],
-    desc: '消耗 5,000 鋅幣，武器 ATK +20%，持續 2~10 分鐘。'
+    desc: '消耗 5,000 鋅幣，武器 ATK +20%，持續 2~10 分鐘；期間不會被破壞武器（攻擊力下降）。'
   },
 
   /* 生命倫理：官方 maxLv 0，敘述直說「沒有任何效能，只是技能樹的起頭」。
@@ -2335,7 +2336,7 @@ const SKILLS = {
     mult: [100, 100, 100, 100, 100],
     duration: [120, 240, 360, 480, 600],
     desc: '消耗 10,000 鋅幣（單樣的兩倍），一次掛滿四個化學保護：'
-        + 'DEF +100／被攻擊時 20% 機率免傷（需裝盾，冷卻 10 秒）／最大HP +10%／武器ATK +20%，持續 2~10 分鐘。'
+        + 'DEF +100／被攻擊時 20% 機率免傷（需裝盾，冷卻 10 秒）／最大HP +10%／武器ATK +20%，持續 2~10 分鐘；期間四種破壞裝備都擋得掉。'
         + '（開放隊伍系統後，隊友也會獲得一半效果）'
   },
 

@@ -58,6 +58,9 @@ const BOSS_OFFICIAL_SKILLS = {
   WZ_VERMILION:     { use: 'spot', r: 5, wind: 2000, dmg: 0.38, elem: 'wind', ail: 'blind', ailPct: 40, pri: 3 },
   NPC_EARTHQUAKE:   { use: 'quake', wind: 2100, dmg: 0.42, pri: 3, fx: 'wz_heavendrive' },
   NPC_HELLJUDGEMENT: { use: 'burst', r: 6, wind: 2000, dmg: 0.4, kind: 'magic', elem: 'shadow', ail: 'curse', ailPct: 30, pri: 3 },
+  // 破壞裝備：官方是單體一擊，跟金錢攻擊一樣不畫紅圈、王戰中照一般技能放（看迴避，化學保護擋減益）
+  NPC_WEAPONBRAKER: { normal: true }, NPC_ARMORBRAKE: { normal: true },
+  NPC_SHIELDBRAKE: { normal: true },  NPC_HELMBRAKE: { normal: true },
   WZ_STORMGUST:     { use: 'spot', r: 4.5, wind: 1900, dmg: 0.35, elem: 'water', ail: 'freeze', ailPct: 60, pri: 3 },
   MG_THUNDERSTORM:  { use: 'spot', r: 3.5, elem: 'wind', pri: 3 },
   WZ_HEAVENDRIVE:   { use: 'spot', r: 3, elem: 'earth', pri: 3 },

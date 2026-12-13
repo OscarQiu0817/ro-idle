@@ -17,6 +17,11 @@ const PARAMS = {
   NPC_EARTHQUAKE: { mult: 2.5 },
   // 地獄審判：暗屬性範圍魔法
   NPC_HELLJUDGEMENT: { elem: 'shadow', magic: 1, mult: 2.2 },
+  // 破壞裝備：一般攻擊力的一擊，打中 1.5%×等級 機率破壞（本作換成暫時減益，見 engine.js applyEquipBreak）
+  NPC_WEAPONBRAKER: { mult: 1.0, brk: 'weapon' },
+  NPC_ARMORBRAKE: { mult: 1.0, brk: 'armor' },
+  NPC_SHIELDBRAKE: { mult: 1.0, brk: 'shield' },
+  NPC_HELMBRAKE: { mult: 1.0, brk: 'helm' },
 };
 
 const [src, ...want] = process.argv.slice(2);
@@ -54,6 +59,7 @@ fs.readFileSync(src, 'latin1').split(/\r?\n/).forEach(ln => {
   if (cond === 'skillused' || cond === 'slavele' || cond === 'onspawn') return;   // 本作沒有的觸發條件
   const e = { s, lv: +c[4], rate: Math.min(100, +c[5] / 100), cd: Math.max(1, Math.round(+c[7] / 1000)) };
   Object.assign(e, PARAMS[s]);
+  if (e.brk) e.brkPct = Math.min(100, 1.5 * e.lv);
   if (cond === 'myhpltmaxrate') e.cond = { hpLt: val };
   byImg[c[0]].forEach(id => {
     const m = found[id] = found[id] || {};
