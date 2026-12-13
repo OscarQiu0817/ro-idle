@@ -8543,6 +8543,8 @@ function monsterCastSkillInner(mon, monDef, sk) {
 
 // 官方技能代碼 → 看得懂的名字（只列會用到的，沒列到的直接顯示代碼）
 const MOB_SKILL_NAMES = {
+  // ---- 使用者 2026-12-13 補的王招（scripts/add_mob_skills.js） ----
+  WZ_VERMILION: '怒雷強擊', NPC_EARTHQUAKE: '地震', NPC_HELLJUDGEMENT: '地獄審判',
   // ---- #36 補的那批 ----
   KN_SPEARSTAB: '長矛突刺', CR_SHIELDCHARGE: '盾牌衝擊', CR_HOLYCROSS: '聖十字架',
   BS_HAMMERFALL: '重擊', AC_CHARGEARROW: '衝鋒箭', SN_SHARPSHOOTING: '銳利射擊',

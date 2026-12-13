@@ -1,0 +1,89 @@
+/* 補怪物技能（使用者 2026-12-13：當初轉 js/monster_skills.js 時沒做好效果的技能整條跳過，要逐批補齊）。
+   從 rAthena 格式的 mob_skill_db.txt 讀出指定技能，照怪物編號（= MONSTERS 的 imgId）寫進 js/monster_skills.js。
+   已經有同名技能的怪不重複加；同一招在不同狀態（attack／chase／idle）只留一筆，機率取最高。
+
+   用法：node scripts/add_mob_skills.js <mob_skill_db.txt> <技能名>...
+     例：node scripts/add_mob_skills.js <資料夾>/mob_skill_db.txt WZ_VERMILION NPC_EARTHQUAKE
+
+   新技能的傷害參數寫在下面 PARAMS（以怪物 ATK／MATK 為基準的倍率），沒列的技能不收。 */
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const PARAMS = {
+  // 怒雷強擊：風屬性範圍魔法（王戰另有紅圈版，見 js/boss_patterns.js）
+  WZ_VERMILION: { elem: 'wind', magic: 1, mult: 2.0 },
+  // 地震：無屬性物理，王自己周圍的大範圍
+  NPC_EARTHQUAKE: { mult: 2.5 },
+  // 地獄審判：暗屬性範圍魔法
+  NPC_HELLJUDGEMENT: { elem: 'shadow', magic: 1, mult: 2.2 },
+};
+
+const [src, ...want] = process.argv.slice(2);
+if (!src || !want.length) { console.error('用法：node scripts/add_mob_skills.js <mob_skill_db.txt> <技能名>...'); process.exit(1); }
+const bad = want.filter(s => !PARAMS[s]);
+if (bad.length) { console.error('PARAMS 沒有這些技能：' + bad.join(' ')); process.exit(1); }
+
+const ROOT = path.join(__dirname, '..');
+const ctx = {};
+vm.createContext(ctx);
+// data.js 要先有這些（照 index.html 的順序），其他全域用不到
+let srcAll = '';
+['img_alias', 'aspd_data', 'skills', 'skills_third', 'skill_hits_data', 'jobs', 'exp_tables', 'world_data', 'data']
+  .forEach(f => { srcAll += fs.readFileSync(path.join(ROOT, 'js', f + '.js'), 'utf8') + '\n'; });
+vm.runInContext(srcAll + 'this.MONSTERS = MONSTERS; this.MAPS = MAPS; this.MVP_MAP_DATA = typeof MVP_MAP_DATA !== "undefined" ? MVP_MAP_DATA : {}; this.BRANCH_BOSSES = typeof BRANCH_BOSSES !== "undefined" ? BRANCH_BOSSES : [];', ctx);
+/* 只收遊戲裡遇得到的怪（地圖、地圖首領、古樹枝）；道館名單（js/dojo.js）是官方編號，照 imgId 另外算 */
+const reach = new Set();
+ctx.MAPS.forEach(m => (m.monsters || []).forEach(x => reach.add(x.id)));
+Object.values(ctx.MVP_MAP_DATA).forEach(l => l.forEach(id => reach.add(id)));
+ctx.BRANCH_BOSSES.forEach(([id]) => reach.add(id));
+const dojoImg = new Set((fs.readFileSync(path.join(ROOT, 'js/dojo.js'), 'utf8').match(/mobs: \[([\d, ]+)\]/g) || [])
+  .flatMap(x => x.match(/\d+/g).map(Number)));
+Object.values(ctx.MONSTERS).forEach(m => { if (m && m.isMvp && !m.isVirtual && dojoImg.has(m.imgId)) reach.add(m.id); });
+const byImg = {};
+Object.values(ctx.MONSTERS).forEach(m => { if (m && m.imgId && !m.isVirtual && reach.has(m.id)) (byImg[m.imgId] = byImg[m.imgId] || []).push(m.id); });
+
+// mob_id,name@SKILL,state,skill_id,lv,rate(/10000),casttime,delay(ms),cancelable,target,condition,value,...
+const found = {};   // monId -> { skill -> entry }
+fs.readFileSync(src, 'latin1').split(/\r?\n/).forEach(ln => {
+  if (!/^\d+,/.test(ln)) return;
+  const c = ln.split(',');
+  const s = (c[1] || '').split('@')[1];
+  if (!want.includes(s) || !byImg[c[0]]) return;
+  const cond = c[10], val = +c[11];
+  if (cond === 'skillused' || cond === 'slavele' || cond === 'onspawn') return;   // 本作沒有的觸發條件
+  const e = { s, lv: +c[4], rate: Math.min(100, +c[5] / 100), cd: Math.max(1, Math.round(+c[7] / 1000)) };
+  Object.assign(e, PARAMS[s]);
+  if (cond === 'myhpltmaxrate') e.cond = { hpLt: val };
+  byImg[c[0]].forEach(id => {
+    const m = found[id] = found[id] || {};
+    const k = s + (e.cond ? ':' + e.cond.hpLt : '');
+    if (!m[k] || m[k].rate < e.rate) m[k] = Object.assign({}, e);
+  });
+});
+
+const file = path.join(ROOT, 'js/monster_skills.js');
+const text = fs.readFileSync(file, 'utf8');
+const nl = text.includes('\r\n') ? '\r\n' : '\n';
+const lines = text.split(/\r?\n/);
+const lineOf = {};
+lines.forEach((ln, i) => { const m = ln.match(/^  ([A-Za-z0-9_]+): (\[.*\]),$/); if (m) lineOf[m[1]] = i; });
+const endAt = lines.findIndex(ln => ln === '};');
+let added = 0, newMobs = 0;
+const report = {};
+Object.keys(found).sort().forEach(id => {
+  const adds = Object.values(found[id]);
+  let list = [];
+  if (lineOf[id] != null) list = JSON.parse(lines[lineOf[id]].match(/^  [A-Za-z0-9_]+: (\[.*\]),$/)[1]);
+  const fresh = adds.filter(e => !list.some(x => x.s === e.s));
+  if (!fresh.length) return;
+  list = list.concat(fresh);
+  added += fresh.length;
+  fresh.forEach(e => { (report[e.s] = report[e.s] || []).push(id); });
+  const out = `  ${id}: ${JSON.stringify(list)},`;
+  if (lineOf[id] != null) lines[lineOf[id]] = out;
+  else { lines.splice(endAt + newMobs, 0, out); newMobs++; }
+});
+fs.writeFileSync(file, lines.join(nl));
+console.log(`加了 ${added} 筆（新增 ${newMobs} 隻怪）`);
+Object.entries(report).forEach(([s, ids]) => console.log(s, ids.length, ids.join(' ')));

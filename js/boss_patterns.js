@@ -54,6 +54,10 @@ const DEG = Math.PI / 180;
 const BOSS_OFFICIAL_SKILLS = {
   // ---- 落點範圍魔法（目標腳下的圈／連環轟炸） ----
   WZ_METEOR:        { use: 'bombard', elem: 'fire', ail: 'stun', ailPct: 30, pri: 3 },
+  // 使用者 2026-12-13 補：巴風特等王的招牌大招（原本整條漏掉）
+  WZ_VERMILION:     { use: 'spot', r: 5, wind: 2000, dmg: 0.38, elem: 'wind', ail: 'blind', ailPct: 40, pri: 3 },
+  NPC_EARTHQUAKE:   { use: 'quake', wind: 2100, dmg: 0.42, pri: 3, fx: 'wz_heavendrive' },
+  NPC_HELLJUDGEMENT: { use: 'burst', r: 6, wind: 2000, dmg: 0.4, kind: 'magic', elem: 'shadow', ail: 'curse', ailPct: 30, pri: 3 },
   WZ_STORMGUST:     { use: 'spot', r: 4.5, wind: 1900, dmg: 0.35, elem: 'water', ail: 'freeze', ailPct: 60, pri: 3 },
   MG_THUNDERSTORM:  { use: 'spot', r: 3.5, elem: 'wind', pri: 3 },
   WZ_HEAVENDRIVE:   { use: 'spot', r: 3, elem: 'earth', pri: 3 },
