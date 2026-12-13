@@ -36,6 +36,9 @@ const PARAMS = {
   // 石膚：物防 +20%×等級、魔防 −20%×等級；魔法反射：20%×等級 機率彈回魔法。各 30 秒
   NPC_STONESKIN: { buffPerLv: { stoneskin: 20 }, dur: 30 },
   NPC_MAGICMIRROR: { buffPerLv: { mmirror: 20 }, dur: 30 },
+  // 廣域石化／冰凍：跟其他 NPC_WIDE* 同一格式（一般攻擊力一擊＋異常；王戰是全場紅圈，見 js/boss_patterns.js）
+  NPC_WIDESTONE: { ail: 'stone', mult: 1 },
+  NPC_WIDEFREEZE: { ail: 'freeze', elem: 'water', mult: 1 },
 };
 
 const [src, ...want] = process.argv.slice(2);

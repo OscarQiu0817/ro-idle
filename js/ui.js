@@ -2918,7 +2918,7 @@ function syncFreezeIce(slot, frozen) {
 }
 
 /* 怪物身上的增益（#36）在 HP 條下面的圖示。鍵對應 engine.js 的 MON_BUFF_KEYS */
-const MON_BUFF_ICONS = { atkPct: '💪', aspdPct: '💨', fleeFlat: '🌀', cutPct: '🛡️', block: '🛡️', reflect: '🔁', maxRoll: '🎯', pneuma: '✨', landprot: '🟫', stoneskin: '🪨', mmirror: '🪞' };
+const MON_BUFF_ICONS = { atkPct: '💪', aspdPct: '💨', fleeFlat: '🌀', cutPct: '🛡️', block: '🛡️', reflect: '🔁', maxRoll: '🎯', pneuma: '✨', landprot: '🟫', stoneskin: '🗿', mmirror: '💠' };   // 🪨🪞 是 Unicode 13，Windows 10 顯示成空格
 const MON_BUFF_LABELS = {
   atkPct: '攻擊力提升', aspdPct: '攻速提升', fleeFlat: '迴避提升',
   cutPct: '受到的傷害下降', block: '自動防禦（機率完全擋下）', reflect: '反射盾', maxRoll: '傷害固定最大值', pneuma: '光之障壁（擋遠距離普攻）', landprot: '大地結界（附近放不住地面技能）', stoneskin: '石膚（物防上升、魔防下降）', mmirror: '魔法反射（機率彈回魔法）',
@@ -2974,8 +2974,8 @@ function showPlayerFloat(dmg, type) {
   else if (type === 'element-bad') el.classList.add('element-bad');
   // 角色被打（含 MISS）一律紅字，比照官方（使用者 2026-11-14）；補 HP 綠字、補 SP 藍字
   const recover = type === 'heal' || type === 'sp';
-  // 自己打怪落空的 MISS 是白字（使用者 2026-11-23）；GUARD／免傷／詠唱中斷這類被打時的字維持紅字
-  if (!recover && !(type === 'miss' && dmg === 'MISS')) el.classList.add('taken');
+  // 自己打怪落空的 MISS 也是紅字（使用者 2026-12-13 改，原本白字）；GUARD／免傷／詠唱中斷這類被打時的字一樣紅字
+  if (!recover) el.classList.add('taken');
   el.textContent = dmg;
 
   // 換身中（隊友被打、隊友自己的 MISS）飄在那位隊友頭上
@@ -3116,7 +3116,7 @@ function showDamageFloat(dmg, type, element) {
   if (type === 'crit') el.classList.add('crit');
   else if (type === 'heal') el.classList.add('heal');
   else if (type === 'miss') el.classList.add('miss');
-  else if (type === 'miss-red') el.classList.add('miss', 'taken');   // 怪打角色落空：怪頭上紅字
+  else if (type === 'miss-red') el.classList.add('miss');   // 怪打角色落空：怪頭上白字（使用者 2026-12-13 跟自己落空的紅字對調）
   else if (type === 'element-good') el.classList.add('element-good');
   else if (type === 'element-bad') el.classList.add('element-bad');
   else if (type === 'element-immune') el.classList.add('element-immune');

@@ -144,6 +144,8 @@ const BOSS_OFFICIAL_SKILLS = {
   NPC_WIDESTUN:     { use: 'nova', dmg: 0.10, ail: 'stun', ailPct: 50, pri: 2 },
   NPC_WIDESLEEP:    { use: 'nova', dmg: 0.10, ail: 'sleep', ailPct: 50, pri: 2 },
   NPC_WIDEBLEEDING: { use: 'nova', dmg: 0.10, ail: 'bleed', ailPct: 70, pri: 2 },
+  NPC_WIDESTONE:    { use: 'nova', dmg: 0.10, ail: 'stone', ailPct: 50, pri: 2 },
+  NPC_WIDEFREEZE:   { use: 'nova', dmg: 0.10, elem: 'water', ail: 'freeze', ailPct: 50, pri: 2 },
   // ---- 自身行為 ----
   AL_HEAL:          { self: 'heal', heal: 0.03 },
   AM_POTIONPITCHER: { self: 'heal', heal: 0.03 },

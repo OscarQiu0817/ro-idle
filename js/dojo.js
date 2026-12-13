@@ -218,6 +218,7 @@ function dojoEnter(tierId) {
   const t = dojoTier(tierId);
   const now = gameNow();
   if (!changeMap(DOJO_MAP, { party: true })) return false;
+  if (typeof playMapMusic === 'function') playMapMusic();   // changeMap 不換配樂（攻城同一做法）
   state.gold -= DOJO_ENTRY_FEE;
   const seed = (Math.floor(rng() * 4294967295) >>> 0) || 1;
   // phase：talk 等玩家按挑戰、fight 戰鬥中（reward 是舊版等領獎，讀到就照領）
@@ -296,7 +297,7 @@ function dojoFinish(clear, why, floorPrize) {
   logMsg(clear ? `🏆 道館（${t.name}）全破！獲得：${list}。` : `🥋 道館（${t.name}）結束（${why || '中斷'}）：過了 ${d.cleared} 關，獲得：${list}。`);
   if (clear) dojoNotify(`🏆 道館（${t.name}）全破！`, `🎁 ${[floorPrize, Object.keys(got).length ? list : ''].filter(Boolean).join('、')}`);
   else if (why !== '放棄') dojoNotify(`🥋 道館結束（${why || '中斷'}）`, `過了 ${d.cleared} 關${Object.keys(got).length ? '・🎁 ' + list : ''}`);
-  if (state.mapId === DOJO_MAP) changeMap(DOJO_TOWN, { party: true });
+  if (state.mapId === DOJO_MAP) { changeMap(DOJO_TOWN, { party: true }); if (typeof playMapMusic === 'function') playMapMusic(); }
   if (!(state.hp > 0)) {   // 全隊倒下：抬回城、全隊補滿（比照 onPlayerDown）
     state.deaths = (state.deaths || 0) + 1;
     if (typeof reviveAlliesInTown === 'function') reviveAlliesInTown();

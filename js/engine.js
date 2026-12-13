@@ -321,12 +321,12 @@ function logLaneOf(text, lane) {
   return ln === 'skill' && LOG_DMG_RE.test(text) ? 'main' : ln;
 }
 /* MISS 飄字（使用者 2026-11-23）：打在「落空的那一方」頭上。
-   玩家（或換身中的隊友）打怪落空＝自己頭上白字；怪打角色落空＝那隻怪頭上紅字 */
+   顏色 2026-12-13 使用者改成：玩家（或換身中的隊友）打怪落空＝自己頭上紅字；怪打角色落空＝那隻怪頭上白字 */
 function floatMissOn(target) {
   if (typeof showPlayerFloat === 'function') showPlayerFloat('MISS', 'miss');
 }
 function floatMonsterMiss(mon) {
-  if (mon && mon.id != null && typeof showDamageFloatAt === 'function') showDamageFloatAt(mon.id, 'MISS', 'miss-red');
+  if (mon && mon.id != null && typeof showDamageFloatAt === 'function') showDamageFloatAt(mon.id, 'MISS', 'miss-red');   // 'miss-red' 是舊名，現在是白字
   else if (typeof showPlayerFloat === 'function') showPlayerFloat('MISS', 'miss');
 }
 function pushCombatLog(text, lane) {
@@ -8624,7 +8624,7 @@ const MOB_SKILL_NAMES = {
   // ---- 使用者 2026-12-13 補的王招（scripts/add_mob_skills.js） ----
   WZ_VERMILION: '怒雷強擊', NPC_EARTHQUAKE: '地震', NPC_HELLJUDGEMENT: '地獄審判',
   NPC_WEAPONBRAKER: '破壞武器', NPC_ARMORBRAKE: '破壞鎧甲', NPC_SHIELDBRAKE: '破壞盾牌', NPC_HELMBRAKE: '破壞頭盔',
-  NPC_DRAGONFEAR: '龍之恐懼', SA_LANDPROTECTOR: '大地結界', HW_GANBANTEIN: '咖般塔音', NPC_STONESKIN: '石膚', NPC_MAGICMIRROR: '魔法反射', NPC_ALLHEAL: '全體治癒', NPC_SLOWCAST: '緩慢詠唱',
+  NPC_DRAGONFEAR: '龍之恐懼', NPC_WIDESTONE: '廣域石化', NPC_WIDEFREEZE: '廣域冰凍', SA_LANDPROTECTOR: '大地結界', HW_GANBANTEIN: '咖般塔音', NPC_STONESKIN: '石膚', NPC_MAGICMIRROR: '魔法反射', NPC_ALLHEAL: '全體治癒', NPC_SLOWCAST: '緩慢詠唱',
   // ---- #36 補的那批 ----
   KN_SPEARSTAB: '長矛突刺', CR_SHIELDCHARGE: '盾牌衝擊', CR_HOLYCROSS: '聖十字架',
   BS_HAMMERFALL: '重擊', AC_CHARGEARROW: '衝鋒箭', SN_SHARPSHOOTING: '銳利射擊',
@@ -9241,7 +9241,7 @@ function noteMonsterDamage(mon, dmg) {
     const def = MONSTERS[mon.defId] || {};
     const back = Math.max(1, Math.round(mitigatePlayerIncoming(n, state.mdefHard, state.mdefSoft)));
     state.hp = Math.max(1, state.hp - back);   // 跟反射盾一樣不會被自己的魔法打死
-    logMsg(`🪞 ${def.name || '怪物'} 的魔法反射把你的魔法彈了回來，你受到 ${back} 點傷害！`);
+    logMsg(`💠 ${def.name || '怪物'} 的魔法反射把你的魔法彈了回來，你受到 ${back} 點傷害！`);
     if (typeof showPlayerFloat === 'function') showPlayerFloat('-' + back, 'element-bad');
     return;
   }
