@@ -1,6 +1,6 @@
 /* 寵物飾品（使用者 2026-12-13）：每隻寵物能戴的飾品，照 rAthena pet_db 的 EquipItem。
    官方飾品是讓寵物能用寵物技能；本作寵物沒有技能，戴上只換外觀（images/mob_anim/<圖編號>_acc.png，
-   沒有戴裝圖的在腳邊顯示飾品圖示）。美杜莎的皇后冠冕本作沒有這件道具，不列。 */
+   沒有戴裝圖的在腳邊顯示飾品圖示）。美杜莎的皇后冠冕本作沒有這件道具、白素貞的飾品（10021）官方沒有名稱與圖示且拿不到，都不列。 */
 const PET_ACCESSORY = {
   poring: 'backpack',
   drops: 'backpack',
@@ -38,7 +38,6 @@ const PET_ACCESSORY = {
   loli_ruri: 'fashionable_glasses',
   civil_servant: 'golden_earing',
   leaf_cat: 'green_lucky_bag',
-  bacsojin_: 'round_hair_ornament',
   imp: 'horn_protector',
   marin: 'tw_backpack',
 };

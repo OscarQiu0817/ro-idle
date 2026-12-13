@@ -8196,6 +8196,7 @@ function itemUseSets() {
   const pet = new Set(), skill = new Set(), refine = new Set();
   Object.values(typeof PETS !== 'undefined' ? PETS : {}).forEach(p => { if (p.tame) pet.add(p.tame); if (p.food) pet.add(p.food); });
   Object.keys(typeof TAME_TO_PET !== 'undefined' ? TAME_TO_PET : {}).forEach(id => pet.add(id));
+  Object.values(typeof PET_ACCESSORY !== 'undefined' ? PET_ACCESSORY : {}).forEach(id => pet.add(id));   // 寵物飾品（名字不一定有「寵物」）
   Object.values(SKILLS).forEach(sk => { (sk.costItems || []).forEach(id => skill.add(id)); if (sk.catalyst) skill.add(sk.catalyst); });
   Object.values(typeof REFINEMENT_MATERIALS !== 'undefined' ? REFINEMENT_MATERIALS : {}).forEach(m => refine.add(m.id));
   Object.values(typeof ORE_SYNTHESIS !== 'undefined' ? ORE_SYNTHESIS : {}).forEach(o => refine.add(o.from));
