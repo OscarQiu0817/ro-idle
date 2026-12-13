@@ -3258,11 +3258,13 @@ img#player-transform { transform: translateX(-50%); image-rendering: pixelated; 
 .mg-event { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; margin: 6px 0; border: 1px solid rgba(255,255,255,.15); border-radius: 6px; opacity: .6; }
 .mg-event.on { opacity: 1; border-color: var(--gold, #e6c15a); background: rgba(230,193,90,.08); }
 .mg-race { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
-.mg-lane { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 3px 6px; border-radius: 6px; border: 1px solid rgba(255,255,255,.08); cursor: pointer; }
+.mg-lane { display: grid; grid-template-columns: 6.5em 1fr 3.2em; align-items: center; gap: 6px; padding: 2px 6px; border-radius: 6px; border: 1px solid rgba(255,255,255,.08); cursor: pointer; }
+.mg-lane-name { grid-column: 1; grid-row: 1; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mg-lane-odds { text-align: right; grid-column: 3; grid-row: 1; }
 .mg-lane.sel { border-color: var(--gold, #e6c15a); background: rgba(230,193,90,.08); }
 .mg-lane-odds { color: var(--gold, #e6c15a); font-weight: bold; }
-.mg-track { grid-column: 1 / 3; position: relative; height: 34px; background: linear-gradient(90deg, rgba(255,255,255,.04), rgba(255,255,255,.04) 96%, rgba(255,80,80,.5) 96%); border-radius: 4px; }
-.mg-runner { position: absolute; bottom: 0; height: 32px; width: auto; max-width: 40px; object-fit: contain; transition: left .15s linear; image-rendering: pixelated; }
+.mg-track { grid-column: 2; grid-row: 1; position: relative; height: 32px; background: linear-gradient(90deg, rgba(255,255,255,.04), rgba(255,255,255,.04) 96%, rgba(255,80,80,.5) 96%); border-radius: 4px; }
+.mg-runner { position: absolute; bottom: 0; height: 30px; width: auto; max-width: 36px; object-fit: contain; transition: left .15s linear; image-rendering: pixelated; }
 .mg-bets { display: flex; gap: 6px; margin: 6px 0; }
 .mg-flip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; max-width: 340px; margin: 8px 0; }
 .mg-card { aspect-ratio: 3 / 4; border-radius: 6px; background: linear-gradient(135deg, #5a3d1e, #2c1d0e); border: 1px solid rgba(230,193,90,.4); display: flex; align-items: center; justify-content: center; cursor: pointer; overflow: hidden; user-select: none; }
