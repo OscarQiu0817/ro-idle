@@ -72,10 +72,31 @@ function withActorState(st, fn) {
   state = st; _allyActing = null; _allyOwnerState = null;
   try { return fn(); } finally { state = saved; _allyActing = sa; _allyOwnerState = so; }
 }
+/* 守城方要走到多近（使用者 2026-12-13：巫師、祭司一路走到弓箭手身上）：
+   以前用普攻射程，法杖、鈍器都是 1 格。改成跟我方隊友一樣看「技能＋普攻」最遠的射程（當下 SP、冷卻），
+   只會補血、沒有攻擊技能的留在治癒術射程，不走過來貼身揮錘 */
+function actorEngageRange(actor) {
+  return withActorState(actor, () => {
+    try {
+      const w = playerAttackRange();
+      // 只看 SP 夠不夠，不看當下詠唱、後延遲（playerEngageRange 會看，巫師每放一招就往前走一段）
+      let r = w;
+      if (state.autoSkill && state.autoSkillConfig) {
+        for (const sl of autoSkillSlots(state.autoSkillConfig)) {
+          const sk = sl && sl.skillId && findSkillForUse(sl.skillId);
+          const lv = sk && autoSlotLv(sl, sk);
+          if (lv && skillDealsDamage(sk) && state.sp >= skillSpCost(sk, lv)) r = Math.max(r, skillRangeCells(sk, lv));
+        }
+      }
+      if (r <= w && ((state.learnedSkills || {}).al_heal || 0) > 0 && SKILLS.al_heal) r = Math.max(r, skillRangeCells(SKILLS.al_heal, state.learnedSkills.al_heal));
+      return Math.max(1, r || 1);
+    } catch (e) { return 1; }
+  });
+}
 function actorProxyDef(actor, side, idx) {
   const id = 'actor_' + side + '_' + idx + '_' + (++_actorProxySeq);
   const info = (typeof vfoeJobInfo === 'function' && vfoeJobInfo(actor.jobId)) || null;
-  const range = withActorState(actor, () => { try { return playerAttackRange(); } catch (e) { return 1; } });
+  const range = side === 'foe' ? actorEngageRange(actor) : withActorState(actor, () => { try { return playerAttackRange(); } catch (e) { return 1; } });
   const def = {
     id, name: actor.name || actor._allyName || '冒險者', icon: '🧑', imgId: 0,
     level: actor.baseLevel || 1, hp: actor.maxHp || 1, atk: 0,
@@ -520,9 +541,13 @@ function tickActorBattle(now) {
     MONSTERS[p.def.id] = p.def;
     setRawHp(p.mon, m.hp); p.mon.maxHp = m.maxHp;
   });
+  // 射程每秒照當下 SP、冷卻重算（SP 用完的巫師要走近揮杖）
+  const rangeDue = now - (B._rangeAt || 0) >= 1000;
+  if (rangeDue) B._rangeAt = now;
   B.foes.forEach(f => {
     if (f.down) return;
     const mon = state.monsters.find(m => m.id === f.monId);
+    if (rangeDue && mon && typeof MOB_MOVE !== 'undefined' && MOB_MOVE[mon.defId]) MOB_MOVE[mon.defId].range = actorEngageRange(f.actor);
     actorSyncAil(mon, fn => actorRunIn(B, 'world', () => (f.actor === W ? fn() : withAlly(f.actor, fn))));
   });
   // 照站位排（被扶起來的放回原本那排，不是排到最後）
