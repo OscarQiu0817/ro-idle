@@ -162,5 +162,5 @@ function recycleCostumes(picks) {
   return null;
 }
 if (typeof HUB_LAYOUT !== 'undefined' && !HUB_LAYOUT.npcs.some(n => n.id === 'costume_recycle')) {
-  HUB_LAYOUT.npcs.push({ id: 'costume_recycle', name: '服飾回收員', bubble: '服飾回收', role: 'costume_recycle', district: 'trade', x: 2, y: 13, spr: '1_f_maria' });
+  HUB_LAYOUT.npcs.push({ id: 'costume_recycle', name: '服飾回收員', bubble: '服飾回收', role: 'costume_recycle', district: 'forge', x: 19, y: -1, spr: '1_f_maria' });   // 精煉・附魔區，排在精煉師、附魔師右邊（使用者 2026-12-13）
 }
