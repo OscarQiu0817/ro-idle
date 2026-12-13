@@ -17728,8 +17728,6 @@ function computeOfflineProgress(minMs, opts) {
   });
   // 轉蛋碎片（js/cash_shop.js）：照出沒權重的期望值
   if (typeof gachaShardRate === 'function') pool.forEach(m => { const r = gachaShardRate(MONSTERS[m.id]); if (r > 0) addExp2(GACHA_SHARD, r * m.weight / totalWeight); });
-  // 神器材料（js/godly_mats.js）：打王的期望值
-  if (typeof offlineGodlyMatShare === 'function') offlineGodlyMatShare(lootBossList).forEach(([id, n]) => addExp2(id, n));
   // 尋找礦石：跟種族無關，四種礦石均分
   if (oreRate) {
     const ores = ['boody_red', 'crystal_blue', 'wind_of_verdure', 'yellow_live'];
@@ -17782,6 +17780,9 @@ function computeOfflineProgress(minMs, opts) {
       list.forEach(id => addBoss(id, rate * b.kills / list.length));
     });
   });
+  /* 神器材料（三轉信物，js/godly_mats.js）：期望值已經乘過各頭目擊殺數，所以放頭目表。
+     以前放進 dropAgg，結算時又乘一次 totalKills，離線一晚發出上百個（使用者 2026-12-13 回報） */
+  if (typeof offlineGodlyMatShare === 'function') offlineGodlyMatShare(lootBossList).forEach(([id, n]) => addBoss(id, n));
   // 藍鼠那種「擊殺掉錢」的卡片：期望值一次補進鋅幣
   goldGained += Math.round(killDropZenyPerKill * totalKills + bossZeny);
 
