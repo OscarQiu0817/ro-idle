@@ -42,17 +42,29 @@ function questCount(kind, n, owner) {
   q.d[kind] = (q.d[kind] || 0) + n;
   q.w[kind] = (q.w[kind] || 0) + n;
 }
-/* 隊友一起進副本（道館／吉芬大賽／打王）：任務是各角色自己的，寫回他們的存檔（使用者 2026-12-13） */
-function questCountParty(kind, n) {
-  if (!state || !Array.isArray(state.allies) || typeof readSaveSlot !== 'function') return;
-  const done = new Set([String(currentSlot)]);
+/* 隊伍共享（使用者 2026-12-13）：挑戰副本、擊殺、打倒 MVP 隊友也算，寫回他們自己的存檔，
+   輔助職業才領得到。擊殺一隻一隻寫存檔太重：先記在記憶體，存檔時一起寫（副本次數馬上寫）。 */
+let _partyQuestPending = {};
+function questCountParty(kind, n, now) {
+  if (!state || !Array.isArray(state.allies) || !(n > 0)) return;
+  const me = String(currentSlot);
   state.allies.forEach(a => {
-    if (!a || a._slot == null || done.has(String(a._slot))) return;
-    done.add(String(a._slot));
-    const raw = readSaveSlot(a._slot);
+    if (!a || a._slot == null || String(a._slot) === me) return;
+    const p = _partyQuestPending[a._slot] || (_partyQuestPending[a._slot] = {});
+    p[kind] = (p[kind] || 0) + n;
+  });
+  if (now) flushPartyQuests();
+}
+function flushPartyQuests() {
+  const pend = _partyQuestPending;
+  _partyQuestPending = {};
+  if (typeof readSaveSlot !== 'function') return;
+  Object.keys(pend).forEach(slot => {
+    if (String(slot) === String(currentSlot)) return;
+    const raw = readSaveSlot(slot);
     if (!raw || !raw.jobId) return;
-    questCount(kind, n, raw);
-    writeSaveSlot(a._slot, raw);
+    Object.keys(pend[slot]).forEach(k => questCount(k, pend[slot][k], raw));
+    writeSaveSlot(slot, raw);
   });
 }
 function periodQuestList(type) {
@@ -91,10 +103,14 @@ function periodQuestClaimable() {
     if (typeof f !== 'function') return;
     g[name] = function () {
       const r = f.apply(this, arguments);
-      if (ok(r)) { questCount(kind, 1); if (kind === 'dungeon') questCountParty(kind, 1); }
+      if (ok(r)) { questCount(kind, 1); if (kind === 'dungeon') questCountParty(kind, 1, true); }
       return r;
     };
   };
+  // 存檔時順便把隊友累積的任務進度寫回去
+  const g0 = typeof globalThis !== 'undefined' ? globalThis : window;
+  const sg = g0.saveGame;
+  if (typeof sg === 'function') g0.saveGame = function () { try { flushPartyQuests(); } catch (e) { /* 隊友存檔壞了不擋主角存檔 */ } return sg.apply(this, arguments); };
   wrap('buyCashItem', 'cashbuy', r => r === true);
   wrap('enchantRandom', 'enchant', r => !!r);
   wrap('enchantInstall', 'enchant', r => r === true);

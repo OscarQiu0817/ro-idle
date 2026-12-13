@@ -9441,7 +9441,10 @@ function killMonster(def, monObj) {
      迷你王在 #147 之後是獨立的一類，出現頻率高得多，每隻都放會變成背景音。 */
   if (def.isMvp && !acting && typeof playEventSfx === 'function') playEventSfx('mvp');
   if (def.isMvp && typeof addMvpPoints === 'function') addMvpPoints(1, owner);
-  if (typeof questCount === 'function') { questCount('kill', 1, owner); if (def.isMvp) questCount('mvp', 1, owner); }
+  if (typeof questCount === 'function') {
+    questCount('kill', 1, owner); if (def.isMvp) questCount('mvp', 1, owner);
+    if (typeof questCountParty === 'function') { questCountParty('kill', 1); if (def.isMvp) questCountParty('mvp', 1); }   // 隊友也算（輔助職業才領得到）
+  }
   const goldGain = Math.round(mobZeny(def.level) * buffMult('gold').mult);
   owner.gold += goldGain;
   if (owner.dpsTracker) {
