@@ -22,6 +22,14 @@ const PARAMS = {
   NPC_ARMORBRAKE: { mult: 1.0, brk: 'armor' },
   NPC_SHIELDBRAKE: { mult: 1.0, brk: 'shield' },
   NPC_HELMBRAKE: { mult: 1.0, brk: 'helm' },
+  // 龍之恐懼：不打傷害，暈眩／沉默／混亂／出血隨機一種（魔法類＝不看迴避）
+  NPC_DRAGONFEAR: { magic: 1, mult: 0, ails: ['stun', 'silence', 'confusion', 'bleed'] },
+  // 光之障壁：被遠距離攻擊時替自己擋 10 秒遠距離普攻
+  AL_PNEUMA: { buff: { pneuma: 1 }, dur: 10 },
+  // 全體治癒：治癒術 10 級的量，補自己和場上同伴
+  NPC_ALLHEAL: { heal: 1, healAll: 1, healLv: 10 },
+  // 緩慢詠唱：玩家變動詠唱 +20%×等級，20 秒
+  NPC_SLOWCAST: { debuffPerLv: { castPct: 20 }, dur: 20 },
 };
 
 const [src, ...want] = process.argv.slice(2);
@@ -60,10 +68,14 @@ fs.readFileSync(src, 'latin1').split(/\r?\n/).forEach(ln => {
   const e = { s, lv: +c[4], rate: Math.min(100, +c[5] / 100), cd: Math.max(1, Math.round(+c[7] / 1000)) };
   Object.assign(e, PARAMS[s]);
   if (e.brk) e.brkPct = Math.min(100, 1.5 * e.lv);
-  if (cond === 'myhpltmaxrate') e.cond = { hpLt: val };
+  if (e.debuffPerLv) { e.debuff = {}; for (const k in e.debuffPerLv) e.debuff[k] = e.debuffPerLv[k] * e.lv; delete e.debuffPerLv; }
+  if (cond === 'longrangeattacked') e.cond = { ranged: 1 };
+  // 光之障壁官方幾乎可以一直掛著（被遠攻就重放），本作冷卻至少 20 秒：10 秒擋、10 秒空檔，弓手才有得打
+  if (s === 'AL_PNEUMA') e.cd = Math.max(e.cd, 20);
+  // damagedgt（單次受傷超過 N）本作沒有，當成平常就會放  if (cond === 'myhpltmaxrate') e.cond = { hpLt: val };
   byImg[c[0]].forEach(id => {
     const m = found[id] = found[id] || {};
-    const k = s + (e.cond ? ':' + e.cond.hpLt : '');
+    const k = s + (e.cond ? ':' + (e.cond.hpLt != null ? e.cond.hpLt : 'r') : '');
     if (!m[k] || m[k].rate < e.rate) m[k] = Object.assign({}, e);
   });
 });

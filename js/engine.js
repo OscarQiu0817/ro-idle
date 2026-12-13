@@ -3958,13 +3958,14 @@ function tickPlayerAilments() {
      fleeFlat    迴避 ±N **點**（點數不是%，理由同 mon.mbuff 的 fleeFlat：
                  命中判定是差值制，百分比會被放大成幾十個百分點）
      dmgTakenPct 受到的傷害 ±N%；帶 `once` 的話下一次受傷結算完就消失 */
-const PLAYER_DEBUFF_KEYS = ['defPct', 'atkPct', 'aspdPct', 'fleeFlat', 'dmgTakenPct'];
+const PLAYER_DEBUFF_KEYS = ['defPct', 'atkPct', 'aspdPct', 'fleeFlat', 'dmgTakenPct', 'castPct'];
 const PLAYER_DEBUFF_META = {
   defPct:      { name: '防禦下降', icon: '🔻' },
   atkPct:      { name: '攻擊力變動', icon: '💢' },
   aspdPct:     { name: '攻速下降', icon: '🐌' },
   fleeFlat:    { name: '迴避下降', icon: '🎯' },
   dmgTakenPct: { name: '受傷加重', icon: '💥' },
+  castPct:     { name: '詠唱變慢', icon: '⏳' },   // 緩慢詠唱（NPC_SLOWCAST）：變動詠唱 +N%
 };
 function pDebuffAdd(key, value, sec, once) {
   if (!PLAYER_DEBUFF_KEYS.includes(key) || !value) return;
@@ -4096,8 +4097,9 @@ function defenderNegates() {
      cutPct   受到的傷害 −N%
      block    機率完全擋下玩家的攻擊（自動防禦）
      reflect  把受到的近距離傷害反彈 N% 回去
-     maxRoll  傷害固定取最大值 */
-const MON_BUFF_KEYS = ['atkPct', 'aspdPct', 'fleeFlat', 'cutPct', 'block', 'reflect', 'maxRoll'];
+     maxRoll  傷害固定取最大值
+     pneuma   光之障壁：擋下所有遠距離普攻（官方 AL_PNEUMA，10 秒） */
+const MON_BUFF_KEYS = ['atkPct', 'aspdPct', 'fleeFlat', 'cutPct', 'block', 'reflect', 'maxRoll', 'pneuma'];
 function monBuffAdd(mon, key, value, sec) {
   if (!mon || !MON_BUFF_KEYS.includes(key)) return;
   mon.mbuff = mon.mbuff || {};
@@ -4193,6 +4195,8 @@ function monsterSkillCondMet(e, mon) {
     const f = lowestHpAlly(mon);
     if (!f || (f.hp / f.maxHp) * 100 >= c.friendHpLt) return false;
   }
+  // 被遠距離攻擊時（官方 longrangeattacked）：看眼前這位是不是遠距離攻擊的
+  if (c.ranged && !(playerAttackRange() >= RANGED_ATTACK_CELLS)) return false;
   return true;
 }
 
@@ -8093,6 +8097,12 @@ function playerAttackInner() {
 
   /* 怪物身上的增益（#36）：自動防禦擋下整下、防禦型增益減傷、反射盾把傷害彈回來。
      只有近距離攻擊會被反射（官方 CR_REFLECTSHIELD 就是這樣）。 */
+  // 光之障壁（怪物的 AL_PNEUMA）：遠距離普攻整下擋掉
+  if (monBuff(target, 'pneuma') > 0 && playerAttackRange() >= RANGED_ATTACK_CELLS) {
+    logMsg(`✨ ${monDef.name} 的光之障壁擋下了你的遠距離攻擊！`);
+    if (typeof showPlayerFloat === 'function') showPlayerFloat('MISS', 'miss');
+    return;
+  }
   const absorb = monsterAbsorb(target, dmg, !isBowWeapon(atkWeaponId));
   if (absorb.blocked) {
     logMsg(`🛡️ ${monDef.name} 擋下了你的攻擊！`);
@@ -8390,6 +8400,18 @@ function monsterCastSkillInner(mon, monDef, sk) {
 
   /* 回復類：不打人。官方 AL_HEAL 是**固定量**（看施法者的等級與 INT），
      不是最大HP的比例——寫成比例的話血越厚的怪補得越誇張。 */
+  /* 全體治癒（NPC_ALLHEAL）：官方是治癒術 10 級的量，補自己和場上所有同伴 */
+  if (sk.heal && sk.healAll) {
+    const amt = monsterHealAmount(monDef, sk.healLv || 10);
+    let n = 0;
+    (state.monsters || []).forEach(m => {
+      if (!m || m.hp <= 0 || m.hp >= m.maxHp) return;
+      m.hp = Math.min(m.maxHp, m.hp + amt); n++;
+      if (typeof showDamageFloatAt === 'function') showDamageFloatAt(m.id, '+' + amt, 'heal');
+    });
+    if (n) logMsg(`💚 ${nameOf()}：${n} 隻怪各回復了 ${amt} 點HP！`);
+    return;
+  }
   if (sk.heal) {
     const tgt = sk.healFriend ? lowestHpAlly(mon) : mon;
     if (!tgt) return;
@@ -8543,6 +8565,8 @@ function monsterCastSkillInner(mon, monDef, sk) {
 
   // 附加的異常狀態
   if (sk.ail) applyPlayerAilment(sk.ail, { srcLv: monDef.level || 1 });
+  // 龍之恐懼：幾種異常隨機挑一種
+  if (sk.ails && sk.ails.length) applyPlayerAilment(sk.ails[Math.floor(rng() * sk.ails.length)], { srcLv: monDef.level || 1 });
   // 破壞裝備：打中才擲（官方 1.5%×等級）
   if (sk.brk && state.hp > 0 && rng() * 100 < (sk.brkPct || 15)) applyEquipBreak(sk.brk, monDef.name);
 
@@ -8569,6 +8593,7 @@ const MOB_SKILL_NAMES = {
   // ---- 使用者 2026-12-13 補的王招（scripts/add_mob_skills.js） ----
   WZ_VERMILION: '怒雷強擊', NPC_EARTHQUAKE: '地震', NPC_HELLJUDGEMENT: '地獄審判',
   NPC_WEAPONBRAKER: '破壞武器', NPC_ARMORBRAKE: '破壞鎧甲', NPC_SHIELDBRAKE: '破壞盾牌', NPC_HELMBRAKE: '破壞頭盔',
+  NPC_DRAGONFEAR: '龍之恐懼', NPC_ALLHEAL: '全體治癒', NPC_SLOWCAST: '緩慢詠唱',
   // ---- #36 補的那批 ----
   KN_SPEARSTAB: '長矛突刺', CR_SHIELDCHARGE: '盾牌衝擊', CR_HOLYCROSS: '聖十字架',
   BS_HAMMERFALL: '重擊', AC_CHARGEARROW: '衝鋒箭', SN_SHARPSHOOTING: '銳利射擊',
@@ -8582,7 +8607,7 @@ const MOB_SKILL_NAMES = {
   NPC_POWERUP: '力量提升', NPC_AGIUP: '敏捷提升', AL_INCAGI: '加速術',
   BS_ADRENALINE: '腎上腺素', KN_TWOHANDQUICKEN: '雙手劍熟練', BS_MAXIMIZE: '武器完全瞄準',
   CR_AUTOGUARD: '自動防禦', NPC_KEEPING: '守護', MG_SAFETYWALL: '屏障',
-  AL_PNEUMA: '神聖之光', NPC_DEFENDER: '防禦者', NPC_BARRIER: '結界',
+  AL_PNEUMA: '光之障壁', NPC_DEFENDER: '防禦者', NPC_BARRIER: '結界',
   CR_REFLECTSHIELD: '反射盾', KN_AUTOCOUNTER: '反擊',
   // ---- 對玩家的臨時減益 ----
   SM_PROVOKE: '挑釁', AL_DECAGI: '緩緩移動', PR_LEXAETERNA: '永恆之光',
@@ -11670,7 +11695,7 @@ function skillCastBreakdown(sk, lv) {
   const memo = (state.buffs || []).some(b => b.type === 'memorize') ? 0.5 : 1;   // 速讀術：下 5 次變動詠唱減半
   const baseVct = castLv(row.castTime, lv);
   const varMs = getCardBonus('castVarMs_' + sk.id);
-  const varPct = getCardBonus('castVarPct') + getCardBonus('castVarPct_' + sk.id);
+  const varPct = getCardBonus('castVarPct') + getCardBonus('castVarPct_' + sk.id) + pDebuff('castPct');   // 緩慢詠唱
   const buffCut = buffMult('castcut').flatBonus;
   const vct = memo * Math.max(0, baseVct + varMs) * st.factor * Math.max(0, 1 + (varPct - buffCut) / 100);
   const baseFct = castLv(row.fixedCastTime, lv);

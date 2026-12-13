@@ -140,7 +140,8 @@ function bossCast(mon, skill, now) {
   state.bossCastSeq = (state.bossCastSeq || 0) + 1;
   const c = { uid: state.bossCastSeq, id, name: sk.name, monId: mon.id, zones, t0: now, end: now + sk.wind, dmg: sk.dmg, ang,
     kind: sk.kind || 'phys', share: id === 'share', nova: id === 'nova', heal: sk.heal || 0,
-    elem: sk.elem || null, ail: sk.ail || null, ailPct: sk.ail ? (sk.ailPct || 50) : 0, drain: !!sk.drain, fx: sk.fx || null };
+    elem: sk.elem || null, ail: sk.ails ? sk.ails[Math.floor(rng() * sk.ails.length)] : (sk.ail || null), ailPct: sk.ail || sk.ails ? (sk.ailPct || 50) : 0,   // ails：幾種隨機挑一種（龍之恐懼）
+    drain: !!sk.drain, fx: sk.fx || null };
   (state.bossCasts = state.bossCasts || []).push(c);
   mon._bossCast = c.uid;
   const ailTxt = c.ail && PLAYER_AILMENTS[c.ail] ? `，${PLAYER_AILMENTS[c.ail].icon}${PLAYER_AILMENTS[c.ail].name}` : '';

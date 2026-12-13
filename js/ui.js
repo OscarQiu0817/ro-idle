@@ -2918,10 +2918,10 @@ function syncFreezeIce(slot, frozen) {
 }
 
 /* 怪物身上的增益（#36）在 HP 條下面的圖示。鍵對應 engine.js 的 MON_BUFF_KEYS */
-const MON_BUFF_ICONS = { atkPct: '💪', aspdPct: '💨', fleeFlat: '🌀', cutPct: '🛡️', block: '🛡️', reflect: '🔁', maxRoll: '🎯' };
+const MON_BUFF_ICONS = { atkPct: '💪', aspdPct: '💨', fleeFlat: '🌀', cutPct: '🛡️', block: '🛡️', reflect: '🔁', maxRoll: '🎯', pneuma: '✨' };
 const MON_BUFF_LABELS = {
   atkPct: '攻擊力提升', aspdPct: '攻速提升', fleeFlat: '迴避提升',
-  cutPct: '受到的傷害下降', block: '自動防禦（機率完全擋下）', reflect: '反射盾', maxRoll: '傷害固定最大值',
+  cutPct: '受到的傷害下降', block: '自動防禦（機率完全擋下）', reflect: '反射盾', maxRoll: '傷害固定最大值', pneuma: '光之障壁（擋遠距離普攻）',
 };
 
 /* ---------------- 傷害飄字系統 ---------------- */

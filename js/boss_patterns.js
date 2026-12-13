@@ -59,6 +59,10 @@ const BOSS_OFFICIAL_SKILLS = {
   NPC_EARTHQUAKE:   { use: 'quake', wind: 2100, dmg: 0.42, pri: 3, fx: 'wz_heavendrive' },
   NPC_HELLJUDGEMENT: { use: 'burst', r: 6, wind: 2000, dmg: 0.4, kind: 'magic', elem: 'shadow', ail: 'curse', ailPct: 30, pri: 3 },
   // 破壞裝備：官方是單體一擊，跟金錢攻擊一樣不畫紅圈、王戰中照一般技能放（看迴避，化學保護擋減益）
+  // 龍之恐懼：王身邊的恐懼波，暈眩／沉默／混亂／出血隨機一種
+  NPC_DRAGONFEAR:   { use: 'burst', r: 6, wind: 1600, dmg: 0.06, ails: ['stun', 'silence', 'confusion', 'bleed'], ailPct: 70, pri: 2 },
+  // 單體或自身的：照一般技能放（光之障壁擋遠距離普攻、緩慢詠唱拉長詠唱、全體治癒補血）
+  AL_PNEUMA: { normal: true }, NPC_SLOWCAST: { normal: true }, NPC_ALLHEAL: { normal: true },
   NPC_WEAPONBRAKER: { normal: true }, NPC_ARMORBRAKE: { normal: true },
   NPC_SHIELDBRAKE: { normal: true },  NPC_HELMBRAKE: { normal: true },
   WZ_STORMGUST:     { use: 'spot', r: 4.5, wind: 1900, dmg: 0.35, elem: 'water', ail: 'freeze', ailPct: 60, pri: 3 },
