@@ -2918,7 +2918,7 @@ function syncFreezeIce(slot, frozen) {
 }
 
 /* 怪物身上的增益（#36）在 HP 條下面的圖示。鍵對應 engine.js 的 MON_BUFF_KEYS */
-const MON_BUFF_ICONS = { atkPct: '💪', aspdPct: '💨', fleeFlat: '🌀', cutPct: '🛡️', block: '🛡️', reflect: '🔁', maxRoll: '🎯', pneuma: '✨', landprot: '🟫', stoneskin: '🗿', mmirror: '💠' };   // 🪨🪞 是 Unicode 13，Windows 10 顯示成空格
+const MON_BUFF_ICONS = { atkPct: '💪', aspdPct: '💨', fleeFlat: '🌀', cutPct: '🛡️', block: '🛡️', reflect: '🔁', maxRoll: '🎯', pneuma: '✨', landprot: '🟫', stoneskin: '🗿', mmirror: '💠' };   // 石頭、鏡子的新版符號 Windows 10 顯示成空格
 const MON_BUFF_LABELS = {
   atkPct: '攻擊力提升', aspdPct: '攻速提升', fleeFlat: '迴避提升',
   cutPct: '受到的傷害下降', block: '自動防禦（機率完全擋下）', reflect: '反射盾', maxRoll: '傷害固定最大值', pneuma: '光之障壁（擋遠距離普攻）', landprot: '大地結界（附近放不住地面技能）', stoneskin: '石膚（物防上升、魔防下降）', mmirror: '魔法反射（機率彈回魔法）',
@@ -12524,7 +12524,7 @@ function gmtNpcPanelHtml(n, back) {
     return `<div class="town-npc-card">
       <img class="shop-item-icon" src="${itemImgSrc(e.item)}" alt="" onerror="this.onerror=null;this.src='${placeholderImgSrc('item')}'">
       <div class="town-npc-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showItemInfo(event,'${e.item}')">ⓘ</button>${shopEsc(it.name)}</div>
-      <div class="gmt-price">🪙 ${e.price}</div>
+      <div class="gmt-price">💰 ${e.price}</div>
       <button class="btn-small" ${coin < e.price ? 'disabled' : ''} onclick="gmtBuy('${e.item}');openTownNpc('${n.id}')">兌換</button></div>`;
   }).join('');
   return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🏟️ ${shopEsc(n.name)}</h3></div>
@@ -12540,7 +12540,7 @@ function gmtNpcPanelHtml(n, back) {
     <div class="gmt-stat">最佳紀錄：第 ${state.gmtBest || 0} 輪　硬幣：${coin} 枚${last ? `　上次：第 ${last.cleared} 輪、${last.coins} 枚` : ''}</div>
     <button class="btn-small" ${why ? `disabled title="${shopEsc(why)}"` : ''} onclick="gmtEnter();renderMapTab()">報名參加</button>
     ${why ? `<div class="ab-info-text">${shopEsc(why)}</div>` : ''}
-    <h4 class="town-npc-title">🪙 硬幣兌換</h4>
+    <h4 class="town-npc-title">💰 硬幣兌換</h4>
     <div class="town-npc-say">你有 <b>${coin}</b> 枚。12 精煉方塊：穿著吉芬魔法袍或披肩時使用，直接精煉到 +12。</div>
     <div class="town-npc-list">${rows}</div></div>`;
 }
@@ -12704,7 +12704,7 @@ function enchantNpcPanelHtml(n, back) {
     for (let i = 0; i < opened; i++) {
       const cur = enchants[i];
       holes.push(`<div class="gmt-price">第 ${i + 1} 孔：${cur ? '💠 ' + shopEsc(CARDS[cur] ? CARDS[cur].name : cur) : '（空）'}
-        <button class="btn-small" onclick="enchantRandom('${k}',${i});openTownNpc('enchanter')">隨機 🪙${ENCHANT_RANDOM_TOKENS}</button>
+        <button class="btn-small" onclick="enchantRandom('${k}',${i});openTownNpc('enchanter')">隨機 💰${ENCHANT_RANDOM_TOKENS}</button>
         ${opts ? `<select id="ench-${k}-${i}">${opts}</select><button class="btn-small" onclick="enchantInstall('${k}',${i},document.getElementById('ench-${k}-${i}').value);openTownNpc('enchanter')">裝上 ${ENCHANT_INSTALL_COST / 10000} 萬z</button>` : ''}</div>`);
     }
     const open = opened < ENCHANT_MAX_SLOTS
@@ -12714,11 +12714,11 @@ function enchantNpcPanelHtml(n, back) {
       <div class="town-npc-name">${shopEsc(ITEMS[iid].name)}</div>${holes.join('')}${open}</div>`;
   }).join('');
   return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">💠 ${shopEsc(n.name)}</h3></div>
-    <div class="town-npc-say">每件裝備最多 ${ENCHANT_MAX_SLOTS} 個附魔孔，不佔卡片孔。有附魔石就直接裝；沒有就隨機附魔。孔上已經有的會被換掉。隨機附魔要道館代幣。　持有 ${(state.gold || 0).toLocaleString()}z・🪙 ${getItemQty(DOJO_TOKEN)}</div>
+    <div class="town-npc-say">每件裝備最多 ${ENCHANT_MAX_SLOTS} 個附魔孔，不佔卡片孔。有附魔石就直接裝；沒有就隨機附魔。孔上已經有的會被換掉。隨機附魔要道館代幣。　持有 ${(state.gold || 0).toLocaleString()}z・💰 ${getItemQty(DOJO_TOKEN)}</div>
     <div class="town-npc-list">${rows || '<div class="empty-hint">身上沒有裝備。</div>'}</div></div>`;
 }
 /* 道館館主（使用者 2026-12-13：四種難度改分頁、資訊重排、加 MVP 清單，挑戰鈕放最下面）。
-   🪙 在部分裝置的字型畫不出來，代幣一律用道具圖示 */
+   硬幣符號在部分裝置的字型畫不出來，代幣一律用道具圖示 */
 let dojoTierSel = null;
 function setDojoTierSel(id) { dojoTierSel = id; openTownNpc('dojo'); }
 function dojoTokenIcon() { return `<img class="dojo-tok" src="${itemImgSrc(DOJO_TOKEN)}" alt="道館代幣">`; }

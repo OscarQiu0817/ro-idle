@@ -208,7 +208,7 @@ const JOB_TREE = {
     desc: '鎚起鎚起鎚落，鍛出無堅不摧的武器與力量。'
   },
   assassin: {
-    id: 'assassin', name: '刺客', tier: 2, icon: '🥷', parent: 'thief',
+    id: 'assassin', name: '刺客', tier: 2, icon: '🗡️', parent: 'thief',
     baseLevelReq: 40, jobLevelReq: 40, jobLevelMax: 50,
     atkMod: 1.85, matkMod: 0.5,
     baseAspd: 140,

@@ -4757,7 +4757,7 @@ function tryRogueProcs(target, monDef) {
       target.debuffFleeEnd = gameNow() + p.durSec * 1000;
       state.buffs = state.buffs.filter(b => b.skillId !== 'rg_closeconfine');
       state.buffs.push({ type: 'flee', mult: 1, flatBonus: p.selfFlee, msRemaining: p.durSec * 1000, skillId: 'rg_closeconfine' });
-      logMsg(`🪢 「${p.name}」！${monDef.name} 的迴避 −${p.enemyFleeCut}，自身迴避 +${p.selfFlee}，持續 ${p.durSec} 秒。`);
+      logMsg(`➰ 「${p.name}」！${monDef.name} 的迴避 −${p.enemyFleeCut}，自身迴避 +${p.selfFlee}，持續 ${p.durSec} 秒。`);
     }
   }
 }
@@ -4871,7 +4871,7 @@ function tickSpirits() {
     state.spirits -= s.cost;
     state.steelBodyReadyAt = now + s.cdSec * 1000;
     state.buffs.push({ type: 'dmgtaken', mult: Math.max(0, 1 - s.cutPct / 100), msRemaining: s.durSec * 1000, skillId: 'mo_steelbody' });
-    logMsg(`🪨 「${s.name}」發動！受到的傷害 −${s.cutPct}%，持續 ${s.durSec} 秒。`);
+    logMsg(`🗿 「${s.name}」發動！受到的傷害 −${s.cutPct}%，持續 ${s.durSec} 秒。`);
   }
 
   /* 振氣注入：官方是把 1 顆氣球體給隊友。**本作沒有隊伍系統**，
@@ -4920,7 +4920,7 @@ function tryMonkProcs(target, monDef) {
     const iv = state.investigate;
     if (iv && rng() * 100 < iv.chance && ready('mo_investigate', iv.cdSec)) {
       monkStrike(target, monDef, iv.mult,
-        { name: iv.name, icon: '🫳', ignoreDef: true, defScale: iv.defScale, bladeStopBonus: true, suffix: '（無視防禦）' });
+        { name: iv.name, icon: '✋', ignoreDef: true, defScale: iv.defScale, bladeStopBonus: true, suffix: '（無視防禦）' });
     }
   }
   if (target && target.hp > 0 && monDef && monkBladeStopActive()) {
@@ -5202,7 +5202,7 @@ function tryMagicRod() {
   if (rng() * 100 >= p.chance) return false;
   state.magicRodReadyAt = now + p.cdSec * 1000;
   state.sp = Math.min(state.maxSp, state.sp + p.spGain);
-  logMsg(`🪄 「${p.name}」發動！完全擋下這次技能攻擊並吸收了 ${p.spGain} SP。`);
+  logMsg(`✨ 「${p.name}」發動！完全擋下這次技能攻擊並吸收了 ${p.spGain} SP。`);
   return true;
 }
 /* 肯貝特武器附魔：官方 maxLv 0 的「肯貝特製作」做出來的道具效果。
@@ -5613,9 +5613,9 @@ function tryGanbantein() {
     applyStun(mon, sec, true);
     hit++;
   });
-  logMsg(`🪨 咖般塔音發動（${freeThisTime ? '觸媒之所讓這次不消耗礦石' : '消耗魔力礦石各 1'}）！${hit} 隻敵人被震暈。`);
+  logMsg(`💎 咖般塔音發動（${freeThisTime ? '觸媒之所讓這次不消耗礦石' : '消耗魔力礦石各 1'}）！${hit} 隻敵人被震暈。`);
   const left = Math.min(...GANBANTEIN_STONES.map(id => getItemQty(id)));
-  if (left === 0) logMsg('🪨 魔力礦石用完了，咖般塔音暫時發動不了。');
+  if (left === 0) logMsg('💎 魔力礦石用完了，咖般塔音暫時發動不了。');
 }
 
 /* 魔擊術（#63）：普攻機率追加一發 MATK 傷害。
@@ -8461,7 +8461,7 @@ function monsterCastSkillInner(mon, monDef, sk) {
      但隊友的增益/狀態技能也一併擋掉（官方「避免被施任何魔法包括治癒術」的近似）。
      放在命中判定之前——免疫是連打都不打的。 */
   if (state.cardMonSkillImmune) {
-    logMsg(`🪲 黃金蟲卡片免疫了 ${nameOf()}！`);
+    logMsg(`🐞 黃金蟲卡片免疫了 ${nameOf()}！`);
     if (typeof showPlayerFloat === 'function') showPlayerFloat('免疫', 'miss');
     return;
   }
@@ -8528,7 +8528,7 @@ function monsterCastSkillInner(mon, monDef, sk) {
       noteMonsterDamage(mon, back);
       mon.hp -= back;
       noteDealtDamage(back);
-      logMsg(`🪞 魔法反射！${nameOf()} 被自己的法術打了 ${back} 點傷害。`);
+      logMsg(`💠 魔法反射！${nameOf()} 被自己的法術打了 ${back} 點傷害。`);
       if (typeof showDamageFloatAt === 'function') showDamageFloatAt(mon.id, '-' + back, 'normal');
       if (mon.hp <= 0) killMonster(monDef, mon);
       return;
@@ -11833,7 +11833,7 @@ function castSkillInnerBody(skillId, opts) {
   if (state.cardMonSkillImmune && !['damage', 'magic', 'magic_aoe', 'damage_aoe', 'damage_multi',
     'damage_multihit', 'dot', 'poison_proc', 'field_phys_aoe', 'field_magic_aoe', 'field_aoe_magic',
     'multi_dot_stun', 'special_charge', 'passive', 'stun_field'].includes(sk.type)) {
-    logMsg(`🪲 黃金蟲卡片：無法被施放「${sk.name}」（含增益/治療/狀態）！`);
+    logMsg(`🐞 黃金蟲卡片：無法被施放「${sk.name}」（含增益/治療/狀態）！`);
     return false;
   }
   let lv;
@@ -12860,7 +12860,7 @@ function castSkillInnerBody(skillId, opts) {
         knockback: row ? castLv(row.knockback, lv) || 0 : 0,
         endsAt: gameNow() + (row ? castLv(row.duration, lv) || 60000 : 60000) });
       const paid = skillItemCost(sk, lv) ? sagePay(sk.costItems, sk.costQty || 1, 0) : null;
-      logMsg(`🪤 「${sk.name}」Lv${lv}：放在 ${d.toFixed(1)} 格處${paid ? `（消耗${paid.label}）` : ''}`);
+      logMsg(`🕳️ 「${sk.name}」Lv${lv}：放在 ${d.toFixed(1)} 格處${paid ? `（消耗${paid.label}）` : ''}`);
       break;
     }
     case 'ground_zone': {

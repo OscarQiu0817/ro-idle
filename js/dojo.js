@@ -67,7 +67,7 @@ if (typeof MAPS !== 'undefined' && !MAPS.some(m => m.id === DOJO_MAP)) {
   MAPS.push({ id: DOJO_MAP, imgId: 0, name: '道館', monsters: [], bg: 'map-city', lv: '', arena: true });
 }
 if (typeof ITEMS !== 'undefined' && !ITEMS[DOJO_TOKEN]) {
-  ITEMS[DOJO_TOKEN] = { id: DOJO_TOKEN, imgId: 6418, name: '道館代幣', type: 'material', icon: '🪙', weight: 0, sell: 0,
+  ITEMS[DOJO_TOKEN] = { id: DOJO_TOKEN, imgId: 6418, name: '道館代幣', type: 'material', icon: '💰', weight: 0, sell: 0,
     desc: '道館抽獎偶爾抽到的代幣。在冒險者主城的道館館主那裡兌換商城點數。' };
 }
 
@@ -316,7 +316,7 @@ function dojoBuy(idx, n) {
   removeItem(DOJO_TOKEN, e.price * k);
   if (e.points) addCashPoints(e.points * k);
   if (e.item) addItem(e.item, (e.qty || 1) * k);
-  logMsg(`🪙 用 ${e.price * k} 枚道館代幣換到了 ${e.points ? e.points * k + ' 商城點數' : ITEMS[e.item].name + ' ×' + (e.qty || 1) * k}。`);
+  logMsg(`💰 用 ${e.price * k} 枚道館代幣換到了 ${e.points ? e.points * k + ' 商城點數' : ITEMS[e.item].name + ' ×' + (e.qty || 1) * k}。`);
   saveGame();
   return true;
 }
