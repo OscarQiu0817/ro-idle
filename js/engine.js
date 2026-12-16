@@ -123,7 +123,7 @@ function buildFullBackup() {
   for (let i = 0; i < MAX_SLOTS; i++) {
     const raw = localStorage.getItem(getSlotKey(i));
     if (!raw) { slots[i] = null; continue; }
-    try { slots[i] = stripNestedGvgLocal(JSON.parse(raw), true); } catch (e) { slots[i] = null; }
+    try { slots[i] = slimSaveSnapshots(JSON.parse(raw)); } catch (e) { slots[i] = null; }
   }
   const whRaw = localStorage.getItem(WAREHOUSE_KEY);
   const out = {
@@ -9958,10 +9958,22 @@ function withOwner(fn) {
 /* 快照要瘦身：完整的 state 帶著背包、倉庫、圖鑑、成就，兩個隊友就會讓存檔爆掉。
    留下來的只有 recomputeDerived() 會讀的東西。 */
 const ALLY_SNAPSHOT_DROP = ['inventory', 'warehouse', 'codex', 'achievements', 'log',
-  'monsters', 'monster', 'dpsTracker', 'allies', 'autoSellItems', 'vendingItems', 'partySlots', 'gvgLocal'];
+  'monsters', 'monster', 'dpsTracker', 'allies', 'autoSellItems', 'vendingItems', 'partySlots', 'gvgLocal',
+  // 戰鬥用不到、每份 0.4～4 千字（使用者 2026-12-16 存檔瘦身）：地圖族群（戰場共用主角的）、速率實測與離線紀錄（記在主角）、背包鎖定、素質明細暫存
+  'mobField', 'liveRate', 'offlineLog', 'lockedItems', '_statBreakdown'];
 /* 攻城資料（gvgLocal）只該在角色自己身上：城主快照、隊友快照裡帶著它，下次佔城又把整份包進新快照，
    一層包一層（每佔一次約 ×6），存檔衝到上百萬字、雲端擋下（使用者 2026-12-16 存檔太大無法分享）。
    讀檔與上傳前把巢狀的那些拿掉；頂層的保留 */
+/* 存檔裡的快照（隊友、城主隊伍）照 ALLY_SNAPSHOT_DROP 瘦身：舊存檔讀檔、上傳前用。只動 JSON 讀出來的資料（還沒掛戰場代理） */
+function slimSaveSnapshots(raw) {
+  if (!raw || typeof raw !== 'object') return raw;
+  stripNestedGvgLocal(raw, true);
+  const slim = a => { if (a && typeof a === 'object') ALLY_SNAPSHOT_DROP.forEach(k => { delete a[k]; }); };
+  (Array.isArray(raw.allies) ? raw.allies : []).forEach(slim);
+  const cs = raw.gvgLocal && raw.gvgLocal.castles;
+  if (cs) Object.values(cs).forEach(c => { const m = c && c.owner && c.owner.snap && c.owner.snap.members; if (Array.isArray(m)) m.forEach(slim); });
+  return raw;
+}
 function stripNestedGvgLocal(o, top) {
   if (!o || typeof o !== 'object') return o;
   if (Array.isArray(o)) { o.forEach(v => stripNestedGvgLocal(v, false)); return o; }
@@ -17135,7 +17147,7 @@ function loadGame() {
   try {
     const raw = localStorage.getItem(getSlotKey(currentSlot));
     if (!raw) return false;
-    state = stripNestedGvgLocal(JSON.parse(raw), true);
+    state = slimSaveSnapshots(JSON.parse(raw));
     // 已刪除的道具（js/item_prune.js）從背包拿掉，不然畫面查不到定義
     if (Array.isArray(state.inventory)) state.inventory = state.inventory.filter(r => r && ITEMS[r.item]);
     if (!state.lastActiveAt) state.lastActiveAt = gameNow();
