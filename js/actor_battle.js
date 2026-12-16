@@ -435,7 +435,9 @@ function actorStatHeal(mode, fn) {
 function actorStatSummary(B, win) {
   const W = B.world;
   const rows = (B.stats || []).map(r => {
-    const alive = r.side === 'mine' ? actorAlive(r.ref, B.home) : actorAlive(r.ref, W);
+    // 守城方看對戰自己記的倒下（f.down）：隊長倒下後血量可能被回血、喝水拉回來，只看血量會誤標成存活
+    const f = r.side === 'foe' && B.foes.find(x => x.actor === r.ref);
+    const alive = r.side === 'mine' ? actorAlive(r.ref, B.home) : !(f && f.down) && actorAlive(r.ref, W);
     return { side: r.side, name: r.name, job: r.job, dmg: Math.round(r.dmg), taken: Math.round(r.taken),
       heal: Math.round(r.heal), potion: Math.round(r.potion), alive, downs: r.downs.slice(),
       skills: Object.keys(r.skills).map(name => ({ name, dmg: Math.round(r.skills[name].dmg), hits: r.skills[name].hits,

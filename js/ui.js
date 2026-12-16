@@ -2122,6 +2122,10 @@ function preloadFx(name) {
 }
 /* 在畫面座標 (x, y) 播一組動畫：(x, y) 對齊這組的錨點。opt.move＝{x, y, ms} 會從起點飛到終點（火球用）；opt.rot 旋轉角度
    有 m.str 的是官方 .str，交給 StrPlayer 用 WebGL 即時畫（使用者 2026-11-14），(x, y)＝STR 原點 */
+/* 太長的 .str 只播前面一段（毫秒）。光之障壁原檔三層各 10 秒，畫在施放當下的畫面位置不會跟著走，
+   隊伍一移動就像地上留了一圈（使用者 2026-12-16）；本作它是跟著全隊的護盾，地上不該留東西 */
+const STR_MAX_MS = { pneuma1: 2000, pneuma2: 2000, pneuma3: 2000 };
+const GROUND_MESH_MAX_MS = 2000;   // 同上，程式畫的地面圓柱（js/fx_mesh.js）超過 5 秒的只播這麼久
 function playFxAnim(name, x, y, delayMs, opt) {
   const m = typeof SKILL_FX_ANIM !== 'undefined' && SKILL_FX_ANIM[name];
   if (!m || _liveSkillFx >= MAX_LIVE_SKILL_FX) return;
@@ -2129,7 +2133,7 @@ function playFxAnim(name, x, y, delayMs, opt) {
   opt = opt || {};
   if (m.str) {
     if (typeof StrPlayer === 'undefined') return;
-    setTimeout(() => StrPlayer.play(m.str, x, y, { scale: opt.scale || m.sc, onDone: opt.done }), delayMs || 0);
+    setTimeout(() => StrPlayer.play(m.str, x, y, { scale: opt.scale || m.sc, maxMs: STR_MAX_MS[m.str], onDone: opt.done }), delayMs || 0);
     return;
   }
   setTimeout(() => {
@@ -2294,8 +2298,13 @@ function playSkillPlanFx(sk, at, quiet) {
       // 地上常駐的標記（十字驅魔的紅框 50 秒）：固定在畫面座標、比場地還久，角色一走就變殘影（使用者 2026-12-12 回報假人狂放留一地）。
       // 場地技已有跟著地面走的範圍圈（bf-field），假人沒有範圍圈，都不畫
       const base = typeof SKILLS !== 'undefined' && SKILLS[sk.id];
-      if (L.key === 'groundEffectId' && (L.duration || 0) > 5000 && (quiet || (base && base.fieldRadius))) continue;
-      playFxMeshLayer(L, x, r.top + r.height * 0.9, L.delay || 0);
+      let ML = L;
+      if (L.key === 'groundEffectId' && (L.duration || 0) > 5000) {
+        if (quiet || (base && base.fieldRadius)) continue;
+        // 其餘的（光耀之堂綠光柱 50 秒、神聖殿堂 20 秒…）只閃一下：本作光耀之堂跟著玩家走，地上不該留一塊（使用者 2026-12-16）
+        ML = Object.assign({}, L, { duration: GROUND_MESH_MAX_MS });
+      }
+      playFxMeshLayer(ML, x, r.top + r.height * 0.9, L.delay || 0);
       continue;
     }
     if (L.play === 'anim') {

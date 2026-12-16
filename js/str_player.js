@@ -7,6 +7,7 @@
    一張蓋滿視窗的透明 canvas，不擋點擊；沒有特效在播時不跑迴圈。
 
    StrPlayer.play(name, x, y, { scale, loop, hold, onDone })   x, y＝特效原點（STR 的 320,320）的畫面座標；同時最多 MAX_ACTIVE 個
+     maxMs：最多播幾毫秒，最後 STR_FADE_MS 淡出（光之障壁原檔 10 秒、畫在固定位置，看起來像地上留一圈）
      hold：播完停在最後一格不消失，要自己 stop()；回傳的 handle.e 載入後才有，可改 e.x／e.y／e.scale 讓特效跟著目標走
    StrPlayer.base    資源路徑前綴（proto/ 底下的頁面設 '../'）
    StrPlayer.stats   { frames, ms }：累計畫了幾幀、花了幾毫秒（量效能用）
@@ -19,6 +20,7 @@ const StrPlayer = (() => {
   const verts = new Float32Array(16);
   let meshBuf = new Float32Array(1024);
   const MAX_ACTIVE = 40;
+  const STR_FADE_MS = 400;
 
   function init() {
     if (canvas) return !!gl;
@@ -162,6 +164,12 @@ const StrPlayer = (() => {
         });
         continue;
       }
+      let fade = 1;
+      if (e.maxMs) {
+        const left = e.maxMs - (now - e.t0);
+        if (left <= 0) { active.splice(i, 1); if (e.onDone) e.onDone(); continue; }
+        fade = Math.min(1, left / STR_FADE_MS);
+      }
       let k = d.k0 + (now - e.t0) / 1000 * d.fps;
       if (k >= d.k1) {
         if (e.hold) k = d.k1 - 1;   // 停在最後一格，直到呼叫 stop()（冰凍的冰塊）
@@ -170,7 +178,7 @@ const StrPlayer = (() => {
       const s = e.scale * dpr, ox = e.x * dpr, oy = e.y * dpr;
       for (const L of d.layers) {
         if (!keyAt(L, k)) continue;
-        const a = Math.max(0, Math.min(1, key[19]));
+        const a = Math.max(0, Math.min(1, key[19])) * fade;
         if (a <= 0.004) continue;
         const tx = textures[L.tex[Math.min(L.tex.length - 1, Math.max(0, key[12] | 0))]];
         if (!tx || !tx.ready) continue;
@@ -207,7 +215,7 @@ const StrPlayer = (() => {
     load(name, d => {
       if (h.stopped) return;   // 還在載入就被叫停（冰凍很快解除）
       if (!d || !gl || active.length >= MAX_ACTIVE) { if (opt.onDone) opt.onDone(); return; }
-      h.e = { data: d, x, y, scale: opt.scale || 0.5, loop: !!opt.loop, hold: !!opt.hold, onDone: opt.onDone, t0: performance.now() };
+      h.e = { data: d, x, y, scale: opt.scale || 0.5, loop: !!opt.loop, hold: !!opt.hold, maxMs: opt.maxMs || 0, onDone: opt.onDone, t0: performance.now() };
       active.push(h.e);
       if (!raf) raf = requestAnimationFrame(frame);
     });
