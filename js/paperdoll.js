@@ -64,6 +64,8 @@ const _pdImg = {};
 function paperdollImage(id) {
   let im = _pdImg[id];
   if (im) return im;
+  // 盾牌圖層用到才載（paperdollShieldLoad）：還沒載到先回一張「沒載完」的空圖，載失敗當作載完（不畫）
+  if (!window.PAPERDOLL.img[id]) return { complete: pdShieldFailed(id), naturalWidth: 0, _stub: 1 };
   im = new Image();
   // 圖層路徑相對於遊戲根目錄；不在根目錄的頁面（試玩頁）設 window.PAPERDOLL_BASE
   im.src = (window.PAPERDOLL_BASE || '') + window.PAPERDOLL.img[id].src;
@@ -92,6 +94,7 @@ function paperdollNorthReady(parts) {
     if (pd.clip['n/' + p]) continue;
     ok = false;
     if (p.indexOf('hat/') === 0) paperdollNorthLoadFile('hat_' + p.split('/')[1]);
+    else if (p.indexOf('shield/') === 0) paperdollShieldLoad(p);   // 盾牌檔裡就有朝上的
     else if (p.indexOf('robe/') !== 0) paperdollNorthLoadFile('core');
   }
   return ok;
@@ -134,13 +137,74 @@ function paperdollWeaponPartFor(job, gender, cat) {
   }
   return null;
 }
+/* 盾牌圖層（scripts/gen_shield_paperdoll.py）。itemId 是遊戲道具 id；外觀照官方道具編號（imgId）查 P.shieldView。
+   本職沒有圖就沿 JOB_TREE 往上找母職的；同職業沒有這個外觀就往下找（鏡盾→盾→圓盾→護盾）。
+   圖層檔用到才載，回傳的 key 還沒載完時照樣放進清單（畫的時候當作沒載完，載完自然畫出來）。 */
+const _pdShieldState = {};
+function pdShieldFile(part) { return part.replace(/^n\//, '').split('/').slice(1).join('_'); }
+function pdShieldFailed(id) { return id.indexOf('shield/') >= 0 && _pdShieldState[pdShieldFile(id)] === 'fail'; }
+function paperdollShieldLoad(part) {
+  const name = pdShieldFile(part);
+  if (_pdShieldState[name] || window.PAPERDOLL.clip[part] || typeof document === 'undefined' || !document.head) return;
+  _pdShieldState[name] = 'loading';
+  const s = document.createElement('script');
+  s.src = (window.PAPERDOLL_BASE || '') + 'js/paperdoll_shield/' + name + '.js';
+  s.onload = () => { _pdShieldState[name] = 'ok'; };
+  s.onerror = () => { _pdShieldState[name] = 'fail'; };
+  document.head.appendChild(s);
+}
+// 盾牌道具 → 外觀 1～4；不是盾牌（雙持的副手武器）或沒有外觀回 0
+function paperdollShieldView(itemId) {
+  const pd = window.PAPERDOLL;
+  const it = itemId && typeof ITEMS !== 'undefined' && ITEMS[itemId];
+  if (!pd || !pd.shieldView || !it || it.type !== 'armor') return 0;
+  return pd.shieldView[String(it.imgId)] || 0;
+}
+function paperdollShieldPartFor(job, gender, view, noLoad) {
+  const pd = window.PAPERDOLL;
+  if (!pd || !pd.shieldHas || !view || !job || /_mount$/.test(job)) return null;   // 騎乘的盾牌圖沒有
+  const seen = {};
+  let j = job.replace(/_h$/, '');
+  while (j && !seen[j]) {
+    seen[j] = 1;
+    const has = pd.shieldHas[j + '/' + gender];
+    if (has) {
+      let v = view;
+      while (v > 1 && has.indexOf(String(v)) < 0) v--;
+      if (has.indexOf(String(v)) >= 0) {
+        const part = 'shield/' + j + '/' + gender + '/' + v;
+        if (pdShieldFailed(part)) return null;
+        if (!noLoad) paperdollShieldLoad(part);
+        return part;
+      }
+    }
+    const node = (typeof JOB_TREE !== 'undefined') && JOB_TREE[j];
+    j = node && node.parent;
+  }
+  return null;
+}
+/* 假人、虛擬對手隨機拿盾：單手武器、這個職業（或母職）有盾牌圖才拿，約一半機率，外觀在官方有圖的裡面挑。
+   亂數由外觀本身（髮型、髮色…）推出，不多抽呼叫端的亂數，免得名字、髮型跟著變 */
+const PAPERDOLL_ONE_HAND = { sword1: 1, dagger: 1, axe1: 1, mace: 1, spear1: 1, rod1: 1, book: 1, bare: 1 };
+function paperdollRandomShieldView(look) {
+  const pd = window.PAPERDOLL;
+  if (!pd || !pd.shieldHas || !look || !PAPERDOLL_ONE_HAND[look.weaponCat || 'bare']) return 0;
+  const g = look.gender === 'female' ? 'female' : 'male';
+  const part = paperdollShieldPartFor(look.job, g, 4, true);
+  if (!part) return 0;
+  let h = 7;
+  for (const c of look.job + g + look.hairStyle + '/' + look.hairColor + '/' + look.weaponCat) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  if (h % 2) return 0;
+  const has = pd.shieldHas[part.split('/').slice(1, 3).join('/')] || '1';
+  return +has[(h >>> 1) % has.length];
+}
 function equipRefItem(who, slot) {
   const ref = who && who.equip && who.equip[slot];
   if (ref && who.instances && who.instances[ref]) return who.instances[ref].item;
   return ref || null;
 }
 /* 由外觀參數組圖層清單（身體一定在第一層）。
-   look = { job, gender, hairStyle, hairColor, hatViews: [view…], weaponCat }
+   look = { job, gender, hairStyle, hairColor, hatViews: [view…], weaponCat, shieldView（盾牌外觀 1～4，可省） }
    job 是圖層用的職業名（已套 SPRITE_ALIAS）；身體圖層不存在時回 null。 */
 function paperdollPartsFor(look) {
   const pd = window.PAPERDOLL;
@@ -161,6 +225,8 @@ function paperdollPartsFor(look) {
   }
   const weapon = paperdollWeaponPartFor(look.job, gender, look.weaponCat);
   if (weapon) parts.push(weapon);
+  const shield = paperdollShieldPartFor(look.job, gender, look.shieldView);
+  if (shield) parts.push(shield);   // 朝上畫在身體後面，其他在前面（見 drawPaperdollFrame）
   if (look.robe && pd.clip[look.robe]) parts.push(look.robe);   // 披肩服飾（畫在身體後面，見 drawPaperdollFrame）
   return parts;
 }
@@ -190,13 +256,14 @@ function paperdollLookParts(who) {
   const g = who.gender === 'female' ? 'female' : 'male';
   const look = who.riding && pd.clip['body/' + job + '_mount/' + g] ? job + '_mount' : job;   // 隊友租了大嘴鳥
   const robe = typeof costumeRobePart === 'function' ? costumeRobePart(who, look, g) : null;
-  const parts = paperdollPartsFor({ job: look, gender: who.gender, hairStyle: who.hairStyle, hairColor: who.hairColor, hatViews, weaponCat, robe });
+  const shieldView = paperdollShieldView(equipRefItem(who, 'shield'));
+  const parts = paperdollPartsFor({ job: look, gender: who.gender, hairStyle: who.hairStyle, hairColor: who.hairColor, hatViews, weaponCat, shieldView, robe });
   return typeof paperdollUpperBody === 'function' ? paperdollUpperBody(parts, who) : parts;   // 轉生一轉換色（js/paperdoll_upper.js）
 }
 function paperdollAlign(part, body, fr) {
   // 通用武器檔沒有錨點，圖層座標已經跟身體同一個原點。
   const k = part.indexOf('n/') === 0 ? part.slice(2) : part;
-  if ((k.indexOf('weapon/') === 0 || k.indexOf('robe/') === 0) && !fr[0] && !fr[1]) return [0, 0];
+  if ((k.indexOf('weapon/') === 0 || k.indexOf('robe/') === 0 || k.indexOf('shield/') === 0) && !fr[0] && !fr[1]) return [0, 0];
   return [body[0] - fr[0], body[1] - fr[1]];
 }
 function paperdollExpand(part, fr, ox, oy, box) {
@@ -237,7 +304,8 @@ function paperdollBounds(parts) {
       }
     }
   });
-  const pad = 2;
+  // 盾牌圖層可能還沒載到（用到才載）：多留一點邊，載到後最多凸出身體約 7px
+  const pad = parts.some(p => p.indexOf('shield/') === 0 && !window.PAPERDOLL.clip[p]) ? 8 : 2;
   const minX = Math.floor(all.minX) - pad;
   const minY = Math.floor(all.minY) - pad;
   const bodyH = isFinite(bodyIdle.maxY) ? (bodyIdle.maxY - bodyIdle.minY) : (idle.maxY - idle.minY);
@@ -277,7 +345,7 @@ function drawPaperdollFrame(ctx, parts, act, n, ox, oy) {
   let ready = true;
   for (let p = 0; p < parts.length; p++) {
     const im = paperdollImage(parts[p]);
-    if (!im.complete || !im.naturalWidth) ready = false;
+    if (im._stub ? !im.complete : (!im.complete || !im.naturalWidth)) ready = false;
   }
   const layer = p => {
     const fr = paperdollFrame(parts[p], act, n);
@@ -286,7 +354,11 @@ function drawPaperdollFrame(ctx, parts, act, n, ox, oy) {
     drawPaperdollLayers(ctx, parts[p], fr, ox + aligned[0], oy + aligned[1]);
   };
   // 披肩：正面、側面在身體後面；朝上（背面）在身體前面
-  const behind = p => !north && parts[p].indexOf('robe/') === 0;
+  // 盾牌反過來：官方用戶端（roBrowser 照抄）朝西、西北、北、東北畫在身體後面，其餘在前面；這裡只有朝南、朝東（側面）、朝北
+  const behind = p => {
+    const k = parts[p].indexOf('n/') === 0 ? parts[p].slice(2) : parts[p];
+    return k.indexOf('shield/') === 0 ? north : (!north && k.indexOf('robe/') === 0);
+  };
   const im0 = paperdollImage(parts[0]);
   if (!im0.complete || !im0.naturalWidth) return { ready: false };
   for (let p = 1; p < parts.length; p++) if (behind(p)) layer(p);

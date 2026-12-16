@@ -120,6 +120,7 @@ function makeVirtualFoe(opts) {
     job: o.lookJob || (typeof SPRITE_ALIAS !== 'undefined' && SPRITE_ALIAS[o.job]) || o.job, gender,
     hairStyle: 1 + Math.floor(rnd() * 20), hairColor: Math.floor(rnd() * 9), hatViews: [0, 0, hat], weaponCat: info.weapon,
   };
+  if (typeof paperdollRandomShieldView === 'function') look.shieldView = paperdollRandomShieldView(look);
   const hp = Math.round(tpl.hp * (o.hpMult || 8));
   const like = o.like && MONSTERS[o.like];
   const def = Object.assign({}, tpl, {

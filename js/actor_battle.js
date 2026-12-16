@@ -110,6 +110,7 @@ function actorProxyDef(actor, side, idx) {
       job: (typeof SPRITE_ALIAS !== 'undefined' && SPRITE_ALIAS[actor.jobId]) || actor.jobId,
       gender: actor.gender || 'male', hairStyle: actor.hairStyle || 1, hairColor: actor.hairColor || 0,
       hatViews: [0, 0, 0], weaponCat: info ? info.weapon : 'sword1',
+      shieldView: typeof paperdollShieldView === 'function' && typeof equipRefItem === 'function' ? paperdollShieldView(equipRefItem(actor, 'shield')) : 0,
     },
   };
   Object.assign(def, actorProxyStats(actor));

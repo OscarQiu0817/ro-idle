@@ -70,7 +70,10 @@ function fakeLook(r) {
   if (job === 'bard' && gender === 'female') job = 'dancer';
   if (job === 'dancer' && gender === 'male') job = 'bard';
   const hairStyle = 1 + Math.floor(r() * 20), hairColor = Math.floor(r() * 9);
-  return { job, gender, hairStyle, hairColor, weaponCat: fakeWeaponCat(job, gender, r) };
+  const weaponCat = fakeWeaponCat(job, gender, r);
+  const look = { job, gender, hairStyle, hairColor, weaponCat };
+  if (typeof paperdollRandomShieldView === 'function') look.shieldView = paperdollRandomShieldView(look);
+  return look;
 }
 
 // 地圖上出得到、等級不超過 cap 的怪 → 掉落物與卡片

@@ -4037,6 +4037,10 @@ function paperdollParts(noMount) {
   }
   const weapon = paperdollWeaponPart(who.job, who.gender);
   if (weapon) parts.push(weapon);
+  let shieldId = null;
+  try { shieldId = getEquipBaseItemId('shield'); } catch (e) { shieldId = null; }
+  const shield = typeof paperdollShieldPartFor === 'function' ? paperdollShieldPartFor(who.job, who.gender, paperdollShieldView(shieldId)) : null;
+  if (shield) parts.push(shield);   // 盾牌（用到才載入，載完自然畫出來）
   const robe = typeof costumeRobePart === 'function' ? costumeRobePart(state, who.job, who.gender) : null;
   if (robe) parts.push(robe);   // 披肩服飾
   return typeof paperdollUpperBody === 'function' ? paperdollUpperBody(parts, state) : parts;   // 轉生一轉換色
