@@ -123,7 +123,7 @@ function buildFullBackup() {
   for (let i = 0; i < MAX_SLOTS; i++) {
     const raw = localStorage.getItem(getSlotKey(i));
     if (!raw) { slots[i] = null; continue; }
-    try { slots[i] = JSON.parse(raw); } catch (e) { slots[i] = null; }
+    try { slots[i] = stripNestedGvgLocal(JSON.parse(raw), true); } catch (e) { slots[i] = null; }
   }
   const whRaw = localStorage.getItem(WAREHOUSE_KEY);
   const out = {
@@ -9958,7 +9958,19 @@ function withOwner(fn) {
 /* 快照要瘦身：完整的 state 帶著背包、倉庫、圖鑑、成就，兩個隊友就會讓存檔爆掉。
    留下來的只有 recomputeDerived() 會讀的東西。 */
 const ALLY_SNAPSHOT_DROP = ['inventory', 'warehouse', 'codex', 'achievements', 'log',
-  'monsters', 'monster', 'dpsTracker', 'allies', 'autoSellItems', 'vendingItems', 'partySlots'];
+  'monsters', 'monster', 'dpsTracker', 'allies', 'autoSellItems', 'vendingItems', 'partySlots', 'gvgLocal'];
+/* 攻城資料（gvgLocal）只該在角色自己身上：城主快照、隊友快照裡帶著它，下次佔城又把整份包進新快照，
+   一層包一層（每佔一次約 ×6），存檔衝到上百萬字、雲端擋下（使用者 2026-12-16 存檔太大無法分享）。
+   讀檔與上傳前把巢狀的那些拿掉；頂層的保留 */
+function stripNestedGvgLocal(o, top) {
+  if (!o || typeof o !== 'object') return o;
+  if (Array.isArray(o)) { o.forEach(v => stripNestedGvgLocal(v, false)); return o; }
+  for (const k of Object.keys(o)) {
+    if (k === 'gvgLocal' && !top) { delete o[k]; continue; }
+    stripNestedGvgLocal(o[k], false);
+  }
+  return o;
+}
 function buildAllySnapshot(raw, slot) {
   const ally = JSON.parse(JSON.stringify(raw));
   ALLY_SNAPSHOT_DROP.forEach(k => { delete ally[k]; });
@@ -17123,7 +17135,7 @@ function loadGame() {
   try {
     const raw = localStorage.getItem(getSlotKey(currentSlot));
     if (!raw) return false;
-    state = JSON.parse(raw);
+    state = stripNestedGvgLocal(JSON.parse(raw), true);
     // 已刪除的道具（js/item_prune.js）從背包拿掉，不然畫面查不到定義
     if (Array.isArray(state.inventory)) state.inventory = state.inventory.filter(r => r && ITEMS[r.item]);
     if (!state.lastActiveAt) state.lastActiveAt = gameNow();

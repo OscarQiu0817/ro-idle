@@ -23,7 +23,7 @@ const PARTY_SNAPSHOT_DROP = ALLY_SNAPSHOT_DROP.concat(['gold', 'cashPoints', 'of
 
 function snapshotOfActor(st) {
   // 底線開頭的是執行期暫存（治療目標、戰鬥中的參照），會繞成迴圈，一律不存
-  const skip = new Set(['allies', 'monsters', 'monster', 'inventory', 'warehouse', 'codex', 'log']);
+  const skip = new Set(['allies', 'monsters', 'monster', 'inventory', 'warehouse', 'codex', 'log', 'gvgLocal']);   // gvgLocal：見 stripNestedGvgLocal
   const o = JSON.parse(JSON.stringify(st, (k, v) => (k && (k[0] === '_' || skip.has(k)) ? undefined : v)));
   // 只留身上穿的裝備個體（精煉、卡片）
   const inst = {};
