@@ -9399,7 +9399,7 @@ function renderCharacterTab() {
       <div id="char-sheet-body" class="${charSheetOpen ? '' : 'hidden'}">
     <div class="char-sec-title">攻擊</div>
     <div class="char-grid">
-      <div><span>ATK</span><b>${state.atk}${(() => { const r = getRefinementLevel('weapon'); const wId = getEquipBaseItemId('weapon'); const wLv = wId ? getRefineWeaponLv(ITEMS[wId]) : 1; return r > 0 ? `（其中精煉加成 ${getRefinementAtkBonus(r, wLv)}）` : ''; })()}</b></div>
+      <div><span>ATK</span><b>${state.atk}${(() => { const r = getRefinementLevel('weapon'); const wId = getEquipBaseItemId('weapon'); const wLv = wId ? getRefineWeaponLv(ITEMS[wId]) : 1; return r > 0 ? `（精煉加成 ${getRefinementAtkBonus(r, wLv)}）` : ''; })()}</b></div>
       <div><span>MATK</span><b>${state.matkMin}～${state.matkMax}</b></div>
       <div><span>ASPD</span><b>${state.aspd}${state.buffs.some(b => b.type === 'aspd') ? ' <span class="buff-active">BUFF</span>' : ''}</b></div>
       <div><span>攻擊間隔</span><b>${(state.attackInterval / 1000).toFixed(2)} 秒</b></div>
@@ -9409,7 +9409,7 @@ function renderCharacterTab() {
     </div>
     <div class="char-sec-title">防禦</div>
     <div class="char-grid">
-      <div title="硬防（裝備）走比例減傷、軟防（等級+VIT）每一擊固定扣血"><span>DEF</span><b>${state.defHard || 0}+${state.defSoft || 0}${(() => { let refBonus = 0; ['head_top','head_mid','head_bottom','armor','shield','garment','footgear','accessory1','accessory2'].forEach(s => { const lv = getRefinementLevel(s); if (lv > 0) refBonus += getRefinementDefBonus(lv); }); return refBonus > 0 ? `（其中精煉加成 ${refBonus}）` : ''; })()}</b><span class="dim">硬防減傷 ${Math.round((1 - (4000 + (state.defHard||0)) / (4000 + 10 * (state.defHard||0))) * 100)}%</span></div>
+      <div title="硬防（裝備）走比例減傷、軟防（等級+VIT）每一擊固定扣血"><span>DEF</span><b>${state.defHard || 0}+${state.defSoft || 0}${(() => { let refBonus = 0; ['head_top','head_mid','head_bottom','armor','shield','garment','footgear','accessory1','accessory2'].forEach(s => { const lv = getRefinementLevel(s); if (lv > 0) refBonus += getRefinementDefBonus(lv); }); return refBonus > 0 ? `（精煉加成 ${refBonus}）` : ''; })()}</b><span class="dim">硬防減傷 ${Math.round((1 - (4000 + (state.defHard||0)) / (4000 + 10 * (state.defHard||0))) * 100)}%</span></div>
       <div title="怪物的魔法技能看魔防。硬魔防走比例減傷、軟魔防（INT/2）每一發固定扣血"><span>MDEF</span><b>${state.mdefHard || 0}+${state.mdefSoft || 0}</b><span class="dim">硬魔防減傷 ${Math.round((1 - (4000 + Math.max(0, state.mdefHard || 0)) / (4000 + 10 * Math.max(0, state.mdefHard || 0))) * 100)}%</span></div>
       ${state.playerElement && state.playerElement !== 'none'
         ? `<div title="被攻擊時吃屬性相剋"><span>鎧甲屬性</span><b><span class="set-tag">${ELEMENT_ICONS[state.playerElement] || ''}${ELEMENT_NAMES[state.playerElement] || state.playerElement}</span></b></div>` : ''}
