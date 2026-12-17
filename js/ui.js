@@ -7686,8 +7686,11 @@ function renderCodexDetail(id) {
       <button class="codex-go" onclick="event.stopPropagation();codexGoToMap('${s.mapId}')">前往</button>
     </div>`;
   }).join('');
-  const shopRows = Object.values(NPC_SHOPS)
-    .filter(sh => (sh.items || []).includes(id))
+  /* 只列主城有商人接著的店：舊的 weapon／armor 清單只是 hub_weapon／hub_armor 的原料，列出來會重複 */
+  const openShops = new Set(typeof HUB_LAYOUT !== 'undefined' ? HUB_LAYOUT.npcs.map(n => n.shop).filter(Boolean) : Object.keys(NPC_SHOPS));
+  const shopRows = Object.entries(NPC_SHOPS)
+    .filter(([k, sh]) => openShops.has(k) && (sh.items || []).includes(id))
+    .map(([, sh]) => sh)
     .map(sh => `<div class="codex-spot shop"><span class="codex-spot-mon">🏪 ${sh.name || '商店'}</span>
       <span class="codex-spot-name">${d.buyPrice ? d.buyPrice.toLocaleString() + ' 鋅幣' : '商店販售'}</span></div>`).join('');
   // 商城、每日簽到、卡冊（2026-11-08）：不在掉落表與商店裡的取得管道
