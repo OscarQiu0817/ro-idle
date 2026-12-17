@@ -14374,27 +14374,6 @@ ITEMS.beauty_coupon = {
 };
 
 const NPC_SHOPS = {
-  weapon: {
-    name: '武器商人',
-    icon: '⚔️',
-    items: ['knife', 'cutter', 'main_gauche', 'dirk', 'dagger', 'stiletto', 'gladius', 'damascus', 'cinquedea', 'kindling_dagger', 'obsidian_dagger', 'item_1249', 'jujube_dagger', 'coward', 'sword', 'falchion', 'blade', 'lapier', 'tsurugi', 'haedonggum', 'saber', 'slayer', 'bastard_sword', 'two_hand_sword', 'broad_sword', 'spear', 'pike', 'lance', 'guisarme', 'glaive', 'halberd', 'axe', 'battle_axe', 'hammer', 'buster', 'two_handed_axe', 'club', 'mace', 'smasher', 'flail', 'morning_star', 'sword_mace', 'chain', 'stunner', 'bow', 'composite_bow', 'great_bow', 'cross_bow', 'arbalest', 'kakkung', 'hunter_bow', 'repeting_cross_bow', 'waghnakh', 'knuckle_duster', 'hora', 'fist', 'claw', 'finger', 'violin', 'mandolin', 'lute', 'guitar', 'harp', 'guh_moon_goh',
-      // 樂器／鞭子／法杖的低階線：官方商店同一家武器商人賣的就是這條線
-      'cello', 'electronic_guitar',   // contabass 要求 Lv130，T15 刪了
-      'rope', 'rope_', 'line', 'line_', 'wire', 'wire_', 'lariat', 'tail', 'tail_', 'whip', 'whip_', 'rante', 'rante_',
-      'rod', 'rod_', 'wand', 'wand_', 'staff', 'staff_', 'survival_rod', 'survival_rod_', 'survival_rod2', 'survival_rod2_', 'arc_wand', 'arc_wand_',
-      // 拳刃：刺客專用，官方商店賣的就是這條線
-      'jur', 'jur_', 'katar', 'katar_', 'jamadhar', 'jamadhar_',
-      // 箭矢：弓箭手系列的消耗品，跟弓放同一家店
-      'arrow', 'iron_arrow', 'steel_arrow', 'silver_arrow', 'fire_arrow', 'crystal_arrow', 'arrow_of_wind', 'stone_arrow'],
-    getItems() {
-      return this.items.filter(id => {
-        const item = ITEMS[id];
-        if (!item) return false;
-        if (item.reqLevel && state.baseLevel < item.reqLevel) return false;
-        return true;
-      });
-    }
-  },
   item: {
     name: '道具商人',
     icon: '🧪',
@@ -14413,19 +14392,6 @@ const NPC_SHOPS = {
       return this.items.filter(id => ITEMS[id]);
     }
   },
-  armor: {
-    name: '防具商人',
-    icon: '🛡️',
-    items: ['flu_mask', 'granpa_beard', 'hood', 'muffler', 'manteau', 'novice_manteau', 'cotton_shirt', 'leather_jacket', 'adventure_suit', 'mantle', 'coat', 'padded_armor', 'chain_mail', 'plate_armor', 'silk_robe', 'scapulare', 'saint_robe', 'wooden_mail', 'tights', 'silver_robe', 'thief_clothes', 'wedding_dress', 'novice_breast', 'full_plate_armor', 'guard', 'buckler', 'shield', 'mirror_shield', 'novice_shield', 'sandals', 'shoes', 'boots', 'grave', 'novice_shoes', 'rosary', 'skul_ring', 'flower_ring', 'diamond_ring', 'belt', 'novice_armlet', 'wedding_veil', 'ribbon', 'bandana', 'biretta', 'hat', 'turban', 'cap', 'helm', 'gemmed_sallet', 'circlet', 'super_novice_hat', 'fedora', 'sunglasses', 'glasses', 'item_2205', 'eye_bandage', 'one_eyed_glass', 'luxury_sunglasses', 'spinning_eyes', 'goggle', 'blue_coif'],
-    getItems() {
-      return this.items.filter(id => {
-        const item = ITEMS[id];
-        if (!item) return false;
-        if (item.reqLevel && state.baseLevel < item.reqLevel) return false;
-        return true;
-      });
-    }
-  },
   pet: {
     name: '寵物商人',
     icon: '🐾',
@@ -14436,24 +14402,7 @@ const NPC_SHOPS = {
   }
 };
 
-/* 箭矢**全部**上架（#139，使用者要求）。
 
-   上面那一行手寫的只有 8 種，而遊戲裡有 26 種——屬性箭（影子、無形、鐵鏽）、
-   異常狀態箭（昏迷、冰凍、睡眠、寧靜、詛咒、毒）、高階箭（神之金屬、破魔、精靈）
-   全都買不到，弓箭手想換屬性只能等它掉。
-
-   **用 type 掃而不是再手抄一份清單**：之後加新箭矢會自動上架，不會再出現
-   「資料裡有、商店沒有」這種只有玩家會發現的落差。寫進 `items` 而不是只在
-   getItems() 裡加，是因為圖鑑的「商店販售」那一行讀的是 `items`。 */
-(function stockAllArrows() {
-  const list = NPC_SHOPS.weapon.items;
-  const has = new Set(list);
-  Object.keys(ITEMS).forEach(id => {
-    if (ITEMS[id].type !== 'ammo' || has.has(id)) return;
-    list.push(id);
-    has.add(id);
-  });
-})();
 
 /* ---------------- 寵物 ----------------
    捕捉：在該怪出沒的地圖使用捕捉道具，成功率 cap/10000。

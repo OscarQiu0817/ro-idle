@@ -29,7 +29,7 @@ function broadcastRefine(who, itemName, lv) {
 function fakeRefineBroadcast(r) {
   r = r || Math.random;
   if (typeof FAKE_NAMES === 'undefined' || typeof NPC_SHOPS === 'undefined') return false;
-  const shop = (NPC_SHOPS.hub_weapon || NPC_SHOPS.weapon || {}).items || [];
+  const shop = (NPC_SHOPS.hub_weapon || {}).items || [];
   const list = shop.filter(id => ITEMS[id] && ITEMS[id].type === 'weapon');
   if (!list.length) return false;
   const roll = r();

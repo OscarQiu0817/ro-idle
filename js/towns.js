@@ -66,6 +66,18 @@ function makeTownShop(name, icon, items) {
     },
   };
 }
+/* 主城武器、防具商人的基本貨（原本是 engine.js 的 NPC_SHOPS.weapon／armor，主城只有一家之後只剩當原料，搬來這裡）。
+   箭矢在下面依 type 全部補上（#139）；等級不夠不顯示由 makeTownShop 處理 */
+const HUB_WEAPON_BASE = ['knife', 'cutter', 'main_gauche', 'dirk', 'dagger', 'stiletto', 'gladius', 'damascus', 'cinquedea', 'kindling_dagger', 'obsidian_dagger', 'item_1249', 'jujube_dagger', 'coward', 'sword', 'falchion', 'blade', 'lapier', 'tsurugi', 'haedonggum', 'saber', 'slayer', 'bastard_sword', 'two_hand_sword', 'broad_sword', 'spear', 'pike', 'lance', 'guisarme', 'glaive', 'halberd', 'axe', 'battle_axe', 'hammer', 'buster', 'two_handed_axe', 'club', 'mace', 'smasher', 'flail', 'morning_star', 'sword_mace', 'chain', 'stunner', 'bow', 'composite_bow', 'great_bow', 'cross_bow', 'arbalest', 'kakkung', 'hunter_bow', 'repeting_cross_bow', 'waghnakh', 'knuckle_duster', 'hora', 'fist', 'claw', 'finger', 'violin', 'mandolin', 'lute', 'guitar', 'harp', 'guh_moon_goh',
+  // 樂器／鞭子／法杖的低階線：官方商店同一家武器商人賣的就是這條線
+  'cello', 'electronic_guitar',   // contabass 要求 Lv130，T15 刪了
+  'rope', 'rope_', 'line', 'line_', 'wire', 'wire_', 'lariat', 'tail', 'tail_', 'whip', 'whip_', 'rante', 'rante_',
+  'rod', 'rod_', 'wand', 'wand_', 'staff', 'staff_', 'survival_rod', 'survival_rod_', 'survival_rod2', 'survival_rod2_', 'arc_wand', 'arc_wand_',
+  // 拳刃：刺客專用，官方商店賣的就是這條線
+  'jur', 'jur_', 'katar', 'katar_', 'jamadhar', 'jamadhar_',
+  // 箭矢：弓箭手系列的消耗品，跟弓放同一家店
+  'arrow', 'iron_arrow', 'steel_arrow', 'silver_arrow', 'fire_arrow', 'crystal_arrow', 'arrow_of_wind', 'stone_arrow'];
+const HUB_ARMOR_BASE = ['flu_mask', 'granpa_beard', 'hood', 'muffler', 'manteau', 'novice_manteau', 'cotton_shirt', 'leather_jacket', 'adventure_suit', 'mantle', 'coat', 'padded_armor', 'chain_mail', 'plate_armor', 'silk_robe', 'scapulare', 'saint_robe', 'wooden_mail', 'tights', 'silver_robe', 'thief_clothes', 'wedding_dress', 'novice_breast', 'full_plate_armor', 'guard', 'buckler', 'shield', 'mirror_shield', 'novice_shield', 'sandals', 'shoes', 'boots', 'grave', 'novice_shoes', 'rosary', 'skul_ring', 'flower_ring', 'diamond_ring', 'belt', 'novice_armlet', 'wedding_veil', 'ribbon', 'bandana', 'biretta', 'hat', 'turban', 'cap', 'helm', 'gemmed_sallet', 'circlet', 'super_novice_hat', 'fedora', 'sunglasses', 'glasses', 'item_2205', 'eye_bandage', 'one_eyed_glass', 'luxury_sunglasses', 'spinning_eyes', 'goggle', 'blue_coif'];
 (function registerTownShops() {
   if (typeof NPC_SHOPS === 'undefined') return;
   const map = townItemByNum();
@@ -77,8 +89,8 @@ function makeTownShop(name, icon, items) {
     def.weapon.forEach(n => { if (map[n]) w.push(map[n]); });
     def.armor.forEach(n => { if (map[n]) a.push(map[n]); });
   }
-  NPC_SHOPS.hub_weapon = makeTownShop('武器商人', '⚔️', NPC_SHOPS.weapon.items.concat(w, arrows));
-  NPC_SHOPS.hub_armor = makeTownShop('防具商人', '🛡️', NPC_SHOPS.armor.items.concat(a));
+  NPC_SHOPS.hub_weapon = makeTownShop('武器商人', '⚔️', HUB_WEAPON_BASE.concat(w, arrows));
+  NPC_SHOPS.hub_armor = makeTownShop('防具商人', '🛡️', HUB_ARMOR_BASE.concat(a));
 })();
 /* ---- 各城 NPC 外觀（使用者 2026-11-07：照官方預設，同城商人不重複）----
    來源：rAthena npc/merchants/shops.txt（各城第一個武器／防具／道具商人）、npc/kafras/kafras.txt、

@@ -84,7 +84,7 @@ function gvgAllocStats(level, kind, startPts) {
 function gvgPickGear(level, kind) {
   const info = typeof vfoeJobInfo === 'function' ? vfoeJobInfo(state.jobId) : null;
   // 只挑主城商店買得到的（不然會挑到 MVP 裝備）；強弱靠等級、精煉、職業拉開
-  const shop = new Set([].concat((NPC_SHOPS.hub_weapon || NPC_SHOPS.weapon || {}).items || [], (NPC_SHOPS.hub_armor || NPC_SHOPS.armor || {}).items || []));
+  const shop = new Set([].concat((NPC_SHOPS.hub_weapon || {}).items || [], (NPC_SHOPS.hub_armor || {}).items || []));
   const ok = id => { const d = ITEMS[id]; return d && shop.has(id) && !(d.reqLevel > level) && !equipBlockReason(id); };
   const wScore = d => kind === 'magic' || kind === 'priest' ? (d.matk || 0) * 2 + (d.int || 0) * 3 + (d.atk || 0) * 0.2 : (d.atk || 0) + (d.weaponLv || 0) * 5;
   const weapons = Object.keys(ITEMS).filter(id => ITEMS[id].type === 'weapon' && ok(id));
