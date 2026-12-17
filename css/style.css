@@ -2954,6 +2954,7 @@ body.manual-log-off .combat-log { display: none; }
 /* 野外路過的假人 */
 .bf-passer { position: absolute; transform: translate(-50%, -100%); pointer-events: none; z-index: 4; }
 .bf-passer em { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 10px; white-space: nowrap; color: #d8f0c8; text-shadow: 0 1px 2px #000; opacity: .85; }
+.bf-hubp em { color: #ffd98a; opacity: 1; }   /* 主城真人假人：名字金色，跟系統假人分開 */
 .bf-passer-mob { position: absolute; transform: translate(-50%, -100%); pointer-events: none; image-rendering: pixelated; transition: opacity .6s; }
 /* 世界頻道單機模擬（沒連線時）：進入聊天室鈕縮到右下角，不蓋住模擬訊息 */
 .world-chat-local .world-chat-join-overlay { inset: auto 6px 6px auto; flex-direction: row; gap: 6px; }

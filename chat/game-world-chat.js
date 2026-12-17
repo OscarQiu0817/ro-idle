@@ -293,5 +293,7 @@ export function initWorldChatLog() {
   });
   mountWorldChatLog(root, chat);
   window._worldChat = chat;
+  // 主城真人假人：連上就把目前角色的外觀送出去（js/fake_players.js）
+  chat.on('welcome', () => { if (typeof window.hubSendLook === 'function') window.hubSendLook(); });
   window.syncWorldChatPlayer = syncWorldChatPlayer;
 }

@@ -282,3 +282,45 @@ function fakeShout() {
   const line = state && typeof window !== 'undefined' && typeof window.pushLocalChat === 'function' && fakeShoutLine();
   if (line) window.pushLocalChat(line.name, line.text);
 }
+
+/* 主城真人假人（使用者 2026-12-17，world-chat 第 16 階段 src/hub.ts）：
+   連上世界頻道時把目前角色的外觀送給伺服器（每個聊天身分一份）；進主城時抓最近 7 天來過的 30 人，
+   在主城隨機走動（畫面：js/ui.js syncHubPlayers）。單機玩家也看得到，只是自己不會被記下來。
+   不想出現在別人的主城：裝備欄勾掉「在別人的主城出現」（state.hubHide），伺服器會刪掉這份。 */
+const HUB_PLAYERS_TTL_MS = 5 * 60 * 1000;
+const _hubPlayers = { at: 0, list: [], busy: false };
+function hubServerBase() { return typeof CLOUD_BASE !== 'undefined' ? CLOUD_BASE : null; }
+async function hubSendLook() {
+  const chat = typeof window !== 'undefined' ? window._worldChat : null;
+  const chatToken = chat && chat.sessionToken;
+  const base = hubServerBase();
+  if (!chatToken || !base || !state || typeof paperdollLookOf !== 'function') return;
+  const look = state.hubHide ? null : paperdollLookOf(state);
+  if (look === undefined || (look === null && !state.hubHide)) return;
+  try {
+    await fetch(base + '/hub/look', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chatToken, look }) });
+  } catch (e) { /* 連不上就算了，下次連線再送 */ }
+}
+function setHubHide(on) {
+  if (!state) return;
+  state.hubHide = !!on;
+  saveGame();
+  hubSendLook();
+}
+/* 目前抓到的真人清單（不含自己）。過期就在背景重抓，這次先回舊的 */
+function hubPlayers() {
+  const base = hubServerBase();
+  if (base && !_hubPlayers.busy && Date.now() - _hubPlayers.at > HUB_PLAYERS_TTL_MS) {
+    _hubPlayers.busy = true;
+    fetch(base + '/hub/list', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        if (!d || !Array.isArray(d.players)) return;
+        const me = state && state.name;
+        _hubPlayers.list = d.players.filter(p => p && p.look && typeof p.name === 'string' && p.name !== me).slice(0, 30);
+      })
+      .catch(() => {})
+      .finally(() => { _hubPlayers.at = Date.now(); _hubPlayers.busy = false; });
+  }
+  return _hubPlayers.list;
+}

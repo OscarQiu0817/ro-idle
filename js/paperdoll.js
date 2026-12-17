@@ -232,6 +232,13 @@ function paperdollPartsFor(look) {
 }
 /* 隊友等「別人」的外觀：who 帶 jobId／gender／hairStyle／hairColor／equip（可含 instances）。 */
 function paperdollLookParts(who) {
+  const look = paperdollLookOf(who);
+  if (!look) return null;
+  const parts = paperdollPartsFor(look);
+  return typeof paperdollUpperBody === 'function' ? paperdollUpperBody(parts, who) : parts;   // 轉生一轉換色（js/paperdoll_upper.js）
+}
+/* 角色 → 精簡外觀（paperdollPartsFor 吃的格式）。主城真人假人把這份送給聊天室伺服器（js/fake_players.js hubSendLook） */
+function paperdollLookOf(who) {
   const pd = window.PAPERDOLL;
   if (!pd || !pd.clip || !who) return null;
   const job = (typeof SPRITE_ALIAS !== 'undefined' && SPRITE_ALIAS[who.jobId]) || who.jobId || 'novice';
@@ -257,8 +264,7 @@ function paperdollLookParts(who) {
   const look = who.riding && pd.clip['body/' + job + '_mount/' + g] ? job + '_mount' : job;   // 隊友租了大嘴鳥
   const robe = typeof costumeRobePart === 'function' ? costumeRobePart(who, look, g) : null;
   const shieldView = paperdollShieldView(equipRefItem(who, 'shield'));
-  const parts = paperdollPartsFor({ job: look, gender: who.gender, hairStyle: who.hairStyle, hairColor: who.hairColor, hatViews, weaponCat, shieldView, robe });
-  return typeof paperdollUpperBody === 'function' ? paperdollUpperBody(parts, who) : parts;   // 轉生一轉換色（js/paperdoll_upper.js）
+  return { job: look, gender: g, hairStyle: who.hairStyle, hairColor: who.hairColor, hatViews, weaponCat, shieldView, robe };
 }
 function paperdollAlign(part, body, fr) {
   // 通用武器檔沒有錨點，圖層座標已經跟身體同一個原點。

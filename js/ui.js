@@ -3690,6 +3690,7 @@ function syncGroundUnits() {
   syncTravelPortal(scene, at);
   syncTownNpcs(scene, at);
   syncPassers(scene, at);
+  syncHubPlayers(scene, at);
   syncFieldHunters(scene, at);
   syncLiveEvents(scene, at);
   /* T24：場地魔法（暴風雪、隕石術、十字驅魔…）的範圍圈，半徑照 fieldRadius；
@@ -5443,6 +5444,56 @@ function drawFakeDoll(cv, look, act, frame, flip) {
   const res = drawPaperdollFrame(ctx, parts, act, frame, cv._ox || 0, cv._oy || 0);
   if (res && res.ready) { cv._plAct = act; cv._plFrame = frame; cv._flip = flip; if (act === 'idle') cv._done = true; }
   applyPaperTransform(cv, flip);
+}
+/* 主城真人假人（使用者 2026-12-17）：最近進過世界頻道的玩家（js/fake_players.js hubPlayers），
+   在主城中央一帶隨機走走停停。純畫面，名字用另一個顏色跟系統假人分開 */
+const HUB_WALK_RANGE = { x: 12, y: 10 };
+let _hubWalkers = null;
+function syncHubPlayers(scene, at) {
+  const on = typeof isHubTown === 'function' && isHubTown() && typeof hubPlayers === 'function';
+  const list = on ? hubPlayers() : [];
+  const key = list.map(p => p.name).join('|');
+  if (!on || !_hubWalkers || _hubWalkers.key !== key || !_hubWalkers.items.every(w => w.el.isConnected)) {
+    if (_hubWalkers) _hubWalkers.items.forEach(w => w.el.remove());
+    _hubWalkers = null;
+    if (!on || !list.length) return;
+    const r = Math.random;
+    _hubWalkers = { key, items: list.map(p => {
+      const el = document.createElement('div');
+      el.className = 'bf-passer bf-hubp';
+      el.innerHTML = `<div class="bf-fake-body" style="height:${ALLY_CHAR_H}px"><canvas></canvas></div><em>${shopEsc(p.name)}</em>`;
+      scene.appendChild(el);
+      return { el, look: p.look, x: (r() * 2 - 1) * HUB_WALK_RANGE.x, y: (r() * 2 - 1) * HUB_WALK_RANGE.y, tx: null, ty: null, wait: r() * 6, dir: r() < 0.5 ? 1 : -1, t: performance.now() };
+    }) };
+  }
+  const now = performance.now();
+  const clamp = (v, m) => Math.max(-m, Math.min(m, v));
+  _hubWalkers.items.forEach(w => {
+    const dt = Math.min(0.1, (now - w.t) / 1000);
+    w.t = now;
+    let act = 'idle';
+    if (w.tx == null) {
+      w.wait -= dt;
+      if (w.wait <= 0) { w.tx = clamp(w.x + (Math.random() * 2 - 1) * 6, HUB_WALK_RANGE.x); w.ty = clamp(w.y + (Math.random() * 2 - 1) * 5, HUB_WALK_RANGE.y); }
+    } else {
+      const dx = w.tx - w.x, dy = w.ty - w.y, d = Math.hypot(dx, dy);
+      if (d < 0.1) { w.tx = null; w.wait = 3 + Math.random() * 8; }
+      else {
+        const s = Math.min(d, PASSER_WALK_CPS * dt);
+        w.x += dx / d * s; w.y += dy / d * s;
+        if (Math.abs(dx) > 0.05) w.dir = dx > 0 ? 1 : -1;
+        act = 'walk_s';
+      }
+    }
+    const ddx = w.x - (state.worldX || 0), ddy = w.y - (state.worldY || 0);
+    const pt = at(Math.hypot(ddx, ddy), Math.atan2(ddy, ddx));
+    w.el.style.display = pt.off ? 'none' : '';
+    w.el.style.left = pt.x + '%';
+    w.el.style.top = pt.y + '%';
+    const cv = w.el.querySelector('canvas');
+    const n = cv._parts ? (paperdollFrameCount(cv._parts[0], act) || paperdollFrameCount(cv._parts[0], 'idle') || 1) : 1;
+    drawFakeDoll(cv, w.look, act, act === 'idle' ? 0 : Math.floor(now / 75) % n, facingFlip(act, w.dir > 0));
+  });
 }
 /* T63 野外路過的假人（純畫面效果，不碰 state）：
    野外每隔一陣子從畫面一側走進來、走到另一側離開；約 4 成會在半路停下來打一隻自己的怪（那張圖的怪），
@@ -8598,6 +8649,8 @@ function equipWinFrame(tabsHtml, left, right, footHtml) {
     : state.falconRent ? `<button class="rowin-off" title="放走獵鷹" onclick="uiConfirm('放走獵鷹？要再帶得回主城飼育員那裡重新租。').then(ok=>{if(ok){returnFalcon();renderAll()}})">off</button>` : '';
   const showCos = typeof COSTUME_SLOTS !== 'undefined'
     ? `<label class="rowin-check"><input type="checkbox" ${state.showCostume === false ? '' : 'checked'} onchange="state.showCostume=this.checked;saveGame();renderEquipTab()"> 顯示服飾外觀</label>` : '';
+  // 主城真人假人：連上世界頻道時，這個角色會出現在別人的主城（js/fake_players.js）
+  const hubShow = `<label class="rowin-check" title="連上世界頻道時，這個角色的外觀會出現在其他玩家的主城裡走動"><input type="checkbox" ${state.hubHide ? '' : 'checked'} onchange="setHubHide(!this.checked)"> 在別人的主城出現</label>`;
   return `<div class="rowin">
     <div class="rowin-title">裝備欄</div>${tabsHtml}
     <div class="rowin-body">
@@ -8605,7 +8658,7 @@ function equipWinFrame(tabsHtml, left, right, footHtml) {
       <div class="rowin-doll"><div class="equipwin-doll" id="equipwin-doll"></div>${off}</div>
       <div class="rowin-col">${right.join('')}</div>
     </div>
-    <div class="rowin-foot">${footHtml || ''}${showCos}</div></div>`;
+    <div class="rowin-foot">${footHtml || ''}${showCos}${hubShow}</div></div>`;
 }
 /* 箭矢格（視窗底部）：拿弓或已經裝了箭才出現；點了選箭／卸下 */
 function equipWinAmmoHtml() {
