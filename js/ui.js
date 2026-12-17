@@ -7757,11 +7757,10 @@ function renderCodexDetail(id) {
     ${(card && card.desc) || d.desc ? `<div class="codex-detail-desc">${(card && card.desc) || d.desc}</div>` : ''}
     ${unimpl}
     <div class="codex-detail-sec">去哪裡打<span class="codex-sec-hint">照出現率排序，點「前往」直接過去</span></div>
-    <div class="codex-spots">${shopRows}${otherRows}${srcRows || (shopRows || otherRows ? '' : (
-      (typeof boxEligible === 'function' && boxEligible(id))
-        ? '<div class="dim">沒有怪物會掉、商店也沒賣。神秘箱子與神秘紫箱有機會開到。</div>'
-        : '<div class="dim">沒有怪物會掉，也不在商店販售</div>'
-    ))}</div>
+    <div class="codex-spots">${shopRows}${otherRows}${srcRows || (shopRows || otherRows ? '' :
+      /* 箱子開得到的已經在 otherRows 照實際內容列出；這裡不再用 boxEligible 猜（影子裝有資格卻不在箱子裡） */
+      '<div class="dim">沒有怪物會掉，也不在商店販售</div>'
+    )}</div>
   </div>`;
 }
 
@@ -7795,6 +7794,11 @@ function codexOtherSourcesHtml(id) {
   if (typeof GEAR_GACHA !== 'undefined' && ITEMS[id] && (ITEMS[id].type === 'armor' || ITEMS[id].type === 'weapon')) {
     const eggs = GEAR_GACHA.filter(([gid]) => (boxPool('gear_' + gid).ids || []).includes(id));
     if (eggs.length) rows.push(`<div class="codex-spot shop"><span class="codex-spot-mon">🎁 轉蛋</span><span class="codex-spot-name">${eggs.map(([gid]) => shopEsc(ITEMS[gid].name)).join('、')}</span></div>`);
+  }
+  // 影子裝備轉蛋（js/shadow_gacha.js，商城點數）
+  if (typeof SHADOW_GACHA !== 'undefined' && ITEMS[id] && ITEMS[id].type === 'shadow') {
+    const eggs = SHADOW_GACHA.filter(([gid]) => (boxPool('shadow_' + gid).ids || []).includes(id));
+    if (eggs.length) rows.push(`<div class="codex-spot shop"><span class="codex-spot-mon">🎁 轉蛋</span><span class="codex-spot-name">${eggs.map(([gid, , , price]) => `${shopEsc(ITEMS[gid].name)}（商城 ${price} ${CASH_POINT_NAME}）`).join('、')}</span></div>`);
   }
   return rows.join('');
 }
