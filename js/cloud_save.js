@@ -76,7 +76,7 @@ async function shareToChat(path, what) {
   const chatToken = chat && chat.status === 'connected' ? chat.sessionToken : null;
   if (!chatToken) { toast('要先進入世界頻道才能分享。'); return; }
   for (let i = 0; i < 20 && cloud.busy; i++) await new Promise(r => setTimeout(r, 250));
-  if (!(await cloudUpload())) { toast(cloud.msg || '上傳存檔失敗，無法分享。'); return; }
+  if (!(await cloudUpload({ reason: 'share' }))) { toast(cloud.msg || '上傳存檔失敗，無法分享。'); return; }
   try {
     const r = await cloudPost(path, Object.assign({ token: c.token, chatToken, slot: Number(currentSlot) }, what));
     if (r.status === 200) toast('已分享到世界頻道');
@@ -126,7 +126,8 @@ function cloudInGame() {
   return typeof state !== 'undefined' && !!state && !!g && g.classList.contains('active');
 }
 
-/* 上傳。跟上次上傳的內容一樣就不送（省伺服器寫入） */
+/* 上傳。跟上次上傳的內容一樣就不送（省伺服器寫入）。
+   opts.reason：觸發原因（interval／hidden／title／unload／first／choose_local／claim／manual／share／market），伺服器記進上傳紀錄給分析用 */
 async function cloudUpload(opts) {
   opts = opts || {};
   const c = cloudConf();
@@ -138,7 +139,7 @@ async function cloudUpload(opts) {
   cloud.busy = true;
   try {
     // keepalive 的請求內容上限 64KB；太大就用一般請求（關閉分頁時不保證送到，下次開遊戲前那台會再傳）
-    const r = await cloudPost('/save/put', { token: c.token, data, baseVersion: c.version || 0 }, opts.keepalive && data.length < 60000);
+    const r = await cloudPost('/save/put', { token: c.token, data, baseVersion: c.version || 0, reason: opts.reason || '' }, opts.keepalive && data.length < 60000);
     if (r.status === 200) {
       Object.assign(c, { version: r.data.version, lastSyncAt: Date.now(), lastHash: hash });
       cloudNoteTrust(c, r.data);
@@ -262,7 +263,7 @@ async function cloudSubmit(mode) {
       cloudApplyAndRefresh(save);
     } else {
       cloud.busy = false;
-      await cloudUpload({ force: true });
+      await cloudUpload({ force: true, reason: 'first' });
       cloud.msg = '已登入，本機存檔已上傳。';
     }
   } catch (e) {
@@ -305,7 +306,7 @@ async function cloudChoose(useCloud) {
     cloudApplyAndRefresh(save);
   } else {
     const c = cloudConf(); c.version = save ? save.version : 0; cloudSetConf(c);
-    await cloudUpload({ force: true });
+    await cloudUpload({ force: true, reason: 'choose_local' });
     cloud.msg = '已用本機存檔覆蓋雲端。';
   }
   renderCloudModal();
@@ -327,7 +328,7 @@ async function cloudClaim() {
     cloudNoteTrust(c, r.data); cloudSetConf(c);
     closeCloudModal();
     if (r.data.save) cloudApplyAndRefresh(r.data.save);
-    else await cloudUpload({ force: true });
+    else await cloudUpload({ force: true, reason: 'claim' });
   } catch (e) {
     cloud.msg = cloudErr();
     renderCloudModal();
@@ -410,7 +411,7 @@ function renderCloudModal() {
       <div class="empty-hint">上次同步：${cloudTimeText(c.lastSyncAt)}　｜　自動同步：開遊戲時下載，遊戲中每 5 分鐘、切到背景、回標題時上傳</div>
       ${c.trust === 'flagged' ? `<div class="cloud-msg">⚠ 雲端存檔檢查發現不合理的變化：${shopEsc(c.flagReason || '')}<br>存檔照常保存、可以繼續玩；但交易所、裝備分享、排行等需要信任的功能不能使用。如果是誤判，請把帳號名稱回報給作者。</div>` : ''}${msg}
       <div class="cloud-btns">
-        <button class="btn btn-primary" ${cloud.busy ? 'disabled' : ''} onclick="cloudUpload({force:true}).then(renderCloudModal)">立即上傳</button>
+        <button class="btn btn-primary" ${cloud.busy ? 'disabled' : ''} onclick="cloudUpload({force:true,reason:'manual'}).then(renderCloudModal)">立即上傳</button>
         <button class="btn-small" onclick="cloudLogout()">登出</button>
       </div>`;
     return;
@@ -462,7 +463,7 @@ function cloudRefreshUi() {
 
 function cloudOnUnload() {
   if (window.__cloudReloading) return;
-  cloudUpload({ keepalive: true });
+  cloudUpload({ keepalive: true, reason: 'unload' });
 }
 (function cloudStart() {
   if (!CLOUD_HAS_DOM || location.protocol === 'file:') return;   // 測試治具／本機直接開檔案時不同步
@@ -481,10 +482,10 @@ function cloudOnUnload() {
       return orig.apply(this, arguments);
     };
   }
-  setInterval(() => { if (cloudInGame()) cloudUpload(); }, CLOUD_SYNC_MS);
+  setInterval(() => { if (cloudInGame()) cloudUpload({ reason: 'interval' }); }, CLOUD_SYNC_MS);
   // 切回分頁的檢查由 ui.js 呼叫 cloudBeforeResume（要在結算前問）；這裡只管切走時上傳
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') cloudUpload({ keepalive: true });
+    if (document.visibilityState === 'hidden') cloudUpload({ keepalive: true, reason: 'hidden' });
   });
   window.addEventListener('beforeunload', cloudOnUnload);
 })();

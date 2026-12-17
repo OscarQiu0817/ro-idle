@@ -216,7 +216,7 @@ function showSlotSelect() {
 
 function backToTitle() {
   saveGame();
-  if (typeof cloudUpload === 'function') cloudUpload();   // 回標題時同步一次
+  if (typeof cloudUpload === 'function') cloudUpload({ reason: 'title' });   // 回標題時同步一次
   // 走 stopLoop() 而不是自己清計時器：那支還會把 loopRunning() 的旗標放下來（#135），
   // 少了那一步，切分頁的處理會以為迴圈還在跑，回來就不重啟了
   stopLoop();

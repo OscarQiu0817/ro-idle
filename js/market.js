@@ -94,7 +94,7 @@ async function marketAct(path, body, doneMsg) {
   let result = null;
   try {
     for (let i = 0; i < 20 && cloud.busy; i++) await new Promise(r => setTimeout(r, 250));
-    if (!(await cloudUpload())) { market.msg = cloud.msg || '上傳存檔失敗。'; return null; }
+    if (!(await cloudUpload({ reason: 'market' }))) { market.msg = cloud.msg || '上傳存檔失敗。'; return null; }
     const conf = cloudConf();
     const r = await cloudPost(path, Object.assign({ token: conf.token, baseVersion: conf.version || 0, slot: Number(currentSlot) }, body));
     if (r.status !== 200) { market.msg = marketErr(r.data.error); return null; }
