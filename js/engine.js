@@ -6301,11 +6301,11 @@ function regenPerSecond() {
 
 /* ---------------- 坐下（使用者 2026-12-17，比照 RO） ----------------
    自然回復 ×2。坐著不走、不普攻、不放技能（隊友照打）。
-   被打、開始趕路、點 NPC／地面、手操下指令就站起來。騎乘、詠唱中、攻城／道館／挑戰首領不能坐。 */
+   被打、開始趕路、點 NPC／地面、手操下指令就站起來。詠唱中、攻城／道館／挑戰首領不能坐。
+   騎乘可以坐（官方大嘴鳥身體有坐下動作，使用者 2026-12-17 回報騎士系列坐不下去）。 */
 const SIT_REGEN_MULT = 2;
 function sitBlockReason() {
   if (!state || !(state.hp > 0)) return '倒下了不能坐。';
-  if (state.riding) return '騎著大嘴鳥不能坐下。';
   if (state.casting) return '詠唱中不能坐下。';
   if (state.gvg || state.dojo || state.vDuel || state.bossChallenge || state.bossHunt || state.travel) return '現在不能坐下。';
   return null;
@@ -6330,7 +6330,7 @@ function playerStandUp(why) {
 function sitTick() {
   if (!state.sitting) return;
   if (!(state.hp > 0) || state.travel || state.townTarget || state._manualTo || state._manualDir || state._manualTargetId || state._manualQueued
-    || state.riding || state.gvg || state.dojo || state.vDuel || state.bossChallenge || state.bossHunt) playerStandUp();
+    || state.gvg || state.dojo || state.vDuel || state.bossChallenge || state.bossHunt) playerStandUp();
 }
 
 function passiveRegen() {

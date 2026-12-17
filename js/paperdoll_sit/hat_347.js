@@ -1,6 +1,6 @@
-/* 由 scripts/gen_paperdoll_sit.py 產生，不要手改。坐下的圖層 */
+/* 由 scripts/gen_paperdoll_dirs.py 產生，不要手改。坐下的圖層 */
 (function (P) { if (!P) return;
   Object.assign(P.img, {"sit/hat/347/female":{"src":"images/paperdoll/sit/hat_347.png","f":[[0,0,41,37]]},"sit/hat/347/male":{"src":"images/paperdoll/sit/hat_347.png","f":[[0,0,41,37]]}});
-  Object.assign(P.clip, {"sit/hat/347/female":{"sit":[[1,-35,[0,3,-70,0]]],"sit_s":[[4,-36,[0,-4,-70,1]]]},"sit/hat/347/male":{"sit":[[1,-36,[0,3,-71,0]]],"sit_s":[[7,-37,[0,0,-71,1]]]}});
+  Object.assign(P.clip, {"sit/hat/347/female":{"sit":[[1,-35,[0,3,-70,0]]],"sit_se":[[4,-36,[0,-3,-70,1]]],"sit_s":[[4,-36,[0,-4,-70,1]]],"sit_ne":[[-12,-52,[0,-4,-70,1]]],"sit_n":[[12,-51,[0,3,-70,0]]]},"sit/hat/347/male":{"sit":[[1,-36,[0,3,-71,0]]],"sit_se":[[5,-37,[0,-1,-71,1]]],"sit_s":[[7,-37,[0,0,-71,1]]],"sit_ne":[[-9,-54,[0,-1,-71,1]]],"sit_n":[[11,-53,[0,3,-71,0]]]}});
   (window.PAPERDOLL_SIT = window.PAPERDOLL_SIT || {})["hat_347"] = 1;
 })(window.PAPERDOLL);

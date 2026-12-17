@@ -1,6 +1,6 @@
-/* 由 scripts/gen_paperdoll_sit.py 產生，不要手改。坐下的圖層 */
+/* 由 scripts/gen_paperdoll_dirs.py 產生，不要手改。坐下的圖層 */
 (function (P) { if (!P) return;
-  Object.assign(P.img, {"sit/hat/760/female":{"src":"images/paperdoll/sit/hat_760.png","f":[[0,0,25,21],[26,0,21,21],[48,0,23,19],[72,0,19,19]]},"sit/hat/760/male":{"src":"images/paperdoll/sit/hat_760.png","f":[[0,0,25,21],[26,0,21,21],[48,0,23,19],[72,0,19,19]]}});
-  Object.assign(P.clip, {"sit/hat/760/female":{"sit":[[0,-36,[0,11,-42,0]]],"sit_s":[[5,-35,[1,-3,-40,1]]]},"sit/hat/760/male":{"sit":[[1,-35,[2,13,-41,0]]],"sit_s":[[6,-36,[3,-2,-41,1]]]}});
+  Object.assign(P.img, {"sit/hat/760/female":{"src":"images/paperdoll/sit/hat_760.png","f":[[0,0,25,21],[26,0,22,20],[49,0,21,21],[71,0,13,19],[85,0,15,19],[101,0,23,19],[125,0,20,18],[146,0,19,19]]},"sit/hat/760/male":{"src":"images/paperdoll/sit/hat_760.png","f":[[0,0,25,21],[26,0,22,20],[49,0,21,21],[71,0,13,19],[85,0,15,19],[101,0,23,19],[125,0,20,18],[146,0,19,19]]}});
+  Object.assign(P.clip, {"sit/hat/760/female":{"sit":[[0,-36,[0,11,-42,0]]],"sit_se":[[5,-35,[1,-7,-40,1]]],"sit_s":[[5,-35,[2,-3,-40,1]]],"sit_ne":[[-11,-52,[3,12,-41,1]]],"sit_n":[[12,-51,[4,-15,-42,0]]]},"sit/hat/760/male":{"sit":[[1,-35,[5,13,-41,0]]],"sit_se":[[4,-36,[6,-8,-41,1]]],"sit_s":[[6,-36,[7,-2,-41,1]]],"sit_ne":[[-10,-53,[3,13,-42,1]]],"sit_n":[[11,-51,[4,-15,-42,0]]]}});
   (window.PAPERDOLL_SIT = window.PAPERDOLL_SIT || {})["hat_760"] = 1;
 })(window.PAPERDOLL);

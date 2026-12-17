@@ -73,11 +73,15 @@ function paperdollImage(id) {
   return im;
 }
 /* 朝上（背面）動作 idle_n／walk_n：圖層在 n/<原 key>（scripts/gen_paperdoll_north.py），用到才載入 */
-/* 坐下 sit／sit_s：圖層在 sit/<原 key>（scripts/gen_paperdoll_sit.py），同樣用到才載入 */
+/* 坐下（五個方向 sit、sit_se、sit_s、sit_ne、sit_n）：圖層在 sit/<原 key>；
+   斜向站立、走路（idle_se、idle_ne、walk_se、walk_ne）：圖層在 d/<原 key>。
+   兩組都由 scripts/gen_paperdoll_dirs.py 產生，同樣用到才載入 */
 function pdPrefix(act) {
   if (!act) return '';
+  if (act === 'sit' || act.indexOf('sit_') === 0) return 'sit/';
+  if (act.slice(-3) === '_se' || act.slice(-3) === '_ne') return 'd/';
   if (act.slice(-2) === '_n') return 'n/';
-  return act === 'sit' || act === 'sit_s' ? 'sit/' : '';
+  return '';
 }
 function pdKey(part, act) {
   const pre = pdPrefix(act);
@@ -85,34 +89,41 @@ function pdKey(part, act) {
 }
 // 去掉 n/、sit/，拿回原本的圖層 key
 function pdBaseKey(part) {
-  return part.indexOf('n/') === 0 ? part.slice(2) : part.indexOf('sit/') === 0 ? part.slice(4) : part;
+  for (const pre of ['n/', 'sit/', 'd/']) if (part.indexOf(pre) === 0) return part.slice(pre.length);
+  return part;
 }
-const _pdSitPending = {};
-function paperdollSitFile(part) {
+// 前綴 → 檔案資料夾、載完的旗標
+const PD_DIR_SETS = { 'sit/': { dir: 'js/paperdoll_sit/', flag: 'PAPERDOLL_SIT' }, 'd/': { dir: 'js/paperdoll_d/', flag: 'PAPERDOLL_D' } };
+const _pdDirPending = {};
+function paperdollDirFile(part) {
   const p = part.split('/');
   return p[0] === 'hat' ? 'hat_' + p[1] : p[0] === 'robe' ? 'robe_' + p[1] : 'core';
 }
-function paperdollSitLoadFile(name) {
-  if ((window.PAPERDOLL_SIT && window.PAPERDOLL_SIT[name]) || _pdSitPending[name] || typeof document === 'undefined') return;
-  _pdSitPending[name] = 1;
+function paperdollDirLoadFile(pre, name) {
+  const set = PD_DIR_SETS[pre];
+  if ((window[set.flag] && window[set.flag][name]) || _pdDirPending[pre + name] || typeof document === 'undefined') return;
+  _pdDirPending[pre + name] = 1;
   const s = document.createElement('script');
-  s.src = (window.PAPERDOLL_BASE || '') + 'js/paperdoll_sit/' + name + '.js';
-  s.onerror = () => { (window.PAPERDOLL_SIT = window.PAPERDOLL_SIT || {})[name] = 'fail'; };
+  s.src = (window.PAPERDOLL_BASE || '') + set.dir + name + '.js';
+  s.onerror = () => { (window[set.flag] = window[set.flag] || {})[name] = 'fail'; };
   document.head.appendChild(s);
 }
-/* 這組圖層能不能畫坐下：身體要有坐下的圖；其他圖層的檔案還沒載完就先去載、回 false。
-   檔案載完了還是沒有（例如那頂頭飾官方沒有坐下的圖）就略過那一層 */
-function paperdollSitReady(parts) {
+/* 這組圖層能不能畫這個前綴（sit/、d/）的動作：身體要有圖；其他圖層的檔案還沒載完就先去載、回 false。
+   檔案載完了還是沒有（例如那頂頭飾官方沒有這個方向的圖）就略過那一層 */
+function paperdollDirReady(parts, pre) {
   const pd = window.PAPERDOLL;
-  if (!pd || !parts || !parts.length) return false;
+  const set = PD_DIR_SETS[pre];
+  if (!pd || !set || !parts || !parts.length) return false;
   let ok = true;
   for (const p of parts) {
-    if (pd.clip['sit/' + p]) continue;
-    const f = paperdollSitFile(p);
-    if (!(window.PAPERDOLL_SIT && window.PAPERDOLL_SIT[f])) { paperdollSitLoadFile(f); ok = false; }
+    if (pd.clip[pre + p]) continue;
+    const f = paperdollDirFile(p);
+    if (!(window[set.flag] && window[set.flag][f])) { paperdollDirLoadFile(pre, f); ok = false; }
   }
-  return ok && !!pd.clip['sit/' + parts[0]];
+  return ok && !!pd.clip[pre + parts[0]];
 }
+function paperdollSitReady(parts) { return paperdollDirReady(parts, 'sit/'); }
+function paperdollDiagReady(parts) { return paperdollDirReady(parts, 'd/'); }
 const _pdNorthPending = {};
 function paperdollNorthLoadFile(name) {
   if ((window.PAPERDOLL_N && window.PAPERDOLL_N[name]) || _pdNorthPending[name] || typeof document === 'undefined') return;
@@ -380,12 +391,14 @@ function drawPaperdollLayers(ctx, part, fr, ox, oy) {
 /* 畫一整格（身體＋各圖層）。(ox, oy) 是身體錨點在畫布上的位置。
    回傳 null＝這個動作沒有這格；否則 { ready }，ready=false 代表有圖層還沒載完。 */
 function drawPaperdollFrame(ctx, parts, act, n, ox, oy) {
-  const north = act && act.slice(-2) === '_n';
-  if (pdPrefix(act)) {
+  const pre = pdPrefix(act);
+  // 背面（朝北、東北，含坐下）：披肩畫在身體前面、盾牌在後面
+  const north = !!act && (act.slice(-2) === '_n' || act.slice(-3) === '_ne');
+  if (pre) {
     parts = parts.map(p => pdKey(p, act));
-    // 坐下：沒有坐下圖的圖層（檔案載完還是沒有）略過，不擋整個角色
-    if (!north) parts = parts.filter((p, i) => i === 0 || window.PAPERDOLL.clip[p]);
-  } else parts = pdWithGlow(parts);   // 朝上、坐下沒有刀光圖層
+    // 坐下、斜向：沒有這個方向圖的圖層（檔案載完還是沒有）略過，不擋整個角色
+    if (pre !== 'n/') parts = parts.filter((p, i) => i === 0 || window.PAPERDOLL.clip[p]);
+  } else parts = pdWithGlow(parts);   // 朝上、坐下、斜向沒有刀光圖層
   const body = paperdollFrame(parts[0], act, n);
   if (!body) return null;
   let ready = true;

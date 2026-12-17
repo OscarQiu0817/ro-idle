@@ -859,7 +859,7 @@ function syncAllyDoll(i, ally, fig) {
   else if (walking && (paperdollFrameCount(parts[0], 'walk_s') || paperdollFrameCount(parts[0], 'walk'))) doll.rest = walkActFor(parts, state._walkDir);   // 跟玩家同方向（朝下＝正面）
   else if (fieldSide && paperdollFrameCount(parts[0], 'ready_s')) doll.rest = 'ready_s';
   else if (fieldSide && paperdollFrameCount(parts[0], 'idle_s')) doll.rest = 'idle_s';
-  else doll.rest = 'idle';
+  else doll.rest = faceActFor(parts, 'idle', bfFace.dir) || 'idle';   // 跟玩家一樣停在最後的方向
   if (doll.once && (gameNow() - doll.t0) < doll.once) return;
   doll.once = 0;
   doll.atkFrom = 0;
@@ -3544,19 +3544,38 @@ const bfBg = { x: 0, y: 0 };
 function bfPlayerWalking() {
   return !!state && gameNow() - (state._walkAt || 0) < 250;
 }
-/* 朝下走（使用者 2026-11-22）：往下（畫面 y 增加）為主就播正面走路 walk，其餘照舊側面 walk_s。朝上之後再做 */
-function walkFacesDown(ang) {
-  return Number.isFinite(ang) && Math.sin(ang) > Math.abs(Math.cos(ang));
+/* 八方向（使用者 2026-12-17）：走路角度 → 南、東南、東、東北、北（西半邊用 right=false 左右翻）。
+   畫面座標 y 往下，所以角度 90° 是朝南 */
+function dir8Of(ang) {
+  if (!Number.isFinite(ang)) return { dir: 'S', right: true };
+  const deg = ang * 180 / Math.PI;
+  const right = Math.cos(ang) >= 0;
+  const a = Math.abs(deg);   // 0＝東、180＝西
+  const h = a <= 22.5 || a >= 157.5 ? 'E' : a <= 67.5 || a >= 112.5 ? 'D' : 'V';   // 橫、斜、直
+  const south = deg > 0;
+  const dir = h === 'E' ? 'E' : h === 'V' ? (south ? 'S' : 'N') : (south ? 'SE' : 'NE');
+  return { dir, right };
 }
-// 朝上走（背面）：每層都有朝上的圖才播，還在載入或缺圖就先用側面
-function walkFacesUp(ang) {
-  return Number.isFinite(ang) && -Math.sin(ang) > Math.abs(Math.cos(ang));
+const FACE_SUFFIX = { S: '', SE: '_se', E: '_s', NE: '_ne', N: '_n' };
+const FACE_FALLBACK = { SE: 'E', NE: 'E', N: 'E', E: 'S', S: null };
+/* kind＋方向 → 能播的動作（kind：idle、walk、sit）。圖層還在載入或缺圖就退到相近的方向 */
+function faceActFor(parts, kind, dir) {
+  for (let d = dir; d; d = FACE_FALLBACK[d]) {
+    const act = kind + FACE_SUFFIX[d];
+    let ok;
+    if (kind === 'sit') ok = typeof paperdollSitReady === 'function' && paperdollSitReady(parts);
+    else if (d === 'N') ok = typeof paperdollNorthReady === 'function' && paperdollNorthReady(parts);
+    else if (d === 'SE' || d === 'NE') ok = typeof paperdollDiagReady === 'function' && paperdollDiagReady(parts);
+    else ok = true;
+    if (ok && paperdollFrameCount(parts[0], act)) return act;
+  }
+  return null;
 }
 function walkActFor(parts, ang) {
-  if (walkFacesDown(ang) && paperdollFrameCount(parts[0], 'walk')) return 'walk';
-  if (walkFacesUp(ang) && typeof paperdollNorthReady === 'function' && paperdollNorthReady(parts)) return 'walk_n';
-  return paperdollFrameCount(parts[0], 'walk_s') ? 'walk_s' : 'walk';
+  return faceActFor(parts, 'walk', dir8Of(ang).dir) || (paperdollFrameCount(parts[0], 'walk_s') ? 'walk_s' : 'walk');
 }
+/* 玩家最後的面向：走路時跟著走的方向；站著打怪時是側面朝怪。站著、坐下都照這個（使用者 2026-12-17） */
+const bfFace = { dir: 'S', right: true };
 /* 走路補間：引擎每 100ms（TICK_MS）才更新一次位置，畫面直接套會一頓一頓。
    畫面在兩次更新之間線性補間（落後一拍換連續移動，跟官方客戶端自己算中間位置同概念）。
    目標點一變就從「目前畫出來的位置」起跑，補間長度＝兩次更新的實際間隔 ×1.2（tick 晚到也不會停頓）；一次跳超過 snap（換圖、讀檔）直接跳 */
@@ -3906,8 +3925,10 @@ function layoutBattlefieldInner() {
   // 城鎮裡平常不走動；趕路（D1b）時會走向傳點，那時也要播走路
   const walking = (!town || !!state.travel || !!state.townTarget || (typeof townFreeWalkActive === 'function' && townFreeWalkActive())) && bfPlayerWalking();   // 主城自己走（點地面、WASD）也播   // T27：城內走向 NPC／區域也播
   // 走路時面向走的方向；站著打怪時面向目標
-  const faceRight = walking ? Math.cos(state._walkDir || 0) >= 0
-    : (!lead || !Number.isFinite(lead.bx) || lead.bx >= bfPlayer.x);
+  const hasLead = !!lead && Number.isFinite(lead.bx);
+  if (walking) Object.assign(bfFace, dir8Of(state._walkDir || 0));
+  else if (hasLead) { bfFace.dir = 'E'; bfFace.right = lead.bx >= bfPlayer.x; }   // 站著打怪：側面朝怪
+  const faceRight = bfFace.right;   // 沒走也沒打怪：維持最後的面向
   syncCastBar(ps);
   bfScrollBackground();   // 先算補間落差，場地物件要用
   if (typeof syncFieldDeco === 'function') syncFieldDeco(bfWorldView, bfPlayer);
@@ -3981,7 +4002,7 @@ function layoutBattlefieldInner() {
 function facingFlip(act, faceRight) {
   // 待機、朝下走路是正面原圖，不因朝右再翻一次。
   if (act === 'idle' || act === 'walk' || act === 'sit' || /_n$/.test(act || '')) return false;
-  const side = /_s$/.test(act || '');
+  const side = /_(s|se|ne)$/.test(act || '');   // 側面、東南、東北的原圖都朝右
   return side ? !faceRight : !!faceRight;
 }
 function applyPaperTransform(paper, flip) {
@@ -4175,9 +4196,10 @@ function syncPaperdoll(img, parts, moving) {
   const side = fighting || moving;
   let act = moving ? 'walk' : 'idle';
   if (moving) act = walkActFor(parts, state._walkDir);
-  else if (state.sitting && !fighting && paperdollSitReady(parts)) act = 'sit';   // 坐下（圖層第一次用到才載入，載完前照站著）
+  else if (state.sitting && faceActFor(parts, 'sit', bfFace.dir)) act = faceActFor(parts, 'sit', bfFace.dir);   // 坐下：照最後站姿的方向（圖層第一次用到才載入，載完前照站著）
   else if (fighting && paperdollFrameCount(parts[0], 'ready_s')) act = 'ready_s';
   else if (side && paperdollFrameCount(parts[0], act + '_s')) act += '_s';
+  else act = faceActFor(parts, 'idle', bfFace.dir) || 'idle';   // 站著：照最後前進的方向（放置、手操都一樣）
   if (_pd.act !== act) {
     _pd.act = act;
     _pd.t0 = gameNow();
@@ -5486,7 +5508,8 @@ function syncHubPlayers(scene, at) {
   _hubWalkers.items.forEach(w => {
     const dt = Math.min(0.1, (now - w.t) / 1000);
     w.t = now;
-    let act = 'idle';
+    let walking = false;
+    if (!w.face) w.face = { dir: 'S', right: w.dir > 0 };
     if (w.tx == null) {
       w.wait -= dt;
       if (w.wait <= 0) { w.tx = clamp(w.x + (Math.random() * 2 - 1) * 6, HUB_WALK_RANGE.x); w.ty = clamp(w.y + (Math.random() * 2 - 1) * 5, HUB_WALK_RANGE.y); }
@@ -5496,8 +5519,8 @@ function syncHubPlayers(scene, at) {
       else {
         const s = Math.min(d, PASSER_WALK_CPS * dt);
         w.x += dx / d * s; w.y += dy / d * s;
-        if (Math.abs(dx) > 0.05) w.dir = dx > 0 ? 1 : -1;
-        act = 'walk_s';
+        w.face = dir8Of(Math.atan2(dy, dx));   // 八方向；停下來維持最後的方向
+        walking = true;
       }
     }
     const ddx = w.x - (state.worldX || 0), ddy = w.y - (state.worldY || 0);
@@ -5506,8 +5529,9 @@ function syncHubPlayers(scene, at) {
     w.el.style.left = pt.x + '%';
     w.el.style.top = pt.y + '%';
     const cv = w.el.querySelector('canvas');
+    const act = (cv._parts && faceActFor(cv._parts, walking ? 'walk' : 'idle', w.face.dir)) || (walking ? 'walk_s' : 'idle');
     const n = cv._parts ? (paperdollFrameCount(cv._parts[0], act) || paperdollFrameCount(cv._parts[0], 'idle') || 1) : 1;
-    drawFakeDoll(cv, w.look, act, act === 'idle' ? 0 : Math.floor(now / 75) % n, facingFlip(act, w.dir > 0));
+    drawFakeDoll(cv, w.look, act, walking ? Math.floor(now / 75) % n : 0, facingFlip(act, w.face.right));
   });
 }
 /* T63 野外路過的假人（純畫面效果，不碰 state）：
