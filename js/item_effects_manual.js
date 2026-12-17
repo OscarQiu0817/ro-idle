@@ -72,6 +72,8 @@ const ITEM_EFFECTS_MANUAL = {
 (function fixScarletLevelBonus() {
   Object.keys(ITEMS).filter(k => /^scarlet_/.test(k) && ITEMS[k].condBonus).forEach(k => {
     const d = ITEMS[k];
+    /* 自動轉換多出「精煉 +16：MATK +113」，+16 起魔攻變 225；官方 (精煉*精煉)/2 套用至 +15，刪掉 */
+    d.condBonus = d.condBonus.filter(c => !(c.when && Object.keys(c.when).length === 1 && c.when.refineMin > 15));
     const early = (d.condBonus || []).filter(c => c.when && Object.keys(c.when).length === 1 && c.when.levelMin != null && c.when.levelMin < 70);
     if (!early.length) return;
     const sum = {};

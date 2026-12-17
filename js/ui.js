@@ -8166,7 +8166,8 @@ function itemTooltipHtml(itemId, opts) {
   const def = statWithRefine(itemId, 'def', refLevel);
   if (atk) stats.push(`<span>ATK +${atk}</span>`);
   if (def) stats.push(`<span>DEF +${def}</span>`);
-  if (item.matk) stats.push(`<span>MATK +${item.matk}</span>`);
+  const matk = statWithRefine(itemId, 'matk', refLevel);
+  if (matk) stats.push(`<span>MATK +${matk}</span>`);
   if (item.mdef) stats.push(`<span>MDEF +${item.mdef}</span>`);
   if (item.hit) stats.push(`<span>HIT +${item.hit}</span>`);
   if (item.flee) stats.push(`<span>FLEE +${item.flee}</span>`);
@@ -8405,7 +8406,26 @@ function statWithRefine(itemId, key, ref) {
   ref = ref || 0;
   if (ref > 0 && key === 'atk' && d.type === 'weapon') v += getRefinementAtkBonus(ref, getRefineWeaponLv(d));
   if (ref > 0 && key === 'def' && d.type === 'armor') v += ref;
-  return v;
+  return v + refineOnlyBonus(d, key, ref);
+}
+/* 裝備自己隨精煉變動的加成（緋紅色的精煉²、每精煉 +N、「精煉 +N 以上」分段），算法同 engine 的裝備加成。
+   等級、職業等跟角色有關的條件不算，說明框只顯示這件裝備在這個精煉下的數字 */
+function refineOnlyBonus(d, key, ref) {
+  const r = d.perRefineCap != null ? Math.min(ref, d.perRefineCap) : ref;
+  const of = (t, n) => (t && typeof t[key] === 'number' ? t[key] * n : 0);
+  let v = of(d.perRefine, r) + of(d.perRefineSquare, r * r) + of(d.perRefineSquareMatk, r * r)
+    + of(d.perRefineSquareMatkHalf, r * r / 2) + of(d.per2Refine, Math.floor(r / 2))
+    + of(d.per2RefineExtra, Math.floor(r / 2)) + of(d.per3Refine, Math.floor(r / 3))
+    + of(d.per4Refine, Math.floor(r / 4)) + of(d.per5Refine, Math.floor(r / 5));
+  (d.condBonus || []).forEach(cb => {
+    const w = cb.when || {};
+    const ks = Object.keys(w);
+    if (!ks.length || ks.some(k => k !== 'refineMin' && k !== 'refineMax')) return;
+    if (w.refineMin != null && ref < w.refineMin) return;
+    if (w.refineMax != null && ref > w.refineMax) return;
+    v += of(cb.bonus, 1);
+  });
+  return Math.floor(v);
 }
 function compareEquip(itemId, newRefine) {
   const slot = targetSlotOf(itemId);
