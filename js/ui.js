@@ -3501,6 +3501,20 @@ function syncBfZoomBtn() {
   const t = '🔍 ' + bfZoomLevel().n;
   if (b.textContent !== t) b.textContent = t;
 }
+/* 坐下鈕（使用者 2026-12-17）：比照 RO，Insert 鍵也能坐下／站起來 */
+function uiToggleSit() {
+  if (typeof toggleSit !== 'function') return;
+  toggleSit();
+  syncSitBtn();
+  saveGame();
+}
+function syncSitBtn() {
+  const b = document.getElementById('bf-sit-toggle');
+  if (!b || !state) return;
+  const t = state.sitting ? '🧍 站起來' : '🪑 坐下';
+  if (b.textContent !== t) { b.textContent = t; b.title = state.sitting ? '站起來（Insert）' : '坐下休息：HP、SP 回復加倍，坐著不走也不打，被打會站起來（Insert）'; }
+  b.classList.toggle('on', !!state.sitting);
+}
 function bfFitCells(w, h) {
   if (!(w > 0 && h > 0)) return;
   const z = bfZoomLevel().z;
@@ -3966,7 +3980,7 @@ function layoutBattlefieldInner() {
 }
 function facingFlip(act, faceRight) {
   // 待機、朝下走路是正面原圖，不因朝右再翻一次。
-  if (act === 'idle' || act === 'walk' || /_n$/.test(act || '')) return false;
+  if (act === 'idle' || act === 'walk' || act === 'sit' || /_n$/.test(act || '')) return false;
   const side = /_s$/.test(act || '');
   return side ? !faceRight : !!faceRight;
 }
@@ -4161,6 +4175,7 @@ function syncPaperdoll(img, parts, moving) {
   const side = fighting || moving;
   let act = moving ? 'walk' : 'idle';
   if (moving) act = walkActFor(parts, state._walkDir);
+  else if (state.sitting && !fighting && paperdollSitReady(parts)) act = 'sit';   // 坐下（圖層第一次用到才載入，載完前照站著）
   else if (fighting && paperdollFrameCount(parts[0], 'ready_s')) act = 'ready_s';
   else if (side && paperdollFrameCount(parts[0], act + '_s')) act += '_s';
   if (_pd.act !== act) {
@@ -12239,6 +12254,7 @@ function bossStanceRowsHtml() {
       const n = /^Digit([1-4])$/.exec(e.code);
       if (n) { e.preventDefault(); manualSkillPress(+n[1] - 1, manualMouseGround()); return; }
     }
+    if (e.code === 'Insert' && !typing(e) && !e.repeat && state) { e.preventDefault(); uiToggleSit(); return; }   // RO 的坐下鍵
     if (!KEYS[e.code] || typing(e) || typeof manualMoveActive !== 'function' || !manualMoveActive()) return;
     e.preventDefault();   // 方向鍵不要捲動頁面
     held.add(e.code); push();
@@ -12423,6 +12439,7 @@ function ensureManualHud(scene) {
   bar.innerHTML = `<button class="bf-manual-btn" id="bf-manual-toggle" onclick="event.stopPropagation();toggleManualPlay()"></button>
     <button class="bf-manual-btn" id="bf-watch-toggle" onclick="event.stopPropagation();toggleWatchMode()"></button>
     <button class="bf-manual-btn" id="bf-zoom-toggle" onclick="event.stopPropagation();cycleBfZoom()" title="戰鬥畫面視野：近／中／遠（拉遠看得到更大範圍，角色和怪跟著變小）"></button>
+    <button class="bf-manual-btn" id="bf-sit-toggle" onclick="event.stopPropagation();uiToggleSit()"></button>
     <span class="bf-manual-tabs">${[['fight', '打怪'], ['grow', '升級'], ['gear', '物品'], ['social', '收集']]
       .map(([g, n]) => `<button class="bf-manual-btn" onclick="event.stopPropagation();openManualDrawer('${g}')">${n}</button>`).join('')}
       <button class="bf-manual-btn" id="bf-manual-log" onclick="event.stopPropagation();toggleManualLog()" title="顯示／收起戰鬥訊息">💬</button></span>`;
@@ -12468,6 +12485,7 @@ function syncManualHud() {
   bar.classList.toggle('hidden', !show && !zoomOnly);
   bar.classList.toggle('zoom-only', zoomOnly);
   syncBfZoomBtn();
+  syncSitBtn();
   const tg = document.getElementById('bf-manual-toggle');
   const label = on ? '⏸ 放置' : '🎮 手操';
   if (tg.textContent !== label) { tg.textContent = label; tg.title = on ? '回到放置：自動找怪、自動放技能' : '自己操作：WASD／搖桿移動、空白鍵攻擊、1～4 放技能'; }

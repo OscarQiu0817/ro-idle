@@ -2801,7 +2801,8 @@ body:has(#gvg-stats) .dojo-toasts { top: 6px; }   /* 道館每關統計表開著
 .dojo-toast.out { opacity: 0; transform: translateY(-8px); }
 @keyframes dojo-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .bf-manual-bar.hidden, .manual-pad.hidden { display: none; }
-.bf-manual-bar.zoom-only > :not(#bf-zoom-toggle) { display: none; }
+.bf-manual-bar.zoom-only > :not(#bf-zoom-toggle):not(#bf-sit-toggle) { display: none; }
+#bf-sit-toggle.on { background: rgba(120, 200, 120, .35); }
 .bf-manual-btn { font-size: 12px; line-height: 1.2; padding: 4px 9px; border-radius: 6px; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.6); color: #fff; cursor: pointer; white-space: nowrap; }
 #bf-manual-toggle { border-color: #f0c040; color: #ffe7a0; }
 .bf-manual-tabs { display: none; gap: 4px; }

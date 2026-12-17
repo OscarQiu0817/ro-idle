@@ -1,0 +1,6 @@
+/* 由 scripts/gen_paperdoll_sit.py 產生，不要手改。坐下的圖層 */
+(function (P) { if (!P) return;
+  Object.assign(P.img, {"sit/hat/2150/female":{"src":"images/paperdoll/sit/hat_2150.png","f":[]},"sit/hat/2150/male":{"src":"images/paperdoll/sit/hat_2150.png","f":[]}});
+  Object.assign(P.clip, {"sit/hat/2150/female":{"sit":[[0,0,[]]],"sit_s":[[0,0,[]]]},"sit/hat/2150/male":{"sit":[[0,0,[]]],"sit_s":[[0,0,[]]]}});
+  (window.PAPERDOLL_SIT = window.PAPERDOLL_SIT || {})["hat_2150"] = 1;
+})(window.PAPERDOLL);

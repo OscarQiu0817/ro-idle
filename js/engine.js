@@ -6139,8 +6139,8 @@ function gameTick() {
     if (typeof tickLiveEvents === 'function') tickLiveEvents(gameNow());
     if (typeof tickGuild === 'function') tickGuild(gameNow());   // 公會招募成員的經驗（js/guild.js，照真實時間）   // T66 上線隨機事件（js/live_events.js）
     // 攻擊技能欄改到 gameTick 每拍檢查（見 tickCasting 之後），這裡只剩輔助技能
-    // 輔助技能獨立控制，不受自動施放技能開關影響
-    tryAutoCastSupportSkills();
+    // 輔助技能獨立控制，不受自動施放技能開關影響；坐著不放
+    if (!state.sitting) tryAutoCastSupportSkills();
     combatDotTick();
     // 手推車使用被動：定時從等級解鎖的道具池隨機獲得1個
     if (state.hasAutoCartItem) {
@@ -6202,7 +6202,8 @@ function gameTick() {
   alliesCastTick(moveNow);
   /* 攻擊技能欄每拍檢查（原本在每秒一次的慢心跳）：交戰距離每拍都在判斷「技能可放就站在技能射程」，
      施放卻要等下一秒，中間角色會站在技能射程上乾等、普攻也打不到。隊友仍在 alliesTick（每秒）。 */
-  const dodging = playerCombatStep(moveDt);
+  sitTick();
+  const dodging = state.sitting ? false : playerCombatStep(moveDt);   // 坐著不打
   if (hasFightTarget()) {
     const now = gameNow();
 
@@ -6226,6 +6227,7 @@ function gameTick() {
     state._prevHadMonsters = false;
     _pendingSwing = null;
     if (state.bossHunt) { /* 討伐首領中：完全停下（js/boss_fight.js） */ }
+    else if (state.sitting) { /* 坐著：不走 */ }
     else if (state.travel) tickTravel(moveDt);   // 趕路：沒有擋路的就往傳點走
     else if (typeof tickTownFreeWalk === 'function' && tickTownFreeWalk(moveDt)) { /* 主城自己走（js/towns.js） */ }
     else if (state.townTarget && typeof tickTownWalk === 'function') tickTownWalk(moveDt);   // T27：城裡走向 NPC
@@ -6292,7 +6294,43 @@ function regenPerSecond() {
   const spRegenMult = (state.spRegenMult || 1) * sprateMult
     * (1 + ((state.cardSpRegenPct || 0) + (state.skillSpRegenPct || 0)) / 100);
   const sp = spRegenMult <= 0 ? 0 : Math.max(1, Math.ceil(spPerTick / REGEN_SP_TICK_SEC * REGEN_IDLE_SCALE * spRegenMult));
-  return { hp, sp };
+  // 坐下：官方 tick 間隔減半（HP 6→3 秒、SP 8→4 秒），等於回復速度 ×2
+  const sit = state.sitting ? SIT_REGEN_MULT : 1;
+  return { hp: hp * sit, sp: sp * sit };
+}
+
+/* ---------------- 坐下（使用者 2026-12-17，比照 RO） ----------------
+   自然回復 ×2。坐著不走、不普攻、不放技能（隊友照打）。
+   被打、開始趕路、點 NPC／地面、手操下指令就站起來。騎乘、詠唱中、攻城／道館／挑戰首領不能坐。 */
+const SIT_REGEN_MULT = 2;
+function sitBlockReason() {
+  if (!state || !(state.hp > 0)) return '倒下了不能坐。';
+  if (state.riding) return '騎著大嘴鳥不能坐下。';
+  if (state.casting) return '詠唱中不能坐下。';
+  if (state.gvg || state.dojo || state.vDuel || state.bossChallenge || state.bossHunt || state.travel) return '現在不能坐下。';
+  return null;
+}
+function toggleSit() {
+  if (!state) return false;
+  if (state.sitting) { playerStandUp(); return true; }
+  const why = sitBlockReason();
+  if (why) { logMsg('⚠️ ' + why); return false; }
+  state.sitting = true;
+  // 清掉移動指令，之後有新的指令才站起來
+  state.townTarget = null; state._manualTo = null; state._manualDir = null; state._manualTargetId = null; state._manualQueued = null;
+  logMsg('🪑 坐下休息：HP、SP 回復加倍。');
+  return true;
+}
+function playerStandUp(why) {
+  if (!state || !state.sitting) return;
+  state.sitting = false;
+  if (why) logMsg(why);
+}
+// 每拍檢查：有移動指令、開始趕路、被打倒就站起來
+function sitTick() {
+  if (!state.sitting) return;
+  if (!(state.hp > 0) || state.travel || state.townTarget || state._manualTo || state._manualDir || state._manualTargetId || state._manualQueued
+    || state.riding || state.gvg || state.dojo || state.vDuel || state.bossChallenge || state.bossHunt) playerStandUp();
 }
 
 function passiveRegen() {
@@ -9299,6 +9337,7 @@ function noteMonsterDamage(mon, dmg) {
 }
 /* 怪打到人（玩家或換身中的隊友）：道館戰鬥統計記承受傷害、被誰用什麼打倒（js/dojo.js） */
 function noteTakenDamage(victim, dmg, mon, what) {
+  if (victim === state && victim.sitting && !_allyActing && dmg > 0) playerStandUp('💥 被打了，站起來！');
   if (typeof dojoStatTaken === 'function') dojoStatTaken(victim, dmg, mon, what);
 }
 /* 卡片、裝備、經驗 buff 吃「拿到這份經驗的那個人」。 */
@@ -16921,6 +16960,7 @@ function changeMap(mapId, opt) {
   const map = MAPS.find(m => m.id === mapId);
   if (!map) return false;
   if (!(opt && opt.travel)) cancelTravel(true);   // 手動換圖就不趕路了
+  state.sitting = false;   // 換圖就站起來
   const prevMapId = state.mapId;
   state.mapId = mapId;
   if (typeof townEnter === 'function') townEnter(mapId);   // T27：分區城鎮從城門口進

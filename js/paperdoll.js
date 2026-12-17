@@ -73,8 +73,45 @@ function paperdollImage(id) {
   return im;
 }
 /* 朝上（背面）動作 idle_n／walk_n：圖層在 n/<原 key>（scripts/gen_paperdoll_north.py），用到才載入 */
+/* 坐下 sit／sit_s：圖層在 sit/<原 key>（scripts/gen_paperdoll_sit.py），同樣用到才載入 */
+function pdPrefix(act) {
+  if (!act) return '';
+  if (act.slice(-2) === '_n') return 'n/';
+  return act === 'sit' || act === 'sit_s' ? 'sit/' : '';
+}
 function pdKey(part, act) {
-  return act && act.slice(-2) === '_n' && part.indexOf('n/') !== 0 ? 'n/' + part : part;
+  const pre = pdPrefix(act);
+  return pre && part.indexOf(pre) !== 0 ? pre + part : part;
+}
+// 去掉 n/、sit/，拿回原本的圖層 key
+function pdBaseKey(part) {
+  return part.indexOf('n/') === 0 ? part.slice(2) : part.indexOf('sit/') === 0 ? part.slice(4) : part;
+}
+const _pdSitPending = {};
+function paperdollSitFile(part) {
+  const p = part.split('/');
+  return p[0] === 'hat' ? 'hat_' + p[1] : p[0] === 'robe' ? 'robe_' + p[1] : 'core';
+}
+function paperdollSitLoadFile(name) {
+  if ((window.PAPERDOLL_SIT && window.PAPERDOLL_SIT[name]) || _pdSitPending[name] || typeof document === 'undefined') return;
+  _pdSitPending[name] = 1;
+  const s = document.createElement('script');
+  s.src = (window.PAPERDOLL_BASE || '') + 'js/paperdoll_sit/' + name + '.js';
+  s.onerror = () => { (window.PAPERDOLL_SIT = window.PAPERDOLL_SIT || {})[name] = 'fail'; };
+  document.head.appendChild(s);
+}
+/* 這組圖層能不能畫坐下：身體要有坐下的圖；其他圖層的檔案還沒載完就先去載、回 false。
+   檔案載完了還是沒有（例如那頂頭飾官方沒有坐下的圖）就略過那一層 */
+function paperdollSitReady(parts) {
+  const pd = window.PAPERDOLL;
+  if (!pd || !parts || !parts.length) return false;
+  let ok = true;
+  for (const p of parts) {
+    if (pd.clip['sit/' + p]) continue;
+    const f = paperdollSitFile(p);
+    if (!(window.PAPERDOLL_SIT && window.PAPERDOLL_SIT[f])) { paperdollSitLoadFile(f); ok = false; }
+  }
+  return ok && !!pd.clip['sit/' + parts[0]];
 }
 const _pdNorthPending = {};
 function paperdollNorthLoadFile(name) {
@@ -268,7 +305,7 @@ function paperdollLookOf(who) {
 }
 function paperdollAlign(part, body, fr) {
   // 通用武器檔沒有錨點，圖層座標已經跟身體同一個原點。
-  const k = part.indexOf('n/') === 0 ? part.slice(2) : part;
+  const k = pdBaseKey(part);
   if ((k.indexOf('weapon/') === 0 || k.indexOf('robe/') === 0 || k.indexOf('shield/') === 0) && !fr[0] && !fr[1]) return [0, 0];
   return [body[0] - fr[0], body[1] - fr[1]];
 }
@@ -344,8 +381,11 @@ function drawPaperdollLayers(ctx, part, fr, ox, oy) {
    回傳 null＝這個動作沒有這格；否則 { ready }，ready=false 代表有圖層還沒載完。 */
 function drawPaperdollFrame(ctx, parts, act, n, ox, oy) {
   const north = act && act.slice(-2) === '_n';
-  if (north) parts = parts.map(p => pdKey(p, act));
-  else parts = pdWithGlow(parts);   // 朝上沒有刀光圖層
+  if (pdPrefix(act)) {
+    parts = parts.map(p => pdKey(p, act));
+    // 坐下：沒有坐下圖的圖層（檔案載完還是沒有）略過，不擋整個角色
+    if (!north) parts = parts.filter((p, i) => i === 0 || window.PAPERDOLL.clip[p]);
+  } else parts = pdWithGlow(parts);   // 朝上、坐下沒有刀光圖層
   const body = paperdollFrame(parts[0], act, n);
   if (!body) return null;
   let ready = true;
@@ -362,7 +402,7 @@ function drawPaperdollFrame(ctx, parts, act, n, ox, oy) {
   // 披肩：正面、側面在身體後面；朝上（背面）在身體前面
   // 盾牌反過來：官方用戶端（roBrowser 照抄）朝西、西北、北、東北畫在身體後面，其餘在前面；這裡只有朝南、朝東（側面）、朝北
   const behind = p => {
-    const k = parts[p].indexOf('n/') === 0 ? parts[p].slice(2) : parts[p];
+    const k = pdBaseKey(parts[p]);
     return k.indexOf('shield/') === 0 ? north : (!north && k.indexOf('robe/') === 0);
   };
   const im0 = paperdollImage(parts[0]);
