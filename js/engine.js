@@ -8378,6 +8378,12 @@ function playerAttackInner() {
       state._falconStrike = { at: gameNow(), monId: target.id };   // T52：畫面上獵鷹飛出去
       noteMonsterDamage(target, bbDmg);
       target.hp -= bbDmg;
+      /* 被動觸發也跟主動一樣拆段＋黃字總和（官方如此，使用者 2026-12-17）。
+         段數照 rAthena 自動閃電衝擊：min(學到的等級, (Job Lv + 9) / 10)，只影響顯示 */
+      if (!_allyActing && typeof showSkillHitNumbers === 'function') {
+        const bbHits = Math.max(1, Math.min(bbLv, Math.floor(((state.jobLevel || 1) + 9) / 10)));
+        showSkillHitNumbers(target.id, bbDmg, bbHits, bbSkill.element);
+      }
       logMsg(`🦅 獵鷹突襲！對 ${monDef.name} 造成 ${bbDmg} 點傷害！`);
       if (target.hp <= 0) killMonster(monDef, target);
     }
@@ -11833,10 +11839,17 @@ function skillCastTimeMs(sk, lv) {
   const b = skillCastBreakdown(sk, lv);
   return b ? b.total : 0;
 }
+/* 射程再加鷹眼等級的弓系技能：照 rAthena skill_get_range2（AC_SHOWER／AC_DOUBLE／HT_BLITZBEAT／AC_CHARGEARROW／
+   SN_FALCONASSAULT／RA_ARROWSTORM／RA_AIMEDBOLT／RA_WUGBITE 加 pc_checkskill(AC_VULTURE)）。
+   沒加的話閃電衝擊只有 5 格，弓普攻 5＋鷹眼 10，遠遠打普攻、閃電衝擊要走近才放（使用者 2026-12-17） */
+const VULTURE_RANGE_SKILLS = new Set(['ac_shower', 'ac_double', 'ht_blitzbeat', 'ac_chargearrow', 'sn_falconassault',
+  'ra_arrowstorm', 'ra_aimedbolt', 'ra_wugbite']);
 /* 技能射程（格）。rAthena 負值代表近身類（用絕對值）；0＝以自己為中心，不受距離限制 */
 function skillRangeCells(sk, lv) {
   const row = skillCastRow(sk.id);
-  return row ? Math.abs(castLv(row.range, lv)) : 0;
+  if (!row) return 0;
+  const r = Math.abs(castLv(row.range, lv));
+  return r && VULTURE_RANGE_SKILLS.has(sk.id) ? r + (skillLv('ac_vulture') || 0) : r;
 }
 function applyAfterCastDelay(skillId, lv) {
   const row = skillCastRow(skillId);
