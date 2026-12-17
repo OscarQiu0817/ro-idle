@@ -909,8 +909,8 @@ const SKILLS = {
         `exclusiveGroup: 'song'` 同時只能開一個、`'ensemble'` 同時只能開一個，
         但兩組之間不互斥（可以「一個專用技 + 一個合奏」）。
      4. **合奏單人減半**（`soloMult: 0.5`）。官方合奏要 9×9 內有一個異性的詩舞系隊員；
-        本作沒有隊伍，所以單人放得出來但只有一半。日後開隊友模式時兩人各放一次
-        就是兩份半效果疊起來＝官方完整效果，資料不必改。
+        單人放得出來但只有一半；隊上有異性詩舞系就是完整效果（見 engine.js 的
+        `ensemblePartnerName`）。搖籃曲／洛奇的悲鳴／永遠的混沌用 `duoSuccessChance`、`duoMult`。
 
      移速一律照既定慣例（騎乘術／月夜貓／手推車加速）改成**生怪加速**。 */
 
@@ -1089,9 +1089,9 @@ const SKILLS = {
   bd_lullaby: {
     id: 'bd_lullaby', name: '搖籃曲 Lullaby', maxLv: 1,
     type: 'ailment_aoe', element: 'neutral', exclusiveGroup: 'ensemble',
-    ailment: 'sleep', successChance: [25],
+    ailment: 'sleep', successChance: [25], duoSuccessChance: [50],
     spCost: [40], cooldown: [20],
-    desc: '使全體敵人各有 25% 機率陷入睡眠。（合奏技能，單人只有一半效果——官方是 50%）'
+    desc: '使全體敵人各有 25% 機率陷入睡眠。（合奏技能：隊上有異性詩舞系時 50%）'
   },
   bd_intoabyss: {
     id: 'bd_intoabyss', name: '觸媒之所 Into the Abyss', maxLv: 1,
@@ -1099,21 +1099,21 @@ const SKILLS = {
     spCost: [70], cooldown: [15],
     gemFreeChance: [100], duration: [180],
     desc: '使用魔力礦石的技能有機率不消耗礦石，持續 180 秒。'
-        + '（官方是「消耗量 −1」，礦石本來就只吃 1 個，單人減半改成 50% 機率不消耗）'
+        + '（官方是「消耗量 −1」，礦石本來就只吃 1 個，單人 50% 機率不消耗，有異性詩舞系搭檔時必定不消耗）'
   },
   bd_rokisweil: {
     id: 'bd_rokisweil', name: '洛奇的悲鳴 Loki\'s Veil', maxLv: 1,
     type: 'ailment_aoe', element: 'neutral', exclusiveGroup: 'ensemble',
-    ailment: 'silence', successChance: [50],
+    ailment: 'silence', successChance: [50], duoSuccessChance: [100],
     spCost: [180], cooldown: [30],
-    desc: '使全體敵人各有 50% 機率沉默，無法使用技能。（合奏技能，單人只有一半效果——官方是必定成功）'
+    desc: '使全體敵人各有 50% 機率沉默，無法使用技能。（合奏技能：隊上有異性詩舞系時必定成功）'
   },
   bd_eternalchaos: {
     id: 'bd_eternalchaos', name: '永遠的混沌 Eternal Chaos', maxLv: 1,
     type: 'debuff_def_aoe', element: 'neutral', exclusiveGroup: 'ensemble',
     spCost: [120], cooldown: [30],
-    mult: [0.5], duration: [60],
-    desc: '使全體敵人的物理防禦力 −50%，持續 60 秒。（合奏技能，單人只有一半效果——官方是直接歸零）'
+    mult: [0.5], duoMult: [0], duration: [60],
+    desc: '使全體敵人的物理防禦力 −50%，持續 60 秒。（合奏技能：隊上有異性詩舞系時直接歸零）'
   },
   bd_siegfried: {
     id: 'bd_siegfried', name: '不死神齊格弗里德 Siegfried', maxLv: 5,
@@ -1122,7 +1122,7 @@ const SKILLS = {
     eleResistPct: [3, 6, 9, 12, 15],
     ailResistPct: [5, 10, 15, 20, 25],
     duration: [180, 180, 180, 180, 180],
-    desc: '受到的地／水／火／風屬性傷害減少、異常狀態抗性上升，持續 180 秒。（合奏技能，單人只有一半效果）'
+    desc: '受到的地／水／火／風屬性傷害減少、異常狀態抗性上升，持續 180 秒。（合奏技能，單人只有一半效果；隊上有異性詩舞系時完整）'
   },
   bd_richmankim: {
     id: 'bd_richmankim', name: '經驗值倍增 Mental Sensing', maxLv: 5,
@@ -1130,7 +1130,7 @@ const SKILLS = {
     spCost: [62, 68, 74, 80, 86], cooldown: [15, 15, 15, 15, 15],
     expPct: [20, 30, 40, 50, 60],
     duration: [180, 180, 180, 180, 180],
-    desc: '打怪獲得的經驗值增加，持續 180 秒。（合奏技能，單人只有一半效果——官方是 +20%~60%）'
+    desc: '打怪獲得的經驗值增加，持續 180 秒。（合奏技能，單人只有一半效果；隊上有異性詩舞系時是官方的 +20%~60%）'
   },
   bd_drumbattlefield: {
     id: 'bd_drumbattlefield', name: '戰鼓震天 Battle Theme', maxLv: 5,
@@ -1139,7 +1139,7 @@ const SKILLS = {
     atkFlat: [20, 25, 30, 35, 40],
     defFlat: [15, 30, 45, 60, 75],
     duration: [180, 180, 180, 180, 180],
-    desc: 'ATK 與 DEF 上升，持續 180 秒。（合奏技能，單人只有一半效果——官方是 ATK +20~40、DEF +15~75）'
+    desc: 'ATK 與 DEF 上升，持續 180 秒。（合奏技能，單人只有一半效果；隊上有異性詩舞系時是官方的 ATK +20~40、DEF +15~75）'
   },
   bd_ringnibelungen: {
     id: 'bd_ringnibelungen', name: '尼貝隆根之戒指 Ring of Nibelungen', maxLv: 5,
@@ -1150,7 +1150,7 @@ const SKILLS = {
     hitFlat: [10, 14, 18, 22, 26],
     duration: [60, 60, 60, 60, 60],
     desc: 'ATK、暴擊率與命中同時上升，持續 60 秒。'
-        + '（官方是「隨機獲得一種強化效果」，本作把常見的三種一起給但各只有一部分；合奏技能，單人只有一半效果）'
+        + '（官方是「隨機獲得一種強化效果」，本作把常見的三種一起給但各只有一部分；合奏技能，單人只有一半效果，隊上有異性詩舞系時完整）'
   },
 
   /* ================= 流氓 RG_（#69）=================

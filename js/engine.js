@@ -2843,7 +2843,7 @@ function cardTargetDmgMult(monDef, magic) {
 function monDebuffDef(inst) {
   if (!inst) return 1;
   let m = stripMult(inst, 'def');
-  if (inst.debuffDef) {
+  if (inst.debuffDef != null) {   // 永遠的混沌雙人版是 0（防禦歸零），不能用真假值判斷
     if (gameNow() < (inst.debuffDefEnd || 0)) m *= inst.debuffDef;
     else { delete inst.debuffDef; delete inst.debuffDefEnd; }
   }
@@ -11779,6 +11779,21 @@ function applyKnockback(sk, lv, mons) {
   if (!kb) return;
   for (const m of mons) if (m.hp > 0) pushBack(m, kb);
 }
+/* 合奏搭檔：隊上（同地圖、沒倒地）有沒有異性的詩舞系。有就回傳稱呼，沒有回傳 null。
+   施術者可能是玩家或隊友（換身中），兩邊都要看。 */
+const BARD_LINE_JOBS = new Set(['bard', 'dancer', 'clown', 'gypsy', 'minstrel', 'wanderer']);
+function ensemblePartnerName() {
+  const me = state;
+  const sex = me.gender || 'male';
+  const owner = allyOwnerState();
+  const mates = [];
+  if (_allyActing && owner.hp > 0) mates.push(owner);
+  (owner.allies || []).forEach(a => {
+    if (a && a !== me && !a._downed && allyOnThisMap(a)) mates.push(a);
+  });
+  const p = mates.find(m => BARD_LINE_JOBS.has(m.jobId) && (m.gender || 'male') !== sex);
+  return p ? (p === owner ? '你' : (p._allyName || p.name || '隊友')) : null;
+}
 function lvArr(v, lv) { return Array.isArray(v) ? v[Math.min(lv, v.length) - 1] : v; }
 function skillCastRow(skillId) {
   return (typeof SKILL_CAST !== 'undefined' && SKILL_CAST[skillId]) || null;
@@ -12423,7 +12438,9 @@ function castSkillInnerBody(skillId, opts) {
     }
     case 'ailment_aoe': {
       if (!state.monsters || state.monsters.length === 0) break;
-      const chance = Array.isArray(sk.successChance) ? sk.successChance[lv - 1] : sk.successChance;
+      // 合奏（搖籃曲、洛奇的悲鳴）有搭檔時用官方完整機率
+      const duo = sk.exclusiveGroup === 'ensemble' && sk.duoSuccessChance && ensemblePartnerName();
+      const chance = lvArr(duo ? sk.duoSuccessChance : sk.successChance, lv);
       let hitCount = 0;
       const area = skillAoeArea(sk, lv);   // rAthena 有範圍的只打範圍內（大地之擊 5×5）
       state.monsters.forEach(m => {
@@ -13231,11 +13248,14 @@ function castSkillInnerBody(skillId, opts) {
        `exclusiveGroup: 'ensemble'` 的合奏也只能開一個，但**兩組之間互不排斥**——
        所以可以「一個專用技 + 一個合奏」同時掛著。
 
-       **合奏單人減半**：官方合奏要 9×9 內有一個異性的詩舞系隊員。本作沒有隊伍，
-       所以單人放得出來但效果減半（`soloMult`）。日後開隊友模式時，
-       兩個人各放一次就是兩份半效果疊起來＝官方的完整效果，資料不必改。 */
+       **合奏單人減半**：官方合奏要 9×9 內有一個異性的詩舞系隊員。
+       單人放得出來但效果減半（`soloMult`）；隊上（同地圖、沒倒地）有異性的
+       詩舞系（詩人／舞孃／小丑／吉普賽／宮廷樂師／浪姬舞者）就是完整效果。
+       以前的構想是「兩人各放一次、兩份半效果疊起來」，但同組互斥會把前一份撤掉，
+       實際永遠只有一半——所以改成直接看搭檔在不在。 */
     case 'buff_song':
     case 'buff_ensemble': {
+      const partner = sk.type === 'buff_ensemble' ? ensemblePartnerName() : null;
       const dur = Array.isArray(sk.duration) ? sk.duration[lv - 1] : sk.duration;
       const ms = dur * 1000;
       const grp = sk.exclusiveGroup || (sk.type === 'buff_ensemble' ? 'ensemble' : 'song');
@@ -13247,7 +13267,7 @@ function castSkillInnerBody(skillId, opts) {
         if (oldName && dropped[0].skillId !== sk.id) logMsg(`🎵 停下了「${oldName}」，換上新的曲子。`);
       }
       // 合奏單人只有一半效果
-      const k = (sk.type === 'buff_ensemble') ? (sk.soloMult || 0.5) : 1;
+      const k = (sk.type === 'buff_ensemble' && !partner) ? (sk.soloMult || 0.5) : 1;
       const at = (f, d) => {
         const raw = Array.isArray(sk[f]) ? sk[f][lv - 1] : (sk[f] != null ? sk[f] : d);
         return raw == null ? null : raw * k;
@@ -13294,7 +13314,8 @@ function castSkillInnerBody(skillId, opts) {
 
       state.lastSongSkillId = sk.id;   // 安可要用
       recomputeDerived(false);
-      const half = (sk.type === 'buff_ensemble') ? '（單人合奏，效果減半）' : '';
+      const half = sk.type !== 'buff_ensemble' ? ''
+        : partner ? `（與${partner}合奏，完整效果）` : '（單人合奏，效果減半）';
       logMsg(`🎶 「${sk.name}」Lv${lv}${half}：${bits.join('、') || '演奏中'}，持續 ${dur} 秒。`);
       break;
     }
@@ -13554,9 +13575,11 @@ function castSkillInnerBody(skillId, opts) {
       if (!state.monsters || state.monsters.length === 0) break;
       const dur = Array.isArray(sk.duration) ? sk.duration[lv - 1] : sk.duration;
       const until = gameNow() + dur * 1000;
-      state.monsters.forEach(mon => { mon.debuffDef = mult; mon.debuffDefEnd = until; });
+      // 永遠的混沌：有搭檔時照官方防禦歸零
+      const dm = (sk.duoMult && ensemblePartnerName()) ? lvArr(sk.duoMult, lv) : mult;
+      state.monsters.forEach(mon => { mon.debuffDef = dm; mon.debuffDefEnd = until; });
       state.lastSongSkillId = sk.id;
-      logMsg(`🎶 「${sk.name}」Lv${lv} 發動！場上敵人的防禦力 −${Math.round((1 - mult) * 100)}%，持續 ${dur} 秒。`);
+      logMsg(`🎶 「${sk.name}」Lv${lv} 發動！場上敵人的防禦力 −${Math.round((1 - dm) * 100)}%，持續 ${dur} 秒。`);
       break;
     }
   }
