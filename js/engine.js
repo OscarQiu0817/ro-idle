@@ -13272,8 +13272,10 @@ function castSkillInnerBody(skillId, opts) {
         const raw = Array.isArray(sk[f]) ? sk[f][lv - 1] : (sk[f] != null ? sk[f] : d);
         return raw == null ? null : raw * k;
       };
+      // ensemble：狀態欄提示寫「單人合奏・減半」或「雙人合奏・完整」
+      const ens = sk.type === 'buff_ensemble' ? (partner ? 'duo' : 'solo') : undefined;
       const push = (type, opts) => state.buffs.push(
-        Object.assign({ type, mult: 1, msRemaining: ms, skillId: sk.id, exclusiveGroup: grp }, opts));
+        Object.assign({ type, mult: 1, msRemaining: ms, skillId: sk.id, exclusiveGroup: grp, ensemble: ens }, opts));
 
       const bits = [];
       const flat = [

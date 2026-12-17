@@ -1347,7 +1347,7 @@ function buffEffectLine(b) {
     const name = BATTLE_BUFF_NAMES[b.type] || b.type;
     text = name + ' ' + (b.flatBonus ? '+' + b.flatBonus : (typeof b.mult === 'number' && b.mult !== 1 ? '×' + b.mult.toFixed(2) : '啟動中'));
   }
-  return text + '　' + remain + ' 秒';
+  return text + '　' + remain + '\u00a0秒';   // 不換行空白：數字和「秒」不會被拆成兩行
 }
 /* 同一個技能給的多個效果收成一格。沒有 skillId 的（藥水之類）仍各佔一格。 */
 function buffChipGroups(list) {
@@ -1466,13 +1466,15 @@ function pdebuffChipTip(key) {
   const v = typeof pDebuff === 'function' ? pDebuff(key) : 0;
   const unit = key === 'fleeFlat' ? '' : '%';
   const remain = pdebuffChipRemain(key);
-  return `${pdebuffChipLabel(key)} ${v > 0 ? '+' : ''}${v}${unit}\n${remain} 秒`;
+  return `${pdebuffChipLabel(key)} ${v > 0 ? '+' : ''}${v}${unit}\n${remain}\u00a0秒`;
 }
 function pdebuffChipIcon(key) {
   return (PLAYER_DEBUFF_META[key] && PLAYER_DEBUFF_META[key].icon) || '🔻';
 }
 function buffChipTip(group) {
-  const head = (group[0].skillId && typeof buffSourceLabel === 'function') ? buffSourceLabel(group[0]) : '';
+  let head = (group[0].skillId && typeof buffSourceLabel === 'function') ? buffSourceLabel(group[0]) : '';
+  const ens = group[0].ensemble;
+  if (head && ens) head += ens === 'duo' ? '\n（雙人合奏・完整）' : '\n（單人合奏・減半）';
   const body = group.map(buffEffectLine).join('\n');
   return head ? head + '\n' + body : body;
 }

@@ -1097,6 +1097,8 @@ html, body { margin: 0; padding: 0; height: 100%; background: var(--bg-deep); co
   white-space: pre-line; text-align: left;
   box-shadow: 0 6px 16px rgba(0,0,0,0.72);
 }
+/* 提示打開時整欄浮到最上層：城鎮邊緣的區域按鈕（#bf-town-nav）同樣 z-index 4 又排在後面，會蓋住提示 */
+.battle-buffs:has(.buff-tip) { z-index: 32; }
 .buff-active { font-size: 10px; color: #5dade2; font-weight: 700; }
 /* 生效中的裝備套裝：跟 buff 分開配色——buff 會過期，套裝是穿著就有 */
 .active-sets { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
