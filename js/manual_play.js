@@ -125,7 +125,10 @@ function tickManualMove(dt) {
 }
 /* gameTick 每拍（在 playerCombatStep 之前）：走位；一走就停止追打、取消排著的技能 */
 function tickManualPlay(dt) {
-  if (!manualActive() || (typeof bossManualActive === 'function' && bossManualActive())) return;
+  if (typeof bossManualActive === 'function' && bossManualActive()) return;   // 打王手動閃避：旗標由 boss_fight.js 管
+  /* 不在手操（趕路、攻城、城裡）：旗標要清掉。手動移動途中開始趕路的話，旗標會一直停在「在走」，
+     自動戰鬥就不走向目標——遇到不會動的怪（噬人花）整個卡住（使用者 2026-12-17） */
+  if (!manualActive()) { state._manualMoving = false; return; }
   const moving = tickManualMove(dt);
   if (moving) { state._manualChase = false; state._manualQueued = null; }
   state._manualMoving = moving;
