@@ -42,7 +42,8 @@
           <button class="btn-small" onclick="importFullBackupFile()" title="從備份檔還原全部存檔欄位與倉庫（會覆蓋）">匯入全部（含倉庫）</button>
         </div>
         <button class="btn-small cloud-status cloud-title-btn" onclick="openCloudModal()" title="手機與電腦共用同一份存檔">☁ 雲端存檔</button>
-        <button class="btn-small" onclick="forceUpdateGame(this)" title="重新下載最新版的遊戲程式（手機一直留著舊版時用）">🔄 更新遊戲</button>
+        <button id="update-game-btn" class="btn-small" onclick="forceUpdateGame(this)" title="重新下載最新版的遊戲程式（手機一直留著舊版時用）">🔄 更新遊戲</button>
+        <div id="update-game-hint" class="update-game-hint hidden"></div>
       </div>
       <details class="proto-links">
         <summary>🧪 原型試玩</summary>
@@ -359,6 +360,7 @@
 <div id="toast" class="toast"></div>
 
 <!-- 免責聲明的唯一一份文字，其餘各處都從這裡取用 -->
+<script src="js/version.js"></script>
 <script src="js/about.js"></script>
 <script src="js/hp_sp_tables.js"></script>
 <script src="js/img_alias.js"></script>

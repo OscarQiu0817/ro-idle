@@ -250,6 +250,7 @@ function renderSlotList() {
   const list = document.getElementById('slot-list');
   const pagination = document.getElementById('slot-pagination');
   if (!list) return;
+  checkGameUpdate();
   const start = slotPage * SLOTS_PER_PAGE;
   const end = Math.min(start + SLOTS_PER_PAGE, MAX_SLOTS);
   if (csSel == null || csSel < start || csSel >= end) csSel = start;
@@ -386,6 +387,25 @@ function selectSlot(slot) {
   } else {
     goCreateNew();
   }
+}
+
+/* 版本提示（使用者 2026-12-17）：js/version.js 的 GAME_BUILD 是目前跑的版本，
+   進選角畫面時跳過快取抓一次網站上的同一個檔比對，網站較新就把更新按鈕變醒目。
+   只查一次；離線、本機開檔抓不到就不提示 */
+let _updateChecked = false;
+async function checkGameUpdate() {
+  if (_updateChecked || typeof GAME_BUILD === 'undefined') return;
+  _updateChecked = true;
+  try {
+    const r = await fetch('js/version.js?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const m = /GAME_BUILD\s*=\s*'([^']+)'/.exec(await r.text());
+    if (!m || !(m[1] > GAME_BUILD)) return;
+    const btn = document.getElementById('update-game-btn');
+    const hint = document.getElementById('update-game-hint');
+    if (btn) { btn.classList.add('update-ready'); btn.textContent = '🔄 有新版本，點此更新'; }
+    if (hint) { hint.textContent = `目前 ${GAME_BUILD}，最新 ${m[1]}`; hint.classList.remove('hidden'); }
+  } catch (e) { /* 抓不到就不提示 */ }
 }
 
 /* 一鍵更新（使用者 2026-11-26）：手機會一直留著舊版的 js（分頁沒真的重開、或瀏覽器快取），
