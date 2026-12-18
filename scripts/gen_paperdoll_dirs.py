@@ -1,9 +1,11 @@
 """紙娃娃補方向（使用者 2026-12-17）：從 grf_ex 轉 RO 的坐下與斜向動作，key 一律是「<前綴>＋原本的圖層 key」。
-   兩組（python -X utf8 scripts/gen_paperdoll_dirs.py sit|diag，不給就兩組都轉）：
+   兩組（python -X utf8 scripts/gen_paperdoll_dirs.py sit|diag|atk，不給就全部轉）：
      sit   坐下五個方向：sit 朝南 act 16、sit_se 東南 23、sit_s 朝東 22、sit_ne 東北 21、sit_n 朝北 20
            → 前綴 sit/，js/paperdoll_sit/、images/paperdoll/sit/
      diag  斜向站立與走路：idle_se 7、idle_ne 5、walk_se 15、walk_ne 13
            → 前綴 d/，js/paperdoll_d/、images/paperdoll/diag/
+     atk   攻擊三種（attack／slash／atk88）與戰鬥待機（ready）的東南、東、東北、北（待機的東原本就有）
+           → 前綴 a/，js/paperdoll_a/、images/paperdoll/atk/
    朝西那半邊（西南、西、西北）用東半邊左右翻（跟原本的側面一樣）。
    每組分檔：core.js（身體含轉生換色與騎乘、頭髮、武器、盾牌）、hat_<view>.js、robe_<資料夾>.js，用到才載入（js/paperdoll.js）。
    同一件披肩／頭飾的所有職業、性別共用一張圖集，同樣的小圖比對像素只放一次。 """
@@ -27,6 +29,10 @@ SETS = {
             'sit', 'paperdoll_sit', 'PAPERDOLL_SIT'),
     'diag': ({'idle_se': (7, True), 'idle_ne': (5, True), 'walk_se': (15, False), 'walk_ne': (13, False)},
              'diag', 'paperdoll_d', 'PAPERDOLL_D'),
+    # 攻擊朝向：原本的 attack 40、slash 80、atk88 88、cast（戰鬥待機）32 都朝南；補東南 +7、東 +6、東北 +5、北 +4（待機的東原本就有 ready_s）
+    'atk': ({f'{n}_{d}': (b + o, False) for n, b in (('attack', 40), ('slash', 80), ('atk88', 88), ('ready', 32))
+             for d, o in (('se', 7), ('s', 6), ('ne', 5), ('n', 4)) if not (n == 'ready' and d == 's')},
+            'atk', 'paperdoll_a', 'PAPERDOLL_A'),
 }
 ACTS, OUT_IMG, OUT_JS, FLAG = None, None, None, None
 # 轉生一轉換色（同 scripts/gen_upper_paperdoll.py）
@@ -164,7 +170,7 @@ def main(set_name):
     ACTS = acts
     OUT_IMG = os.path.join(ROOT, 'images', 'paperdoll', img_dir)
     OUT_JS = os.path.join(ROOT, 'js', js_dir)
-    pre = {'sit': 'sit/', 'diag': 'd/'}[set_name]
+    pre = {'sit': 'sit/', 'diag': 'd/', 'atk': 'a/'}[set_name]
     keys = json.loads(subprocess.check_output(['node', '-e',
         "global.window={};require('./js/paperdoll_layers.js');require('./js/paperdoll_mount.js');require('./js/paperdoll_jobs.js');console.log(JSON.stringify(Object.keys(window.PAPERDOLL.clip)))"], cwd=ROOT))
     for v in json.load(open(os.path.join(ROOT, 'scripts', 'out', 'costume_hats.json'), encoding='utf-8')):
@@ -217,7 +223,7 @@ const o={};for(const [k,v] of Object.entries(AN)){const id=AI[k.replace('ACCESSO
         for name, k in grp['keys']:
             files[name][0][k] = meta
     for name, (img, clip) in files.items():
-        open(os.path.join(OUT_JS, name + '.js'), 'w', encoding='utf-8').write(js_wrap(img, clip, name, {'sit': '坐下的圖層', 'diag': '斜向站立與走路的圖層'}[set_name]))
+        open(os.path.join(OUT_JS, name + '.js'), 'w', encoding='utf-8').write(js_wrap(img, clip, name, {'sit': '坐下的圖層', 'diag': '斜向站立與走路的圖層', 'atk': '攻擊各方向的圖層'}[set_name]))
     print(stat, 'files', len(files))
 
 

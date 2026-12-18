@@ -3597,12 +3597,16 @@ function dir8Of(ang) {
 }
 const FACE_SUFFIX = { S: '', SE: '_se', E: '_s', NE: '_ne', N: '_n' };
 const FACE_FALLBACK = { SE: 'E', NE: 'E', N: 'E', E: 'S', S: null };
-/* kind＋方向 → 能播的動作（kind：idle、walk、sit）。圖層還在載入或缺圖就退到相近的方向 */
+/* kind＋方向 → 能播的動作（kind：idle、walk、sit；攻擊 attack、slash、atk88 與戰鬥待機 ready）。
+   圖層還在載入或缺圖就退到相近的方向。攻擊與待機朝南是原本的圖（待機朝南就是 cast 那個動作），朝東待機是 ready_s */
+const FACE_ATK_KINDS = { attack: 1, slash: 1, atk88: 1, ready: 1 };
 function faceActFor(parts, kind, dir) {
+  const atk = !!FACE_ATK_KINDS[kind];
   for (let d = dir; d; d = FACE_FALLBACK[d]) {
-    const act = kind + FACE_SUFFIX[d];
+    const act = kind === 'ready' && d === 'S' ? 'cast' : kind + FACE_SUFFIX[d];
     let ok;
     if (kind === 'sit') ok = typeof paperdollSitReady === 'function' && paperdollSitReady(parts);
+    else if (atk) ok = d === 'S' || (kind === 'ready' && d === 'E') || (typeof paperdollAtkReady === 'function' && paperdollAtkReady(parts));
     else if (d === 'N') ok = typeof paperdollNorthReady === 'function' && paperdollNorthReady(parts);
     else if (d === 'SE' || d === 'NE') ok = typeof paperdollDiagReady === 'function' && paperdollDiagReady(parts);
     else ok = true;
@@ -3966,7 +3970,9 @@ function layoutBattlefieldInner() {
   // 走路時面向走的方向；站著打怪時面向目標
   const hasLead = !!lead && Number.isFinite(lead.bx);
   if (walking) Object.assign(bfFace, dir8Of(state._walkDir || 0));
-  else if (hasLead) { bfFace.dir = 'E'; bfFace.right = lead.bx >= bfPlayer.x; }   // 站著打怪：側面朝怪
+  else if (hasLead) {   // 站著打怪：八方向朝怪（使用者 2026-12-18）
+    Object.assign(bfFace, Number.isFinite(lead.by) ? dir8Of(Math.atan2(lead.by - bfPlayer.y, lead.bx - bfPlayer.x)) : { dir: 'E', right: lead.bx >= bfPlayer.x });
+  }
   const faceRight = bfFace.right;   // 沒走也沒打怪：維持最後的面向
   syncCastBar(ps);
   bfScrollBackground();   // 先算補間落差，場地物件要用
@@ -4236,7 +4242,7 @@ function syncPaperdoll(img, parts, moving) {
   let act = moving ? 'walk' : 'idle';
   if (moving) act = walkActFor(parts, state._walkDir);
   else if (state.sitting && faceActFor(parts, 'sit', bfFace.dir)) act = faceActFor(parts, 'sit', bfFace.dir);   // 坐下：照最後站姿的方向（圖層第一次用到才載入，載完前照站著）
-  else if (fighting && paperdollFrameCount(parts[0], 'ready_s')) act = 'ready_s';
+  else if (fighting && paperdollFrameCount(parts[0], 'ready_s')) act = faceActFor(parts, 'ready', bfFace.dir) || 'ready_s';   // 戰鬥待機也朝怪
   else if (side && paperdollFrameCount(parts[0], act + '_s')) act += '_s';
   else act = faceActFor(parts, 'idle', bfFace.dir) || 'idle';   // 站著：照最後前進的方向（放置、手操都一樣）
   if (_pd.act !== act) {
@@ -4287,7 +4293,7 @@ function syncPlayerBattleAnim(moving) {
 /* T1：給引擎的揮擊長度＝動畫播完的時間點，算法跟 playPlayerSheetAttack 相同 */
 function attackSwingMs(interval) {
   if (bfPaper && _pd.parts) {
-    const act = paperdollActName('attack');
+    const act = paperdollAtkFacing(paperdollActName('attack'));
     const n = paperdollFrameCount(_pd.parts[0], act);
     if (n) return paperdollSwingTiming(act, n, interval).once;
   }
@@ -4296,9 +4302,13 @@ function attackSwingMs(interval) {
   if (a) return Math.min(interval, a.frames * (a.delay || 100));
   return Math.min(interval, 400);
 }
+/* 普攻動作照目前面向（bfFace）換方向；那個方向的圖層還沒載完就先用原本朝南的 */
+function paperdollAtkFacing(act) {
+  return (FACE_ATK_KINDS[act] && _pd.parts && faceActFor(_pd.parts, act, bfFace.dir)) || act;
+}
 function playPlayerSheetAttack(intervalMs) {
   if (bfPaper && _pd.parts) {
-    const act = paperdollActName('attack');
+    const act = paperdollAtkFacing(paperdollActName('attack'));
     const n = paperdollFrameCount(_pd.parts[0], act);
     if (!n) return false;
     const swing = paperdollSwingTiming(act, n, intervalMs || state.attackInterval);

@@ -76,8 +76,11 @@ function paperdollImage(id) {
 /* 坐下（五個方向 sit、sit_se、sit_s、sit_ne、sit_n）：圖層在 sit/<原 key>；
    斜向站立、走路（idle_se、idle_ne、walk_se、walk_ne）：圖層在 d/<原 key>。
    兩組都由 scripts/gen_paperdoll_dirs.py 產生，同樣用到才載入 */
+/* 攻擊朝向（attack／slash／atk88／ready 加 _se、_s、_ne、_n，ready_s 是原本就有的側面待機）：圖層在 a/<原 key> */
+const PD_ATK_RE = /^(attack|slash|atk88|ready)_(se|s|ne|n)$/;
 function pdPrefix(act) {
   if (!act) return '';
+  if (act !== 'ready_s' && PD_ATK_RE.test(act)) return 'a/';
   if (act === 'sit' || act.indexOf('sit_') === 0) return 'sit/';
   if (act.slice(-3) === '_se' || act.slice(-3) === '_ne') return 'd/';
   if (act.slice(-2) === '_n') return 'n/';
@@ -89,11 +92,12 @@ function pdKey(part, act) {
 }
 // 去掉 n/、sit/，拿回原本的圖層 key
 function pdBaseKey(part) {
-  for (const pre of ['n/', 'sit/', 'd/']) if (part.indexOf(pre) === 0) return part.slice(pre.length);
+  for (const pre of ['n/', 'sit/', 'd/', 'a/']) if (part.indexOf(pre) === 0) return part.slice(pre.length);
   return part;
 }
 // 前綴 → 檔案資料夾、載完的旗標
-const PD_DIR_SETS = { 'sit/': { dir: 'js/paperdoll_sit/', flag: 'PAPERDOLL_SIT' }, 'd/': { dir: 'js/paperdoll_d/', flag: 'PAPERDOLL_D' } };
+const PD_DIR_SETS = { 'sit/': { dir: 'js/paperdoll_sit/', flag: 'PAPERDOLL_SIT' }, 'd/': { dir: 'js/paperdoll_d/', flag: 'PAPERDOLL_D' },
+  'a/': { dir: 'js/paperdoll_a/', flag: 'PAPERDOLL_A' } };
 const _pdDirPending = {};
 function paperdollDirFile(part) {
   const p = part.split('/');
@@ -124,6 +128,7 @@ function paperdollDirReady(parts, pre) {
 }
 function paperdollSitReady(parts) { return paperdollDirReady(parts, 'sit/'); }
 function paperdollDiagReady(parts) { return paperdollDirReady(parts, 'd/'); }
+function paperdollAtkReady(parts) { return paperdollDirReady(parts, 'a/'); }
 const _pdNorthPending = {};
 function paperdollNorthLoadFile(name) {
   if ((window.PAPERDOLL_N && window.PAPERDOLL_N[name]) || _pdNorthPending[name] || typeof document === 'undefined') return;
