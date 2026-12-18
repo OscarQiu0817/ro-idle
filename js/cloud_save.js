@@ -54,6 +54,7 @@ const CLOUD_ERRORS = {
   TOO_LARGE: '存檔太大，無法上傳。',
   INVALID_TOKEN: '登入已失效，請重新登入。',
   SERVER_ERROR: '伺服器發生錯誤，請稍後再試。',
+  UPDATE_REQUIRED: '遊戲版本太舊，雲端不收存檔，請更新遊戲。',
 };
 const cloudErr = code => CLOUD_ERRORS[code] || ('連不上雲端（' + (code || '網路錯誤') + '）');
 
@@ -132,6 +133,7 @@ async function cloudUpload(opts) {
   opts = opts || {};
   const c = cloudConf();
   if (!c || cloud.status === 'other_device' || cloud.busy) return false;
+  if (typeof gameUpdateRequired === 'function' && gameUpdateRequired()) return false;   // 版本太舊：伺服器也不收
   if (cloudInGame() && typeof saveGame === 'function') saveGame();
   const data = JSON.stringify(buildFullBackup());
   const hash = cloudHash(data);
@@ -139,7 +141,7 @@ async function cloudUpload(opts) {
   cloud.busy = true;
   try {
     // keepalive 的請求內容上限 64KB；太大就用一般請求（關閉分頁時不保證送到，下次開遊戲前那台會再傳）
-    const r = await cloudPost('/save/put', { token: c.token, data, baseVersion: c.version || 0, reason: opts.reason || '' }, opts.keepalive && data.length < 60000);
+    const r = await cloudPost('/save/put', { token: c.token, data, baseVersion: c.version || 0, reason: opts.reason || '', build: typeof GAME_BUILD === 'string' ? GAME_BUILD : '' }, opts.keepalive && data.length < 60000);
     if (r.status === 200) {
       Object.assign(c, { version: r.data.version, lastSyncAt: Date.now(), lastHash: hash });
       cloudNoteTrust(c, r.data);
@@ -171,6 +173,9 @@ function cloudHandleError(code) {
   if (code === 'OTHER_DEVICE' || code === 'VERSION_CONFLICT') {
     cloud.status = 'other_device';
     cloudShowOtherDevice();
+  } else if (code === 'UPDATE_REQUIRED') {
+    cloud.msg = cloudErr(code);
+    if (typeof showForcedUpdate === 'function') showForcedUpdate('');
   } else if (code === 'INVALID_TOKEN') {
     cloudSetConf(null);
     cloud.status = 'off';

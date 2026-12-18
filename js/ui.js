@@ -408,6 +408,45 @@ async function checkGameUpdate() {
   } catch (e) { /* 抓不到就不提示 */ }
 }
 
+/* 強制更新（使用者 2026-12-18）：js/min_build.js 的 GAME_MIN_BUILD 是最低可玩版本，修重大問題時手動調高。
+   開遊戲、每 10 分鐘、切回分頁時跳過快取抓網站上的這個檔；自己的 GAME_BUILD 比較舊就跳出擋住畫面的視窗，
+   只能按更新（雲端伺服器也會拒收舊版上傳，回 UPDATE_REQUIRED 時同樣跳出）。離線、抓不到就不擋 */
+const FORCED_UPDATE_POLL_MS = 10 * 60 * 1000;
+let _forcedUpdateMin = '';
+function gameUpdateRequired() { return !!_forcedUpdateMin; }
+function showForcedUpdate(min) {
+  _forcedUpdateMin = min || _forcedUpdateMin || '?';
+  try { if (typeof state !== 'undefined' && state && typeof saveGame === 'function') saveGame(); } catch (e) {}
+  let el = document.getElementById('forced-update');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'forced-update';
+    el.className = 'forced-update';
+    el.innerHTML = '<div class="forced-update-box"><h3>⚠ 需要更新遊戲</h3>'
+      + '<p>這個版本有重大問題已經修正，請更新後再繼續玩。存檔在這台裝置上，更新不會遺失。</p>'
+      + '<p class="forced-update-ver"></p>'
+      + '<button class="btn btn-primary" onclick="forceUpdateGame(this)">🔄 立即更新</button></div>';
+    document.body.appendChild(el);
+  }
+  const ver = el.querySelector('.forced-update-ver');
+  if (ver) ver.textContent = `目前 ${typeof GAME_BUILD === 'string' ? GAME_BUILD : '?'}` + (_forcedUpdateMin !== '?' ? `，最低需要 ${_forcedUpdateMin}` : '');
+}
+async function checkForcedUpdate() {
+  if (typeof GAME_BUILD !== 'string' || location.protocol === 'file:') return;
+  try {
+    const r = await fetch('js/min_build.js?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const m = /GAME_MIN_BUILD\s*=\s*'([^']+)'/.exec(await r.text());
+    if (m && m[1] > GAME_BUILD) showForcedUpdate(m[1]);
+  } catch (e) { /* 抓不到就不擋 */ }
+}
+(function () {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  window.addEventListener('load', checkForcedUpdate);
+  setInterval(checkForcedUpdate, FORCED_UPDATE_POLL_MS);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForcedUpdate(); });
+})();
+
 /* 一鍵更新（使用者 2026-11-26）：手機會一直留著舊版的 js（分頁沒真的重開、或瀏覽器快取），
    新舊檔混在一起就會出現怪 bug。把頁面與所有程式、樣式重新抓一次蓋掉快取，再重新整理。
    存檔在 localStorage，不受影響。 */
