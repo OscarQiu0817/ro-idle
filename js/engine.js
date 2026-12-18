@@ -7173,7 +7173,7 @@ function playerAttackRange() {
 const DAMAGE_FIELD_TYPES = ['field_phys_aoe', 'field_aoe_magic', 'multi_dot_stun', 'stun_field'];
 function skillDealsDamage(sk) { return !!sk && !['ground_zone', 'ground_icewall', 'debuff_single'].includes(sk.type) && (SKILL_ATTACK_TYPES.includes(sk.type) || DAMAGE_FIELD_TYPES.includes(sk.type)); }
 function autoSkillCastableNow(sk, lv) {
-  return !state.casting && gameNow() >= (state.acdUntil || 0) && skillReady(sk.id) && state.sp >= skillSpCost(sk, lv)
+  return !state.casting && !playerSilenced() && gameNow() >= (state.acdUntil || 0) && skillReady(sk.id) && state.sp >= skillSpCost(sk, lv)
     && !groundUnitsFull(sk) && !(skillItemCost(sk, lv) && !sageCanPay(sk.costItems, sk.costQty || 1, sk.goldFallback))
     && !(typeof runeSkipAuto === 'function' && runeSkipAuto(sk));   // 離線不吃盧恩石
 }
@@ -7191,6 +7191,17 @@ function fieldCooldownSec(sk, lv) {
 function groundUnitsFull(sk) {
   return !!sk.maxUnits && (state.groundUnits || []).filter(u => u.skillId === sk.id).length >= sk.maxUnits;
 }
+/* 這格除了距離、冷卻、詠唱以外的施放條件（SP 保留 %、怪數、T64 條件、武器、氣球體…）。
+   實際施放（tryAutoCastSkill）和停步距離（playerEngageRange）共用：以前停步距離只看 SP 與冷卻，
+   SP 低於保留 % 時照樣停在技能射程，技能不放、普攻又打不到，整個人站著不動（使用者 2026-12-18） */
+function autoSlotReady(sl, sk, lv) {
+  if (!weaponReqMet(sk.requiresWeapon) || !equipReqMet(sk.requiresEquip)) return false;
+  if (state.sp < skillSpCost(sk, lv) || (state.sp / state.maxSp) * 100 < (sl.spThreshold || 0)) return false;
+  if (sk.minHpPctToCast && state.hp < state.maxHp * sk.minHpPctToCast / 100) return false;
+  if (wastesResourceInTown(sk, lv) || !thirdSkillUsable(sk, lv)) return false;
+  if (skillNeedsMonster(sk) && (state.monsters ? state.monsters.length : 0) < Math.max(1, sl.minMobs || 1)) return false;
+  return autoSlotCondOk(sl, sk) && !autoSkillWasted(sk);
+}
 /* 玩家的交戰距離。站位系統（2026-11-09）起隊員各有位置、打不到會自己往前走（tickAllyFormation），
    玩家只要管自己走到射程。 */
 function partyEngageRange() { return playerEngageRange(); }
@@ -7200,15 +7211,17 @@ function playerEngageRange() {
   const autoAttack = state.autoAttack !== false;
   // 自動普攻關、又沒有技能可放：原地不動（走到近身也不會普攻）
   if (!state.autoSkill || !cfg) return autoAttack ? weapon : Infinity;
-  let best = 0;
+  let best = 0, idle = 0;   // idle：自動普攻關時，條件暫時不成立的技能射程（等 SP 回來，先站在那裡）
   for (const sl of autoSkillSlots(cfg)) {
     const sk = sl && sl.skillId && findSkillForUse(sl.skillId);
     const lv = sk && autoSlotLv(sl, sk);
     if (!lv || !skillDealsDamage(sk) || state.sp < skillSpCost(sk, lv)) continue;
-    if (autoAttack && !autoSkillCastableNow(sk, lv)) continue;
-    best = Math.max(best, skillRangeCells(sk, lv));
+    const r = skillRangeCells(sk, lv);
+    idle = Math.max(idle, r);
+    if (!autoSlotReady(sl, sk, lv) || (autoAttack && !autoSkillCastableNow(sk, lv))) continue;
+    best = Math.max(best, r);
   }
-  return autoAttack ? Math.max(weapon, best) : (best || Infinity);
+  return autoAttack ? Math.max(weapon, best) : (best || idle || Infinity);
 }
 /* ---------------- 場地物件（工作 4）----------------
    放在地上、有位置的技能：火牆（wall）、陷阱（trap）、減速區（zone）。
@@ -10341,6 +10354,7 @@ function keepAllyCombat(fresh, prev, keepSettings = true) {
     if (prev.autoSkillConfig) fresh.autoSkillConfig = prev.autoSkillConfig;
     if (prev.autoSupportSkills) fresh.autoSupportSkills = prev.autoSupportSkills;
     if (prev.autoHealConfig) fresh.autoHealConfig = prev.autoHealConfig;
+    if (prev.autoSupportCond) fresh.autoSupportCond = prev.autoSupportCond;
     if (prev.autoSupportOrder) fresh.autoSupportOrder = prev.autoSupportOrder;
   }
   const saved = state;
@@ -13771,20 +13785,13 @@ function tryAutoCastSkill(skipSupport) {
      祭司就只會放攻擊技、增益永遠補不上。這裡先補需要補的輔助，有放出去（開始詠唱或進後延遲）就讓出這一拍。 */
   if (!skipSupport) tryAutoCastSupportSkills();
   if (state.casting || gameNow() < (state.acdUntil || 0)) return;
-  const spPct = (state.sp / state.maxSp) * 100;
-  const monsterCount = state.monsters ? state.monsters.length : 0;
   for (const sl of slots) {
     const sk = findSkillForUse(sl.skillId);
     const lv = sk && autoSlotLv(sl, sk);
-    if (!lv || !skillReady(sk.id) || !weaponReqMet(sk.requiresWeapon) || !equipReqMet(sk.requiresEquip)) continue;
-    if (state.sp < skillSpCost(sk, lv) || spPct < (sl.spThreshold || 0) || wastesResourceInTown(sk, lv)) continue;
-    if (!thirdSkillUsable(sk, lv)) continue;
+    if (!lv || !skillReady(sk.id) || !autoSlotReady(sl, sk, lv)) continue;
     const isAttack = skillNeedsMonster(sk);
-    if (isAttack && monsterCount < Math.max(1, sl.minMobs || 1)) continue;
-    if (!autoSlotCondOk(sl, sk)) continue;
     if (isAttack && !autoSkillInRange(sk, lv)) continue;
     if (isAttack && state.travel && !isTravelThreat(state.monsters[0])) continue;   // 趕路：被動怪不打
-    if (autoSkillWasted(sk)) continue;
     castSkill(sk.id, lv < skillLv(sk.id) ? { forceLv: lv } : undefined);
     return;
   }
@@ -13795,6 +13802,8 @@ function tryAutoCastSkill(skipSupport) {
      tgtHpOp    'le'／'ge' ＋ tgtHpPct：目標 HP ≤／≥ 幾 % 才放（收尾技、開場技）
      selfHpPct  自己 HP ≤ 幾 % 才放（保命技）
      eleAdv     技能屬性對目標有利（倍率 > 100%）才放
+     skipAil    目標已經中了這招會附帶的異常就不放（2026-12-18）
+   輔助技能（2026-12-18）用同一套：state.autoSupportCond[技能 id] = { target, tgtHpOp, tgtHpPct, selfHpPct, minMobs, spThreshold }。
    都是選填，沒設就不限制；同一格的條件全部成立才放。 */
 function autoTargetIsBoss(mon) {
   const d = mon && MONSTERS[mon.defId];
@@ -13814,20 +13823,39 @@ function autoSlotCondOk(sl, sk) {
     const d = tgt && MONSTERS[tgt.defId];
     if (!d || getElementMultiplierVsMonster(sk.element, d, tgt) <= 1) return false;
   }
+  if (sl.skipAil && tgt && autoSlotAilments(sk).some(a => ailActive(tgt, a))) return false;
   return true;
+}
+// 這招會附帶的異常（沒有就回空陣列）
+function autoSlotAilments(sk) {
+  if (!sk) return [];
+  if (sk.inflict) return String(sk.inflict.type).split('+');
+  return sk.ailment ? [sk.ailment] : sk.stunChance ? ['stun'] : [];
+}
+function autoSupportCondOk(sk) {
+  const c = state.autoSupportCond && state.autoSupportCond[sk.id];
+  if (!c) return true;
+  if (c.spThreshold > 0 && state.sp / Math.max(1, state.maxSp) * 100 < c.spThreshold) return false;
+  if (c.minMobs > 0 && (state.monsters ? state.monsters.length : 0) < c.minMobs) return false;
+  return autoSlotCondOk(c, sk);
 }
 function autoSlotHasElement(sk) { return !!sk && !!sk.element && sk.element !== 'neutral'; }
 // 格子上的條件摘要（UI 用），沒設條件回空字串
 function autoSlotCondText(sl) {
   if (!sl || !sl.skillId) return '';
+  return autoCondParts(sl, 2).join('・');
+}
+// minShow：怪數從幾隻起才寫出來（攻擊格 1 隻是預設，不用寫；輔助技 1 隻＝有怪才放，要寫）
+function autoCondParts(sl, minShow) {
   const out = [];
-  if ((sl.minMobs || 1) > 1) out.push(`${sl.minMobs}隻↑`);
+  if ((sl.minMobs || 0) >= minShow) out.push(`${sl.minMobs}隻↑`);
   if (sl.target === 'boss') out.push('首領');
   if (sl.target === 'normal') out.push('一般怪');
   if ((sl.tgtHpOp === 'le' || sl.tgtHpOp === 'ge') && sl.tgtHpPct > 0) out.push(`目標HP${sl.tgtHpOp === 'le' ? '≤' : '≥'}${sl.tgtHpPct}%`);
   if (sl.selfHpPct > 0) out.push(`自身HP≤${sl.selfHpPct}%`);
   if (sl.eleAdv) out.push('屬性有利');
-  return out.join('・');
+  if (sl.skipAil) out.push('未中異常');
+  return out;
 }
 
 /* 放了也沒效果的就跳過：元素更換對首領無效、目標已經是該屬性 */
@@ -13905,6 +13933,7 @@ function tryAutoCastSupportSkills() {
       if (!weaponReqMet(sk.requiresWeapon)) continue;
       if (!equipReqMet(sk.requiresEquip)) continue;
       if (wastesResourceInTown(sk, lv)) continue;
+      if (!autoSupportCondOk(sk)) continue;
 
       const spCost = skillSpCost(sk, lv);
       if (state.sp < spCost) continue;

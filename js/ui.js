@@ -952,6 +952,7 @@ function drawAllyDolls() {
       if (canvas._face !== bfAllyFaceRight) { canvas._face = bfAllyFaceRight; applyPaperTransform(canvas, facingFlip(act, bfAllyFaceRight)); }
       continue;
     }
+    refitPaperdoll(canvas, parts);
     const ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -2231,7 +2232,7 @@ function playFxAnim(name, x, y, delayMs, opt) {
 function fxRectOf(el) {
   if (!el) return null;
   const host = el.querySelector ? (el.querySelector('canvas, img') || el) : el;
-  const r = host.getBoundingClientRect();
+  const r = host.tagName === 'CANVAS' ? paperRect(host) : host.getBoundingClientRect();
   return r.width || r.height ? r : (el.getBoundingClientRect ? el.getBoundingClientRect() : null);
 }
 /* engine.castSkill 確定放出去時呼叫（玩家與隊友都會）。目標＝當下的 monsters[0] */
@@ -2316,7 +2317,7 @@ if (typeof SKILL_FX_PLAN !== 'undefined' && SKILL_FX_PLAN.ac_chargearrow && !SKI
 function skillHasPlanSfx(id) { return !SKILL_FX_CUSTOM.includes(id) && typeof SKILL_FX_PLAN !== 'undefined' && !!SKILL_FX_PLAN[id] && SKILL_FX_PLAN[id].some(L => L.wav && L.wav.length); }
 /* 角色身體的中心：外框比人物大很多，改量紙娃娃畫布裡實際有畫到的範圍（使用者 2026-11-27：音速投擲要在角色中心） */
 function fxBodyCenter(el) {
-  const c = el && el.querySelector && el.querySelector('#player-paper, .ally-paper');
+  const c = el && (el.tagName === 'CANVAS' ? el : el.querySelector && el.querySelector('#player-paper, .ally-paper'));
   if (!c || !c.width || !c.height) return null;
   const r = c.getBoundingClientRect();
   if (!r.width || !r.height) return null;
@@ -2334,14 +2335,15 @@ function fxBodyCenter(el) {
 const SKILL_FX_ON_CASTER = ['as_sonicblow'];
 // at：指定施法者＝目標的位置（打王的自身行為播在王身上）；不給就照玩家／隊友施法
 // quiet：不放音效（野外練功假人，使用者 2026-12-05）
-function playSkillPlanFx(sk, at, quiet) {
+// casterEl：施法者不是玩家／隊友時給他的畫布（假人放音速投擲以前會畫在主角身上，使用者 2026-12-18）
+function playSkillPlanFx(sk, at, quiet, casterEl) {
   if (typeof SKILL_FX_PLAN === 'undefined' || !SKILL_FX_PLAN[sk.id]) return;
-  const cr = at || fxRectOf(fxCasterEl());
+  const cr = (casterEl && fxRectOf(casterEl)) || at || fxRectOf(fxCasterEl());
   // 對怪放的就播在怪身上，不看它歸在攻擊欄還是輔助清單（天使之怒、挑釁這類減益以前播在自己身上，使用者 2026-11-27）
   const offensive = typeof skillNeedsMonster === 'function' ? skillNeedsMonster(sk)
     : (typeof SKILL_ATTACK_TYPES !== 'undefined' && SKILL_ATTACK_TYPES.includes(sk.type));
   const mon = state.monsters && state.monsters[0];
-  const tr = !at && offensive && mon ? fxRectOf(monSlotAnchor(mon.id)) : cr;
+  const tr = at || (offensive && mon ? fxRectOf(monSlotAnchor(mon.id)) : cr);
   const onCaster = SKILL_FX_ON_CASTER.includes(sk.id);
   for (const L of SKILL_FX_PLAN[sk.id]) {
     // 官方音效（scripts/gen_skill_sfx.py 轉成 WAV/skill/<路徑>.ogg）：照官方延遲，幾個版本隨機挑一個
@@ -2383,7 +2385,7 @@ function playSkillPlanFx(sk, at, quiet) {
       }
       // 改播在施法者身上的（音速投擲）：特效範圍的中心對齊角色身體中心（使用者 2026-11-27：原作在角色中心，不是頭上）
       if (onCaster && m.str && m.ex && L.key !== 'hitEffectId') {
-        const sc = m.sc || 0.6, bc = fxBodyCenter(fxCasterEl()) || { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        const sc = m.sc || 0.6, bc = fxBodyCenter(casterEl || (at ? null : fxCasterEl())) || { x: r.left + r.width / 2, y: r.top + r.height / 2 };
         const cx = bc.x, cy = bc.y;
         const ox = cx - (m.ex[0] + m.ex[2]) / 2 * sc, oy = cy - (m.ex[1] + m.ex[3]) / 2 * sc;
         for (let k = 0; k < times; k++) playFxAnim(name, ox, oy, (L.delay || 0) + k * once);
@@ -3064,7 +3066,7 @@ function showPlayerFloat(dmg, type) {
     /* 一律用紙娃娃 canvas 定位：角色外框比人高很多（手機版頭頂上還空 70px），貼外框頂端會飄到戰場最上面（使用者 2026-11-23） */
     const paper = playerEl.querySelector('canvas');
     const host = paper && paper.offsetWidth ? paper : playerEl;
-    const rect = host.getBoundingClientRect();
+    const rect = host === paper ? paperRect(paper) : host.getBoundingClientRect();
     el.style.position = 'fixed';
     el.style.left = (rect.left + rect.width / 2 + (type === 'miss' ? 0 : (Math.random() - 0.5) * (recover ? 8 : 20))) + 'px';   // MISS 正中往上飄
     el.style.top = (recover && host === paper ? rect.top + rect.height * 0.4 : rect.top - (host === paper ? 4 : 10)) + 'px';
@@ -3087,7 +3089,7 @@ function showLuckyBubble(ally) {
   if (!host) host = document.getElementById('player-sprite');
   if (!host) return;
   const paper = host.querySelector('canvas');
-  const rect = (paper && paper.offsetWidth ? paper : host).getBoundingClientRect();
+  const rect = paper && paper.offsetWidth ? paperRect(paper) : host.getBoundingClientRect();
   const F = LUCKY_FX, w = F.w * F.scale, h = F.h * F.scale;
   const el = document.createElement('div');
   el.className = 'lucky-bubble';
@@ -3107,7 +3109,7 @@ function showLuckyBubble(ally) {
   step();
 }
 
-/* 屬性克制／被克／免疫時，在怪物頭上打一行**加大的**屬性飄字。
+/* 屬性克制／被克／免疫時，在怪物頭上打一行屬性飄字。
 
    顏色跟著「攻擊方的屬性」走（火紅、水藍、風綠、地土黃…），
    跟傷害數字的綠/紫是兩回事——那個只表示賺到或吃虧，這個是告訴你打的是什麼屬性。
@@ -3116,7 +3118,11 @@ const ELEMENT_FLOAT_LABEL = {
   none: '無', water: '水', earth: '地', fire: '火', wind: '風',
   poison: '毒', holy: '聖', shadow: '暗', ghost: '念', undead: '不死',
 };
+const _eleFloatAt = new Map();   // 怪＋屬性＋倍率 → 上次跳字時間：同一行還在畫面上就不疊第二行
+const ELE_FLOAT_MS = 1200;
 function showElementFloat(monsterInstanceId, element, mult) {
+  const key = monsterInstanceId + '|' + element + '|' + mult, nowMs = Date.now();
+  if (nowMs - (_eleFloatAt.get(key) || 0) < ELE_FLOAT_MS) return;
   let targetEl = monsterInstanceId != null ? monSlotAnchor(monsterInstanceId) : null;
   if (!targetEl) targetEl = document.querySelector('.monster-slot.target');
   if (!targetEl) return;
@@ -3131,9 +3137,17 @@ function showElementFloat(monsterInstanceId, element, mult) {
   const rect = targetEl.getBoundingClientRect();
   el.style.position = 'fixed';
   el.style.left = (rect.left + rect.width / 2) + 'px';
-  el.style.top = (rect.top - 44) + 'px';
+  /* 再往上移；怪站在玩家下方時，字會剛好落在玩家身上，改放到玩家頭頂（使用者 2026-12-18） */
+  let top = rect.top - 58;
+  const host = document.getElementById('player-sprite');
+  const pr = host && fxRectOf(host);
+  if (pr && pr.width && Math.abs(rect.left + rect.width / 2 - (pr.left + pr.width / 2)) < pr.width / 2 + 30
+    && top + 20 > pr.top && top - 30 < pr.bottom) top = pr.top - 24;
+  el.style.top = Math.max(4, top) + 'px';
   document.body.appendChild(el);
-  setTimeout(() => el.remove(), 1400);
+  if (_eleFloatAt.size > 200) _eleFloatAt.clear();
+  _eleFloatAt.set(key, nowMs);
+  setTimeout(() => el.remove(), ELE_FLOAT_MS);
 }
 
 /* 同時存在的飄字上限（#117）。
@@ -3159,8 +3173,7 @@ function showSkillNameFloat(name, lv) {
   if (!host) host = document.getElementById('player-sprite');
   if (!host) return;
   const paper = host.querySelector('canvas');
-  if (paper && paper.offsetWidth) host = paper;
-  const rect = host.getBoundingClientRect();
+  const rect = paper && paper.offsetWidth ? paperRect(paper) : host.getBoundingClientRect();
   if (!rect.width && !rect.height) return;
   const el = document.createElement('div');
   el.className = 'skill-name-float';
@@ -4192,6 +4205,20 @@ function layoutPaperdoll(canvas, parts, charH, footLift) {
   canvas._oy = -b.minY;
   canvas._plFrame = -1;
   canvas._plAct = '';
+  canvas._base = b.base;
+  canvas._fit = [charH, footLift, paperdollDirCount(parts)];
+}
+/* 方向圖層用到才載入：載到新的就重算畫布，不然超出的武器會被切掉 */
+function refitPaperdoll(canvas, parts) {
+  const f = canvas._fit;
+  if (f && f[2] !== paperdollDirCount(parts)) layoutPaperdoll(canvas, parts, f[0], f[1]);
+}
+/* 角色在畫面上的範圍（飄字、特效定位用）：不含方向攻擊多出來的邊，畫布變大時位置才不會跑掉 */
+function paperRect(canvas) {
+  const r = canvas.getBoundingClientRect(), b = canvas._base;
+  if (!b || !canvas.width || !r.width) return r;
+  const kx = r.width / canvas.width, ky = r.height / canvas.height, flip = /scaleX\(-1\)/.test(canvas.style.transform);
+  return new DOMRect(flip ? r.right - (b.x + b.w) * kx : r.left + b.x * kx, r.top + b.y * ky, b.w * kx, b.h * ky);
 }
 function hidePaperdoll() {
   bfPaper = false;
@@ -4266,6 +4293,7 @@ function drawPaperdoll() {
   const n = _pd.once || act === 'die' ? Math.min(from + n0, nFrames - 1) : (n0 % nFrames);   // 倒地播一次停在最後一格
   if (!paperdollFrame(parts[0], act, n)) return;
   if (canvas._plFrame === n && canvas._plAct === act) return;
+  refitPaperdoll(canvas, parts);
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -5526,6 +5554,7 @@ function drawFakeDoll(cv, look, act, frame, flip) {
   const n = paperdollFrameCount(parts[0], act) || 1;
   frame %= n;
   if (cv._plAct === act && cv._plFrame === frame && cv._flip === flip) return;
+  refitPaperdoll(cv, parts);
   const ctx = cv.getContext('2d');
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, cv.width, cv.height);
@@ -5766,7 +5795,7 @@ function syncFieldHunters(scene, at) {
         if (sk) {
           m.act = 'cast'; m.actT = now + 600;
           huntersSay(m, (SKILLS[sk] ? SKILLS[sk].name.replace(/\s+[A-Za-z].*$/, '') : '') + '！', now);
-          if (shown && mobShown) setTimeout(() => { if (gp.mobEl) playSkillPlanFx({ id: sk }, fxRectOf(gp.mobEl), true); }, 450);
+          if (shown && mobShown) setTimeout(() => { if (gp.mobEl) playSkillPlanFx({ id: sk }, fxRectOf(gp.mobEl), true, m.cv); }, 450);
         } else { m.act = 'attack'; m.actT = now + 700; }
       }
       // 輔助技：每 25～45 秒放一次在自己身上
@@ -6444,6 +6473,10 @@ function abSkillSectionsHtml() {
             <label class="auto-toggle"><input type="checkbox" ${cur.eleAdv ? 'checked' : ''} onchange="setAutoSkillSlot(${i}, 'eleAdv', this.checked)">
               屬性有利才放（${ELEMENT_NAMES[SKILLS[cur.skillId].element] || SKILLS[cur.skillId].element}屬性對目標傷害 &gt; 100%）</label>
           </div>` : ''}
+          ${autoSlotAilments(SKILLS[cur.skillId]).length ? `<div class="ab-config-row">
+            <label class="auto-toggle"><input type="checkbox" ${cur.skipAil ? 'checked' : ''} onchange="setAutoSkillSlot(${i}, 'skipAil', this.checked)">
+              目標已中異常就不重放（${autoSlotAilments(SKILLS[cur.skillId]).map(a => (MON_AILMENTS[a] || {}).name || a).join('、')}）</label>
+          </div>` : ''}
           <div class="ab-info-text">條件全部成立才放；不成立就往下一格找。</div>` : ''}
           <div class="ab-slot-actions">
             <button class="btn-small" ${i === 0 ? 'disabled' : ''} onclick="moveAutoSkillSlot(${i}, -1)">◀ 往左移</button>
@@ -6480,7 +6513,9 @@ function abSkillSectionsHtml() {
           ${healCfgHtml}
         </span>
       </label>
+      <button class="btn-small support-cond-btn" onclick="toggleSupportCond('${sk.id}')" title="設定什麼時候才自動施放">⚙️ 條件</button>
       <button class="btn-small support-cast-now" onclick="castSupportNow('${sk.id}', ${abWhoArg})" title="不等效果結束，現在就放一次（身上的效果會刷新）">▶ 施放</button>
+      ${supportCondHtml(sk)}
     </div>`;
   }).join('');
 
@@ -6791,6 +6826,40 @@ function abSetHeal(id, key, v) {
   const c = o.autoHealConfig[id] || (o.autoHealConfig[id] = { hpThreshold: 70, spThreshold: 0 });
   c[key] = key === 'hpThreshold' ? Math.max(1, Math.min(99, parseInt(v) || 70)) : Math.max(0, Math.min(100, parseInt(v) || 0));
   saveGame();
+}
+/* 輔助技能的施放條件（T64）：跟攻擊格同一套欄位，存 autoSupportCond[技能 id]，全空就刪掉 */
+let abCondOpen = null;   // 展開中的那一招
+function toggleSupportCond(id) { abCondOpen = abCondOpen === id ? null : id; renderAutoBattleTab(); }
+function abSetSupportCond(id, key, v) {
+  const o = abOwner();
+  if (!o.autoSupportCond) o.autoSupportCond = {};
+  const c = o.autoSupportCond[id] || (o.autoSupportCond[id] = {});
+  if (v) c[key] = v; else delete c[key];
+  if (key === 'tgtHpOp') { if (!v) delete c.tgtHpPct; else if (!c.tgtHpPct) c.tgtHpPct = v === 'le' ? 30 : 90; }
+  if (!Object.keys(c).length) delete o.autoSupportCond[id];
+  saveGame();
+  renderAutoBattleTab();
+}
+function supportCondHtml(sk) {
+  const c = (state.autoSupportCond && state.autoSupportCond[sk.id]) || {};
+  const parts = autoCondParts(c, 1);
+  if (c.spThreshold > 0) parts.push(`SP≥${c.spThreshold}%`);
+  const sum = parts.length ? `<div class="support-cond-sum">條件：${parts.join('・')}</div>` : '';
+  if (abCondOpen !== sk.id) return sum;
+  const opt = (v, t, cur) => `<option value="${v}" ${String(cur || '') === String(v) ? 'selected' : ''}>${t}</option>`;
+  const pct = (key, sign) => `<select class="ab-select ab-select-sm" onchange="abSetSupportCond('${sk.id}', '${key}', parseInt(this.value) || 0)">
+      ${opt('', '不限', c[key])}${[10, 20, 30, 40, 50, 60, 70, 80, 90].map(n => opt(n, `${sign} ${n}%`, c[key])).join('')}</select>`;
+  const heal = sk.type === 'heal';   // 治癒類已有自己的 HP、SP 門檻
+  return `${sum}<div class="support-cond-box">
+      <label>怪物數量<select class="ab-select ab-select-sm" onchange="abSetSupportCond('${sk.id}', 'minMobs', parseInt(this.value) || 0)">
+        ${opt('', '不限', c.minMobs)}${[1, 2, 3, 4, 5].map(n => opt(n, `${n} 隻以上`, c.minMobs)).join('')}</select></label>
+      <label>目標<select class="ab-select ab-select-sm" onchange="abSetSupportCond('${sk.id}', 'target', this.value)">
+        ${opt('', '不限', c.target)}${opt('boss', '只對首領', c.target)}${opt('normal', '只對一般怪', c.target)}</select></label>
+      <label>目標 HP<select class="ab-select ab-select-sm" onchange="abSetSupportCond('${sk.id}', 'tgtHpOp', this.value)">
+        ${opt('', '不限', c.tgtHpOp)}${opt('le', '以下', c.tgtHpOp)}${opt('ge', '以上', c.tgtHpOp)}</select>${c.tgtHpOp ? pct('tgtHpPct', c.tgtHpOp === 'le' ? '≤' : '≥') : ''}</label>
+      ${heal ? '' : `<label>自己 HP${pct('selfHpPct', '≤')}</label><label>自己 SP${pct('spThreshold', '≥')}</label>`}
+      <div class="ab-info-text">條件全部成立才自動施放；「▶ 施放」不受限制。</div>
+    </div>`;
 }
 function selectAutoSkillSlot(i) { abSelSlot = i; renderAutoBattleTab(); }
 function moveAutoSkillSlot(i, dir) {
@@ -12811,6 +12880,7 @@ function vfoeDollDraw(canvas, mon, moved, arrived) {
   if (Math.abs(rel) > 2 || canvas._faceRight == null) canvas._faceRight = rel < 0;   // 玩家在左邊就朝左
   const faceRight = canvas._faceRight;
   if (canvas._plFrame === frame && canvas._plAct === act && canvas._face === faceRight) return;
+  refitPaperdoll(canvas, parts);
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, canvas.width, canvas.height);

@@ -1428,24 +1428,22 @@ html, body { margin: 0; padding: 0; height: 100%; background: var(--bg-deep); co
 .damage-float.ele-undead  { color: #9aa88c; text-shadow: 1px 1px 2px rgba(0,0,0,0.9), 0 0 8px rgba(154,168,140,0.7); }
 
 /* ---------------- 屬性克制飄字 ----------------
-   比傷害數字大一號、位置再高一截，顏色跟著攻擊方的屬性走。 */
+   比傷害數字小、位置再高一截（使用者 2026-12-18：原本 30px 會擋住玩家），顏色跟著攻擊方的屬性走。 */
 .element-float {
   position: fixed;
   z-index: 9999;
   pointer-events: none;
   transform: translateX(-50%);
-  font-size: 30px;
+  font-size: 15px;
   font-weight: 900;
-  letter-spacing: 1px;
   white-space: nowrap;
   color: #fff;
-  -webkit-text-stroke: 1px rgba(0,0,0,0.85);
   text-shadow: 0 2px 4px rgba(0,0,0,0.9);
-  animation: elementFloatUp 1.4s ease-out forwards;
+  animation: elementFloatUp 1.2s ease-out forwards;
 }
 /* 被克時縮小一點、透明一些——是壞消息，不該比克制還搶眼 */
-.element-float.weak { font-size: 22px; opacity: 0.9; }
-.element-float.immune { font-size: 24px; color: #b0b0b0; }
+.element-float.weak { font-size: 13px; opacity: 0.9; }
+.element-float.immune { font-size: 14px; color: #b0b0b0; }
 
 .element-float.ele-fire    { color: #ff4b30; text-shadow: 0 2px 4px rgba(0,0,0,0.9), 0 0 14px rgba(255,75,48,0.85); }
 .element-float.ele-water   { color: #3ba7ff; text-shadow: 0 2px 4px rgba(0,0,0,0.9), 0 0 14px rgba(59,167,255,0.85); }
@@ -1462,8 +1460,8 @@ html, body { margin: 0; padding: 0; height: 100%; background: var(--bg-deep); co
   0%   { opacity: 0; transform: translateX(-50%) translateY(6px) scale(0.6); }
   18%  { opacity: 1; transform: translateX(-50%) translateY(-6px) scale(1.25); }
   32%  { opacity: 1; transform: translateX(-50%) translateY(-12px) scale(1); }
-  75%  { opacity: 1; transform: translateX(-50%) translateY(-34px) scale(1); }
-  100% { opacity: 0; transform: translateX(-50%) translateY(-58px) scale(1); }
+  75%  { opacity: 1; transform: translateX(-50%) translateY(-20px) scale(1); }
+  100% { opacity: 0; transform: translateX(-50%) translateY(-30px) scale(1); }
 }
 
 @keyframes floatUp {
@@ -2509,6 +2507,14 @@ img.shop-item-icon { object-fit: contain; image-rendering: pixelated; }
 .wm-tab { flex: 1; min-height: 34px; border: 1px solid var(--ro-border); border-radius: 6px; background: transparent; color: var(--ro-text-dim); cursor: pointer; font-size: 14px; }
 .wm-tab.on { border-color: var(--ro-gold); color: var(--ro-gold); background: rgba(242, 199, 92, .12); }
 .support-skill-row { display: flex; align-items: flex-start; gap: 6px; }
+.support-skill-row { flex-wrap: wrap; }
+.support-skill-toggle { flex: 1 1 0; min-width: 0; }
+.support-cond-btn { flex: none; align-self: center; white-space: nowrap; }
+.support-cond-sum { flex: 0 0 100%; font-size: 11px; color: #ffd479; }
+.support-cond-box { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: 8px 12px; padding: 8px; border-top: 1px solid var(--line); }
+.support-cond-box label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-dim); white-space: nowrap; }
+.support-cond-box .ab-select { width: auto; padding: 4px 6px; font-size: 12px; }
+.support-cond-box .ab-info-text { flex: 0 0 100%; margin-top: 0; }
 .support-cast-now { flex: none; align-self: center; white-space: nowrap; margin-left: auto; }
 .support-order { display: flex; flex-direction: column; gap: 2px; }
 .support-order .btn-small, .ally-sup-row .btn-small { padding: 0 6px; min-width: 24px; line-height: 18px; }

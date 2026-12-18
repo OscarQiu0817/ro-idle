@@ -79,13 +79,13 @@ function actorEngageRange(actor) {
   return withActorState(actor, () => {
     try {
       const w = playerAttackRange();
-      // 只看 SP 夠不夠，不看當下詠唱、後延遲（playerEngageRange 會看，巫師每放一招就往前走一段）
+      // 只看 SP 夠不夠（含 SP 保留 %），不看當下詠唱、後延遲（playerEngageRange 會看，巫師每放一招就往前走一段）
       let r = w;
       if (state.autoSkill && state.autoSkillConfig) {
         for (const sl of autoSkillSlots(state.autoSkillConfig)) {
           const sk = sl && sl.skillId && findSkillForUse(sl.skillId);
           const lv = sk && autoSlotLv(sl, sk);
-          if (lv && skillDealsDamage(sk) && state.sp >= skillSpCost(sk, lv)) r = Math.max(r, skillRangeCells(sk, lv));
+          if (lv && skillDealsDamage(sk) && state.sp >= skillSpCost(sk, lv) && state.sp / state.maxSp * 100 >= (sl.spThreshold || 0)) r = Math.max(r, skillRangeCells(sk, lv));
         }
       }
       if (r <= w && ((state.learnedSkills || {}).al_heal || 0) > 0 && SKILLS.al_heal) r = Math.max(r, skillRangeCells(SKILLS.al_heal, state.learnedSkills.al_heal));

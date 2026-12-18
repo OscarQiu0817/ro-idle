@@ -338,8 +338,18 @@ function paperdollExpand(part, fr, ox, oy, box) {
     box.maxY = Math.max(box.maxY, cy + h / 2);
   }
 }
+/* 已載入的方向動作（a/、d/、n/、sit/）：動作名清單；paperdollDirCount 是載了幾個圖層（變多就要重算畫布） */
+const PD_PRES = ['a/', 'd/', 'n/', 'sit/'];
+function paperdollDirCount(parts) {
+  const clip = window.PAPERDOLL.clip;
+  let n = 0;
+  for (const pre of PD_PRES) for (const p of parts) if (clip[pre + p]) n++;
+  return n;
+}
 /* 掃過所有動作的所有格，算出畫布大小與腳底位置（原點＝身體錨點）。
-   回傳 { minX, minY, width, height, idleH（身體待機高）, feet（腳底到畫布頂） } */
+   方向動作（八方向攻擊、坐下…）也要算進去：以前只看原本的動作，往旁邊、往上揮的武器超出畫布被切掉，
+   看起來像武器不見（長槍最多切 44px，使用者 2026-12-18）。
+   回傳 { minX, minY, width, height, idleH（身體待機高）, feet（腳底到畫布頂）, base（只看原本動作的框，在畫布上的位置） } */
 function paperdollBounds(parts) {
   parts = pdWithGlow(parts);
   const empty = () => ({ minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
@@ -347,22 +357,27 @@ function paperdollBounds(parts) {
   const idle = empty();
   const bodyIdle = empty();
   const acts = Object.keys(window.PAPERDOLL.delay || {});
-  acts.forEach(act => {
+  const scan = (act, all) => {
     const n = paperdollFrameCount(parts[0], act);
     for (let fi = 0; fi < n; fi++) {
       const body = paperdollFrame(parts[0], act, fi);
       if (!body) continue;
       const boxes = act === 'idle' && fi === 0 ? [all, idle] : [all];
-      boxes.forEach(box => paperdollExpand(parts[0], body, 0, 0, box));
+      boxes.forEach(box => paperdollExpand(pdKey(parts[0], act), body, 0, 0, box));
       if (act === 'idle' && fi === 0) paperdollExpand(parts[0], body, 0, 0, bodyIdle);
       for (let p = 1; p < parts.length; p++) {
         const fr = paperdollFrame(parts[p], act, fi);
         if (!fr) continue;
         const aligned = paperdollAlign(parts[p], body, fr);
-        boxes.forEach(box => paperdollExpand(parts[p], fr, aligned[0], aligned[1], box));
+        boxes.forEach(box => paperdollExpand(pdKey(parts[p], act), fr, aligned[0], aligned[1], box));
       }
     }
-  });
+  };
+  acts.forEach(act => scan(act, all));
+  const base = Object.assign({}, all);
+  for (const pre of PD_PRES) {
+    for (const act of Object.keys(window.PAPERDOLL.clip[pre + parts[0]] || {})) if (pdPrefix(act) === pre) scan(act, all);
+  }
   // 盾牌圖層可能還沒載到（用到才載）：多留一點邊，載到後最多凸出身體約 7px
   const pad = parts.some(p => p.indexOf('shield/') === 0 && !window.PAPERDOLL.clip[p]) ? 8 : 2;
   const minX = Math.floor(all.minX) - pad;
@@ -374,6 +389,7 @@ function paperdollBounds(parts) {
     height: Math.max(1, Math.ceil(all.maxY) + pad - minY),
     idleH: Math.max(1, bodyH),
     feet: idle.maxY - minY,
+    base: { x: base.minX - pad - minX, y: base.minY - pad - minY, w: base.maxX - base.minX + pad * 2, h: base.maxY - base.minY + pad * 2 },
   };
 }
 function drawPaperdollLayers(ctx, part, fr, ox, oy) {
