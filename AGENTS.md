@@ -43,6 +43,10 @@ Add focused suites as `tools/test_<feature>.js` and register them in `tools/test
 
 A suite of 30 sharp assertions beats 140 that mostly echo the data. Prefer one assertion that measures real behaviour (cast the skill, read the damage) over five that inspect fields.
 
+## Patch Notes
+
+Before pushing anything players can notice, add an entry at the top of `js/patch_notes.js` (plain player-facing Chinese, not the commit message). `big: true` pops up on next login; otherwise only a red dot shows beside the version. Keep the array strict JSON.
+
 ## Commit & Pull Request Guidelines
 
 Recent commits use concise Chinese summaries describing the completed feature or fix, combining tightly related work with ` + ` (for example, `傷害公式優化` or `轉生系統 + 進階二轉框架`). Keep commits focused and avoid vague messages. PRs should describe player-visible effects, list verification commands, link related issues or docs, and include screenshots for visual/UI changes. Cite the source when changing RO-derived formulas or data.

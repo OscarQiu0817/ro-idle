@@ -251,6 +251,7 @@ function renderSlotList() {
   const pagination = document.getElementById('slot-pagination');
   if (!list) return;
   checkGameUpdate();
+  syncPatchNotesDot();
   const start = slotPage * SLOTS_PER_PAGE;
   const end = Math.min(start + SLOTS_PER_PAGE, MAX_SLOTS);
   if (csSel == null || csSel < start || csSel >= end) csSel = start;
@@ -410,6 +411,66 @@ async function checkGameUpdate() {
   } catch (e) { /* 抓不到就不提示 */ }
 }
 
+/* 更新大綱（使用者 2026-12-18，資料在 js/patch_notes.js）：沒看過的裡面有大改版，進遊戲時自動跳出；
+   只有小改版就在選角畫面的版本旁亮紅點。localStorage 記看過的最新一筆；沒有存檔的新玩家直接當成看過 */
+const PATCH_SEEN_KEY = 'ro_idle_patch_seen';
+function unseenPatchNotes() {
+  if (typeof PATCH_NOTES === 'undefined' || !PATCH_NOTES.length) return [];
+  try {
+    const seen = localStorage.getItem(PATCH_SEEN_KEY);
+    if (seen === null && !Array.from({ length: MAX_SLOTS }, (_, i) => localStorage.getItem(getSlotKey(i))).some(Boolean)) {
+      markPatchNotesSeen();
+      return [];
+    }
+    return PATCH_NOTES.filter(n => n.id > (seen || ''));
+  } catch (e) { return []; }
+}
+function markPatchNotesSeen() {
+  try { localStorage.setItem(PATCH_SEEN_KEY, PATCH_NOTES[0].id); } catch (e) {}
+}
+function syncPatchNotesDot() {
+  const hint = document.getElementById('update-game-hint');
+  if (hint) hint.classList.toggle('has-unseen', unseenPatchNotes().length > 0);
+}
+function patchNotesHtml(notes) {
+  const list = (label, arr) => (arr && arr.length ? `<h5>${label}</h5><ul>${arr.map(t => `<li>${shopEsc(t)}</li>`).join('')}</ul>` : '');
+  return notes.map(n => `<section class="patch-note${n.big ? ' big' : ''}">
+    <h4>${shopEsc(n.title)}<span>${shopEsc(n.id.slice(0, 10))}</span></h4>
+    ${list('新功能', n.new)}${list('調整', n.change)}${list('修正', n.fix)}</section>`).join('');
+}
+// onlyUnseen：進遊戲自動跳出時只列沒看過的；點版本號則全部列出
+function openPatchNotes(onlyUnseen) {
+  if (typeof PATCH_NOTES === 'undefined') return;
+  const notes = onlyUnseen ? unseenPatchNotes() : PATCH_NOTES;
+  closePatchNotes();
+  const el = document.createElement('div');
+  el.id = 'patch-notes';
+  el.className = 'forced-update patch-notes';
+  el.onclick = e => { if (e.target === el) closePatchNotes(); };
+  el.innerHTML = `<div class="forced-update-box" role="dialog" aria-label="更新內容"><h3>📜 更新內容</h3>
+    <div class="patch-notes-list">${patchNotesHtml(notes)}</div>
+    <button class="btn btn-primary" onclick="closePatchNotes()">知道了</button></div>`;
+  document.body.appendChild(el);
+  markPatchNotesSeen();
+  syncPatchNotesDot();
+}
+function closePatchNotes() {
+  const el = document.getElementById('patch-notes');
+  if (el) el.remove();
+}
+// 強制更新視窗附上新版的大綱：舊版程式沒有新的內容，要抓網站上的檔
+async function fillForcedUpdateNotes(el) {
+  try {
+    const r = await fetch('js/patch_notes.js?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const m = /\/\*JSON\*\/([\s\S]*)\/\*END\*\//.exec(await r.text());
+    const mine = typeof PATCH_NOTES !== 'undefined' && PATCH_NOTES.length ? PATCH_NOTES[0].id : '';
+    const fresh = m ? JSON.parse(m[1]).filter(n => n.id > mine) : [];
+    const box = el.querySelector('.patch-notes-list');
+    if (box && fresh.length) box.innerHTML = patchNotesHtml(fresh);
+  } catch (e) { /* 抓不到就只顯示更新按鈕 */ }
+}
+
 /* 強制更新（使用者 2026-12-18）：js/min_build.js 的 GAME_MIN_BUILD 是最低可玩版本，修重大問題時手動調高。
    開遊戲、每 10 分鐘、切回分頁時跳過快取抓網站上的這個檔；自己的 GAME_BUILD 比較舊就跳出擋住畫面的視窗，
    只能按更新（雲端伺服器也會拒收舊版上傳，回 UPDATE_REQUIRED 時同樣跳出）。離線、抓不到就不擋 */
@@ -426,9 +487,10 @@ function showForcedUpdate(min) {
     el.className = 'forced-update';
     el.innerHTML = '<div class="forced-update-box"><h3>⚠ 需要更新遊戲</h3>'
       + '<p>這個版本有重大問題已經修正，請更新後再繼續玩。存檔在這台裝置上，更新不會遺失。</p>'
-      + '<p class="forced-update-ver"></p>'
+      + '<p class="forced-update-ver"></p><div class="patch-notes-list"></div>'
       + '<button class="btn btn-primary" onclick="forceUpdateGame(this)">🔄 立即更新</button></div>';
     document.body.appendChild(el);
+    fillForcedUpdateNotes(el);
   }
   const ver = el.querySelector('.forced-update-ver');
   if (ver) ver.textContent = `目前 ${typeof GAME_BUILD === 'string' ? GAME_BUILD : '?'}` + (_forcedUpdateMin !== '?' ? `，最低需要 ${_forcedUpdateMin}` : '');
@@ -662,6 +724,7 @@ function enterGame() {
   refreshIdleReportBtn();
   playMapMusic();
   showScreen('screen-game');
+  if (unseenPatchNotes().some(n => n.big)) openPatchNotes(true);
 }
 
 /* ---------------- 主畫面渲染 ---------------- */
