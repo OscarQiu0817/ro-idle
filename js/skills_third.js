@@ -1416,11 +1416,14 @@ const THIRD_SKILLS = {
     ['gn_mandragora', '曼陀羅魔花的尖叫 Howling of Mandragora', 5, '官方降低 INT 與 SP，怪物沒有這些數值'],
     ['gn_changematerial', '素材變化 Change Material', 1, '製作系統之後再做'],
     ['gn_mix_cooking', '調配料理 Mix Cooking', 2, '製作系統之後再做'],
-    ['gn_s_pharmacy', '專門配藥 Special Pharmacy', 10, '製作系統之後再做'],
   ].map(([id, name, maxLv, why]) => [id, {
     id, name, maxLv, type: 'passive', passiveStat: 'thirdProc', spCost: [0], cooldown: [0], mult: [0],
     desc: `前置技能。（${why}）`,
   }])),
+  gn_s_pharmacy: {
+    id: 'gn_s_pharmacy', name: '專門配藥 Special Pharmacy', maxLv: 10, type: 'passive', passiveStat: 'thirdProc', spCost: [0], cooldown: [0], mult: [0],
+    desc: '被動技能。可在「鍛造」製作荊棘種子、吸血種子、炸彈香菇芽孢，必定成功；技能等級、INT、DEX、LUK、等級越高，一次做出越多個（最多 12 個）。',
+  },
 
   /* ================= 機械工匠（魔導機甲當作一直都在，比照飛龍座狼） ================= */
   nc_madolicence: {

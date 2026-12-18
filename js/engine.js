@@ -13498,7 +13498,8 @@ function castSkillInnerBody(skillId, opts) {
     }
     case 'damage_multihit': {
       /* 怪物互擊（rAthena，使用者 2026-12-12 指定照 rAthena）：目標與周圍每隻都吃「每段倍率 × 段數」。
-         段數 2；拿雙手劍且敵人 2 隻以上 3 段、4 隻以上 4 段。總傷害算一次，飄字平均拆段。 */
+         段數 2；拿雙手劍且敵人 2 隻以上 3 段、4 隻以上 4 段。總傷害算一次，飄字平均拆段。
+         範圍：目標為中心 5×5（SplashArea 2）；以前沒檢查，全場都打到（使用者 2026-12-18）。段數也只數範圍內的怪。 */
       if (!state.monsters || state.monsters.length === 0) break;
       const target = state.monsters[0];
       const def = MONSTERS[target.defId];
@@ -13509,12 +13510,14 @@ function castSkillInnerBody(skillId, opts) {
         break;
       }
       const two = aspdCategoryOf(getEquipBaseItemId('weapon')) === 'sword2';
-      const nMon = state.monsters.length;
+      const area = skillAoeArea(sk, lv);
+      const victims = state.monsters.filter(m => m === target || !area || inAoeArea(area, m));
+      const nMon = victims.length;
       const hits = two && nMon >= 4 ? 4 : (two && nMon >= 2 ? 3 : skillVisHits(sk, lv));
       logMsg(`💥 「${sk.name}」Lv${lv} 打 ${hits} 段！`);
       const hitIds = [];
-      for (let i = state.monsters.length - 1; i >= 0; i--) {
-        const mon = state.monsters[i];
+      for (let i = victims.length - 1; i >= 0; i--) {
+        const mon = victims[i];
         const monDef = MONSTERS[mon.defId];
         const monElemMult = getElementMultiplierVsMonster(skElement, monDef, mon);
         const monEleDmgBonus = cardTargetDmgMult(monDef, useMag) - 1;
@@ -14853,6 +14856,8 @@ function openNpcShop(shopId) {
     let category = '其他';
     if (CRAFT_MATERIAL_IDS.has(id)) {
       category = '製作材料';
+    } else if (SKILL_SUPPLY_IDS.includes(id) || GEMSTONE_IDS.includes(id) || id === 'booby_trap') {
+      category = '技能耗材';
     } else if (item.type === 'weapon') {
       const cat = item.weaponCat || item.weaponType || 'sword';
       const typeNames = { dagger: '短劍', sword: '劍', sword1: '劍', sword2: '雙手劍', tsword: '雙手劍', bow: '弓', rod: '法杖', rod1: '法杖', rod2: '雙手杖', mace: '鈍器', axe: '斧', axe1: '單手斧', axe2: '雙手斧', katar: '拳刃', spear: '長矛', spear1: '長矛', spear2: '雙手矛', knuckle: '拳套', instrument: '樂器', whip: '鞭子', book: '書', gun: '槍' };
@@ -16828,16 +16833,48 @@ const MATERIAL_CRAFT_RECIPES = {
     result: 'poison_bottle',
     chance: 25,
   },
+  /* 技能耗材（使用者 2026-12-18）：配方照 rAthena db/re/produce_db.txt，不收鋅幣；正版要先買的製作說明書省略，
+     學會 skill 就能做。rate：'pharmacy' 照配藥公式；'special' 必定成功、一次做好幾個（materialCraftQty） */
+  fire_bottle:           { skill: 'am_pharmacy', rate: 'pharmacy', zeny: 0, consume: [{ item: 'alchol', qty: 1 }, { item: 'transparent_cloth', qty: 1 }, { item: 'empty_bottle', qty: 1 }], result: 'fire_bottle' },
+  meneater_plant_bottle: { skill: 'am_pharmacy', rate: 'pharmacy', zeny: 0, consume: [{ item: 'blossom_of_maneater', qty: 2 }, { item: 'empty_bottle', qty: 1 }], result: 'meneater_plant_bottle' },
+  alchol:                { skill: 'am_pharmacy', rate: 'pharmacy', rateBonus: 10, zeny: 0, consume: [{ item: 'poison_spore', qty: 5 }, { item: 'stem', qty: 5 }, { item: 'empty_bottle', qty: 1 }, { item: 'empty_cylinder', qty: 1 }], result: 'alchol' },
+  seed_of_horny_plant:   { skill: 'gn_s_pharmacy', rate: 'special', diff: 30, zeny: 0, consume: [{ item: 'prickly_fruit', qty: 10 }], result: 'seed_of_horny_plant' },
+  bloodsuck_plant_seed:  { skill: 'gn_s_pharmacy', rate: 'special', diff: 30, zeny: 0, consume: [{ item: 'root_of_maneater', qty: 10 }], result: 'bloodsuck_plant_seed' },
+  bomb_mushroom_spore:   { skill: 'gn_s_pharmacy', rate: 'special', diff: 15, zeny: 0, consume: [{ item: 'mushroom_spore', qty: 10 }, { item: 'gun_powder', qty: 2 }, { item: 'poison_spore', qty: 5 }], result: 'bomb_mushroom_spore' },
+  holy_water:            { skill: 'al_holywater', chance: 100, zeny: 0, consume: [{ item: 'empty_bottle', qty: 1 }], result: 'holy_water' },
 };
+function materialCraftUnlocked(recipe) {
+  return recipe.skill ? skillLv(recipe.skill) > 0 : (state.unlockedMaterialCrafts || []).includes(recipe.unlockCategory);
+}
+const craftStat = k => { const t = state['_total' + k]; return t != null ? t : (state.stats[k.toLowerCase()] || 0); };
+/* 專門配藥一次做出的數量（rAthena skill.cpp GN_S_PHARMACY）。roll：公式裡 31～150 的亂數 */
+function materialCraftQty(recipe, roll) {
+  if (recipe.rate !== 'special') return 1;
+  const lv = skillLv('gn_s_pharmacy');
+  if (!lv) return 1;
+  const fcp = skillLv('cr_fullprotection') * (roll < 90 ? 7 : 10);
+  const v = craftStat('Int') + craftStat('Dex') / 2 + craftStat('Luk') + state.jobLevel + state.baseLevel + roll
+    + 5 * (skillLv('am_learningpotion') - 20) + fcp - (620 - 20 * lv + (recipe.diff || 0));
+  const full = [7, 8, 8, 9, 9, 10, 10, 11, 11, 12][Math.min(lv, 10) - 1];
+  return full - (v < 1 ? 6 : v < 100 ? 5 : v < 300 ? 4 : v < 400 ? 3 : 0);
+}
 
 // 這道配方的成功率／花費（沒寫就用原料鍛造的通用值）
-function materialCraftChance(recipe) { return (recipe && typeof recipe.chance === 'number') ? recipe.chance : MATERIAL_CRAFT_SUCCESS_CHANCE; }
+function materialCraftChance(recipe) {
+  if (recipe && recipe.rate === 'special') return 100;
+  if (recipe && recipe.rate === 'pharmacy') {   // rAthena AM_PHARMACY：亂數那段（0.1%～10%）取平均 5%
+    return Math.min(100, Math.round(skillLv('am_learningpotion') * 0.5 + skillLv('am_pharmacy') * 3 + state.jobLevel * 0.2
+      + craftStat('Int') * 0.05 + craftStat('Dex') * 0.1 + craftStat('Luk') * 0.1 + 5 + (recipe.rateBonus || 0)));
+  }
+  return (recipe && typeof recipe.chance === 'number') ? recipe.chance : MATERIAL_CRAFT_SUCCESS_CHANCE;
+}
 function materialCraftCost(recipe) { return (recipe && typeof recipe.zeny === 'number') ? recipe.zeny : MATERIAL_CRAFT_ZENY_COST; }
 
-function craftMaterial(kind) {
+// times：連做幾次，材料或鋅幣不夠就停
+function craftMaterial(kind, times) {
   const recipe = MATERIAL_CRAFT_RECIPES[kind];
   if (!recipe) return false;
-  if (!state.unlockedMaterialCrafts.includes(recipe.unlockCategory)) {
+  if (!materialCraftUnlocked(recipe)) {
     logMsg('⚠️ 尚未學會這個鍛造技能！');
     return false;
   }
@@ -16853,19 +16890,21 @@ function craftMaterial(kind) {
     return false;
   }
 
-  // 消耗材料（不論成功與否）
-  recipe.consume.forEach(c => removeItem(c.item, c.qty));
-  state.gold -= cost;
-
-  const success = rng() * 100 < materialCraftChance(recipe);
-  if (success) {
-    addItem(recipe.result, 1);
-    logMsg(`🔨 鍛造成功！獲得了 ${ITEMS[recipe.result].name}！`);
-  } else {
-    logMsg('🔨 鍛造失敗了……材料已經消耗。');
+  let made = 0, done = 0;
+  for (; done < (times || 1); done++) {
+    if (state.gold < cost || recipe.consume.some(c => getItemQty(c.item) < c.qty)) break;
+    // 消耗材料（不論成功與否）
+    recipe.consume.forEach(c => removeItem(c.item, c.qty));
+    state.gold -= cost;
+    if (rng() * 100 < materialCraftChance(recipe)) made += materialCraftQty(recipe, 31 + Math.floor(rng() * 120));
   }
+  const name = ITEMS[recipe.result].name;
+  if (made) addItem(recipe.result, made);
+  if (done > 1) logMsg(`🔨 製作 ${done} 次，獲得了 ${name} ×${made}！`);
+  else if (made) logMsg(`🔨 鍛造成功！獲得了 ${name}${made > 1 ? ` ×${made}` : ''}！`);
+  else logMsg('🔨 鍛造失敗了……材料已經消耗。');
   saveGame();
-  return success;
+  return made > 0;
 }
 
 /* ---------------- 武器鍛造（官方配方）----------------
@@ -16950,6 +16989,15 @@ stockCraftMaterials(
   Object.values(MATERIAL_CRAFT_RECIPES).flatMap(r => r.consume.map(c => c.item))
     .concat(Object.values(WEAPON_CRAFT_RECIPES).flatMap(r => r.mats.map(m => m[0]))),
   new Set(Object.values(MATERIAL_CRAFT_RECIPES).map(r => r.result)));
+/* 正版由商人直接賣的技能耗材（使用者 2026-12-18；rAthena npc/re/merchants/shops.txt、3rd_trader.txt）：
+   魅影追蹤者塗料、機械工匠彈藥與燃料、特殊合金陷阱、屬性碎片；空試管是做酒精的材料，回收價只有 1 不會自動上架。價格用道具定價，碎片照正版 200z */
+const SKILL_SUPPLY_IDS = ['surface_paint', 'face_paint', 'cannon_ball', 'vulcan_bullet', 'magic_gear_fuel', 'liquid_condensed_bullet',
+  'special_alloy_trap', 'scarlet_pts', 'indigo_pts', 'yellow_wish_pts', 'lime_green_pts'];
+['scarlet_pts', 'indigo_pts', 'yellow_wish_pts', 'lime_green_pts'].forEach(id => { if (ITEMS[id]) ITEMS[id].buyPrice = 200; });
+if (ITEMS.empty_cylinder) { ITEMS.empty_cylinder.buyPrice = 3; CRAFT_MATERIAL_IDS.add('empty_cylinder'); }
+SKILL_SUPPLY_IDS.concat('empty_cylinder').forEach(id => { if (ITEMS[id] && !NPC_SHOPS.item.items.includes(id)) NPC_SHOPS.item.items.push(id); });
+// 炸彈香菇芽孢一次能做 12 個，照原本回收價 500 會變成「買材料→做→賣」穩賺，調低
+if (ITEMS.bomb_mushroom_spore) ITEMS.bomb_mushroom_spore.sell = 200;
 
 function getCraftingSuccessChance() {
   const st = state.stats || {};

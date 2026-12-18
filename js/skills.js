@@ -124,7 +124,7 @@ const SKILLS = {
   al_demonbane: {"id":"al_demonbane","name":"天使之擊","maxLv":10,"type":"passive","passiveStat":"atkFlat","element":"neutral","spCost":[0],"cooldown":[0],"mult":[3,6,9,12,15,18,21,24,27,30],"desc":"對惡魔/不死種族攻擊時，固定傷害+3~30（依等級），不受DEF削減。"},
   al_blessing: {"id":"al_blessing","name":"天使之賜福","maxLv":10,"type":"buff_blessing","party":true,"spCost":[28,32,36,40,44,48,52,56,60,64],"cooldown":[30,30,30,30,30,30,30,30,30,30],"statBonus":[1,2,3,4,5,6,7,8,9,10],"hitBonus":[2,4,6,8,10,12,14,16,18,20],"duration":[60,80,100,120,140,160,180,200,220,240],"desc":"使**全體**STR/INT/DEX各+1~10、HIT+2~20，持續60~240秒（依等級）。（官方是指定隊員施放，本作沒有指定對象，改成全隊一起吃）異常狀態解除（詛咒/石化）暫擱置。"},
   al_crucis: {"id":"al_crucis","name":"天使之光","maxLv":10,"type":"debuff_def","spCost":[10,10,10,10,10,10,10,10,10,10],"cooldown":[20,19,18,17,16,14,13,12,11,10],"mult":[1.02,1.04,1.06,1.08,1.1,1.12,1.14,1.16,1.18,1.2],"duration":[10,10,10,10,10,10,10,10,10,10],"desc":"降低敵人防禦力，持續10秒，冷卻隨等級縮短（20~10秒）。"},
-  al_holywater: {"id":"al_holywater","name":"天使之淚","maxLv":1,"type":"passive","passiveStat":"autoDetox","spCost":[0],"cooldown":[0],"mult":[1],"internalCooldown":[10],"desc":"被動技能，身上有異常狀態時全部自動解除，冷卻10秒。"},
+  al_holywater: {"id":"al_holywater","name":"天使之淚","maxLv":1,"type":"passive","passiveStat":"autoDetox","spCost":[0],"cooldown":[0],"mult":[1],"internalCooldown":[10],"desc":"被動技能，身上有異常狀態時全部自動解除，冷卻10秒。學會後可在「鍛造」用空瓶製作聖水。"},
   al_holylight: {"id":"al_holylight","name":"神聖之光","maxLv":1,"isQuest":true,"type":"magic","element":"holy","spCost":[15],"cooldown":[3],"mult":[1.25],"desc":"對目標造成125%聖屬性魔法傷害。（官方還會解除目標的霸邪之陣，本作的怪物不會用那招）"},
   kn_riding: {"id":"kn_riding","name":"騎乘術 Peco Peco Ride","maxLv":1,"isQuest":true,"type":"passive","passiveStat":"riding","element":"neutral","spCost":[0],"cooldown":[0],"mult":[1],"desc":"騎乘波利波利鳥，生怪速度+25%。"},
   /* 放置模式轉被動（使用者 2026-11-12）：原作靠衝刺距離，改成「換新目標、而且離得遠」時自動衝過去 */
@@ -135,7 +135,7 @@ const SKILLS = {
     desc: '被動技能。換新目標且距離 2 格以上時，自動衝到目標面前，造成 ATK 300%~700% 的近距離物理傷害（距離越遠越高，每 3 格 +100%；內部冷卻 10 秒），不耗 SP。'
   },
   kn_cavaliermastery: {"id":"kn_cavaliermastery","name":"騎兵修練 Cavalier Mastery","maxLv":1,"type":"passive","passiveStat":"cavalierBonus","element":"neutral","spCost":[0],"cooldown":[0],"mult":[5],"atkBonus":[10],"critBonus":[3],"desc":"被動技能，永久提升ATK+10、迴避+5、暴擊率+3%。"},
-  kn_bowlingbash: {"id":"kn_bowlingbash","name":"怪物互擊 Bowling Bash","maxLv":10,"type":"damage_multihit","element":"neutral","spCost":[13,14,15,16,17,18,20,22,24,28],"cooldown":[5,5,5,5,5,5,5,5,5,5],"mult":[1.4,1.8,2.2,2.6,3,3.4,3.8,4.2,4.6,5],"desc":"打目標與周圍所有敵人 2 段，每段 ATK 140%~500%；拿雙手劍且敵人 2 隻以上打 3 段、4 隻以上打 4 段（rAthena）。"},
+  kn_bowlingbash: {"id":"kn_bowlingbash","name":"怪物互擊 Bowling Bash","maxLv":10,"type":"damage_multihit","element":"neutral","spCost":[13,14,15,16,17,18,20,22,24,28],"cooldown":[5,5,5,5,5,5,5,5,5,5],"mult":[1.4,1.8,2.2,2.6,3,3.4,3.8,4.2,4.6,5],"desc":"打目標與周圍 5×5 格內的敵人 2 段，每段 ATK 140%~500%；拿雙手劍且範圍內敵人 2 隻以上打 3 段、4 隻以上打 4 段（rAthena）。"},
   kn_pierce: {"id":"kn_pierce","name":"連刺攻擊 Pierce","maxLv":10,"type":"damage","element":"neutral","spCost":[10,10,10,12,12,12,15,15,15,20],"cooldown":[2,2,2,2,2,2,2,2,2,2],"mult":[1.1,1.2,1.3,1.4,1.5,1.6,1.7,1.8,1.9,2],"hitMult":"size","requiresWeapon":"spear","desc":"長矛專用技能，每段 ATK 110%~200%，段數看目標體型：小 1、中 2、大 3（rAthena）。"},
   kn_twohandquicken: {"id":"kn_twohandquicken","name":"雙手劍加速 Twohand Quicken","maxLv":10,"type":"buff_aspd","element":"neutral","spCost":[14,18,22,26,30,34,38,42,46,50],"cooldown":[30,30,30,30,30,30,30,30,30,30],"mult":[1.3,1.3,1.3,1.3,1.3,1.3,1.3,1.3,1.3,1.3],"delayCutPct":[10,10,10,10,10,10,10,10,10,10],"duration":[30,60,90,120,150,180,210,240,270,300],"bonusCrit":[3,4,5,6,7,8,9,10,11,12],"bonusHit":[2,4,6,8,10,12,14,16,18,20],"requiresWeapon":"sword2","desc":"雙手劍專用技能，30秒~300秒內攻擊速度 +30%、追加攻擊後延遲 −10%、暴擊率+3~12、命中+2~20（需裝備雙手劍才能施放）。"},
   kn_spearmastery: {"id":"kn_spearmastery","name":"長矛熟練度 Spear Mastery","maxLv":10,"type":"passive","passiveStat":"atkFlat","element":"neutral","spCost":[0],"cooldown":[0],"mult":[5,10,15,20,25,30,35,40,45,50],"requiresWeapon":"spear","desc":"長矛ATK+5~50（需裝備矛類武器才生效）。"},
@@ -1855,7 +1855,7 @@ const SKILLS = {
     mult: [5, 10, 15, 20, 25, 30, 35, 40, 45, 50],
     zenyCut: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
     desc: '被動技能。藥水的 HP 回復效果 +5%~50%，鍊金術技能的鋅幣消耗 −1%~10%。'
-        + '（官方第二欄是製藥成功率，本作沒有製藥失敗，改成費用折扣）'
+        + '（官方第二欄是製藥成功率：本作每級讓配藥成功率 +0.5%，另外加上費用折扣）'
   },
   /* 配藥：官方是主動的製作技能。本作沒有「拿著說明書做藥」這條線，
      使用者指定改成被動，**等級本身就是一張解鎖表**——
@@ -1866,7 +1866,7 @@ const SKILLS = {
     spCost: [0], cooldown: [0],
     mult: [0, 0, 0, 0, 0, 0, 0, 0, 30, 30],
     resistPotionLv: { 5: 'resist_fire', 6: 'resist_water', 7: 'resist_earth', 8: 'resist_wind' },
-    desc: '被動技能。等級決定你能用什麼：\n'
+    desc: '被動技能。學會後可在「鍛造」製作火煙瓶、噬人植物瓶、酒精，等級越高成功率越高。等級也決定你能用什麼：\n'
         + 'Lv1 火煙瓶（火煙瓶投擲）／Lv2 鹽酸瓶（強酸攻擊）／Lv3 植物瓶（氣泡蟲召喚・生物調撥）／Lv4 護貝藥（化學保護）\n'
         + 'Lv5 烈火抵抗藥水／Lv6 寒冰抵抗藥水／Lv7 大地抵抗藥水／Lv8 暴風抵抗藥水（各 −20% 該屬性傷害 30 分鐘）\n'
         + 'Lv9 鍊金術技能的鋅幣消耗 −30%／Lv10 隊友也能使用四屬抵抗藥水（本作尚無隊伍系統）'

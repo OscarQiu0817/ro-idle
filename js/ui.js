@@ -7983,6 +7983,10 @@ function codexOtherSourcesHtml(id) {
     const p = cashShopPrice(id);
     if (p) rows.push(`<div class="codex-spot shop"><span class="codex-spot-mon">💎 商城</span><span class="codex-spot-name">${p} ${CASH_POINT_NAME}</span></div>`);
   }
+  Object.values(MATERIAL_CRAFT_RECIPES).filter(r => r.result === id).forEach(r => {
+    const by = r.skill ? SKILLS[r.skill] : Object.values(SKILLS).find(s => s.passiveStat === 'materialCraft' && s.craftCategory === r.unlockCategory);
+    rows.push(`<div class="codex-spot shop"><span class="codex-spot-mon">🔨 製作</span><span class="codex-spot-name">${by ? `「${shopEsc(skillDisplayName(by))}」：` : ''}${r.consume.map(c => `${shopEsc(ITEMS[c.item].name)} ×${c.qty}`).join('、')}</span></div>`);
+  });
   if (typeof ATTENDANCE_REWARDS !== 'undefined') {
     const days = ATTENDANCE_REWARDS.map((r, i) => ((r.items || []).some(([k]) => k === id) ? i + 1 : 0)).filter(Boolean);
     if (days.length) rows.push(`<div class="codex-spot shop"><span class="codex-spot-mon">📅 每日簽到</span><span class="codex-spot-name">第 ${days.join('、')} 天</span></div>`);
@@ -11467,7 +11471,7 @@ function renderVendingWindowInner() {
 function forgeAvailable() {
   // 盧恩騎士學了盧恩精熟：鍛造視窗裡做盧恩石（js/runes.js）
   if (typeof isRuneKnight === 'function' && isRuneKnight(state) && skillLv('rk_runemastery') > 0) return true;
-  const hasMat = (state.unlockedMaterialCrafts || []).length > 0;
+  const hasMat = Object.values(MATERIAL_CRAFT_RECIPES).some(materialCraftUnlocked);
   const hasCraft = (state.unlockedCraftCategories || []).length > 0;
   if (!hasMat && !hasCraft) return false;
   // 原料鍛造共用（毒藥瓶給十字刺客），武器鍛造限鐵匠系
@@ -11518,7 +11522,8 @@ function forgeIsOpen() {
 /* 開著時材料與鋅幣會變（掛機照跑）。每秒重畫會洗掉捲動位置，所以比簽章，變了才重畫。 */
 let _forgeSig = '';
 function refreshForgeIfChanged() {
-  const parts = [state.gold, (state.unlockedMaterialCrafts || []).join('|'), (state.unlockedCraftCategories || []).join('|'), getCraftingSuccessChance()];
+  const parts = [state.gold, (state.unlockedMaterialCrafts || []).join('|'), (state.unlockedCraftCategories || []).join('|'), getCraftingSuccessChance(),
+    Object.values(MATERIAL_CRAFT_RECIPES).map(r => materialCraftUnlocked(r) ? materialCraftChance(r) + 'x' + materialCraftQty(r, 150) : '').join('|')];
   Object.values(MATERIAL_CRAFT_RECIPES).forEach(r => r.consume.forEach(c => parts.push(getItemQty(c.item))));
   Object.values(WEAPON_CRAFT_RECIPES).forEach(r => r.mats.forEach(([id]) => parts.push(getItemQty(id))));
   if (typeof RUNE_STONES !== 'undefined') {
@@ -11535,27 +11540,28 @@ function refreshForgeIfChanged() {
 function showCraftingPanel() {
   const el = document.getElementById('forge-body');
   if (!el) return;
-  const unlocked = state.unlockedMaterialCrafts || [];
   let html = `<div class="wh-hint">失敗材料照樣消耗。持有鋅幣 ${state.gold.toLocaleString()}</div>`;
-  const kinds = Object.keys(MATERIAL_CRAFT_RECIPES).filter(k => unlocked.includes(MATERIAL_CRAFT_RECIPES[k].unlockCategory));
+  const kinds = Object.keys(MATERIAL_CRAFT_RECIPES).filter(k => materialCraftUnlocked(MATERIAL_CRAFT_RECIPES[k]));
   if (kinds.length) {
-    html += '<h3 class="panel-title">原料鍛造</h3><div class="card-list">';
+    html += '<h3 class="panel-title">原料與耗材製作</h3><div class="card-list">';
     kinds.forEach(kind => {
       const recipe = MATERIAL_CRAFT_RECIPES[kind];
       const resultDef = ITEMS[recipe.result];
       const rate = materialCraftChance(recipe);
       const cost = materialCraftCost(recipe);
+      const q0 = materialCraftQty(recipe, 31), q1 = materialCraftQty(recipe, 150);
       const matText = recipe.consume.map(c => `${ITEMS[c.item] ? ITEMS[c.item].name : c.item}x${c.qty}（持有${getItemQty(c.item)}）`).join('、');
       const canCraft = recipe.consume.every(c => getItemQty(c.item) >= c.qty) && state.gold >= cost;
       html += `<div class="card-row${canCraft ? ' enabled' : ''}">
         <div class="card-info">
           <span class="card-icon">${resultDef ? resultDef.icon : '📦'}</span>
           <div class="card-details">
-            <span class="card-name">${resultDef ? resultDef.name : recipe.result}　<span class="card-desc">成功率 ${rate}%</span></span>
-            <span class="card-desc">需要：${matText}、鋅幣${cost}</span>
+            <span class="card-name">${resultDef ? resultDef.name : recipe.result}　<span class="card-desc">成功率 ${rate}%${q1 > 1 ? `・一次 ${q0 === q1 ? q1 : `${q0}～${q1}`} 個` : ''}・持有 ${getItemQty(recipe.result)}</span></span>
+            <span class="card-desc">需要：${matText}${cost ? `、鋅幣${cost}` : ''}</span>
           </div>
         </div>
-        <button class="btn-small" ${canCraft ? '' : 'disabled'} onclick="doCraftMaterial('${kind}')">鍛造</button>
+        <button class="btn-small" ${canCraft ? '' : 'disabled'} onclick="doCraftMaterial('${kind}')">${recipe.skill ? '製作' : '鍛造'}</button>
+        <button class="btn-small" ${canCraft ? '' : 'disabled'} onclick="doCraftMaterial('${kind}', 10)" title="連做 10 次，材料不夠就停">×10</button>
       </div>`;
     });
     html += '</div>';
@@ -11639,8 +11645,8 @@ function doCraftWeapon(itemId) {
   showCraftingPanel();
   renderTopBar();
 }
-function doCraftMaterial(kind) {
-  craftMaterial(kind);
+function doCraftMaterial(kind, times) {
+  craftMaterial(kind, times);
   showCraftingPanel();
   renderTopBar();
 }
