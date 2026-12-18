@@ -391,20 +391,22 @@ function selectSlot(slot) {
 
 /* 版本提示（使用者 2026-12-17）：js/version.js 的 GAME_BUILD 是目前跑的版本，
    進選角畫面時跳過快取抓一次網站上的同一個檔比對，網站較新就把更新按鈕變醒目。
-   只查一次；離線、本機開檔抓不到就不提示 */
+   只查一次。按鈕下方固定顯示目前版本（使用者 2026-12-18）：最新加「（最新）」，離線、抓不到就只寫版本 */
 let _updateChecked = false;
 async function checkGameUpdate() {
   if (_updateChecked || typeof GAME_BUILD === 'undefined') return;
   _updateChecked = true;
+  const hint = document.getElementById('update-game-hint');
+  if (hint) { hint.textContent = `版本 ${GAME_BUILD}`; hint.classList.remove('hidden'); }
   try {
     const r = await fetch('js/version.js?t=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) return;
     const m = /GAME_BUILD\s*=\s*'([^']+)'/.exec(await r.text());
-    if (!m || !(m[1] > GAME_BUILD)) return;
+    if (!m) return;
+    if (!(m[1] > GAME_BUILD)) { if (hint) hint.textContent = `版本 ${GAME_BUILD}（最新）`; return; }
     const btn = document.getElementById('update-game-btn');
-    const hint = document.getElementById('update-game-hint');
     if (btn) { btn.classList.add('update-ready'); btn.textContent = '🔄 有新版本，點此更新'; }
-    if (hint) { hint.textContent = `目前 ${GAME_BUILD}，最新 ${m[1]}`; hint.classList.remove('hidden'); }
+    if (hint) hint.textContent = `目前 ${GAME_BUILD}，最新 ${m[1]}`;
   } catch (e) { /* 抓不到就不提示 */ }
 }
 
