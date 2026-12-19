@@ -170,6 +170,7 @@ const ACTOR_BATTLE_ROW_GAP = 1.2;
 const ACTOR_FX_MUTE = ['logMsg', 'pushCombatLog', 'playAttackAnim', 'playAttackSound', 'playEventSfx', 'playHitSound', 'playMonsterDie', 'playSkillSound',
   'playStatusSound', 'showComboTotal', 'showDamageFloat', 'showDamageFloatAt', 'showElementFloat', 'showPlayerFloat',
   'showSkillCastEffect', 'showSkillHitNumbers', 'showSkillNameFloat', 'triggerMonsterDie', 'triggerMonsterHit',
+  'playPlayerMultiSwing', 'playArrowShot', 'playBlockFx', 'showLuckyBubble', 'playSkillHitFx',
   'updatePlayerSprite', 'renderLog', 'renderAll', 'renderMapTab', 'renderMapBackground', 'playMapMusic', 'onTickUI'];
 const _noop = () => {};
 
@@ -275,8 +276,31 @@ function actorMuteFx(B) {
       if (r) playSkillPlanFx(sk, r);
     };
   }
+  /* 守城方放招的特效（使用者 2026-12-20：畫在主角身上）：以前這支沒換掉，施放者一律當成畫面上的主角。
+     攻擊技播在被打的那位身上、增益播在施放的代理怪身上 */
+  if (live.playSkillHitFx) {
+    globalThis.playSkillHitFx = (sk, lv) => {
+      const pos = actorFoeFxPos(B, sk);
+      if (pos) live.playSkillHitFx(sk, lv, pos);
+    };
+  }
   B._fxLive = live;
   return () => Object.keys(live).forEach(k => { globalThis[k] = live[k]; });
+}
+// 守城方這一招要畫在哪（在敵方世界裡呼叫）：{ from 施放者, at 目標的框 }；畫面上找不到人就不畫
+function actorFoeFxPos(B, sk) {
+  if (!sk || typeof document === 'undefined' || typeof fxRectOf !== 'function') return null;
+  const f = B.foes.find(x => x.actor === (_allyActing || state));
+  const from = f && document.getElementById('monster-slot-' + f.monId);
+  if (!from) return null;
+  if (!skillNeedsMonster(sk)) return { from, at: fxRectOf(from) };
+  const mon = state.monsters && state.monsters[0];
+  const p = mon && B.mine.find(x => x.mon.id === mon.id);
+  if (!p) return null;
+  const i = p.ref === B.home ? -1 : (B.home.allies || []).indexOf(p.ref);
+  const el = document.getElementById(i >= 0 ? 'ally-sprite-' + i : 'player-sprite');
+  const at = el && fxRectOf(el);
+  return at ? { from, at } : null;
 }
 function actorRunIn(B, side, fn) {
   const toW = side === 'world';

@@ -15217,7 +15217,7 @@ function openAllBoxes(itemId) {
     const kind = CARDS[id] ? bossCardKind(id) : null;
     if (kind === 'mvp') rare.push(`👑👑 MVP 卡片！${CARDS[id].name}`);
     else if (kind === 'miniBoss') rare.push(`👑 迷你王卡片！${CARDS[id].name}`);
-    else if ((ITEMS[id].sell || 0) >= 50000) rare.push(`🎊🎊 大獎！${ITEMS[id].name}（${ITEMS[id].sell.toLocaleString()}z）`);
+    else if ((ITEMS[id].sell || 0) >= 25000) rare.push(`🎊🎊 大獎！${ITEMS[id].name}（${ITEMS[id].sell.toLocaleString()}z）`);
   }
   if (!opened) return 0;
   removeItem(itemId, opened);
@@ -15328,10 +15328,10 @@ function useItem(itemId) {
       const g = ITEMS[got];
       // 卡片跟高價道具各自有自己的「中大獎」提示
       const kind = CARDS[got] ? bossCardKind(got) : null;
-      const rare = kind === 'mvp' || kind === 'miniBoss' || (g.sell || 0) >= 50000;
+      const rare = kind === 'mvp' || kind === 'miniBoss' || (g.sell || 0) >= 25000;
       const tag = kind === 'mvp' ? '👑👑 MVP 卡片！' : kind === 'miniBoss' ? '👑 迷你王卡片！'
         : rare ? '🎊🎊 大獎！' : '📦';
-      const price = (!CARDS[got] && g.sell >= 500) ? `（售價 ${g.sell.toLocaleString()}z）` : '';
+      const price = (!CARDS[got] && g.sell >= 250) ? `（售價 ${g.sell.toLocaleString()}z）` : '';
       logMsg(`${tag} 打開 ${def.name}，獲得了 ${g.name}${roll.qty > 1 ? ' ×' + roll.qty : ''}${price}！`);
       saveGame();
       return true;
@@ -18434,6 +18434,34 @@ function pushOfflineLog(off) {
 function hasSave() {
   return !!localStorage.getItem(getSlotKey(currentSlot));
 }
+/* 刪除角色要等 12 小時（使用者 2026-12-20：反覆建角可以狂刷商城點數）。
+   預約時間記在存檔裡（deleteAt），等待中不能進遊戲，取消就恢復；壞檔與還沒拿過獎勵的 Lv1 角色可以直接刪。 */
+const DELETE_WAIT_MS = 12 * 60 * 60 * 1000;
+function deleteNeedsWait(s) {
+  if (!s || s.broken) return false;
+  return (s.baseLevel || 1) > 1 || (s.cashPoints || 0) > 0 || ((s.mainQuest || {}).i || 0) > 0 || ((s.attendance || {}).n || 0) > 0;
+}
+/* 'now'＝可以刪；'reserve'＝要先預約；數字＝還要等幾毫秒 */
+function deleteSlotState(s) {
+  if (!deleteNeedsWait(s)) return 'now';
+  if (!s.deleteAt) return 'reserve';
+  const left = Math.min(s.deleteAt - gameNow(), DELETE_WAIT_MS);
+  return left > 0 ? left : 'now';
+}
+function setSlotDeleteAt(slot, on) {
+  let s;
+  try { s = JSON.parse(localStorage.getItem(getSlotKey(slot))); } catch (e) { return false; }
+  if (!s) return false;
+  if (on) s.deleteAt = gameNow() + DELETE_WAIT_MS; else delete s.deleteAt;
+  localStorage.setItem(getSlotKey(slot), JSON.stringify(s));
+  return true;
+}
+/* 匯入別的角色蓋掉這一格＝刪除，一樣要等；同一個角色（建立時間相同）的備份可以蓋 */
+function importWouldDelete(slot, obj) {
+  let cur;
+  try { cur = JSON.parse(localStorage.getItem(getSlotKey(slot))); } catch (e) { return false; }
+  return !!cur && deleteSlotState(cur) !== 'now' && (cur.createdAt || 0) !== ((obj && obj.createdAt) || 0);
+}
 /* 存檔匯入：把外部 JSON 物件寫進指定欄位，並用 loadGame() 的相容性遷移
    驗證過才保留。失敗時把原存檔（若原本有）原封不動還原。 */
 function importSaveToSlot(slot, obj) {
@@ -18460,6 +18488,7 @@ function importSaveToSlot(slot, obj) {
   if (missing.length) {
     return { ok: false, msg: `存檔結構不完整（缺少或格式錯誤：${missing.join('、')}）。` };
   }
+  if (importWouldDelete(slot, obj)) return { ok: false, msg: '這格是別的角色，要先刪除（等 12 小時）或換一格匯入。' };
   const prevSlot = currentSlot;
   const prevRaw = localStorage.getItem(getSlotKey(slot));
   localStorage.setItem(getSlotKey(slot), JSON.stringify(obj));

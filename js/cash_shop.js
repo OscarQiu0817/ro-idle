@@ -17,29 +17,30 @@ const CASH_SHOP = [
 ];
 
 /* 每日簽到（使用者 2026-11-07：取代原本匯入的官方簽到表，那份多是本作沒效果的道具）
-   每天都給點數＋鋅幣＋一樣實用道具，20 天一輪；第 5、15 天點數加倍，第 10、20 天大獎。
+   每天都給點數＋鋅幣＋一樣實用道具，20 天一輪；第 5、15 天點數加倍，第 10、20 天 50 點。
+   道具（使用者 2026-12-20）：逢 5 鐵匠的祝福、逢 4／9 掉寶與經驗加倍輪流、逢 3／8 轉蛋碎片 10 片。
    每天 items[0] 是簽到格子上顯示的圖。 */
 const ATTENDANCE_REWARDS = [
   { points: 10, zeny: 3000, items: [['white_potion', 10]] },
   { points: 10, zeny: 3000, items: [['blue_potion', 5]] },
-  { points: 10, zeny: 5000, items: [['battle_manual', 1]] },
-  { points: 10, zeny: 3000, items: [['white_potion', 10]] },
-  { points: 20, zeny: 5000, items: [['bubble_gum', 1]] },
-  { points: 10, zeny: 3000, items: [['blue_potion', 5]] },
-  { points: 10, zeny: 5000, items: [['oridecon', 1], ['elunium', 1]] },
-  { points: 10, zeny: 3000, items: [['white_potion', 10]] },
-  { points: 10, zeny: 3000, items: [['blue_potion', 5]] },
-  { points: 50, zeny: 10000, items: [['comp_battle_bubble', 1]] },
-  { points: 10, zeny: 3000, items: [['white_potion', 10]] },
-  { points: 10, zeny: 3000, items: [['blue_potion', 5]] },
-  { points: 10, zeny: 5000, items: [['job_manual50', 1]] },
-  { points: 10, zeny: 3000, items: [['white_potion', 10]] },
+  { points: 10, zeny: 5000, items: [['gacha_shard', 10]] },
+  { points: 10, zeny: 3000, items: [['bubble_gum', 1]] },
   { points: 20, zeny: 5000, items: [['blacksmith_blessing', 1]] },
   { points: 10, zeny: 3000, items: [['blue_potion', 5]] },
   { points: 10, zeny: 5000, items: [['oridecon', 1], ['elunium', 1]] },
+  { points: 10, zeny: 3000, items: [['gacha_shard', 10]] },
+  { points: 10, zeny: 3000, items: [['battle_manual', 1]] },
+  { points: 50, zeny: 10000, items: [['blacksmith_blessing', 1]] },
   { points: 10, zeny: 3000, items: [['white_potion', 10]] },
   { points: 10, zeny: 3000, items: [['blue_potion', 5]] },
-  { points: 50, zeny: 20000, items: [['old_card_album', 1]] },
+  { points: 10, zeny: 5000, items: [['gacha_shard', 10]] },
+  { points: 10, zeny: 3000, items: [['bubble_gum', 1]] },
+  { points: 20, zeny: 5000, items: [['blacksmith_blessing', 1]] },
+  { points: 10, zeny: 3000, items: [['blue_potion', 5]] },
+  { points: 10, zeny: 5000, items: [['oridecon', 1], ['elunium', 1]] },
+  { points: 10, zeny: 3000, items: [['gacha_shard', 10]] },
+  { points: 10, zeny: 3000, items: [['battle_manual', 1]] },
+  { points: 50, zeny: 20000, items: [['blacksmith_blessing', 1]] },
 ];
 
 function cashPoints() { return (state && state.cashPoints) || 0; }

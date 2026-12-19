@@ -54,7 +54,7 @@ if (typeof MAPS !== 'undefined' && !MAPS.some(m => m.id === GVG_MAP)) {
 }
 // 攻城配樂（使用者 2026-12-12）：攻城地圖是本作自己加的，官方對照表沒有，補在這裡
 if (typeof MAP_BGM !== 'undefined') MAP_BGM[GVG_MAP] = GVG_BGM;
-function gvgCastleDef(id) { return GVG_CASTLES.find(c => c.id === id) || null; }
+function gvgCastleDef(id) { return GVG_CASTLES.find(c => c.id === id) || (typeof GVG_SHARED !== 'undefined' && GVG_SHARED.id === id ? GVG_SHARED : null); }
 function gvgHash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function gvgGuildLabel(name) { return /公會$/.test(name) ? name : name + ' 公會'; }
 
@@ -564,13 +564,16 @@ function gvgEnter(castleId) {
   if (why) { logMsg('⚠️ ' + why); return false; }
   const d = gvgCastleDef(castleId);
   const c = gvgLocal().castles[castleId];
-  const snap = gvgNpcSnap(castleId, c.owner.guild, c.era);
+  return gvgBegin(d, gvgNpcSnap(castleId, c.owner.guild, c.era), { era: c.era }, `🏰 ${d.name}：${gvgGuildLabel(c.owner.guild)}的隊伍守著城！`);
+}
+/* 進城開打（單機城與共有城 js/gvg_shared.js 共用）。extra 併進 state.gvg */
+function gvgBegin(d, snap, extra, text) {
   const m = MAPS.find(x => x.id === GVG_MAP);
   if (m) m.name = d.name;
   if (!changeMap(GVG_MAP, { party: true })) return false;
   state.monsters = []; state.monster = null; state.bossCasts = [];
-  state.gvg = { castleId, phase: 'defenders', enteredAt: gameNow(), empId: null, era: c.era };
-  logMsg(`🏰 ${d.name}：${gvgGuildLabel(c.owner.guild)}的隊伍守著城！`);
+  state.gvg = Object.assign({ castleId: d.id, phase: 'defenders', enteredAt: gameNow(), empId: null }, extra);
+  logMsg(text);
   if (!startActorBattle(snap, { label: '攻城戰', dmgRate: GVG_DMG_RATE, limitMs: GVG_DEFENSE_LIMIT_MS, team: true, noRevive: true, standoffMs: GVG_STANDOFF_MS, onEnd: gvgDefendersEnd })) {
     gvgExit('進城失敗。');
     return false;
@@ -590,6 +593,7 @@ function gvgExit(why) {
   const g = state.gvg;
   if (!g) return;
   state.gvg = null;
+  if (g.shared && !g.captured) gvgSharedFail(g.lockId);
   if (state.vDuel) endVirtualDuel(false, '離開城堡');
   // 戰鬥統計表（使用者 2026-12-12）：打贏打輸都跳。守城隊伍那場對戰結束時已算好（js/actor_battle.js actorLastStats）
   if (typeof actorLastStats !== 'undefined' && actorLastStats) {
@@ -611,6 +615,7 @@ function gvgLeave() { gvgExit('離開了城堡。'); }
 function gvgCapture() {
   const g = state.gvg;
   if (!g || g.captured) return;
+  if (g.shared) { gvgSharedCapture(g); return; }
   g.captured = true;
   const c = gvgLocal().castles[g.castleId];
   const d = gvgCastleDef(g.castleId);
@@ -639,6 +644,7 @@ function tickGvg(now) {
   if (!state._gvgTickAt || now - state._gvgTickAt >= GVG_TICK_MS) {
     state._gvgTickAt = now;
     gvgRaidTick(now);
+    gvgSharedTick(now);
   }
   const g = state.gvg;
   if (!g) return;

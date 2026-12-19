@@ -317,6 +317,7 @@ function renderSlotInfo() {
     return;
   }
   const job = JOB_TREE[s.jobId] || { name: '???' };
+  const del = deleteSlotState(s);
   const st = s.stats || {};
   const map = s.mapId && typeof mapNameOf === 'function' ? mapNameOf(s.mapId) : '—';
   const row = (k, v) => `<div class="cs-row"><span>${k}</span><b>${v}</b></div>`;
@@ -327,14 +328,16 @@ function renderSlotInfo() {
         ${row('等級', `Base ${s.baseLevel || 1}／Job ${s.jobLevel || 1}`)}
         ${row('所在地圖', csEsc(map))}
         ${row('上次上線', relTimeText(s.lastActiveAt))}
+        ${s.deleteAt ? row('等待刪除', typeof del === 'number' ? `還剩 ${deleteLeftText(del)}` : '可以刪除了') : ''}
       </div>
       <div class="cs-col cs-stats">
         ${['str', 'agi', 'vit', 'int', 'dex', 'luk'].map(k => row(k.toUpperCase(), st[k] || 1)).join('')}
       </div>
     </div>
     <div class="cs-btns">
-      <button class="btn btn-primary" onclick="selectSlot(${i})">▶ 進入遊戲</button>
-      ${io}<button class="btn-small ghost" onclick="deleteSlotConfirm(${i})">刪除</button>
+      ${s.deleteAt ? `<button class="btn btn-primary" onclick="cancelSlotDelete(${i})">取消刪除</button>`
+        : `<button class="btn btn-primary" onclick="selectSlot(${i})">▶ 進入遊戲</button>`}
+      ${io}<button class="btn-small ghost" ${typeof del === 'number' ? 'disabled' : ''} onclick="deleteSlotConfirm(${i})">刪除</button>
     </div>`;
 }
 
@@ -382,6 +385,7 @@ function paintDollStill(canvas, parts, retry) {
 }
 
 function selectSlot(slot) {
+  if ((readSlotSummary(slot) || {}).deleteAt) { showToast('⏳ 這個角色正在等待刪除，要先取消刪除才能進遊戲'); return; }
   currentSlot = slot;
   if (hasSave()) {
     continueGame();
@@ -527,11 +531,29 @@ async function forceUpdateGame(btn) {
 }
 
 async function deleteSlotConfirm(slot) {
-  if (await uiConfirm('確定要刪除欄位 ' + (slot + 1) + ' 的存檔嗎？')) {
+  const st = deleteSlotState(readSlotSummary(slot));
+  if (st === 'reserve') {
+    if (!await uiConfirm(`欄位 ${slot + 1} 的角色要等 ${DELETE_WAIT_MS / 3600000} 小時才能刪除。等待中不能進遊戲，隨時可以取消。要開始等待嗎？`)) return;
+    setSlotDeleteAt(slot, true);
+  } else if (st !== 'now') {
+    showToast(`⏳ 還要等 ${deleteLeftText(st)}才能刪除`);
+    return;
+  } else {
+    if (!await uiConfirm('確定要刪除欄位 ' + (slot + 1) + ' 的存檔嗎？刪除後無法復原。')) return;
     localStorage.removeItem(getSlotKey(slot));
     compactSlots();   // 有空格了：舊版留在 11～15 格的角色搬進來
-    renderSlotList();
   }
+  renderSlotList();
+  if (typeof cloudUpload === 'function') cloudUpload({ reason: 'title' });
+}
+function cancelSlotDelete(slot) {
+  setSlotDeleteAt(slot, false);
+  renderSlotList();
+  if (typeof cloudUpload === 'function') cloudUpload({ reason: 'title' });
+}
+function deleteLeftText(ms) {
+  const m = Math.ceil(ms / 60000);
+  return (m >= 60 ? `${Math.floor(m / 60)} 小時 ` : '') + `${m % 60} 分`;
 }
 
 /* ---------------- 存檔匯出 / 匯入 ---------------- */
@@ -2445,7 +2467,8 @@ function playSkillPlanFx(sk, at, quiet, casterEl) {
       const once = m.n * m.ms;
       const times = L.repeat && L.duration ? Math.max(1, Math.min(4, Math.round(L.duration / Math.max(1, once)))) : 1;
       // 場地魔法（暴風雪、隕石術…）的主特效對齊地上的範圍圈：圈心、圈寬（使用者 2026-11-16 回報對不上）
-      if (sk.fieldRadius && m.str && m.ex && L.key !== 'hitEffectId') {
+      // at 有給＝不是我方隊伍放的（假人、守城方），找圈只會找到我方的
+      if (!at && sk.fieldRadius && m.str && m.ex && L.key !== 'hitEffectId') {
         playFieldFx(sk, name, m, times, once, L.delay || 0, x, y);
         continue;
       }
@@ -2619,13 +2642,14 @@ function playBossSelfFx(mon, sk) {
   if (r && sk.fx) playSkillPlanFx({ id: sk.fx }, r);
 }
 
-function playSkillHitFx(sk, lv) {
+// pos（攻城守方用，js/actor_battle.js）：{ from 施放者元素, at 目標的框 }；沒給就是我方對 monsters[0]
+function playSkillHitFx(sk, lv, pos) {
   if (!sk || typeof SKILL_FX_ANIM === 'undefined' || !state) return;
   const kind = { mg_firebolt: 'firebolt', mg_coldbolt: 'coldbolt', mg_lightningbolt: 'lightning', mg_fireball: 'fireball' }[sk.id];
   if (sk.type === 'heal') return;   // 補血技的特效等決定補誰才播，播在被補的人身上（engine.js 的 'heal'，playHealFx）
-  if (!kind) { playSkillPlanFx(sk); return; }
+  if (!kind) { if (pos) playSkillPlanFx(sk, pos.at, false, pos.from); else playSkillPlanFx(sk); return; }
   if (!state.monsters || !state.monsters.length) return;
-  const tr = fxRectOf(monSlotAnchor(state.monsters[0].id));
+  const tr = pos ? pos.at : fxRectOf(monSlotAnchor(state.monsters[0].id));
   if (!tr) return;
   const tx = tr.left + tr.width / 2, ty = tr.top + tr.height * 0.85, tcy = tr.top + tr.height * 0.5;
   const n = Math.max(1, Math.min(10, lv || 1));
@@ -2645,7 +2669,7 @@ function playSkillHitFx(sk, lv) {
     const ally = typeof _allyActing !== 'undefined' ? _allyActing : null;
     const owner = (typeof _allyOwnerState !== 'undefined' && _allyOwnerState) || state;
     const ci = ally ? ((owner.allies || []).indexOf(ally)) : -1;
-    const cr = fxRectOf(ci >= 0 ? document.getElementById('ally-sprite-' + ci) : document.getElementById('player-sprite'));
+    const cr = fxRectOf(pos ? pos.from : ci >= 0 ? document.getElementById('ally-sprite-' + ci) : document.getElementById('player-sprite'));
     if (!cr) return;
     const sx = cr.left + cr.width / 2, sy = cr.top + cr.height * 0.45;
     const rot = Math.atan2(tcy - sy, tx - sx) * 180 / Math.PI + 90;   // 火球圖的頭朝上、尾巴朝下
@@ -4984,7 +5008,7 @@ function toggleInvMore(btn) {
 function sellAllClick(btn, id) {
   const d = ITEMS[id] || {};
   const run = () => { sellItemAll(id); renderInventoryTab(); renderTopBar(); };
-  if (CARDS[id] || (d.sell || 0) >= 1000) armClick(btn, run); else run();
+  if (CARDS[id] || (d.sell || 0) >= 500) armClick(btn, run); else run();
 }
 function armClick(btn, run) {
   if (!btn) return;
@@ -5910,6 +5934,36 @@ function pecoNpcPanelHtml(n, back) {
   return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🐤 ${shopEsc(n.name)}</h3></div>${body}
     <div class="town-npc-hint">大嘴鳥租給學過騎乘術的騎士、十字軍（含進階）；獵鷹租給學過馴鷹術的獵人、神射手。只換外觀，技能效果照舊。</div></div>`;
 }
+/* 遊戲介紹員（使用者 2026-12-20）：基礎玩法＋跟正式版不一樣的地方。數字從設定值讀，改規則時不用回來改 */
+function introNpcPanelHtml(n, back) {
+  const h = OFFLINE_CAP_MS / 3600000;
+  const sec = (title, list) => `<h4 class="town-npc-title">${title}</h4><ul class="gmt-rules">${list.map(x => `<li>${x}</li>`).join('')}</ul>`;
+  return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">📖 ${shopEsc(n.name)}</h3></div>
+    <div class="town-npc-say">歡迎來到諸神放置錄！角色會自己找怪、打怪、撿東西，你只要決定去哪裡、怎麼變強。</div>
+    ${sec('🎮 基礎玩法', [
+    '<b>出發</b>：找旁邊的卡普拉職員傳送到各城，再從地圖分頁選練功地點，角色會自己走過去打',
+    `<b>自動戰鬥</b>：攻擊技能最多放 ${AUTO_SKILL_SLOTS} 格，可以設施放條件；輔助技能另外勾選，不佔格子`,
+    '<b>變強</b>：升級拿素質點和技能點；裝備可以精煉、插卡、附魔',
+    `<b>組隊</b>：用自己的其他角色當隊友，最多帶 ${ALLY_MAX} 位，等級相近就平分經驗`,
+    `<b>離線收益</b>：關掉遊戲也會繼續練，每個角色最多累積 ${h} 小時`,
+    '<b>不知道做什麼</b>：照「任務」分頁的主線走；推薦地圖和配點問冒險指南員',
+  ])}
+    ${sec('✨ 跟正式版不一樣的地方', [
+    `<b>錢</b>：打怪不會直接掉錢，要把掉落物賣給商店；商店收購價是正式版的 ${SHOP_SELL_RATE * 100}%`,
+    '<b>掉寶</b>：怪物掉的東西照正式版，多數掉落物的機率是 2 倍；另外有本作自己加的變異系列卡片',
+    `<b>週末加倍</b>：週六、週日經驗和掉寶 ×${WEEKEND_BOOST}`,
+    `<b>升級</b>：Lv.1～99 升級所需經驗是正式版的 ${expReqScale(EXP_REQ_SCALE.base, 1)} 倍，職業等級和三轉後照正式版`,
+    `<b>等級</b>：三轉前上限 99，三轉後 ${BASE_LEVEL_CAP_ADVANCED}，素質上限 ${STAT_CAP_ADVANCED}`,
+    `<b>Second Life</b>：三轉滿等後可以變回初心者、換職業再走一次，起始素質點變成 ${SECOND_LIFE_STAT_POINTS}`,
+    '<b>首領</b>：練功時會隨機遇到，也可以到地圖上挑戰',
+  ])}
+    ${sec('🏰 練功以外', [
+    '<b>副本區</b>：攻城戰、道館挑戰、吉芬魔法大賽',
+    ...(GVG_SHARED_OPEN ? ['<b>共有城</b>：登入雲端帳號後，跟全服玩家搶同一座城，照佔領時間領獎'] : []),
+    `<b>交易所</b>：跟其他玩家買賣道具，成交收 ${MARKET_FEE * 100}% 手續費；要登入雲端帳號`,
+    '<b>雲端存檔</b>：在標題畫面登入，手機和電腦共用同一份進度',
+  ])}</div>`;
+}
 /* 活動 NPC（js/events.js）：目前舉辦中的活動 */
 function eventNpcPanelHtml(n, back) {
   const w = weekendEventInfo();
@@ -6320,6 +6374,7 @@ function openTownNpc(id) {
   if (n.role === 'enchant') { el.innerHTML = enchantNpcPanelHtml(n, back); return; }
   if (n.role === 'peco') { el.innerHTML = pecoNpcPanelHtml(n, back); return; }
   if (n.role === 'event') { el.innerHTML = eventNpcPanelHtml(n, back); return; }
+  if (n.role === 'intro') { el.innerHTML = introNpcPanelHtml(n, back); scrollTabIntoView('tab-map'); return; }
   if (n.role === 'minigame') { el.innerHTML = minigameNpcPanelHtml(n, back); return; }
   if (n.role === 'trainer') { el.innerHTML = trainerNpcPanelHtml(n, back); return; }
   if (n.role === 'costume_recycle') { el.innerHTML = costumeRecycleNpcPanelHtml(n, back); return; }
@@ -6364,7 +6419,7 @@ function townNpcPanelHtml() {
   if (!L) return `<div class="town-npcs"><div class="empty-hint">🏪 商店、精煉、附魔都在冒險者主城，各大城的卡普拉可以免費「前往主城」。</div></div>`;
   const here = townDistrictHere();
   const icon = n => n.role === 'shop' ? ((NPC_SHOPS[n.shop] || {}).icon || '🏪')
-    : n.role === 'kafra' ? '💁' : n.role === 'vendor' ? '🛒' : n.role === 'buyer' ? '💰' : n.role === 'refine' ? '🔨' : n.role === 'job' ? '🎓' : n.role === 'soon' ? '🔒' : n.role === 'gmt' ? '🏟️' : n.role === 'gvg' ? '🏰' : n.role === 'dojo' ? '🥋' : n.role === 'enchant' ? '💠' : n.role === 'peco' ? '🐤' : n.role === 'event' ? '🎉' : n.role === 'minigame' ? '🎪' : n.role === 'costume_recycle' ? '♻️' : '🧑';
+    : n.role === 'kafra' ? '💁' : n.role === 'vendor' ? '🛒' : n.role === 'buyer' ? '💰' : n.role === 'refine' ? '🔨' : n.role === 'job' ? '🎓' : n.role === 'soon' ? '🔒' : n.role === 'gmt' ? '🏟️' : n.role === 'gvg' ? '🏰' : n.role === 'dojo' ? '🥋' : n.role === 'enchant' ? '💠' : n.role === 'peco' ? '🐤' : n.role === 'event' ? '🎉' : n.role === 'intro' ? '📖' : n.role === 'minigame' ? '🎪' : n.role === 'costume_recycle' ? '♻️' : '🧑';
   /* NPC 列表（使用者 2026-12-05）：拿掉各區的 📍 按鈕，改成跟遇怪列表一樣可收合；區名只當分組標題 */
   return `<details class="map-preview-box town-npcs" ${townNpcListOpen ? 'open' : ''} ontoggle="setTownNpcListOpen(this.open)">
     <summary class="map-preview-title">🧑 NPC 列表　<span class="town-here">目前在：${here ? shopEsc(here.name) : '—'}</span></summary>
@@ -8044,7 +8099,7 @@ function renderCodexDetail(id) {
   </div>`;
 }
 
-/* 圖鑑「去哪裡打」的其他管道：商城（點數）、每日簽到第幾天、哪些卡冊開得到。
+/* 圖鑑「去哪裡打」的其他管道：商城（點數、碎片、MVP 點數）、魔法大賽兌換、每日簽到第幾天、哪些卡冊開得到。
    卡冊只列卡片類的池子（老舊／部位收集冊、具有魔力的卡片冊子、封印王卡卡冊）；
    神秘箱子那種幾萬件的大池子不列，下面那句「神秘箱子有機會開到」已經涵蓋。 */
 function codexOtherSourcesHtml(id) {
@@ -8053,6 +8108,12 @@ function codexOtherSourcesHtml(id) {
     const p = cashShopPrice(id);
     if (p) rows.push(`<div class="codex-spot shop"><span class="codex-spot-mon">💎 商城</span><span class="codex-spot-name">${p} ${CASH_POINT_NAME}</span></div>`);
   }
+  // 商城另外兩個分頁與大賽兌換（使用者 2026-12-20：鐵匠的祝福在 MVP 點數那頁，圖鑑沒列）
+  const spot = (tag, text) => rows.push(`<div class="codex-spot shop"><span class="codex-spot-mon">${tag}</span><span class="codex-spot-name">${text}</span></div>`);
+  if (typeof shardShopIds === 'function' && shardShopIds().includes(id)) spot('🧩 商城', `碎片兌換：${GACHA_SHARD_COST} 片${shopEsc(ITEMS[GACHA_SHARD].name)}`);
+  if (typeof mvpShopPrice === 'function' && mvpShopPrice(id)) spot('🏅 商城', `MVP 點數分頁：${mvpShopPrice(id)} ${MVP_POINT_NAME}`);
+  const gmt = typeof GMT_SHOP !== 'undefined' && GMT_SHOP.find(x => x.item === id);
+  if (gmt) spot('🏟️ 魔法大賽', `${gmt.price} 枚${shopEsc(ITEMS[GMT_COIN].name)}`);
   Object.values(MATERIAL_CRAFT_RECIPES).filter(r => r.result === id).forEach(r => {
     const by = r.skill ? SKILLS[r.skill] : Object.values(SKILLS).find(s => s.passiveStat === 'materialCraft' && s.craftCategory === r.unlockCategory);
     rows.push(`<div class="codex-spot shop"><span class="codex-spot-mon">🔨 製作</span><span class="codex-spot-name">${by ? `「${shopEsc(skillDisplayName(by))}」：` : ''}${r.consume.map(c => `${shopEsc(ITEMS[c.item].name)} ×${c.qty}`).join('、')}</span></div>`);
@@ -13197,12 +13258,16 @@ function gvgNpcPanelHtml(n, back) {
         : `<button class="btn-small" ${why ? `disabled title="${shopEsc(why)}"` : ''} onclick="gvgEnter('${d.id}');renderMapTab()">攻城</button>`}</div>
     </div>`;
   }).join('');
+  gvgSharedRefresh();
   const log = L.log.slice(0, 8).map(e => `<div class="gvg-log-row"><span class="dim">${fmtT(e.at)}</span> ${shopEsc(e.text)}</div>`).join('') || '<div class="dim">還沒有戰報。</div>';
   return `<div class="npc-shop gvg-panel"><div class="npc-shop-header">${back}<h3 class="panel-title">🏰 ${shopEsc(n.name)}</h3></div>
     <div class="town-npc-say">三座城都在 NPC 公會手上。打倒守城隊伍、打破華麗金屬，城就是你的。之後每 4 小時會有公會來攻，你的隊伍會留下來守（離線也照算）。</div>
     <div class="gvg-settle">⏰ 每天 ${GVG_SETTLE_HOUR}:00 結算：那時城是誰的，誰拿獎勵。三座城全帳號共用，獎勵一天一份，由結算時在線上、或之後第一個上線的角色領。下次結算 <b>${fmtT(L.nextSettleAt || gvgNextSettleAfter(gameNow()))}</b></div>
     <div class="gvg-guild">你的公會名：<input id="gvg-guild-name" maxlength="12" value="${shopEsc(gvgGuildName())}">
       <button class="btn-small" onclick="gvgRenameUi()">改名</button></div>
+    ${GVG_SHARED_OPEN ? `<h4 class="town-npc-title">🌐 共有城（全服玩家搶同一座）</h4>
+    <div id="gvg-shared">${gvgSharedCardHtml()}</div>
+    <h4 class="town-npc-title">🏰 單機城</h4>` : ''}
     ${rows}
     <ul class="gmt-rules">
       <li>先打城主的三人組（裝備、技能照城主的設定），打贏後華麗金屬出現；華麗金屬 HP 100，每下只扣 1</li>
@@ -13213,6 +13278,33 @@ function gvgNpcPanelHtml(n, back) {
     <h4 class="town-npc-title">📜 戰報</h4><div class="gvg-log">${log}</div>
     <label class="auto-toggle"><input type="checkbox" ${state.broadcastOff ? '' : 'checked'} onchange="state.broadcastOff=!this.checked;saveGame()"> 畫面上方顯示公告跑馬燈</label>
   </div>`;
+}
+/* 共有城卡片（js/gvg_shared.js）：城主、倒數、自己累積的佔領時間、挑戰按鈕 */
+function gvgSharedCardHtml() {
+  const d = GVG_SHARED, i = _gvgShared.info, now = gameNow();
+  const fmtT = ms => { const t = new Date(ms); return `${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; };
+  const why = gvgSharedBlockReason();
+  const o = i && i.owner && i.owner.until > now ? i.owner : null;
+  const mine = !!(o && o.mine);
+  const hours = i ? i.unpaidMs / 3600000 : 0;
+  const hist = i && i.history.length ? i.history.slice(-5).reverse().map(h => `<div class="gvg-log-row"><span class="dim">${fmtT(h.at)}</span> ${shopEsc(h.name)} 佔領</div>`).join('') : '';
+  return `<div class="gvg-castle${mine ? ' mine' : ''}">
+    <div class="gvg-castle-head"><b>🏰 ${d.name}</b>　<span class="dim">佔領每小時 💎${GVG_SHARED_HOUR_POINTS}＋${(GVG_SHARED_HOUR_GOLD / 10000).toLocaleString()} 萬 z，每天 ${GVG_SETTLE_HOUR}:00 結算</span></div>
+    ${i ? `<div>城主：<b>${o ? shopEsc(o.name) : GVG_SHARED_GUARD}</b>${mine ? ' <span class="gvg-mine">你的城</span>' : ''}${o ? `　<span class="dim">${fmtT(o.since)} 起，最多守到 ${fmtT(o.until)}</span>` : `　<span class="dim">Lv${d.lv} 進階二轉・精煉 +${d.refine}</span>`}</div>
+    ${hours > 0 ? `<div>你累積未結算：<b>${hours.toFixed(1)}</b> 小時（約 💎${Math.floor(hours * GVG_SHARED_HOUR_POINTS)}＋${Math.floor(hours * GVG_SHARED_HOUR_GOLD).toLocaleString()} z）</div>` : ''}` : ''}
+    <div class="dim">同時只能一隊挑戰，一次最多 8 分鐘；失敗或中途離開，${GVG_SHARED_RETRY_MIN} 分鐘後才能再挑戰。守滿 ${GVG_SHARED_HOLD_H} 小時由${GVG_SHARED_GUARD}收回。</div>
+    <div class="gvg-castle-btns">${mine ? '' : `<button class="btn-small" ${why ? `disabled title="${shopEsc(why)}"` : ''} onclick="gvgSharedEnterUi()">挑戰</button> `}<button class="btn-small ghost" ${gvgSharedToken() ? '' : 'disabled'} onclick="gvgSharedRefresh(true)">重新整理</button></div>
+    ${why && !mine ? `<div class="ab-info-text">${shopEsc(why)}</div>` : ''}
+    ${hist ? `<div class="gvg-log">${hist}</div>` : ''}
+  </div>`;
+}
+function syncGvgSharedCard() {
+  const el = document.getElementById('gvg-shared');
+  if (el) el.innerHTML = gvgSharedCardHtml();
+}
+function gvgSharedEnterUi() {
+  gvgSharedEnter().then(ok => { if (ok) renderMapTab(); else syncGvgSharedCard(); });
+  syncGvgSharedCard();
 }
 /* 攻城戰鬥統計表（使用者 2026-12-12）：打贏打輸都跳。誰被誰用什麼打倒、每人總傷害與回復。資料見 js/gvg.js gvgLastStats */
 function showGvgStats(st) {
@@ -13263,11 +13355,11 @@ function closeGvgStats() { const m = document.getElementById('gvg-stats'); if (m
 function gvgMapPanelHtml() {
   const g = state.gvg;
   const d = gvgCastleDef(g.castleId) || {};
-  const c = gvgLocal().castles[g.castleId];
-  const phase = g.phase === 'defenders' ? '打倒守城隊伍' : g.phase === 'emperium' ? '打破華麗金屬（HP 100，每下扣 1）' : '';
+  const owner = g.shared ? g.ownerLabel : gvgGuildLabel(gvgLocal().castles[g.castleId].owner.guild);
+  const phase = g.phase === 'defenders' ? '打倒守城隊伍' : g.phase === 'emperium' ? '打破華麗金屬（HP 100，每下扣 1）' : g.phase === 'upload' ? '上傳守城隊伍中' : '';
   return `<h3 class="panel-title">🏰 ${shopEsc(d.name || '城堡')} <span class="map-here-lv">（攻城中）</span></h3>
     <div class="gvg-castle">
-      <div>城主：<b>${shopEsc(gvgGuildLabel(c.owner.guild))}</b></div>
+      <div>城主：<b>${shopEsc(owner)}</b></div>
       <div>目前：<b>${phase}</b></div>
       <div class="dim">城堡是獨立的地圖，不能用世界地圖或傳送離開；倒下不會復活，三人全倒或時間到就被送回主城。</div>
       <div class="gvg-castle-btns"><button class="btn-small" onclick="uiConfirm('確定離開城堡？這次攻城就算放棄。').then(ok=>{if(ok)gvgLeave()})">🚪 離開城堡</button></div>
@@ -13508,7 +13600,7 @@ function syncGvgHud() {
   if (!el) { el = document.createElement('div'); el.id = 'bf-gvg-hud'; el.className = 'bf-gmt-hud'; bfTopStack(scene).appendChild(el); }
   const v = state.vDuel;
   const phase = g.phase === 'defenders' ? `打倒城主隊伍${v ? '　剩 ' + fmtMs(Math.max(0, v.startAt + v.limitMs - gameNow())) : ''}`
-    : g.phase === 'emperium' ? '打破華麗金屬' : '';
+    : g.phase === 'emperium' ? `打破華麗金屬${g.shared ? '　剩 ' + fmtMs(Math.max(0, g.until - gameNow())) : ''}` : g.phase === 'upload' ? '上傳守城隊伍中…' : '';
   const html = `🏰 ${(gvgCastleDef(g.castleId) || {}).name || '攻城戰'}　${phase}
     <button class="bf-hud-btn" onclick="event.stopPropagation();uiConfirm('確定離開城堡？').then(ok=>{if(ok)gvgLeave()})">離開</button>`;
   if (el._html !== html) { el.innerHTML = html; el._html = html; }

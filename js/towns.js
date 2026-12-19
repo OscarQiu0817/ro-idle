@@ -205,7 +205,9 @@ const HUB_LAYOUT = {
     { id: 'kafra', name: '卡普拉職員', bubble: '傳送服務', role: 'kafra', district: 'gate', x: 1.8, y: -0.5, spr: '4_f_kafra6' },
     { id: 'peco', name: '大嘴鳥・獵鷹飼育員', bubble: '大嘴鳥・獵鷹租借', role: 'peco', district: 'gate', x: 4, y: 1, spr: '4_m_knight_silver' },
     { id: 'guide', name: '冒險指南員', bubble: '練功指南', role: 'guide', district: 'gate', x: -4, y: 1, spr: '1_m_jobguider' },   // 練功指南（js/job_guide.js，使用者 2026-12-05）
-    { id: 'event', name: '活動 NPC', bubble: '活動', role: 'event', district: 'gate', x: 0, y: -2.5, spr: '4_f_jpn2' },
+    // 活動、卡普拉同一條水平線，遊戲介紹在上方中間，排成三角形（使用者 2026-12-20）
+    { id: 'event', name: '活動 NPC', bubble: '活動', role: 'event', district: 'gate', x: -1.8, y: -0.5, spr: '4_f_jpn2' },
+    { id: 'intro', name: '遊戲介紹員', bubble: '遊戲介紹', role: 'intro', district: 'gate', x: 0, y: -2.5, spr: '2_m_sage_old' },
     { id: 'weapon', name: '武器商人', role: 'shop', shop: 'hub_weapon', district: 'shops', x: -3, y: -15, spr: '1_m_merchant' },
     { id: 'armor', name: '防具商人', role: 'shop', shop: 'hub_armor', district: 'shops', x: -1, y: -15, spr: '1_f_merchant_01' },
     { id: 'item', name: '道具商人', role: 'shop', shop: 'item', district: 'shops', x: 1, y: -15, spr: '1_m_innkeeper' },

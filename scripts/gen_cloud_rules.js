@@ -103,11 +103,12 @@ const mainQuest = MQ.map(s => { const r = s.reward || {}; return [r.points || 0,
 const ATT = ev('ATTENDANCE_REWARDS');
 const DQ = ev('DAILY_QUESTS'), WQ = ev('WEEKLY_QUESTS');
 const GVG = ev('GVG_CASTLES');
+const SHARED = { points: ev('GVG_SHARED_HOUR_POINTS') * 24, gold: ev('GVG_SHARED_HOUR_GOLD') * 24 };   // 共有城守滿一天
 const attMax = ATT.reduce((a, r) => ({ p: Math.max(a.p, r.points || 0), z: Math.max(a.z, (r.zeny || 0) + valueOfItems(r.items)), r: Math.max(a.r, rarityOfItems(r.items)) }), { p: 0, z: 0, r: 0 });
 const daily = {
   // 每個角色每天最多：簽到最好的一天＋每日任務全部＋每週任務全部（當成一天拿完）＋三座城都是自己的
-  points: attMax.p + DQ.reduce((a, x) => a + (x.pts || 0), 0) + WQ.reduce((a, x) => a + (x.pts || 0), 0) + GVG.reduce((a, c) => a + (c.points || 0), 0),
-  value: attMax.z + GVG.reduce((a, c) => a + (c.gold || 0), 0),
+  points: attMax.p + DQ.reduce((a, x) => a + (x.pts || 0), 0) + WQ.reduce((a, x) => a + (x.pts || 0), 0) + GVG.reduce((a, c) => a + (c.points || 0), 0) + SHARED.points,
+  value: attMax.z + GVG.reduce((a, c) => a + (c.gold || 0), 0) + SHARED.gold,
   rare: attMax.r,
 };
 const oneTime = { points: ev('GMT_FIRST_CLEAR_POINTS') };
