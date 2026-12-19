@@ -435,20 +435,23 @@ function syncPatchNotesDot() {
 function patchNotesHtml(notes) {
   const list = (label, arr) => (arr && arr.length ? `<h5>${label}</h5><ul>${arr.map(t => `<li>${shopEsc(t)}</li>`).join('')}</ul>` : '');
   return notes.map(n => `<section class="patch-note${n.big ? ' big' : ''}">
-    <h4>${shopEsc(n.title)}<span>${shopEsc(n.id.slice(0, 10))}</span></h4>
+    <h4>${shopEsc(n.title)}<span>${shopEsc(n.id)}</span></h4>
     ${list('新功能', n.new)}${list('調整', n.change)}${list('修正', n.fix)}</section>`).join('');
 }
-// onlyUnseen：進遊戲自動跳出時只列沒看過的；點版本號則全部列出
-function openPatchNotes(onlyUnseen) {
+// 沒看過的放上面，以前的收在下面可展開（使用者 2026-12-19：要看得到每一次更新）；都看過就全部攤開
+function openPatchNotes() {
   if (typeof PATCH_NOTES === 'undefined') return;
-  const notes = onlyUnseen ? unseenPatchNotes() : PATCH_NOTES;
+  const fresh = unseenPatchNotes();
+  const older = PATCH_NOTES.slice(fresh.length);
+  const body = !fresh.length ? patchNotesHtml(older) : patchNotesHtml(fresh)
+    + (older.length ? `<details class="patch-older"><summary>以前的更新（${older.length} 筆）</summary>${patchNotesHtml(older)}</details>` : '');
   closePatchNotes();
   const el = document.createElement('div');
   el.id = 'patch-notes';
   el.className = 'forced-update patch-notes';
   el.onclick = e => { if (e.target === el) closePatchNotes(); };
   el.innerHTML = `<div class="forced-update-box" role="dialog" aria-label="更新內容"><h3>📜 更新內容</h3>
-    <div class="patch-notes-list">${patchNotesHtml(notes)}</div>
+    <div class="patch-notes-list">${body}</div>
     <button class="btn btn-primary" onclick="closePatchNotes()">知道了</button></div>`;
   document.body.appendChild(el);
   markPatchNotesSeen();
@@ -724,7 +727,7 @@ function enterGame() {
   refreshIdleReportBtn();
   playMapMusic();
   showScreen('screen-game');
-  if (unseenPatchNotes().some(n => n.big)) openPatchNotes(true);
+  if (unseenPatchNotes().some(n => n.big)) openPatchNotes();
 }
 
 /* ---------------- 主畫面渲染 ---------------- */

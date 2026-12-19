@@ -17524,14 +17524,16 @@ function pourOfflineGapExp(pool, totalWeight, normalKills, bossList, dmgBy, excl
         const share = partyMemberShare(ctx, s.member, owner, dmgBy);
         const run = () => {
           let perBase = 0, perJob = 0, bossBase = 0, bossJob = 0;
-          const add = (def, mult) => {
+          const add = (def, mult, boss) => {
             if (!def || !(mult > 0) || !(share > 0)) return;
             const rate = levelGapExpRate(def.level || 1, state.baseLevel || 1) * memberKillExpMult(def) * share;
+            if (boss) { bossBase += (def.exp || 0) * rate * mult; bossJob += (def.jobExp || 0) * rate * mult; return; }
             perBase += (def.exp || 0) * rate * mult;
             perJob += (def.jobExp || 0) * rate * mult;
           };
           if (weightSum > 0) normals.forEach(n => add(n.def, n.weight / weightSum));
-          bosses.forEach(b => add(b.def, b.kills));
+          // 首領是「總額」，不能加進每隻小怪的平均（以前加進去再乘小怪總數，放大幾千倍，2026-12-19）
+          bosses.forEach(b => add(b.def, b.kills, true));
           return { perBase, perJob, bossBase, bossJob };
         };
         const got = s.member === owner ? run() : withAlly(s.member, run);
