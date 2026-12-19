@@ -75,14 +75,13 @@ const STAT_INFO = {
     if (w && w.atk) items.push({ name: w.name, v: w.atk });
     if (wr) items.push({ name: `武器精煉 +${ref}`, v: wr });
     if (ammo && ammo.atk) items.push({ name: ammo.name, v: ammo.atk });
-    if (state._dualWield) items.push({ name: '左手武器', v: own - items.reduce((a, x) => a + x.v, 0) });
     const shout = t.base.atk - st - own;
     return { title: 'ATK', result: state.atk, rows: [
       { label: '素質', v: st, items: [{ name: `${dexW ? 'DEX' : 'STR'} ${main} ＋（${main}÷10）² ＋ ${dexW ? 'STR' : 'DEX'} ${sub}÷5 ＋ LUK ${luk}÷5${job.atkMod !== 1 ? `，×職業係數 ${job.atkMod}` : ''}` }] },
       { label: '武器', v: own, items },
       ...(shout ? [{ label: '增益', v: shout, items: _siBuffs(['flatstat']).filter(b => b.flatBonus).map(b => ({ name: buffSourceLabel(b), v: b.flatBonus })) }] : []),
       ..._siSteps(t, 'atk')],
-      help: ['武器和裝備給的 ATK 會受體型、屬性影響；素質和熟練度給的不會。', dexW ? '弓、樂器、鞭以 DEX 為主。' : '近戰武器以 STR 為主；弓、樂器、鞭改看 DEX。'] };
+      help: [...(state._dualWield ? [`雙持：面板只算右手。左手（${state._offHandAtk}）不加進面板和技能，只在普攻另外打一段，屬性和體型看左手那把。`] : []), '武器和裝備給的 ATK 會受體型、屬性影響；素質和熟練度給的不會。', dexW ? '弓、樂器、鞭以 DEX 為主。' : '近戰武器以 STR 為主；弓、樂器、鞭改看 DEX。'] };
   },
   matk(t) {
     const job = currentJob(), i = state._totalInt, d = state._totalDex, l = state._totalLuk, own = equippedMatk();

@@ -72,9 +72,13 @@ function rng() {
 }
 function setRngSeed(seed) { _rngState = seed ? ((seed >>> 0) || 1) : 0; }
 
-/* 改過代號的道具：舊存檔與倉庫裡的舊代號換成新的（聖誕帽 2236 官方代號帶撇號，當初轉成了 'null'） */
-const ITEM_ID_RENAMES = { 'null': 'santas_hat' };
+/* 改過代號的道具：舊存檔與倉庫裡的舊代號換成新的，精煉、卡片、附魔不動。
+   'null'＝聖誕帽 2236（官方代號帶撇號，當初轉壞了）；後兩件是官方管理員專用道具（DEF 5000／ATK 5000），換成同名的一般版本 */
+const ITEM_ID_RENAMES = { 'null': 'santas_hat', ahura_mazda: 'buckler', angra_manyu: 'grand_cross' };
 const renameItemId = id => (typeof id === 'string' && Object.prototype.hasOwnProperty.call(ITEM_ID_RENAMES, id) ? ITEM_ID_RENAMES[id] : id);
+function renameCastleSnaps(g) {   // 守城隊伍快照
+  Object.values((g && g.castles) || {}).forEach(c => { const m = c && c.owner && c.owner.snap && c.owner.snap.members; if (Array.isArray(m)) m.forEach(renameSavedItems); });
+}
 function renameSavedItems(st) {
   if (!st || typeof st !== 'object') return st;
   const rows = l => { if (Array.isArray(l)) l.forEach(r => { if (r && r.item) r.item = renameItemId(r.item); }); };
@@ -85,6 +89,7 @@ function renameSavedItems(st) {
   keys(st.lockedItems);
   if (st.autoSellConfig && Array.isArray(st.autoSellConfig.items)) st.autoSellConfig.items = st.autoSellConfig.items.map(renameItemId);
   (Array.isArray(st.allies) ? st.allies : []).forEach(renameSavedItems);
+  renameCastleSnaps(st.gvgLocal);
   return st;
 }
 /* ---------------- 跨角色倉庫（獨立於任何存檔欄位，全帳號共用）---------------- */
@@ -579,10 +584,10 @@ function hasSpearEquipped() {
 }
 
 // 體型傷害修正：只影響物理傷害，怪物沒有size資料（尚未套用新資料）時視為無修正
-function getSizeMultiplier(monDef) {
+function getSizeMultiplier(monDef, weaponId) {
   if (!monDef || !monDef.size) return 1;
   // 索引改用 aspdCategoryOf()：weaponType 分不出斧與鈍器，也沒有拳刃／書／杖／槍（見 SIZE_MODIFIER 的註解）
-  const table = SIZE_MODIFIER[aspdCategoryOf(getEquipBaseItemId('weapon'))] || SIZE_MODIFIER.default;
+  const table = SIZE_MODIFIER[aspdCategoryOf(weaponId || getEquipBaseItemId('weapon'))] || SIZE_MODIFIER.default;
   const pct = table[monDef.size];
   const mult = pct !== undefined ? pct / 100 : 1;
   /* 無視體型修正，一律照 100% 打（只補到 1，本來就超過 1 的不會被壓下來）。
@@ -674,8 +679,7 @@ function equippedAtk() {
     if (ammo && ammo.atk) mainAtk += ammo.atk;
   }
 
-  /* 雙持：面板後 ATK 是兩把武器的帳面 ATK 相加（含精煉），修練%不在這裡折。
-     未修練 50%/30%、點滿 100%/80% 只在出手時拆成兩段（見 weaponChainDamage）。
+  /* 雙持（rAthena）：面板與技能只算右手；左手只在普攻多打一段（weaponChainDamage 的 'left'）。
      單持不套修練%，否則沒點技能的短劍會被砍半。 */
   state._mainHandAtk = mainAtk;
   state._offHandAtk = 0;
@@ -687,7 +691,6 @@ function equippedAtk() {
     const offWeaponLv = getRefineWeaponLv(offItem);
     state._offHandAtk = (offItem.atk || 0) + getRefinementAtkBonus(offRefLevel, offWeaponLv);
     state._dualWield = true;
-    mainAtk += state._offHandAtk;
   }
   return mainAtk;
 }
@@ -723,6 +726,7 @@ function equippedStatBonus(stat) {
   slots.forEach(slot => {
     const id = getEquipBaseItemId(slot);
     const it = id ? ITEMS[id] : null;
+    if (stat === 'atk' && it && it.type === 'weapon') return;   // 雙持的左手武器不算裝備 ATK（以前多算一次）
     if (it && typeof it[stat] === 'number') total += it[stat];
   });
   return total;
@@ -3328,10 +3332,13 @@ function estimateMapYield(mapObj) {
     // 暴擊分開算：官方暴擊無視 DEF，用「暴擊率加權」把兩種結果混起來才會準
     const hitPct = hitChancePctVsMonster(effectiveHitWithBuff(), mon, null, true) / 100;
     const elemMult = getElementMultiplierVsMonster(atkElement, mon);
-    const base = weaponChainDamage(mon, elemMult, 'mid') * cardTargetDmgMult(mon);
-    const critRaw = base * 1.5 * (1 + (state.cardCritDmgPct || 0) / 100);
+    const hands = state._dualWield ? ['right', 'left'] : [undefined];
+    const [hardDef, softDef] = defOf(mon);
+    const leftId = getEquipBaseItemId('shield');
+    const swings = hands.map(h => weaponChainDamage(mon, h === 'left' ? getElementMultiplierVsMonster((ITEMS[leftId] && ITEMS[leftId].element) || state.cardAtkElement || 'none', mon) : elemMult, 'mid', null, h) * cardTargetDmgMult(mon));
+    const critRaw = swings.reduce((a, b) => a + b, 0) * 1.5 * (1 + (state.cardCritDmgPct || 0) / 100);
     _dpsPaused = true;
-    const normalPer = mitigateDamage(base, ...defOf(mon)) + raceFlatBonus(mon);
+    const normalPer = swings.reduce((a, b, i) => a + mitigateDamage(b, hardDef, softDef * handPct(hands[i])), 0) + raceFlatBonus(mon);
     _dpsPaused = false;
     const critPer = Math.max(1, Math.round(critRaw)) + raceFlatBonus(mon);
     dmg += (normalPer * (1 - critRate) * hitPct + critPer * critRate) * share;
@@ -7919,22 +7926,12 @@ function spawnExtraMonster() {
    總 STR 含裝備／卡片／職業加成（`state._totalStr`，在 recomputeDerived 算好）。
 
    回傳「還沒套 buff／暴擊／卡片增傷／DEF」的基礎傷害。 */
-/* 雙持的武器桶。
-   技能（applyMastery 為 false）：只用右手帳面 ATK，不乘修練%、不加左手。
-   普攻右手（applyMastery 為 true）：右手帳面 × 右手修練%。
-   裝備／卡片加進 _atkWeapon 的 ATK 留在右手，不跟著左手再算一次。 */
-function dualWieldRightWeaponAtk(applyMastery) {
-  if (!state._dualWield) return null;
-  const listed = (state._mainHandAtk || 0) + (state._offHandAtk || 0);
-  const gear = (state._atkWeapon || 0) - listed;
-  const pct = applyMastery ? ((state.rightHandPct != null ? state.rightHandPct : 50) / 100) : 1;
-  return (state._mainHandAtk || 0) * pct + gear;
-}
-
-/* 面板 ATK 含兩把武器。技能若直接讀 state.atk，要扣掉左手那一把。 */
-function rightHandPanelAtk() {
-  if (!state._dualWield) return state.atk || 0;
-  return (state.atk || 0) - (state._offHandAtk || 0);
+/* 雙持普攻的修練%（rAthena battle_calc_attack_left_right_hands）：整段傷害都乘，不是只乘武器 ATK。
+   沒有雙持、或是技能（hand 沒給）＝1。 */
+function handPct(hand) {
+  if (!state._dualWield || (hand !== 'right' && hand !== 'left')) return 1;
+  const v = hand === 'left' ? state.leftHandPct : state.rightHandPct;
+  return (v != null ? v : hand === 'left' ? 30 : 50) / 100;
 }
 
 /* 怒爆（rAthena SC_SUB_WEAPONPROPERTY）：武器本體＋精煉的 N% 變成火屬性，併入武器 ATK，普攻與物理技能都吃得到。
@@ -7942,31 +7939,20 @@ function rightHandPanelAtk() {
 function magnumFireAtk(monDef, hand) {
   const b = state.buffs.find(x => x.type === 'magnumfire');
   if (!b) return 0;
-  let w;
-  if (hand === 'left') w = (state._offHandAtk || 0) * (state.leftHandPct != null ? state.leftHandPct : 30) / 100;
-  else {
-    const ammo = isBowWeapon(getEquipBaseItemId('weapon')) ? getEquippedAmmo() : null;
-    w = Math.max(0, (state._mainHandAtk || 0) - ((ammo && ammo.atk) || 0));
-    if (hand === 'right' && state._dualWield) w *= (state.rightHandPct != null ? state.rightHandPct : 50) / 100;
-  }
+  const ammo = isBowWeapon(getEquipBaseItemId('weapon')) ? getEquippedAmmo() : null;
+  const w = hand === 'left' ? (state._offHandAtk || 0) : Math.max(0, (state._mainHandAtk || 0) - ((ammo && ammo.atk) || 0));
   return w * b.flatBonus * getElementMultiplierVsMonster('fire', monDef);
 }
 function weaponChainDamage(monDef, elemMult, roll, sk, hand) {
-  const wId = getEquipBaseItemId('weapon');
-  const w = wId ? ITEMS[wId] : null;
   const left = hand === 'left';
+  const wId = getEquipBaseItemId(left ? 'shield' : 'weapon');   // 左手的體型、武器等級看左手那把
+  const w = wId ? ITEMS[wId] : null;
 
   /* 技能可以往「武器 ATK」那一桶追加東西（#58 螺旋擊刺的武器重量），
      加在這裡而不是外掛一份固定傷害，是因為官方是把重量算進 ATK——
      所以它會跟武器 ATK 一起吃屬性、體型與武器浮動。 */
-  let wpn;
-  if (left) {
-    const leftPct = (state.leftHandPct != null ? state.leftHandPct : 30) / 100;
-    wpn = (state._offHandAtk || 0) * leftPct;
-  } else {
-    const rightOnly = dualWieldRightWeaponAtk(hand === 'right');
-    wpn = rightOnly != null ? rightOnly : (state._atkWeapon || 0);
-  }
+  let wpn = state._atkWeapon || 0;
+  if (left) wpn += (state._offHandAtk || 0) - (state._mainHandAtk || 0);   // 裝備、卡片的 ATK 兩手都吃
   if (!left && sk && sk.weaponWeightMult && w) {
     const k = Array.isArray(sk.weaponWeightMult) ? sk.weaponWeightMult[0] : sk.weaponWeightMult;
     /* **`ITEMS[*].weight` 存的是官方 item_db 的原始值，那是顯示值的 10 倍**
@@ -7994,8 +7980,9 @@ function weaponChainDamage(monDef, elemMult, roll, sk, hand) {
   wpn *= buffMult('weaponatk').mult;
 
   // 破甲短錐那類：敵人後段 DEF 的一半算進卡裝 ATK（跟素質 ATK 同一桶，不吃體型修正）
-  const defRatio = !left && state.cardDefRatioAtk && monDef ? (monDef.def || 0) / 2 : 0;
-  const nonWpn = left ? 0 : ((state._atkStatus || 0) + (state._atkMastery || 0) + defRatio);
+  const defRatio = state.cardDefRatioAtk && monDef ? (monDef.def || 0) / 2 : 0;
+  // 素質 ATK：右手算兩份、左手一份（rAthena statusAtk 在右手 ×2），本作的 _atkStatus 是右手那份
+  const nonWpn = (state._atkStatus || 0) * (left ? 0.5 : 1) + (state._atkMastery || 0) + defRatio;
 
   const wLv = w ? (typeof getRefineWeaponLv === 'function' ? getRefineWeaponLv(w) : (w.weaponLv || 1)) : 1;
 
@@ -8007,7 +7994,8 @@ function weaponChainDamage(monDef, elemMult, roll, sk, hand) {
     : (mid - swing + rng() * swing * 2);
 
   // 螺旋擊刺那類「無視體型修正」的技能（#58）：只拿掉懲罰，加成照留，跟卡片的 ignoreSizePenalty 同一條規則
-  const sizeMult = (sk && sk.ignoreSize) ? Math.max(1, getSizeMultiplier(monDef)) : getSizeMultiplier(monDef);
+  const sizeRaw = getSizeMultiplier(monDef, wId);
+  const sizeMult = (sk && sk.ignoreSize) ? Math.max(1, sizeRaw) : sizeRaw;
   /* ATK 類 buff（凶砍、神威祈福、狂怒之槍）搬到這裡（#58）。
 
      以前只寫在 playerAttack() 裡，所以那幾個 buff **只加強普通攻擊、對技能完全沒作用**。
@@ -8019,7 +8007,7 @@ function weaponChainDamage(monDef, elemMult, roll, sk, hand) {
      武器條件在 recomputeDerived 就判掉了（沒拿拳刃時 physDmgPct 是 0）。 */
   const physPct = 1 + (state.physDmgPct || 0) / 100;
   // 詛咒 −25% 與挑釁 ±N%，整包 ATK 都吃
-  return (wpn * variance * sizeMult * elemMult + nonWpn) * playerAtkMult() * buffMult('atk').mult * physPct;
+  return (wpn * variance * sizeMult * elemMult + nonWpn) * playerAtkMult() * buffMult('atk').mult * physPct * handPct(hand);
 }
 
 /* 技能傷害的基底，跟普通攻擊走同一條官方鏈。
@@ -8210,11 +8198,13 @@ function playerAttackInner() {
     const ammo = getEquippedAmmo();
     if (ammo && ammo.element) atkElement = ammo.element;
   }
-  if (state.buffs.some(b => b.type === 'holyweapon')) atkElement = 'holy';
+  const offId = state._dualWield ? getEquipBaseItemId('shield') : null;
+  let leftElement = (offId && ITEMS[offId] && ITEMS[offId].element) || state.cardAtkElement || 'none';   // 左手看左手那把的屬性
+  if (state.buffs.some(b => b.type === 'holyweapon')) atkElement = leftElement = 'holy';
   /* 賢者的屬性附加與肯貝特武器附魔（#71）：兩者推的是同一種 buff，
      所以這裡一條就夠。放在聖屬武器之後——後上的屬性覆蓋先上的。 */
   const eleWeapon = state.buffs.find(b => b.type === 'eleweapon' && b.element);
-  if (eleWeapon) atkElement = eleWeapon.element;
+  if (eleWeapon) atkElement = leftElement = eleWeapon.element;
   const elemMult = getElementMultiplierVsMonster(atkElement, monDef, target);
   if (elemMult !== 1) {
     const pctStr = Math.round(elemMult * 100);
@@ -8266,7 +8256,9 @@ function playerAttackInner() {
      定位全都是普攻流。實測達納托斯卡片對 DEF 314 的怪只有 1.07 倍，補上之後才對得起說明。 */
   const dig = Math.max(0, 1 - physDefIgnorePct(monDef) / 100);
   let monDefVal = Math.round(monDef.def * ailDef * dcut * dig);
-  let monSoftVal = Math.round((monDef.defSoft || 0) * ailDef * dcut * dig);
+  const softBase = (monDef.defSoft || 0) * ailDef * dcut * dig;
+  // 修練%是減完防禦才乘，raw 已經先乘了，軟防要跟著乘才等值
+  let monSoftVal = Math.round(softBase * handPct('right'));
 
   // 官方暴擊無視 DEF（也無視閃避）。以前暴擊照常吃減傷，等於只剩 1.5 倍那半邊效果，
   // 對高 DEF 的怪打起來跟普通攻擊差不了多少
@@ -8394,17 +8386,16 @@ function playerAttackInner() {
     }
   }
 
-  /* 左手是另一段普攻，不吃二刀連擊（二刀只加倍上面的右手 raw）。
-     素質 ATK 留在右手；左手只有武器帳面 × 左手修練%。 */
+  /* 左手是另一段普攻，不吃二刀連擊（二刀只加倍上面的右手 raw）。暴擊跟右手同一擲（rAthena 左手也吃暴擊加成） */
   if (state._dualWield && (state._offHandAtk || 0) > 0 && target.hp > 0 && state.monsters.includes(target)) {
-    let leftRaw = weaponChainDamage(monDef, elemMult, hasMaxRoll, null, 'left');
+    let leftRaw = weaponChainDamage(monDef, getElementMultiplierVsMonster(leftElement, monDef, target), hasMaxRoll, null, 'left');
     if (state.hasBerserk && state.hp < state.maxHp * 0.25) leftRaw *= 1.32;
     if (isCrit) leftRaw *= 1.5 * (1 + (state.cardCritDmgPct || 0) / 100);
     leftRaw *= rangeDmgMult(atkWeaponId);
     leftRaw *= cardTargetDmgMult(monDef);
-    leftRaw *= elementDmgMult(atkElement);
+    leftRaw *= elementDmgMult(leftElement);
     leftRaw *= ailDmgTakenMult(target);
-    const leftDmg = isCrit ? Math.max(1, Math.round(leftRaw)) : mitigateDamage(leftRaw, monDefVal, monSoftVal);
+    const leftDmg = isCrit ? Math.max(1, Math.round(leftRaw)) : mitigateDamage(leftRaw, monDefVal, Math.round(softBase * handPct('left')));
     if (isCrit) noteDealtDamage(leftDmg);
     noteMonsterDamage(target, leftDmg);
     target.hp -= leftDmg;
@@ -8453,7 +8444,7 @@ function playerAttackInner() {
     const ewChance = lvArr(ewSkill.procChance, ewLv) || 20;
     if (rng() * 100 < ewChance) {
       const ewDmgPct = ewSkill.mult[ewLv - 1];
-      applyPoisonDot(target, monDef, rightHandPanelAtk() * ewDmgPct);
+      applyPoisonDot(target, monDef, state.atk * ewDmgPct);
       logMsg(`☠️ 塗毒發動！${monDef.name} 中毒了！`);
     }
   }
@@ -8464,7 +8455,7 @@ function playerAttackInner() {
     logMsg(`🦠 病毒散播發動！全場敵人陷入中毒！`);
     state.monsters.forEach(mon => {
       const mDef = MONSTERS[mon.defId];
-      applyPoisonDot(mon, mDef, rightHandPanelAtk() * state.venomdustDmgPct);
+      applyPoisonDot(mon, mDef, state.atk * state.venomdustDmgPct);
     });
   }
 
@@ -10177,7 +10168,7 @@ function mapNameOf(id) {
 function allyAliveList() { return allyList().filter(a => a && !a._downed && allyOnThisMap(a)); }
 
 function readSaveSlot(slot) {
-  try { return JSON.parse(localStorage.getItem(getSlotKey(slot)) || 'null'); }
+  try { return renameSavedItems(JSON.parse(localStorage.getItem(getSlotKey(slot)) || 'null')); }
   catch (e) { return null; }
 }
 /* 存檔時不寫的暫存欄位：_healTarget 是治癒術要補誰，存的是角色物件本身。
@@ -16511,6 +16502,7 @@ function gearBonusSources(stat, plain) {
   const add = (name, v) => { if (v) out.set(name, +((out.get(name) || 0) + v).toFixed(4)); };
   if (plain) (stat === 'atk' || stat === 'matk' ? EQUIP_SLOTS_NO_WEAPON : EQUIP_SLOTS_ALL).forEach(slot => {
     const d = equipDefOf(slot), ref = getRefinementLevel(slot);
+    if (stat === 'atk' && d && d.type === 'weapon') return;
     if (d && typeof d[stat] === 'number') add(`${ref > 0 ? '+' + ref + ' ' : ''}${d.name}`, d[stat]);
   });
   log.forEach(s => add(s.name, getCardBonusRaw(stat, s.bonus)));
@@ -17419,6 +17411,8 @@ function loadGame() {
     const raw = localStorage.getItem(getSlotKey(currentSlot));
     if (!raw) return false;
     state = renameSavedItems(slimSaveSnapshots(JSON.parse(raw)));
+    // 管理員圓盾換成一般圓盾後，這個職業穿不了的（例：妖術師）放回背包
+    if (raw.includes('"ahura_mazda"') && getEquipBaseItemId('shield') === 'buckler' && equipBlockReason('buckler')) returnEquipToInventory('shield');
     // 已刪除的道具（js/item_prune.js）從背包拿掉，不然畫面查不到定義
     // 插在上面的卡片退回背包；正穿著的整格清空
     Object.entries(state.equip || {}).forEach(([slot, ref]) => {

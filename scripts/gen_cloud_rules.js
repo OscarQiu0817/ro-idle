@@ -112,7 +112,9 @@ const daily = {
 };
 const oneTime = { points: ev('GMT_FIRST_CLEAR_POINTS') };
 const DOJO = ev('DOJO_SHOP').filter(e => e.points);
-const dojo = { token: ev('DOJO_TOKEN'), pointsPerToken: DOJO.reduce((a, e) => Math.max(a, e.points / e.price), 0) };
+const dojo = { token: ev('DOJO_TOKEN'), pointsPerToken: DOJO.reduce((a, e) => Math.max(a, e.points / e.price), 0),
+  // 一趟最快約 20 秒，全破代幣＋抽到的 2 枚：兩次上傳之間打完就換掉的代幣，用這個上限放行
+  tokensPerHour: (Math.max(...ev('DOJO_TIERS').map(t => t.clearTokens || 0)) + 2) * 180 };
 
 const rules = {
   version: 1,

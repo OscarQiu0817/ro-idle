@@ -369,6 +369,7 @@ function gvgLocal() {
   if (!_gvg) {
     try { _gvg = JSON.parse(localStorage.getItem(GVG_KEY) || 'null'); } catch (e) { _gvg = null; }
     if (!_gvg || !_gvg.castles) { _gvg = gvgMergeOldSlots(); fresh = true; }
+    renameCastleSnaps(_gvg);
   }
   const L = _gvg;
   const now = gameNow();
