@@ -1444,7 +1444,7 @@ const BUFF_EFFECT_TEXT = {
   songailresist: b => `異常狀態抗性 ${sgn(b.flatBonus, '%')}`,
   weaponatk: b => flatPct('武器 ATK', b),
   dmgtaken: b => `受到傷害 ${sgn(pctOf(b.mult), '%')}`,
-  magnumfire: b => `普攻追加 ${Math.round((b.flatBonus || 0) * 100)}% 火屬性傷害`,
+  magnumfire: b => `武器攻擊力追加 ${Math.round((b.flatBonus || 0) * 100)}% 火屬性傷害（普攻、物理技能）`,
   dontforgetme: b => `周圍敵人攻速 −${b.flatBonus}%`,
   reflect: b => `反射近戰傷害 ${b.flatBonus}%`,
   gold: b => `金錢 ${sgn(pctOf(b.mult), '%')}`,
@@ -3448,9 +3448,9 @@ function monsterTagsHtml(def) {
 }
 /* 怪物顯示大小（T2）。原版客戶端照圖檔像素畫怪、不縮放，所以原圖多大遊戲裡就多大。
    全部乘同一個倍率：讓客戶端約 88px 高的人型對上戰場紙娃娃的 BATTLE_CHAR_H，怪與角色的比例就跟原版一樣。
-   太大的 MVP 封頂 MOB_MAX_H，免得蓋住整個戰場。 */
+   太大的封頂 MOB_MAX_H，免得蓋住整個戰場（150 會把深淵騎士壓成 69%，使用者 2026-12-19 改 230）。 */
 const MOB_PX_SCALE = BATTLE_CHAR_H / 88;
-const MOB_MAX_H = 150;
+const MOB_MAX_H = 230;
 function mobBoxSize(def) {
   const d = MOB_ANIM && def && MOB_ANIM[String(def.imgId)];
   if (!d || !d.fit) return null;

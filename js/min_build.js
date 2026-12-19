@@ -2,4 +2,4 @@
    改成那次修正提交的 GAME_BUILD（js/version.js）或更早。一般更新不用動。
    低於這個版本的分頁：遊戲每 10 分鐘抓網站上的這個檔比對，跳出擋住畫面的更新視窗；
    雲端伺服器也抓這個檔，舊版上傳存檔一律拒收（world-chat src/min-build.ts）。 */
-const GAME_MIN_BUILD = '2026-12-19 21:15';
+const GAME_MIN_BUILD = '2026-12-19 21:35';

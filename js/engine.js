@@ -72,6 +72,21 @@ function rng() {
 }
 function setRngSeed(seed) { _rngState = seed ? ((seed >>> 0) || 1) : 0; }
 
+/* 改過代號的道具：舊存檔與倉庫裡的舊代號換成新的（聖誕帽 2236 官方代號帶撇號，當初轉成了 'null'） */
+const ITEM_ID_RENAMES = { 'null': 'santas_hat' };
+const renameItemId = id => (typeof id === 'string' && Object.prototype.hasOwnProperty.call(ITEM_ID_RENAMES, id) ? ITEM_ID_RENAMES[id] : id);
+function renameSavedItems(st) {
+  if (!st || typeof st !== 'object') return st;
+  const rows = l => { if (Array.isArray(l)) l.forEach(r => { if (r && r.item) r.item = renameItemId(r.item); }); };
+  const keys = m => { if (m) Object.keys(m).forEach(k => { const n = renameItemId(k); if (n !== k) { m[n] = m[n] || m[k]; delete m[k]; } }); };
+  rows(st.inventory); rows(st.vendingItems); rows(Object.values(st.instances || {}));
+  Object.keys(st.equip || {}).forEach(s => { st.equip[s] = renameItemId(st.equip[s]); });
+  if (st.codex) { keys(st.codex.item); }
+  keys(st.lockedItems);
+  if (st.autoSellConfig && Array.isArray(st.autoSellConfig.items)) st.autoSellConfig.items = st.autoSellConfig.items.map(renameItemId);
+  (Array.isArray(st.allies) ? st.allies : []).forEach(renameSavedItems);
+  return st;
+}
 /* ---------------- 跨角色倉庫（獨立於任何存檔欄位，全帳號共用）---------------- */
 const WAREHOUSE_KEY = 'ro_idle_warehouse';
 function loadWarehouse() {
@@ -79,6 +94,7 @@ function loadWarehouse() {
     const raw = localStorage.getItem(WAREHOUSE_KEY);
     const wh = raw ? JSON.parse(raw) : { items: [] };
     if (!wh.items) wh.items = [];
+    wh.items.forEach(r => { if (r) r.item = renameItemId(r.item); });
     wh.items = wh.items.filter(r => r && ITEMS[r.item]);   // 已刪除的道具（js/item_prune.js）
     if (typeof wh.gold !== 'number') wh.gold = 0;
     return wh;
@@ -100,10 +116,11 @@ function importWarehouse(obj) {
   const wh = { items: [], gold: 0 };
   obj.items.forEach(r => {
     if (!r || typeof r.item !== 'string' || typeof r.qty !== 'number' || r.qty < 1) return;
-    if (!ITEMS[r.item]) return;   // 已不存在的道具，丟掉不帶入
-    const row = { item: r.item, qty: Math.floor(r.qty) };
+    const item = renameItemId(r.item);
+    if (!ITEMS[item]) return;   // 已不存在的道具，丟掉不帶入
+    const row = { item, qty: Math.floor(r.qty) };
     if (r.instanceId) {
-      row.instanceId = 'wh_' + r.item + '_' + gameNow() + '_' + Math.floor(rng() * 10000);
+      row.instanceId = 'wh_' + item + '_' + gameNow() + '_' + Math.floor(rng() * 10000);
       row.refine = r.refine || 0;
       row.cards = Array.isArray(r.cards) ? r.cards.slice() : [];
     }
@@ -7884,7 +7901,7 @@ function spawnExtraMonster() {
   logMsg(`一隻 ${def.icon} ${def.name} 被衝鋒攻擊召喚了！`);
 }
 
-/* 追加傷害段（拳刃附加、二刀連擊、怒爆之火）的飄字。
+/* 追加傷害段（拳刃附加、二刀連擊）的飄字。
    logMsg 那邊的飄字判斷只認「你…造成 N 點傷害」這種句型，這幾段的訊息格式不同，
    所以抓不到、怪物頭上一直沒有數字。與其去改訊息文字（那條規則很脆），
    在這裡直接叫飄字比較清楚。isCrit 由主攻擊那一次判定帶進來。 */
@@ -7920,6 +7937,20 @@ function rightHandPanelAtk() {
   return (state.atk || 0) - (state._offHandAtk || 0);
 }
 
+/* 怒爆（rAthena SC_SUB_WEAPONPROPERTY）：武器本體＋精煉的 N% 變成火屬性，併入武器 ATK，普攻與物理技能都吃得到。
+   不含箭矢、裝備與卡片的 ATK；先乘火屬性倍率，再跟武器 ATK 一起乘浮動、體型、武器屬性 */
+function magnumFireAtk(monDef, hand) {
+  const b = state.buffs.find(x => x.type === 'magnumfire');
+  if (!b) return 0;
+  let w;
+  if (hand === 'left') w = (state._offHandAtk || 0) * (state.leftHandPct != null ? state.leftHandPct : 30) / 100;
+  else {
+    const ammo = isBowWeapon(getEquipBaseItemId('weapon')) ? getEquippedAmmo() : null;
+    w = Math.max(0, (state._mainHandAtk || 0) - ((ammo && ammo.atk) || 0));
+    if (hand === 'right' && state._dualWield) w *= (state.rightHandPct != null ? state.rightHandPct : 50) / 100;
+  }
+  return w * b.flatBonus * getElementMultiplierVsMonster('fire', monDef);
+}
 function weaponChainDamage(monDef, elemMult, roll, sk, hand) {
   const wId = getEquipBaseItemId('weapon');
   const w = wId ? ITEMS[wId] : null;
@@ -7959,6 +7990,7 @@ function weaponChainDamage(monDef, elemMult, roll, sk, hand) {
      不是總 ATK。本作 #12 之後 ATK 早就拆成三桶，所以這個倍率天生對得上 `wpn`。
      乘在這裡而不是跟 `buffMult('atk')` 一起，差別很大：素質 ATK 與熟練度不跟著漲，
      刺客想吃滿這個技能就得去堆武器——官方的意圖正是如此。 */
+  wpn += magnumFireAtk(monDef, hand);
   wpn *= buffMult('weaponatk').mult;
 
   // 破甲短錐那類：敵人後段 DEF 的一半算進卡裝 ATK（跟素質 ATK 同一桶，不吃體型修正）
@@ -8325,22 +8357,6 @@ function playerAttackInner() {
     logMsg(`🗡️ 拳刃附加了 ${katarDmg} 點傷害！${isCrit ? '（暴擊）' : ''}`);
     showExtraHitFloat(katarDmg, isCrit, target.id);
     playExtraHitSound(isCrit);
-    if (target.hp <= 0) {
-      killMonster(monDef, target);
-      return;
-    }
-  }
-
-  // 怒爆之火：普攻期間額外附加一段火屬性傷害
-  const magnumBuff = state.buffs.find(b => b.type === 'magnumfire');
-  if (magnumBuff) {
-    const fireMult = getElementMultiplierVsMonster('fire', monDef, target);
-    const bonusDmg = mitigateDamage(skillBaseDamage(false, monDef, fireMult) * magnumBuff.flatBonus, monDefVal, monSoftVal);
-    noteMonsterDamage(target, bonusDmg);
-    target.hp -= bonusDmg;
-    logMsg(`🔥 怒爆之火附加了 ${bonusDmg} 點火屬性傷害！`);
-    // 這段是獨立的火屬性傷害，不吃主攻擊的暴擊
-    showExtraHitFloat(bonusDmg, false, target.id);
     if (target.hp <= 0) {
       killMonster(monDef, target);
       return;
@@ -12456,13 +12472,13 @@ function castSkillInnerBody(skillId, opts) {
         const hitDur = Array.isArray(sk.bonusHitDuration) ? sk.bonusHitDuration[lv - 1] : sk.bonusHitDuration;
         state.buffs.push({ type: 'hit', mult: 1, flatBonus: hitBonus, msRemaining: hitDur * 1000 });
       }
-      // 怒爆：附加一段時間內普攻額外火屬性傷害buff（重複施放時重新整理，不疊加）
+      // 怒爆：一段時間內武器 ATK 的 N% 追加為火屬性（magnumFireAtk）（重複施放時重新整理，不疊加）
       if (sk.buffPct) {
         const buffPct = Array.isArray(sk.buffPct) ? sk.buffPct[lv - 1] : sk.buffPct;
         const buffDur = Array.isArray(sk.buffDurationSec) ? sk.buffDurationSec[lv - 1] : sk.buffDurationSec;
         state.buffs = state.buffs.filter(b => b.type !== 'magnumfire');
         state.buffs.push({ type: 'magnumfire', flatBonus: buffPct / 100, msRemaining: buffDur * 1000 });
-        logMsg(`🔥 「${sk.name}」發動，接下來${buffDur}秒內普攻附加額外火屬性傷害！`);
+        logMsg(`🔥 「${sk.name}」發動，接下來${buffDur}秒內武器攻擊力追加 ${buffPct}% 火屬性傷害（普攻與物理技能）！`);
       }
       /* 聖十字審判：官方「自身亦會受到一半傷害」（#66）。
          使用者 2026-08-09 指定做出來，但**永遠留 1 HP**——放置遊戲會自動施放，
@@ -17402,7 +17418,7 @@ function loadGame() {
   try {
     const raw = localStorage.getItem(getSlotKey(currentSlot));
     if (!raw) return false;
-    state = slimSaveSnapshots(JSON.parse(raw));
+    state = renameSavedItems(slimSaveSnapshots(JSON.parse(raw)));
     // 已刪除的道具（js/item_prune.js）從背包拿掉，不然畫面查不到定義
     // 插在上面的卡片退回背包；正穿著的整格清空
     Object.entries(state.equip || {}).forEach(([slot, ref]) => {
