@@ -2,6 +2,7 @@
 const HEAD_POS = {
   "scarf": 't',
   "triangle_rune_cap": 't',
+  "angeling_woolly_hat": 't',
   "zarathustra": 'b',
   "angelic_helm": 't',
   "satanic_helm": 't',
@@ -9,6 +10,7 @@ const HEAD_POS = {
   "human_blindfold": 'm',
   "pirate_dagger": 'b',
   "brazilian_flag_hat": 't',
+  "mahican": 'tmb',
   "misstrance_crown": 't',
   "masquerade_c": 'm',
   "orc_hero_helm_c": 'tm',
@@ -112,8 +114,11 @@ const HEAD_POS = {
   "exp_processor": 'm',
   "exp_processor_": 'm',
   "novice_egg_cap": 't',
+  "odin_mask": 'mb',
   "hawk_eyes01": 'm',
   "hawk_eyes02": 'm',
+  "fur_seal_hat": 'tm',
   "angel_earing": 'm',
   "carrot_in_mouth": 'b',
+  "helm_of_thoth": 'tm',
 };

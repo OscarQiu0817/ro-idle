@@ -2508,7 +2508,6 @@ const ITEM_EFFECTS = {
   "novus_4383_card": {"bonus":null,"ailment":[{"on":"hit","type":"confusion","chance":30}]},
   "novus_card": {"bonus":null,"condBonus":null,"ailment":[{"on":"hit","type":"confusion","chance":30}]},
   "noxious_card": {"bonus":{"rangedDmgTakenPct":-10,"eleReduce_none":10}},
-  "null": {"bonus":{"mdef":1,"luk":1},"luk":null,"mdef":null},
   "nurse_cap": {"bonus":{"int":1},"int":null},
   "nut_cracker": {"def":null},
   "nut_donut_in_mouth": {"bonus":{"atk":5,"matk":5}},

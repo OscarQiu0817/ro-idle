@@ -195,6 +195,12 @@ function depositToWarehouse(itemId, qty) {
   logMsg(`📦 將 ${getItemDisplayName(itemId)} x${qty} 存入倉庫。`);
   return true;
 }
+/* 從倉庫領出不算再取得一次：拿過的維持原次數；沒拿過的（別隻角色存的）照樣記成拿過 */
+function codexKeepCount(itemId, fn) {
+  const book = ensureCodex().item, had = book[itemId];
+  fn();
+  if (had) book[itemId] = had;
+}
 function withdrawFromWarehouse(itemId, qty) {
   const wh = loadWarehouse();
   const whRow = wh.items.find(r => r.item === itemId && !r.instanceId);
@@ -202,7 +208,7 @@ function withdrawFromWarehouse(itemId, qty) {
   whRow.qty -= qty;
   if (whRow.qty <= 0) wh.items = wh.items.filter(r => !(r.item === itemId && !r.instanceId));
   saveWarehouse(wh);
-  addItem(itemId, qty);
+  codexKeepCount(itemId, () => addItem(itemId, qty));
   saveGame();
   logMsg(`📦 從倉庫領出 ${getItemDisplayName(itemId)} x${qty}。`);
   return true;
@@ -242,7 +248,7 @@ function withdrawInstanceFromWarehouse(whInstanceId) {
   state.instances[id] = { item: row.item, refine: row.refine || 0, cards: (row.cards || []).slice(),
     enchSlots: row.enchSlots || 0, enchants: (row.enchants || []).slice() };
   state.inventory.push({ item: row.item, qty: 1, instanceId: id });
-  codexRecordItem(row.item, 1);
+  codexKeepCount(row.item, () => codexRecordItem(row.item, 1));
   saveGame();
   logMsg(`📦 從倉庫領出 ${describeInstance(state.instances[id])}。`);
   return true;
@@ -381,6 +387,7 @@ function createCharacter(name, statAlloc, gender, look) {
     jobSkillPoints: {}, // { jobId: remainingPoints } 按職業分離的技能點
     jobLevelHistory: {}, // { jobId: jobLevel } 轉職歷史（職業加成跨職業繼承）
     rebirthCount: 0,     // 轉生次數。**上限 1，每隻角色只能轉生一次**（見 doRebirth）
+    secondLife: 0,       // Second Life 次數（js/second_life.js），上限 1
     rebirthPath: null,   // 轉生前走過的職業鏈，例 ['swordsman','knight']。轉生後只能照這條路重走
     learnedSkills: {},   // {skillId: level}
     equip: { head_top: null, head_mid: null, head_bottom: null, weapon: null, armor: null, shield: null, garment: null, footgear: null, accessory1: null, accessory2: null, ammo: null,
@@ -598,6 +605,8 @@ function getEquipBaseItemId(slot) {
   if (ref && state.instances && state.instances[ref]) return state.instances[ref].item;
   return ref;
 }
+// 這一格穿的道具資料，空欄位回 null
+function equipDefOf(slot) { const id = getEquipBaseItemId(slot); return id ? ITEMS[id] || null : null; }
 function getEquipInstance(slot) {
   const ref = state.equip[slot];
   if (ref && state.instances && state.instances[ref]) return state.instances[ref];
@@ -929,6 +938,21 @@ function passiveSourceSkills() {
   return out;
 }
 
+/* 數值說明用的記帳（js/stat_info.js）：平常是 null、不花成本。打開時 recomputeDerived 每一段前後比對面板數值，
+   記下「這一段讓哪個數值變了多少」，說明視窗的合計才會跟實際面板一模一樣 */
+let _dt = null;
+const DT_FIELDS = ['atk', 'matkMin', 'matkMax', 'defHard', 'defSoft', 'mdefHard', 'mdefSoft', 'hit', 'flee', 'critRate', 'perfectDodge', 'maxHp', 'maxSp', 'passiveAspdFlat'];
+function dtMark(kind, name) {
+  if (!_dt) return;
+  if (!_dt.base) _dt.base = {};
+  DT_FIELDS.forEach(k => {
+    const v = state[k] || 0;
+    if (!_dt.kind) _dt.base[k] = v;
+    else if (v !== _dt.last[k]) _dt.steps.push({ field: k, kind: _dt.kind, name: _dt.name, v: v - _dt.last[k] });
+    _dt.last[k] = v;
+  });
+  _dt.kind = kind; _dt.name = name;
+}
 function recomputeDerived(fullHeal) {
   const prev = _gearFrame;
   _gearFrame = { st: state };
@@ -1225,6 +1249,9 @@ function recomputeDerivedInner(fullHeal) {
   state.cartItemPool = ['carrot'];
   state.cartDmgBonusMult = 0;
   state.craftBonusPct = 0;
+  // 以下只有學了被動才會設成開，不先關掉的話轉生、重置技能後舊被動會繼續生效（2026-12-19）
+  state.hasBerserk = false; state.hpMoveRegen = false; state.hasRiding = false;
+  state.hasCounterAttack = false; state.counterAttackChance = 0; state.backslideDodgeChance = 0;
   state.unlockedCraftCategories = [];
   state.unlockedMaterialCrafts = [];
   state.fireResistPct = 0;
@@ -1432,6 +1459,7 @@ function recomputeDerivedInner(fullHeal) {
   // 雙持右手/左手傷害修正：未修練時的預設值（低於Lv1）
   state.rightHandPct = 50;
   state.leftHandPct = 30;
+  dtMark('skill', '被動技能');
   {
     passiveSourceSkills().forEach(sk => {
       const lv = skillLv(sk.id);
@@ -1439,6 +1467,7 @@ function recomputeDerivedInner(fullHeal) {
       const gated = sk.type === 'buff_gate' && state.buffs.some(b => b.type === 'gate' && b.skillId === sk.id);
       // gateConfigAlways：設定值（自動念咒選的魔法）不管 buff 在不在都要算，畫面才選得到；觸發另外看 active
       if (!lv || (sk.type !== 'passive' && !gated && !sk.gateConfigAlways)) return;
+      if (_dt) dtMark('skill', `${skillDisplayName(sk)} Lv${lv}`);
       const val = Array.isArray(sk.mult) ? sk.mult[lv - 1] : sk.mult;
       // 取這個等級的欄位值（陣列就取第 lv-1 格，純數字就直接用，沒寫就給預設）
       const at = (k, d) => (Array.isArray(sk[k]) ? sk[k][lv - 1] : (sk[k] != null ? sk[k] : d));
@@ -2349,6 +2378,7 @@ function recomputeDerivedInner(fullHeal) {
 
   // 卡片加成 — 固定值（僅影響衍生數值，不修改 base stats 避免累加）
   // 裝備與卡片的 ATK 算「裝備攻擊力」，跟武器本體同一桶，會吃體型與屬性修正
+  dtMark('flat');
   const gearAtk = getCardBonus('atk') + equippedStatBonus('atk');
   state.atk += gearAtk;
   state._atkWeapon += gearAtk;
@@ -2378,11 +2408,13 @@ function recomputeDerivedInner(fullHeal) {
   // 信任（#66）跟卡片的固定值 HP 走同一行——後面那道 %HP 加成兩者一起吃，官方也是這個順序
   state.maxHp += getCardBonus('hp') + equippedStatBonus('hp') + (state.skillMaxHpFlat || 0);
   state.maxSp += getCardBonus('sp') + equippedStatBonus('sp') + (state.skillMaxSpFlat || 0);
+  dtMark('song', '操控樂器／練習舞蹈');
   // 操控樂器／練習舞蹈（#68）的最大SP +N%（被動，跟下面的 buff 版分開算）
   if (state.songMaxSpPct) state.maxSp = Math.round(state.maxSp * (1 + state.songMaxSpPct / 100));
   /* 伊登的蘋果／為您服務（#68）的最大HP・最大SP 百分比。
      放在固定值之後、卡片的 %HP 之前；tickBuffs 每次都會重算，所以 buff 過期會自己還原。 */
   {
+    dtMark('buffhp');
     const hpB = buffMult('maxhppct').flatBonus, spB = buffMult('maxsppct').flatBonus;
     if (hpB) state.maxHp = Math.max(1, Math.round(state.maxHp * (1 + hpB / 100)));
     if (spB) state.maxSp = Math.max(0, Math.round(state.maxSp * (1 + spB / 100)));
@@ -2396,6 +2428,7 @@ function recomputeDerivedInner(fullHeal) {
      在轉職當下會歸零再長回來——官方就是這個行為，不特別補償。
      放在這裡是因為要等 ATK/HIT/CRI 三個衍生值都算完才加得上去。 */
   {
+    dtMark('joblv');
     const tens = Math.floor((state.jobLevel || 1) / 10);
     if (tens > 0) {
       const per = n => getCardBonus('perJobLv10_' + n) * tens;
@@ -2407,6 +2440,7 @@ function recomputeDerivedInner(fullHeal) {
   }
 
   // 卡片加成 — 百分比（負值也要吃，塔奧群卡那種有取捨的卡才成立）
+  dtMark('pct');
   const hpPctBonus = getCardBonus('hpPct') / 100;
   if (hpPctBonus !== 0) {
     state.maxHp = Math.max(1, Math.round(state.maxHp * (1 + hpPctBonus)));
@@ -2436,7 +2470,9 @@ function recomputeDerivedInner(fullHeal) {
     state.atk = state._atkStatus + state._atkWeapon + state._atkMastery;
   }
   // 固定 MATK 的 buff（神威祈福、火元素領域）：以前推了沒人讀
+  dtMark('matkbuff');
   { const mf = buffMult('matk').flatBonus; if (mf) { state.matkMin += mf; state.matkMax += mf; state.matk = Math.round((state.matkMin + state.matkMax) / 2); } }
+  dtMark('pct');
   const matkPctBonus = getCardBonus('matkPct') / 100;
   const matkBuffMult = buffMult('matk').mult;
   if (matkPctBonus !== 0 || matkBuffMult !== 1) {
@@ -2703,7 +2739,9 @@ function recomputeDerivedInner(fullHeal) {
      蓄氣上限照樣吃得到。 */
   if (state.spiritsMax > 0 && (state.jobId === 'champion' || state.jobId === 'sura')) state.spiritsMax = CHAMPION_SPIRITS_MAX;
   if (state.spiritsMax > 0) state.spiritsMax = Math.max(state.spiritsMax, thirdSpiritsMax());
+  dtMark('skill', '三轉被動技能');
   thirdRecompute();   // 三轉被動（遊俠主意的減傷、陷阱研究的 MaxSP）
+  dtMark(null);
   if (state._pitcherPct) state.hpItemEffectBonusPct += state._pitcherPct;
   {
     const base = state._alchemyZenyMult == null ? 1 : state._alchemyZenyMult;
@@ -6617,6 +6655,15 @@ const ASPD_BOW_LIKE = ['bow', 'instrument', 'whip', 'pistol', 'rifle', 'shotgun'
 // 雙持時左手武器對應的表格欄位
 const ASPD_DUAL_KEY = { dagger: 'dual_dagger', sword1: 'dual_sword1', axe1: 'dual_axe1' };
 
+/* 攻擊後延遲縮短的 %：裝備／卡片的攻速 %、道具自帶的 aspdBonus、「攻擊後延遲 −N%」的技能 */
+function attackDelayCutPct() {
+  let pct = getCardBonus('aspdPct') + buffMult('aspddelay').flatBonus;
+  EQUIP_SLOTS_ALL.forEach(slot => {
+    const d = equipDefOf(slot);
+    if (d && d.aspdBonus) pct += (d.aspdBonus - 1) * 100;
+  });
+  return pct;
+}
 function computeAspd() {
   // aspdFrom：進階二轉沿用本職的攻速表（官方轉生二轉的攻速跟原二轉完全相同）
   const tbl = ASPD_WEAPON_BASE[aspdJobKey(state.jobId)];
@@ -6682,13 +6729,12 @@ function computeAspd() {
   // Step 6: 裝備攻速百分比 + 固定值（含蒼鷹之眼等被動固定ASPD加成）
   // 卡片的攻速走這一層：官方把卡片跟裝備的攻速%放同一條乘算，跟技能/藥水那層是分開的
   // 「攻擊後延遲 −N%」的技能（雙手劍加速等，T5）跟裝備同一層
-  let equipAspdPct = (getCardBonus('aspdPct') + buffMult('aspddelay').flatBonus) / 100;
+  let equipAspdPct = attackDelayCutPct() / 100;
   let aspdFlatBonus = (state.passiveAspdFlat || 0) + getCardBonus('aspdFlat') + buffAspdFlat;
   EQUIP_SLOTS_ALL.forEach(slot => {
     const aspdItemId = getEquipBaseItemId(slot);
     const item = aspdItemId ? ITEMS[aspdItemId] : null;
     if (item) {
-      if (item.aspdBonus) equipAspdPct += (item.aspdBonus - 1);
       if (item.aspdFlat) aspdFlatBonus += item.aspdFlat;
     }
   });
@@ -6698,6 +6744,9 @@ function computeAspd() {
   const cap = isTier3(state.jobId) ? 196 : 193;
   state.aspd = Math.min(cap, Math.max(100, finalAspd));
   state.attackInterval = getAttackInterval(state.aspd);
+  if (_dt) _dt.aspd = { cat: rightCat, right: rightValue, left: dualWield ? (leftValue - 194) / 4 : leftValue, dualWield, hasOff: !!offItem, agi, dex,
+    stat: core - rightValue - (dualWield ? (leftValue - 194) / 4 : leftValue), core, skillPct: skillAspdPct, afterSkill,
+    equipPct: equipAspdPct, flat: aspdFlatBonus, buffFlat: buffAspdFlat, cap };
 }
 function buffMult(type) {
   let mult = 1;
@@ -8926,7 +8975,7 @@ function monsterMeleeHit(mon, monDef, pre) {
   // 護盾（霸邪之陣/暗之障壁）：吸收近距離物理傷害，直到耐久或次數耗盡
   const ranged = pre && pre.ranged != null ? pre.ranged : monMove(mon).range >= RANGED_ATTACK_CELLS;
   dmg = fogWallCut(state, dmg, ranged);
-  dmg = absorbWithShields(state, dmg, _allyActing ? state._allyName : undefined, _allyActing ? 'ally' : undefined, ranged);
+  dmg = absorbWithShields(state, dmg, _allyActing ? state._allyName : undefined, _allyActing ? 'ally' : undefined, ranged, physical ? 'phys' : pre.kind === 'magic' ? 'magic' : 'dot');
   state.hp -= dmg;
   noteTakenDamage(state, dmg, mon, '普攻');
   // 同上：睡眠「被打就醒」以前也只寫在技能那條路徑，普攻打不醒
@@ -10743,12 +10792,16 @@ function energyCoatCut(holder, dmg) {
   holder.sp -= cost;
   return Math.max(1, Math.round(dmg * (1 - 6 * (1 + per) / 100)));
 }
-function absorbWithShields(holder, dmg, who, lane, ranged) {
+/* kind：'phys'（預設）／'magic'／'dot'。霸邪之陣（physOnly）只擋物理；魔法照樣全額，但會磨掉它的耐久與次數（rAthena SC_KYRIE）。
+   暗之障壁、光之障壁（blocks）只擋近戰／遠程物理，魔法不擋也不耗次數（rAthena SC_SAFETYWALL、SC_PNEUMA） */
+function absorbWithShields(holder, dmg, who, lane, ranged, kind) {
   if (!holder.shields || !holder.shields.length) return dmg;
   const now = gameNow();
   holder.shields = holder.shields.filter(sh => now < sh.expiresAt && sh.remainingCharges > 0 && sh.remainingHp > 0);
+  const phys = !kind || kind === 'phys';
+  if (kind === 'magic') holder.shields.forEach(x => { if (x.physOnly) { x.remainingHp -= dmg; x.remainingCharges -= 1; } });
   // 只擋近戰／只擋遠程的盾要對得上這一下的距離
-  const sh = holder.shields.find(x => !x.blocks || (x.blocks === 'ranged') === !!ranged);
+  const sh = holder.shields.find(x => (phys || !(x.physOnly || x.blocks)) && (!x.blocks || (x.blocks === 'ranged') === !!ranged));
   if (!sh) return dmg;
   const absorbed = Math.min(dmg, sh.remainingHp);
   sh.remainingHp -= absorbed;
@@ -11913,9 +11966,11 @@ function skillRangeCells(sk, lv) {
   const r = Math.abs(castLv(row.range, lv));
   return r && VULTURE_RANGE_SKILLS.has(sk.id) ? r + (skillLv('ac_vulture') || 0) : r;
 }
+/* 技能後延遲的增減 %（負的是縮短）：裝備／卡片＋增益 */
+function skillDelayPct() { return getCardBonus('acdPct') - buffMult('acdcut').flatBonus; }
 function applyAfterCastDelay(skillId, lv) {
   const row = skillCastRow(skillId);
-  const acd = (row ? castLv(row.afterCastDelay, lv) : 0) * Math.max(0, 1 + (getCardBonus('acdPct') - buffMult('acdcut').flatBonus) / 100);
+  const acd = (row ? castLv(row.afterCastDelay, lv) : 0) * Math.max(0, 1 + skillDelayPct() / 100);
   state.acdFrom = gameNow();
   state.acdUntil = state.acdFrom + Math.max(acd, state.attackInterval || 0);
 }
@@ -12934,7 +12989,7 @@ function castSkillInnerBody(skillId, opts) {
       state.shields = state.shields.filter(sh => sh.id !== sk.id);
       // blocks：'melee' 暗之障壁／'ranged' 光之障壁；shared：全隊同一面盾、共用次數
       state.shields.push({ id: sk.id, remainingHp: cap, remainingCharges: charges, expiresAt: gameNow() + dur * 1000,
-        blocks: sk.shieldBlocks || null, shared: !!sk.shieldShared });
+        blocks: sk.shieldBlocks || null, shared: !!sk.shieldShared, physOnly: !!sk.shieldPhysOnly });
       const paid = skillItemCost(sk, lv) ? sagePay(sk.costItems, sk.costQty || 1, 0) : null;
       const what = sk.shieldBlocks === 'ranged' ? '遠程攻擊' : sk.shieldBlocks === 'melee' ? '近戰攻擊' : '攻擊';
       logMsg(`🛡️ 「${sk.name}」Lv${lv} 發動${paid ? `（消耗${paid.label}）` : ''}！${shieldN ? `${shieldN} 面盾，合計擋 ${cap} 傷害` : `可擋${what} ${charges} 次`}${sk.shieldShared ? '（全隊共用）' : ''}`);
@@ -14176,6 +14231,11 @@ function rebirthPathNext() {
   return (jd && jd.nextLocked && jd.nextLocked[0]) || null;
 }
 
+/* 轉生拿到的素質點：Second Life 那份要一起算，轉生是「直接設成」不是累加 */
+function rebirthStatPointsNow() {
+  return REBIRTH_STAT_POINTS + (typeof secondLifeStatPoints === 'function' ? secondLifeStatPoints(state) : 0);
+}
+
 function doRebirth() {
   const blocked = rebirthBlockReason();
   if (blocked) { logMsg('⚠️ ' + blocked); return false; }
@@ -14184,7 +14244,19 @@ function doRebirth() {
   state.rebirthCount = (state.rebirthCount || 0) + 1;
   // 記下原本走的那條線（不含新手），轉生後只能照這條路重走
   state.rebirthPath = getAllLearnedJobs().filter(j => j !== 'novice');
+  const statPts = rebirthStatPointsNow();
+  const bonusSp = resetCharToNovice(statPts, '轉生');
 
+  logMsg(`🌟 轉生完成！這是你的第 ${state.rebirthCount} 次轉生。`);
+  logMsg(`　　獲得 ${statPts} 點素質點與 ${bonusSp} 點新手技能點（滿級時剛好點滿新手全部技能）。`);
+  if (typeof updatePlayerSprite === 'function') updatePlayerSprite();
+  saveGame();
+  return true;
+}
+
+/* 變回 Lv1 新手：轉生與 Second Life 共用。卸裝、等級、素質、技能、狀態全部重來，素質點設成 statPts。
+   轉生過的另外補新手技能點（呼叫前先改好 rebirthCount）。回傳補了幾點。 */
+function resetCharToNovice(statPts, why) {
   /* 全身裝備先卸下（含插著的卡片，`returnEquipToInventory` 會整件帶回背包）。
 
      不是為了懲罰，是因為**轉生後那些裝備一件都穿不上**——等級歸 1、職業變新手，
@@ -14199,7 +14271,7 @@ function doRebirth() {
     if (ITEMS[id]) unequipped.push(ITEMS[id].name);
   });
   if (unequipped.length) {
-    logMsg(`🎒 轉生前卸下了 ${unequipped.length} 件裝備（已放回背包）。`);
+    logMsg(`🎒 ${why}前卸下了 ${unequipped.length} 件裝備（已放回背包）。`);
   }
 
   // 等級與經驗歸零
@@ -14207,9 +14279,9 @@ function doRebirth() {
   state.jobLevel = 1; state.jobExp = 0;
   state.jobId = 'novice';
 
-  // 素質歸 1，發 100 點轉生素質點
+  // 素質歸 1，發這一輪的素質點
   STAT_KEYS.forEach(k => { state.stats[k] = 1; });
-  state.statPoints = REBIRTH_STAT_POINTS;
+  state.statPoints = statPts;
 
   /* 技能與職業紀錄：轉生後路線只剩新手，其餘全部清掉（跟轉職同一條規則）。
      jobSkillPoints 直接重設，不沿用舊職業殘留的點數池。 */
@@ -14224,7 +14296,7 @@ function doRebirth() {
      轉生的定位是「重新來過再走一次」，技能當然要跟等級、素質一起歸零。
      舊存檔的溢出點請走「重置技能」修（resetSkills 會把超過上限的砍掉）。 */
   state.learnedSkills = {};
-  const bonusSp = rebirthSkillPoints();
+  const bonusSp = (state.rebirthCount || 0) > 0 ? rebirthSkillPoints() : 0;
   state.jobSkillPoints.novice = (state.jobSkillPoints.novice || 0) + bonusSp;
   state.skillPoints = Object.values(state.jobSkillPoints).reduce((a, b) => a + b, 0);
 
@@ -14240,12 +14312,7 @@ function doRebirth() {
   state.pdebuff = {};
   recomputeDerived(true);
   state.hp = state.maxHp; state.sp = state.maxSp;
-
-  logMsg(`🌟 轉生完成！這是你的第 ${state.rebirthCount} 次轉生。`);
-  logMsg(`　　獲得 ${REBIRTH_STAT_POINTS} 點素質點與 ${bonusSp} 點新手技能點（滿級時剛好點滿新手全部技能）。`);
-  if (typeof updatePlayerSprite === 'function') updatePlayerSprite();
-  saveGame();
-  return true;
+  return bonusSp;
 }
 
 /* ---------------- 轉職 ----------------
@@ -14376,8 +14443,8 @@ function grantAutoSkills(verbose) {
 function doJobChange(targetId) {
   if (!canJobChange(targetId)) return false;
   const target = JOB_TREE[targetId];
-  // 新手第一次轉職（轉生後不重發）：判斷要在 jobId 被換掉之前做
-  const fromNovice = state.jobId === 'novice' && (state.rebirthCount || 0) === 0;
+  // 新手第一次轉職（轉生、Second Life 後不重發）：判斷要在 jobId 被換掉之前做
+  const fromNovice = state.jobId === 'novice' && (state.rebirthCount || 0) === 0 && !state.secondLife;
 
   // 檢查當前職業的技能點是否已全部花完
   if (!state.jobSkillPoints) state.jobSkillPoints = {};
@@ -15353,10 +15420,49 @@ function useItem(itemId) {
    都查不到當頭上。穿戴與部位轉蛋共用 */
 function headgearPos(def) {
   if (!def) return '';
+  if (typeof HEAD_POS !== 'undefined' && HEAD_POS[def.id]) return HEAD_POS[def.id];
   const d = def.desc || '';
-  const s = (d.includes('頭上') ? 't' : '') + (d.includes('頭中') ? 'm' : '') + (d.includes('頭下') ? 'b' : '');
-  if (s) return s;
-  return (typeof HEAD_POS !== 'undefined' && HEAD_POS[def.id]) || 't';
+  // 先看「位置：」那一段（頭上中、中上層、上/下端…都認得；2026-12-19 跟官方比對 1,224 件只差 5 件），沒寫才找整段說明
+  const m = /位置\s*[:：]\s*(.*?)(?=\s|重量|$)/.exec(d);
+  const x = m ? m[1] : '';
+  return (/[上頂]/.test(x) ? 't' : '') + (/中/.test(x) ? 'm' : '') + (/下/.test(x) ? 'b' : '')
+    || (d.includes('頭上') ? 't' : '') + (d.includes('頭中') ? 'm' : '') + (d.includes('頭下') ? 'b' : '') || 't';
+}
+/* 頭飾佔的格子，最上面那格放裝備本身（state.equip），其餘格只是被佔住（使用者 2026-12-19：比照官方，
+   以前中上層的頭飾只佔一格，頭上還能再戴一頂）。資料只存一份，素質才不會算兩次 */
+const HEAD_SLOT_OF = { t: 'head_top', m: 'head_mid', b: 'head_bottom' };
+function headSlotsOf(itemId) {
+  const d = itemId ? ITEMS[itemId] : null;
+  return d && d.armorType === 'headgear' ? [...headgearPos(d)].map(c => HEAD_SLOT_OF[c]) : [];
+}
+// 這一格實際上是哪一格的裝備佔著（畫面用）；沒有就回自己
+function headOwnerSlot(slot) {
+  if (!Object.values(HEAD_SLOT_OF).includes(slot) || state.equip[slot]) return slot;
+  return Object.values(HEAD_SLOT_OF).find(s => headSlotsOf(getEquipBaseItemId(s)).includes(slot)) || slot;
+}
+// 要穿 itemId 的話，哪幾格的頭飾得先卸下
+function headConflicts(itemId) {
+  const need = headSlotsOf(itemId);
+  return need.length ? Object.values(HEAD_SLOT_OF).filter(s => headSlotsOf(getEquipBaseItemId(s)).some(x => need.includes(x))) : [];
+}
+/* 舊存檔：放錯格的移到最上面那格；兩頂搶同一格的留上面那頂，另一頂回背包 */
+function fixHeadgearSlots() {
+  const taken = new Set(), on = {};
+  Object.values(HEAD_SLOT_OF).forEach(slot => {
+    const ref = state.equip[slot];
+    if (!ref) return;
+    const id = getEquipBaseItemId(slot), need = headSlotsOf(id);
+    if (!need.length) { taken.add(slot); on[slot] = ref; state.equip[slot] = null; return; }
+    if (need.some(s => taken.has(s))) {
+      returnEquipToInventory(slot);
+      logMsg(`🎒 ${ITEMS[id].name} 跟另一件頭飾佔到同一格，已放回背包。`);
+      return;
+    }
+    need.forEach(s => taken.add(s));
+    on[need[0]] = ref;
+    state.equip[slot] = null;
+  });
+  Object.assign(state.equip, on);
 }
 // 決定某個道具會裝到哪個欄位；equipItem（普通堆疊）跟 equipInstance（個體裝備）共用同一套判斷
 function resolveEquipSlotFor(itemId) {
@@ -15378,25 +15484,7 @@ function resolveEquipSlotFor(itemId) {
     }
   } else if (def.type === 'armor') {
     switch (def.armorType) {
-      case 'headgear': {
-        const pos = headgearPos(def);
-        const hasTop = pos.includes('t');
-        const hasMid = pos.includes('m');
-        const hasBot = pos.includes('b');
-        if (hasTop && !hasMid && !hasBot) slot = 'head_top';
-        else if (hasMid && !hasTop && !hasBot) slot = 'head_mid';
-        else if (hasBot && !hasTop && !hasMid) slot = 'head_bottom';
-        else if (hasTop && hasMid && !hasBot) { slot = !state.equip.head_top ? 'head_top' : 'head_mid'; }
-        else if (hasMid && hasBot && !hasTop) { slot = !state.equip.head_mid ? 'head_mid' : 'head_bottom'; }
-        else if (hasTop && hasMid && hasBot) {
-          if (!state.equip.head_top) slot = 'head_top';
-          else if (!state.equip.head_mid) slot = 'head_mid';
-          else if (!state.equip.head_bottom) slot = 'head_bottom';
-          else slot = 'head_top';
-        }
-        else slot = 'head_top';
-        break;
-      }
+      case 'headgear': slot = headSlotsOf(itemId)[0]; break;   // 佔多格的放最上面那格
       case 'shield': slot = 'shield'; break;
       case 'garment': slot = 'garment'; break;
       case 'footgear': slot = 'footgear'; break;
@@ -15489,6 +15577,12 @@ function prepareEquipSlot(slot, itemId) {
     returnEquipToInventory('shield');
     logMsg(`雙手武器無法搭配左手裝備，卸下了 ${offName}。`);
   }
+  // 頭飾佔到同一格的先卸下（中上層的頭飾會擠掉頭上和頭中）
+  headConflicts(itemId).filter(s => s !== slot).forEach(s => {
+    const id = getEquipBaseItemId(s);
+    returnEquipToInventory(s);
+    logMsg(`${ITEMS[itemId].name} 會佔到${EQUIP_SLOT_NAMES[s]}，卸下了 ${ITEMS[id].name}。`);
+  });
   // 左手欄位：如果目前武器是雙手武器，無法裝備
   if (slot === 'shield' && isTwoHanded(getEquipBaseItemId('weapon'))) {
     logMsg(`⚠️ 雙手武器無法搭配盾牌！`);
@@ -15507,18 +15601,22 @@ function prepareEquipSlot(slot, itemId) {
    （不寫存檔、不寫訊息、不重繪），HP/SP 這裡自己備份還原。
 
    itemId 給普通堆疊裝備，instanceId 給精煉／插卡過的個體裝備（兩者擇一）。
+   不在背包裡的那一件（倉庫、交易所）給 look＝{ refine, cards }，暫時當成個體算。
    回傳 null 代表這件穿不上（職業／等級擋住，或根本不是裝備）。 */
 const EQUIP_PREVIEW_FIELDS = [
+  ['_totalStr', 'STR'], ['_totalAgi', 'AGI'], ['_totalVit', 'VIT'], ['_totalInt', 'INT'], ['_totalDex', 'DEX'], ['_totalLuk', 'LUK'],
   ['atk', 'ATK'], ['matk', 'MATK'], ['def', 'DEF'], ['mdef', 'MDEF'],
   ['maxHp', '最大HP'], ['maxSp', '最大SP'],
   ['hit', '命中'], ['flee', '迴避'], ['critRate', '暴擊率'], ['aspd', '攻速'],
 ];
-function previewEquipDelta(itemId, instanceId) {
+function previewEquipDelta(itemId, instanceId, look) {
   if (!state) return null;
   if (instanceId) {
     const inst = state.instances && state.instances[instanceId];
     if (!inst) return null;
     itemId = inst.item;
+  } else if (look && (look.refine > 0 || (look.cards || []).length)) {
+    instanceId = '_preview';
   }
   const def = ITEMS[itemId];
   if (!def || (def.type !== 'weapon' && def.type !== 'armor')) return null;
@@ -15537,12 +15635,18 @@ function previewEquipDelta(itemId, instanceId) {
 
   let after;
   try {
+    if (instanceId === '_preview') state.instances._preview = { item: itemId, refine: look.refine || 0, cards: (look.cards || []).slice() };
     state.equip[slot] = instanceId || itemId;
     // 雙手武器會佔掉左手，比較時也要把盾牌拿下來，不然會多算一份盾的 DEF
     if (slot === 'weapon' && isTwoHanded(itemId)) state.equip.shield = null;
+    const on = state.equip[slot];
+    state.equip[slot] = savedEquip[slot];
+    headConflicts(itemId).forEach(s => { state.equip[s] = null; });
+    state.equip[slot] = on;
     recomputeDerived(false);
     after = snap();
   } finally {
+    delete state.instances._preview;
     state.equip = savedEquip;
     state.hp = savedHp; state.sp = savedSp;
     recomputeDerived(false);
@@ -16195,6 +16299,7 @@ let _activeSets = [];
    不用每次查詢都重建 loadout、組簽章（一次重算會查 80 多次）。 */
 const _gearBonusByState = new WeakMap();
 let _gearFrame = null;
+let _gearSrcLog = null;
 function gearFrame() { return _gearFrame && _gearFrame.st === state ? _gearFrame : null; }
 function effectiveGearBonuses() {
   const fr = gearFrame();
@@ -16226,10 +16331,19 @@ function effectiveGearBonusesKeyed() {
     + '#' + new Date(gameNow() + 8 * 3600 * 1000).getUTCMonth()
     + '#' + (state.buffs || []).filter(b => b.type === 'gearbonus').map(b => b.skillId).join(',');
   const hit = state && _gearBonusByState.get(state);
-  if (hit && hit.key === key2) { _activeSets = hit.sets; return hit.total; }
+  if (!_gearSrcLog && hit && hit.key === key2) { _activeSets = hit.sets; return hit.total; }
 
   const total = {};
   const sets = [];
+  // 說明用：記下每一個來源各給了什麼（gearBonusSources）
+  let prevTotal = {};
+  const logSrc = name => {
+    if (!_gearSrcLog) return;
+    const d = {};
+    Object.keys(total).forEach(k => { if (total[k] !== prevTotal[k]) d[k] = total[k] - (prevTotal[k] || 0); });
+    if (Object.keys(d).length) _gearSrcLog.push({ name, bonus: d });
+    prevTotal = Object.assign({}, total);
+  };
   /* 裝備**本身**的特效（#127）。這張表以前只吃「卡片 + 套裝」，
      裝備自己只有 str/atk/def 那幾格平鋪數值進得來——官方描述裡的
      「對人型系傷害+5%」「無視植物系防禦」「暴擊時傷害+15%」全部只印在說明上，
@@ -16298,6 +16412,7 @@ function effectiveGearBonusesKeyed() {
       mergeBonus(total, def.perRefineSquareMatkHalf, r * r / 2);
     }
     (def.condBonus || []).forEach(cb => { if (condMet(cb.when, host, lo)) mergeBonus(total, cb.bonus); });
+    logSrc(`${d.refine > 0 ? '+' + d.refine + ' ' : ''}${def.name}`);
   });
   lo.cards.forEach(cardId => {
     const card = CARDS[cardId];
@@ -16337,6 +16452,7 @@ function effectiveGearBonusesKeyed() {
         const sid = 'cardset_' + cardId + '_' + ci;
         if (!sets.some(s => s.id === sid)) sets.push({ id: sid, name: cb.setName, bonus: cb.bonus });
       });
+      logSrc(card.name);
     });
   });
   if (typeof EQUIP_SETS !== 'undefined') {
@@ -16356,16 +16472,42 @@ function effectiveGearBonusesKeyed() {
         if (slot) mergeBonus(total, def.perRefine.bonus, lo.slots[slot].refine);
       }
       sets.push({ id: setId, name: def.name, bonus: def.bonus });
+      logSrc('套裝 ' + def.name);
     }
   }
   const petBonus = activePetBonus();
   if (petBonus) mergeBonus(total, petBonus);
+  logSrc('寵物');
 
   _activeSets = sets;
   // 觸發中的裝備增益（autobonus）：持續期間把那份加成併進來
   (state.buffs || []).forEach(b => { if (b.type === 'gearbonus' && b.bonus) mergeBonus(total, b.bonus); });
+  logSrc('觸發中的裝備增益');
   if (state) _gearBonusByState.set(state, { key: key2, total, sets });
   return total;
+}
+/* 某個加成鍵是哪些裝備、卡片、套裝給的：[{name, v}]。plain＝連道具自己的平鋪數值一起算（equippedStatBonus 那些） */
+function gearBonusSources(stat, plain) {
+  let log;
+  _gearSrcLog = [];
+  try { effectiveGearBonusesKeyed(); log = _gearSrcLog; } finally { _gearSrcLog = null; }
+  const out = new Map();
+  const add = (name, v) => { if (v) out.set(name, +((out.get(name) || 0) + v).toFixed(4)); };
+  if (plain) (stat === 'atk' || stat === 'matk' ? EQUIP_SLOTS_NO_WEAPON : EQUIP_SLOTS_ALL).forEach(slot => {
+    const d = equipDefOf(slot), ref = getRefinementLevel(slot);
+    if (d && typeof d[stat] === 'number') add(`${ref > 0 ? '+' + ref + ' ' : ''}${d.name}`, d[stat]);
+  });
+  log.forEach(s => add(s.name, getCardBonusRaw(stat, s.bonus)));
+  if (typeof guildGearBonus === 'function') add('公會', guildGearBonus(stat));
+  return [...out].map(([name, v]) => ({ name, v }));
+}
+/* 用真正的計算流程跑一次並記帳，回傳 { base, steps, aspd }；不改變角色狀態 */
+function traceDerived() {
+  const hp = state.hp, sp = state.sp, t = { last: {}, steps: [] };
+  _dt = t;
+  try { recomputeDerived(false); computeAspd(); } finally { _dt = null; }
+  state.hp = hp; state.sp = sp;
+  return t;
 }
 function activeEquipSets() { effectiveGearBonuses(); return _activeSets; }
 /* 套裝進度（角色頁）：身上至少有一件成員的裝備套裝與套卡，含還沒湊齊的。
@@ -16486,8 +16628,8 @@ function getCardBonus(stat) {
   }
   return getCardBonusRaw(stat);
 }
-function getCardBonusRaw(stat) {
-  const all = effectiveGearBonuses();
+function getCardBonusRaw(stat, src) {   // src：只算某一個來源（說明用），不含公會
+  const all = src || effectiveGearBonuses();
   let total = all[stat] || 0;
   /* perBaseLv10_<目標>（緋紅色系列）：官方「角色等級 70 以上，BaseLv 每上升 10 時 ATK+5」。
      看的是**基礎等級**，70 級起算——不足 70 不生效。 */
@@ -16555,7 +16697,7 @@ function getCardBonusRaw(stat) {
     const lv = (state.learnedSkills && state.learnedSkills[skillId]) || 0;
     total += Math.floor(lv / (+per || 1)) * all[k];
   }
-  if (typeof guildGearBonus === 'function') total += guildGearBonus(stat);   // 公會：同系招募成員加成、再生（js/guild.js）
+  if (!src && typeof guildGearBonus === 'function') total += guildGearBonus(stat);   // 公會：同系招募成員加成、再生（js/guild.js）
   if (!BASE_STAT_KEYS.includes(stat)) return total;
   // All State+N（古埃及王卡片）：六項素質一起加
   if (all.allStat) total += all.allStat;
@@ -17095,10 +17237,10 @@ function movePartyWith(prevMapId) {
 /* ---------------- NPC 傳送（D1b）----------------
    城鎮付費傳到 WORLD.towns 的城鎮：主城 1000z、其他 5000z，隊伍最高等級要到開放等級。
    回傳失敗原因字串，成功回 null。 */
-/* 傳送用的等級：轉生過的角色已經到過 Lv99，照 99 算（使用者 2026-11-17） */
+/* 傳送用的等級：轉生過、Second Life 的角色已經到過 Lv99，照 99 算（使用者 2026-11-17） */
 function warpLevelOf(c) {
   const lv = (c && c.baseLevel) || 1;
-  return c && c.rebirthCount > 0 ? Math.max(lv, 99) : lv;
+  return c && (c.rebirthCount > 0 || c.secondLife > 0) ? Math.max(lv, 99) : lv;
 }
 function partyTopLevel() {
   return Math.max(warpLevelOf(state), ...allyList().map(warpLevelOf));
@@ -17262,7 +17404,23 @@ function loadGame() {
     if (!raw) return false;
     state = slimSaveSnapshots(JSON.parse(raw));
     // 已刪除的道具（js/item_prune.js）從背包拿掉，不然畫面查不到定義
-    if (Array.isArray(state.inventory)) state.inventory = state.inventory.filter(r => r && ITEMS[r.item]);
+    // 插在上面的卡片退回背包；正穿著的整格清空
+    Object.entries(state.equip || {}).forEach(([slot, ref]) => {
+      const inst = ref && state.instances && state.instances[ref];
+      if (!ref || ITEMS[inst ? inst.item : ref]) return;
+      state.equip[slot] = null;
+      if (inst) (state.inventory = state.inventory || []).push({ item: inst.item, qty: 1, instanceId: ref });
+    });
+    if (Array.isArray(state.inventory)) {
+      const back = [];
+      state.inventory = state.inventory.filter(r => {
+        if (!r || ITEMS[r.item]) return !!r;
+        const inst = r.instanceId && state.instances && state.instances[r.instanceId];
+        if (inst) { back.push(...(inst.cards || []).filter(c => ITEMS[c])); delete state.instances[r.instanceId]; }
+        return false;
+      });
+      back.forEach(c => addItem(c, 1));
+    }
     if (!state.lastActiveAt) state.lastActiveAt = gameNow();
     if (!state.lastExpAt) state.lastExpAt = state.lastActiveAt;
     if (!state.lastLootAt) state.lastLootAt = state.lastActiveAt;
@@ -17443,6 +17601,8 @@ function loadGame() {
         }
       });
     })();
+
+    fixHeadgearSlots();
 
     // Migration: convert old boolean learnedSkills to level format
     if (state.learnedSkills) {

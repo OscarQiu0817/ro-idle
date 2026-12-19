@@ -16,10 +16,10 @@ const WRITE = process.argv.includes('--write');
 const OUT = path.join(ROOT, 'js', 'equip_sets.js');
 
 const cardSetKey = (cid, withCards) => [cid, ...withCards.slice().sort()].join('+');
-/* 把 v 的成員排成跟 ref 同一順序：同一道具優先，其次裝備部位相同（全排列找最高分，套裝成員最多 6 件左右） */
+/* 把 v 的成員排成跟 ref 同一順序（ref 每格＝目前收過的道具）：已收在那格的道具優先，其次裝備部位相同（全排列找最高分，套裝成員最多 6 件左右） */
 function alignTo(ref, v, ITEMS) {
   const slotOf = id => { const it = ITEMS[id] || {}; return (it.type || '') + '/' + (it.armorType || it.weaponType || ''); };
-  const score = perm => perm.reduce((s, id, i) => s + (id === ref[i] ? 2 : slotOf(id) === slotOf(ref[i]) ? 1 : 0), 0);
+  const score = perm => perm.reduce((s, id, i) => s + (ref[i].includes(id) ? 8 : slotOf(id) === slotOf(ref[i][0]) ? 1 : 0), 0);
   let best = v, bestS = score(v);
   const permute = (rest, acc) => {
     if (!rest.length) { const s = score(acc); if (s > bestS) { best = acc; bestS = s; } return; }
@@ -53,12 +53,10 @@ function build() {
     // 先把每種寫法依「裝備部位」對齊第一種的順序：rAthena 有的寫法成員順序顛倒（腳鍊＋血跡鐵球那組第 4 種是鐵球在前），
     // 不對齊的話腳鍊會被當成鐵球那格的替代品，單穿腳鍊就成套（使用者 2026-11-10）
     const len = variants[0].length;
-    const same = variants.filter(v => v.length === len).map(v => alignTo(variants[0], v, ITEMS));
-    const items = [];
-    for (let i = 0; i < len; i++) {
-      const alts = [...new Set(same.map(v => v[i]))];
-      items.push(alts.length === 1 ? alts[0] : alts);
-    }
+    // 兩件同部位（都是飾品）時分不出順序，要跟「目前收過的」比，不然同一件會落進兩格、單穿就成套（髮夾＋神明戒指，2026-12-19）
+    const slots = variants[0].map(id => [id]);
+    variants.filter(v => v.length === len).forEach(v => alignTo(slots, v, ITEMS).forEach((id, i) => { if (!slots[i].includes(id)) slots[i].push(id); }));
+    const items = slots.map(alts => (alts.length === 1 ? alts[0] : alts));
     const { rec, skipped: sk } = convert(parseScript(e.Script), { skills: SKILLS, refine: false });
     const first = items.map(m => Array.isArray(m) ? m[0] : m);
     const name = first.map(id => (ITEMS[id] && ITEMS[id].name || id).replace(/\s*\[\d+\]$/, '')).join('＋');

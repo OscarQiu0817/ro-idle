@@ -122,6 +122,7 @@ const rules = {
   maxLevel: MAX_LEVEL,
   statCap: { normal: 99, reborn: 99, third: 130 },
   rebirthStatPoints: ev('REBIRTH_STAT_POINTS'),
+  secondLife: { max: ev('SECOND_LIFE_MAX'), statPoints: ev('SECOND_LIFE_STAT_POINTS'), step: ev('secondLifeStepIndex()') },   // 做過的角色主線至少停在這一步
   creationStatPoints: 48,   // 開角 24 點、每項上限 9，每點等於 2 素質點（1→9 每點成本 2）
   killsPerHour: KILLS_PER_HOUR,
   caps, mainQuest, daily, oneTime, dojo, jobs, items,

@@ -8489,7 +8489,6 @@ const ITEM_IDENTITY = {
   "novice_shotgun": {"reqJobs":[],"reqUpper":null,"reqThird":null,"reqGender":null,"slots":0,"reqLevel":null,"twoHanded":true,"range":9},
   "novicebox": {"type":"consumable","name":"應援禮盒"},
   "novus_card": {"name":"諾博斯卡片"},
-  "null": {"reqJobs":null,"reqUpper":null,"reqThird":null,"reqGender":null,"slots":0,"reqLevel":null},
   "nurse_cap": {"reqJobs":["acolyte","priest","monk","highpriest","champion"],"reqUpper":null,"reqThird":null,"reqGender":null,"slots":0,"reqLevel":null},
   "nut_cracker": {"reqJobs":null,"reqUpper":null,"reqThird":null,"reqGender":null,"slots":0,"reqLevel":null,"name":"胡桃鉗"},
   "nut_donut_in_mouth": {"reqJobs":null,"reqUpper":null,"reqThird":null,"reqGender":null,"slots":0,"reqLevel":null},

@@ -1061,8 +1061,16 @@ html, body { margin: 0; padding: 0; height: 100%; background: var(--bg-deep); co
 .char-sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; font-weight: 700; color: var(--gold-soft); }
 .char-sec-title { padding: 6px 12px 2px; font-size: 12px; color: var(--gold-soft); }
 .char-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; padding: 4px 12px 10px; font-size: 13px; }
-.char-grid > div { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: baseline; }
-.char-grid > div > span:first-child { color: var(--ink-dim); }
+.char-grid { gap: 2px 20px; }
+.char-grid > div { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: center; align-content: flex-start; min-height: 24px; line-height: 20px; }
+.char-grid > div > span:first-child { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-dim); white-space: nowrap; }
+.char-grid > div > b { margin-left: auto; text-align: right; }
+.char-grid > div > .dim { flex-basis: 100%; text-align: right; font-size: 11px; line-height: 16px; }
+.char-grid > .wide { grid-column: 1 / -1; }
+/* 數值旁的小 i：跟文字一樣高才不會把那一行撐高、往下掉；可點範圍用透明外框補回來（使用者 2026-12-19） */
+.char-grid .wh-info-btn, .stat-label .wh-info-btn, .codex-drop .wh-info-btn { position: relative; width: 14px; height: 14px; margin: 0; font-size: 13px; vertical-align: middle; flex: none; }
+.char-grid .wh-info-btn::after, .stat-label .wh-info-btn::after, .codex-drop .wh-info-btn::after { content: ''; position: absolute; inset: -6px; }
+.stat-label { display: inline-flex; align-items: center; gap: 4px; }
 .stat-src-head { font-size: 13px; margin-bottom: 8px; }
 .stat-src-row { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 4px 0 1px; border-top: 1px solid rgba(255,255,255,.06); }
 .stat-help { margin: 10px 0 0; padding-left: 18px; font-size: 12px; color: var(--ink-dim); line-height: 1.6; }
@@ -1882,7 +1890,7 @@ img.shop-item-icon { object-fit: contain; image-rendering: pixelated; }
   border-radius: 6px;
   padding: 12px 14px;
   min-width: 300px;
-  max-width: 460px;
+  max-width: min(460px, calc(100vw - 8px));
   font-size: 13px;
   color: #e8e4d4;
   box-shadow: 0 8px 24px rgba(0,0,0,0.55);
@@ -2081,7 +2089,7 @@ img.shop-item-icon { object-fit: contain; image-rendering: pixelated; }
 .codex-drop.card { border: 1px solid var(--gold); }
 .codex-drop-rate { color: var(--teal-soft); font-variant-numeric: tabular-nums; }
 .codex-src-lv { color: var(--ink-dim); font-size: 10px; }
-.codex-drop-got { width: 48px; text-align: right; color: var(--gold-soft); font-variant-numeric: tabular-nums; }
+.codex-drop-got { width: 20px; text-align: right; color: var(--gold-soft); font-variant-numeric: tabular-nums; }
 .codex-drops .dim, .codex-srcs .dim, .codex-maps .dim, .codex-spots .dim { color: var(--ink-dim); font-size: 11px; }
 
 /* 出沒地／去哪裡打：一行一個去處，最右邊是可以直接過去的按鈕 */

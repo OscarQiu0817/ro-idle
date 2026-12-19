@@ -315,6 +315,9 @@
 | T106 ✅ | 離線首領經驗放大 | 2026-12-19：`pourOfflineGapExp` 把首領總經驗加進每隻小怪的平均、再乘小怪總數，v1.2 起就有；改成獨立計算並強制更新。`tools/test_offline_boss_exp.js`、`tools/test_offline_invariant.js`（52 張首領圖總量守恆） |
 | T107 ✅ | 城池全帳號共用 | 2026-12-19：公會全帳號共用、城池卻各角色一份，獎勵可重複領、存檔也大。改存 `ro_idle_gvg`，舊存檔自動合併（`js/gvg.js` `gvgMergeOldSlots`）。測試 `tools/test_gvg_shared.js` |
 | T108 ✅ | 雲端存檔分兩包 | 2026-12-19 上線：`cloudSplitSave`／`cloudJoinSave`（`js/cloud_save.js`），隊友、圖鑑、守城隊伍、紀錄放 `extra` 不檢查。測試 `tools/test_cloud_split.js` |
+| T109 ✅ | Second Life | 2026-12-19：主線第四章，三轉 175 等變回初心者重選職業，起始 200 點、轉生後 300 點，每隻一次、1,000 萬鋅幣（`js/second_life.js`）；雲端檢查同步認 `secondLife`。測試 `tools/test_second_life.js` |
+| T110 ✅ | 多格頭飾佔滿格子 | 2026-12-19：資料只放最上面那格，其餘格由 `headOwnerSlot` 顯示，搶同一格的先卸下；舊存檔讀取時 `fixHeadgearSlots` 整理，多出來的放回背包。測試 `tools/test_headgear_slots.js` |
+| T111 ✅ | 人物數值算法說明 | 2026-12-19：`js/stat_info.js`，數字來自 `traceDerived()`（拿真正的計算流程記帳），合計一定等於面板。測試 `tools/test_stat_info.js` |
 
 ## 使用者決策 2026-11-14
 

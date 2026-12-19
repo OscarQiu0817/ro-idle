@@ -225,7 +225,7 @@ function bossMitigate(m, dmg, c, def) {
     }
   }
   dmg = Math.max(1, Math.round(dmg));
-  dmg = absorbWithShields(m, dmg, m === allyOwnerState() ? '' : (m._allyName || '隊友'), m === allyOwnerState() ? 'main' : 'ally', false);
+  dmg = absorbWithShields(m, dmg, m === allyOwnerState() ? '' : (m._allyName || '隊友'), m === allyOwnerState() ? 'main' : 'ally', false, c.kind === 'magic' ? 'magic' : 'phys');
   if (dmg > 0) dmg = energyCoatCut(m, dmg);
   return dmg;
 }

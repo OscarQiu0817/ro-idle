@@ -735,7 +735,7 @@ if (typeof applyProbNotes === 'function') applyProbNotes();   // gmt_cards.js �
 let _charStatSig = '';
 function charStatSig() {
   return [state.critRate, state.atk, state.matkMin, state.matkMax, state.hit, state.flee, state.aspd, state.defHard,
-    state.defSoft, state.mdefHard, state.mdefSoft, state.perfectDodge, state.statPoints, state.maxHp, state.maxSp].join('|');
+    state.defSoft, state.mdefHard, state.mdefSoft, state.perfectDodge, state.statPoints, state.maxHp, state.maxSp, buffMult('acdcut').flatBonus].join('|');
 }
 function onTickUI() {
   if (document.getElementById('screen-game').classList.contains('active')) {
@@ -4932,7 +4932,7 @@ function mainQuestSig() {
 function mainQuestHtml() {
   if (typeof mainQuestStep !== 'function') return '';
   const st = mainQuestStep();
-  if (!st) return `<div class="empty-hint">新手教學都完成了。之後有劇情任務會放在這裡。</div>`;
+  if (!st) return `<div class="empty-hint">主線任務都完成了。之後有新的任務會放在這裡。</div>`;
   const i = mainQuestState().i;
   const no = MAIN_QUEST.filter((s2, k) => k <= i && s2.ch === st.ch).length;
   const total = MAIN_QUEST.filter(s2 => s2.ch === st.ch).length;
@@ -4945,7 +4945,7 @@ function mainQuestHtml() {
   (r.items || []).forEach(([id, n]) => { if (ITEMS[id]) bits.push(`${ITEMS[id].name} ×${n}`); });
   const go = !done && st.go ? `<button class="btn-small" onclick="switchTab('${st.go}')">前往</button>` : '';
   return `<div class="empty-hint">放置遊戲沒有劇情主線，這裡一步一步帶你認識各種玩法，每步都送${CASH_POINT_NAME}。</div>
-    <h3 class="panel-title">📖 新手教學　<span class="dim">第 ${st.ch} 章 ${no}／${total}</span></h3>
+    <h3 class="panel-title">📖 主線任務　<span class="dim">第 ${st.ch} 章 ${no}／${total}</span></h3>
     <div class="acv-list"><div class="acv-row ${done ? 'done' : ''}">
       <div class="acv-icon">📖</div>
       <div class="acv-body">
@@ -5400,7 +5400,7 @@ function setCashSub(c) { cashSub[cashTab] = c; renderCashShopModal(); }
 function cashShopTabs() {
   const tabs = [];
   if (typeof CASH_SHOP !== 'undefined') tabs.push({ key: 'cash', icon: '💎', name: '商城', shop: CASH_SHOP, pts: cashPoints(), buy: 'cashShopBuy',
-    hint: `持有 <b>💎 ${cashPoints().toLocaleString()}</b> ${CASH_POINT_NAME}。新手教學每一步、每日簽到、每日／每週任務、道館代幣都會給點數。點圖示看道具說明。` });
+    hint: `持有 <b>💎 ${cashPoints().toLocaleString()}</b> ${CASH_POINT_NAME}。主線任務每一步、每日簽到、每日／每週任務、道館代幣都會給點數。點圖示看道具說明。` });
   if (typeof SHARD_SHOP !== 'undefined') {
     const n = getItemQty(GACHA_SHARD);
     tabs.push({ key: 'shard', icon: '🧩', name: '碎片兌換', shop: SHARD_SHOP, pts: n, buy: 'shardShopBuy',
@@ -5437,10 +5437,10 @@ function renderQuestsTab() {
   const el = document.getElementById('tab-quests');
   if (!el || !state) return;
   const hb = ensureHuntBoard();
-  /* 任務分頁拆成子分頁（使用者 2026-11-20）：新手教學（原主線）／每日・每週／討伐佈告欄／成就（原支線） */
+  /* 任務分頁拆成子分頁（使用者 2026-11-20）：主線任務（2026-12-19 加第四章後改名）／每日・每週／討伐佈告欄／成就（原支線） */
   const subs = [['daily', '📅 每日・每週', typeof periodQuestClaimable === 'function' ? periodQuestClaimable() : 0],
     ['hunt', '📜 討伐', hb.q.filter(e => { const p = huntProgress(e) || []; return p.length && p.every(x => x.have >= x.need); }).length],
-    ['tutorial', '📖 新手教學', typeof mainQuestStep === 'function' && mainQuestStep() && mainQuestStep().check()[0] >= mainQuestStep().check()[1] ? 1 : 0],
+    ['tutorial', '📖 主線任務', typeof mainQuestStep === 'function' && mainQuestStep() && mainQuestStep().check()[0] >= mainQuestStep().check()[1] ? 1 : 0],
     ['achv', '🏆 成就', 0]];
   if (!subs.some(x => x[0] === questSub)) questSub = 'daily';
   const subBar = `<div class="inv-subs quest-subs">${subs.map(([k, label, n]) =>
@@ -6254,7 +6254,7 @@ function guildNpcPanelHtml(n, back) {
   return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🎓 ${shopEsc(n.name)}</h3></div>
     <div class="town-npc-say">${say}</div>
     ${cards ? `<div class="town-npc-list">${cards}</div>` : ''}
-    ${g.rebirth ? renderRebirthPanel() : ''}</div>`;
+    ${g.rebirth ? renderRebirthPanel() + secondLifePanelHtml() : ''}</div>`;
 }
 /* 冒險指南員（使用者 2026-12-05）：選流派、階段，看各等級段的推薦地圖、素質、技能、裝備（資料見 js/job_guide.js） */
 const guideSel = { route: null, phase: 'base' };
@@ -7901,6 +7901,10 @@ function codexMapRow(m, extra) {
   </div>`;
 }
 
+// 掉落物的小 i：跟背包、商店同一個說明視窗（使用者 2026-12-19）
+function dropInfoBtn(itemId) {
+  return ITEMS[itemId] ? `<button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showItemInfo(event,'${itemId}')">ⓘ</button>` : '';
+}
 function renderCodexDetail(id) {
   const book = ensureCodex();
   if (codexView === 'mon') {
@@ -7916,9 +7920,9 @@ function renderCodexDetail(id) {
       const got = book.item[x.item] || 0;
       return `<div class="codex-drop ${got ? 'got' : ''}">
         <img src="${itemImgSrc(x.item)}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(it))}'">
-        <span class="codex-drop-name">${it.name}</span>
+        ${dropInfoBtn(x.item)}<span class="codex-drop-name">${it.name}</span>
         <span class="codex-drop-rate">${(x.chance * 100).toFixed(2)}%</span>
-        <span class="codex-drop-got">${got ? '✔ ×' + got : '—'}</span>
+        <span class="codex-drop-got" title="${got ? '拿過' : '還沒拿過'}">${got ? '✔' : '—'}</span>
       </div>`;
     }).join('');
     let cardRow = '';
@@ -7927,9 +7931,9 @@ function renderCodexDetail(id) {
       const got = book.item[cd.card] || 0;
       cardRow = `<div class="codex-drop card ${got ? 'got' : ''}">
         <img src="${itemImgSrc(cd.card)}" onerror="this.onerror=null;this.src='${placeholderImgSrc('item')}'">
-        <span class="codex-drop-name">🃏 ${cname}</span>
+        ${dropInfoBtn(cd.card)}<span class="codex-drop-name">🃏 ${cname}</span>
         <span class="codex-drop-rate">${(cd.chance * 100).toFixed(2)}%</span>
-        <span class="codex-drop-got">${got ? '✔ ×' + got : '—'}</span>
+        <span class="codex-drop-got" title="${got ? '拿過' : '還沒拿過'}">${got ? '✔' : '—'}</span>
       </div>`;
     }
     return `<div class="codex-detail">
@@ -8117,11 +8121,15 @@ function signed(v, pct) { return (v > 0 ? '+' : '') + v + (pct ? '%' : ''); }
 function describeCondition(when) {
   if (!when) return '';
   const bits = [];
-  if (when.refineMin != null) bits.push(`+${when.refineMin} 以上`);
-  if (when.refineMax != null) bits.push(`+${when.refineMax} 以下`);
+  const oneRefine = when.refineMin != null && when.refineMin === when.refineMax;
+  if (oneRefine) bits.push(`精煉 +${when.refineMin} `);
+  else if (when.refineMin != null) bits.push(`+${when.refineMin} 以上`);
+  if (when.refineMax != null && !oneRefine) bits.push(`+${when.refineMax} 以下`);
   if (when.levelMin != null) bits.push(`Base Lv ${when.levelMin} 以上`);
   if (when.levelMax != null) bits.push(`Base Lv ${when.levelMax} 以下`);
-  if (when.jobLine) bits.push(`${(JOB_TREE[when.jobLine] || {}).name || when.jobLine}系列`);
+  if (when.jobLine) bits.push(`${[].concat(when.jobLine).map(j => (JOB_TREE[j] || {}).name || j).join('／')}系列`);
+  if (when.jobLevelMin != null) bits.push(`Job Lv ${when.jobLevelMin} 以上`);
+  if (when.skillMin) bits.push(Object.entries(when.skillMin).map(([k, v]) => `${((findSkillAnywhere(k) || {}).name || k).split(' ')[0]} Lv${v} 以上`).join('、'));
   if (when.weaponReq) bits.push(`裝備${(typeof weaponReqName === 'function' && weaponReqName(when.weaponReq)) || when.weaponReq}`);
   if (when.withCards) bits.push(when.withCards.map(c => (CARDS[c] || {}).name || c).join('、') + ' 同時裝備');
   if (when.withItems) bits.push(when.withItems.map(i => (ITEMS[i] || {}).name || i).join('、') + ' 同時裝備');
@@ -8129,17 +8137,40 @@ function describeCondition(when) {
   if (when.statMax) bits.push(Object.entries(when.statMax).map(([k, v]) => `${k.toUpperCase()} ${v} 以下`).join('、'));
   if (when.jobIs) bits.push((Array.isArray(when.jobIs) ? when.jobIs : [when.jobIs])
     .map(j => (JOB_TREE[j] || {}).name || j).join('或'));
+  const itemN = i => ((ITEMS[i] || {}).name || i);
+  if (when.weaponLvMin != null) bits.push(`武器等級 ${when.weaponLvMin} 以上`);
+  if (when.weaponCat) bits.push(`裝備${when.weaponCat.map(c => (typeof weaponReqName === 'function' && weaponReqName(c)) || c).join('或')}`);
+  if (when.weaponRefineMin != null) bits.push(`武器精煉 +${when.weaponRefineMin} 以上`);
+  if (when.tierMin != null) bits.push(when.tierMin >= 3 ? '三轉職業' : when.tierMin >= 2 ? '二轉以上職業' : '一轉以上職業');
+  if (when.monthIn) bits.push(`${when.monthIn.join('、')} 月`);
+  if (when.withAnyItem) bits.push('與 ' + when.withAnyItem.map(itemN).join('或') + ' 同時裝備');
+  if (when.ammo) bits.push('裝備' + [].concat(when.ammo).map(itemN).join('或'));
+  if (when.refineSumMin != null) bits.push(`${(when.refineSumOf || []).map(itemN).join('＋')} 精煉合計 +${when.refineSumMin} 以上`);
+  if (when.statSumMin != null && when.statSumOf) bits.push(`${when.statSumOf.map(k => k.toUpperCase()).join('＋')} 合計 ${when.statSumMin} 以上`);
   return bits.join('且') + '時';
 }
 
 /* 一張卡片的完整效果字串陣列：無條件 → 依精煉 → 條件式 */
 function describeCardBonus(card) {
   const out = [];
+  /* 「受無屬性傷害 -5%、受水屬性傷害 -5%…」這種同一句只差屬性／種族的，四個以上合成一行 */
+  const same = new Map();
   if (card.bonus) {
     for (const [k, v] of Object.entries(card.bonus)) {
       const s = formatCardBonus(k, v, card.bonus);
-      if (s) out.push(s);
+      if (!s) continue;
+      const m = /^(.*_)(none|neutral|water|earth|fire|wind|poison|holy|dark|shadow|ghost|undead|formless|brute|plant|insect|fish|demon|demihuman|humanoid|angel|dragon|small|medium|large)$/.exec(k);
+      const key = m ? m[1] + v : k;
+      if (!same.has(key)) same.set(key, []);
+      same.get(key).push(s);
     }
+    same.forEach(xs => {
+      if (xs.length < 4) { out.push(...xs); return; }
+      const a = xs[0], b = xs[1];
+      let p = 0; while (p < a.length && xs.every(x => x[p] === a[p])) p++;
+      let q = 0; while (q < Math.min(a.length, b.length) - p && xs.every(x => x[x.length - 1 - q] === a[a.length - 1 - q])) q++;
+      out.push(a.slice(0, p) + xs.map(x => x.slice(p, x.length - q)).join('／') + a.slice(a.length - q));
+    });
   }
   if (card.perRefine) {
     for (const [k, v] of Object.entries(card.perRefine)) {
@@ -8174,16 +8205,32 @@ function describeCardBonus(card) {
     const from = Math.min(...list.map(x => x.when.refineMin || 0));
     out.push(`${from ? `精煉 +${from} 以上，` : ''}${meleeTag(a)}${asWhen(a)} ${span(list.map(x => x.chance), '%')} 自動念咒：${skName(a.skill)} Lv${span(list.map(x => x.lv), '')}（依精煉）`);
   });
-  (card.ailment || []).forEach(a => {
+  /* 機率隨精煉變、一段精煉一筆的（金牛宮聖冠 20 筆，使用者 2026-12-19）：合成一行寫範圍。
+     每段不重疊才合，門檻疊加的照舊分開列。回傳 [代表那筆, 機率文字, 條件文字, 結尾說明] */
+  const mergeRefine = (list, sig) => {
+    const gs = new Map();
+    (list || []).forEach(a => { const k = onlyRefine(a) ? sig(a) : Symbol(); if (!gs.has(k)) gs.set(k, []); gs.get(k).push(a); });
+    const out2 = [];
+    gs.forEach(xs => {
+      xs.sort((p, q) => ((p.when || {}).refineMin || 0) - ((q.when || {}).refineMin || 0));
+      const apart = xs.every((x, i) => !i || (xs[i - 1].when.refineMax != null && xs[i - 1].when.refineMax < (x.when.refineMin || 0)));
+      if (xs.length < 2 || !apart) { xs.forEach(a => out2.push([a, `${a.chance}%`, a.when ? describeCondition(a.when) + '，' : '', ''])); return; }
+      const lo = xs[0].when.refineMin || 0, hi = xs[xs.length - 1].when.refineMin;
+      const per = +(xs[1].chance - xs[0].chance).toFixed(4);
+      const even = per > 0 && xs.every((x, i) => (x.when.refineMin || 0) === lo + i && Math.abs(x.chance - xs[0].chance - per * i) < 1e-6);
+      out2.push([xs[0], span(xs.map(x => x.chance), '%'), '', `（精煉 +${lo}～+${hi}，${even ? `每 +1 加 ${per}%` : '精煉越高機率越高'}）`]);
+    });
+    return out2;
+  };
+  mergeRefine(card.ailment, a => [a.on, a.type, a.target, a.melee].join('|')).forEach(([a, pct, cond, tail]) => {
     const when = a.on === 'hit' ? '受擊時' : (a.on === 'magic' ? '魔法命中時' : '攻擊時');
-    const cond = a.when ? describeCondition(a.when) + '，' : '';
     const names = String(a.type).split('+').map(t => (typeof MON_AILMENTS !== 'undefined' && MON_AILMENTS[t]) ? MON_AILMENTS[t].icon + MON_AILMENTS[t].name : t);
     const what = names.length > 1 ? `${names.join('／')} 隨機一種` : names[0];
     // target：官方「對敵人和自身」那批，代價要跟效果一起寫出來，玩家才看得到取捨
     const who = { self: '使自己', both: '使敵人與自己' }[a.target] || '使敵人';
-    out.push(`${cond}${meleeTag(a)}${when} ${a.chance}% ${who}${what}`);
+    out.push(`${cond}${meleeTag(a)}${when} ${pct} ${who}${what}${tail}`);
   });
-  (card.killDrop || []).forEach(d => {
+  mergeRefine(card.killDrop, d => JSON.stringify([d.race, d.pool, d.zeny, d.items])).forEach(([d, pct, cond, tail]) => {
     const RACE = { insect: '昆蟲', brute: '動物', humanoid: '人型', demon: '惡魔', undead: '不死', plant: '植物', fish: '魚貝', formless: '無形', angel: '天使', dragon: '龍族' };
     const who = d.race ? `擊殺${RACE[d.race] || d.race}系` : '擊殺任何魔物';
     const POOL = { food: '食品類道具', elementResist: '屬性抵抗藥水' };
@@ -8191,16 +8238,14 @@ function describeCardBonus(card) {
       : (d.pool ? POOL[d.pool] || d.pool : (d.items || []).map(i => (ITEMS[i] || {}).name || i).join('／'));
     // 條件（套卡湊齊才掉那一批，#134）跟 autoSpell／ailment 一樣要寫出來，
     // 不然單張卡的說明會宣稱一個要湊齊五張才有的效果
-    const cond = d.when ? describeCondition(d.when) + '，' : '';
-    out.push(`${cond}${who}時 ${d.chance}% 額外${d.zeny ? '獲得' : '掉落'}：${what}`);
+    out.push(`${cond}${who}時 ${pct} 額外${d.zeny ? '獲得' : '掉落'}：${what}${tail}`);
   });
   /* 機率觸發的暫時加成（autobonus／onAttackBuff）：以前沒列，插卡後只看得到常駐素質 */
   const trigWhen = e => ({ attack: '物理攻擊時', hit: '受到物理攻擊時', magic: '魔法攻擊時' }[e.on]
     || (e.on === 'skill' ? `施放${skName(e.skill)}時` : '攻擊時'));
-  (card.autoBonus || []).forEach(e => {
-    const cond = e.when ? describeCondition(e.when) + '，' : '';
+  mergeRefine(card.autoBonus, e => [e.on, e.skill, e.durMs, e.melee, JSON.stringify(e.bonus)].join('|')).forEach(([e, pct, cond, tail]) => {
     const inner = Object.entries(e.bonus || {}).map(([k, v]) => formatCardBonus(k, v, e.bonus)).filter(Boolean).join('、');
-    if (inner) out.push(`${cond}${trigWhen(e)} ${e.chance}% 觸發 ${e.durMs / 1000} 秒：${inner}`);
+    if (inner) out.push(`${cond}${trigWhen(e)} ${pct} 觸發 ${e.durMs / 1000} 秒：${inner}${tail}`);
   });
   const BUFF_LABEL = { crit: v => `暴擊率 ${signed(v)}`, atkflat: v => `ATK ${signed(v)}`, flee: v => `FLEE ${signed(v)}`,
     castcut: v => `變動詠唱 ${signed(-v, 1)}`, aspd: v => `攻擊速度 ${signed(v, 1)}` };
@@ -8221,7 +8266,82 @@ function describeCardBonus(card) {
     return ks.length === 2 && ks.includes('levelMin') && ks.includes('levelMax') ? 'levelMin' : null;   // 狐尾草戒指那種有上限的
   };
   const steps = { refineMin: [], levelMin: [] };
+  /* 條件式加成先整理過再列（只影響說明文字）：
+     ① 只差職業系列的併成「A／B系列」 ② 每隔一段門檻就加一樣的合成一行 ③ 剩下條件完全相同的加總 */
+  const byJob = new Map(), raw = [];
   (card.condBonus || []).forEach(cb => {
+    const w = cb.when || {};
+    if (!w.jobLine) { raw.push(cb); return; }
+    const rest = Object.assign({}, w); delete rest.jobLine;
+    const k = JSON.stringify([rest, cb.bonus]);
+    const hit = (byJob.get(k) || []).find(c => !c.when.jobLine.includes(w.jobLine));
+    if (hit) { hit.when.jobLine.push(w.jobLine); return; }
+    const c = { when: Object.assign({}, rest, { jobLine: [w.jobLine] }), bonus: cb.bonus };
+    byJob.set(k, (byJob.get(k) || []).concat(c)); raw.push(c);
+  });
+  const THRESH = ['refineMin', 'weaponRefineMin', 'refineSumMin', 'levelMin', 'jobLevelMin', 'statMin', 'skillMin'];
+  // 條件拆成門檻（精煉、等級、某素質、某技能等級，值各自不同）與其餘條件
+  const splitWhen = w => {
+    const rest = Object.assign({}, w), ths = [];
+    THRESH.forEach(k => {
+      if (w[k] == null) return;
+      delete rest[k];
+      if (typeof w[k] === 'object') Object.entries(w[k]).forEach(([sub, n]) => ths.push({ key: k, sub, n }));
+      else ths.push({ key: k, n: w[k] });
+    });
+    return { rest, ths };
+  };
+  const thName = (t, rest) => ({ refineMin: '精煉', weaponRefineMin: '武器精煉', levelMin: 'Base Lv', jobLevelMin: 'Job Lv',
+    refineSumMin: (rest.refineSumOf || []).map(i => (ITEMS[i] || {}).name || i).join('＋') + ' 精煉合計',
+    statMin: t.sub && t.sub.toUpperCase(), skillMin: t.sub && skName(t.sub) + ' Lv' }[t.key]);
+  const spanOf = (t, xs, rest) => {
+    const plus = /efine/.test(t.key) ? '+' : '', gap = xs[1] - xs[0];
+    const even = xs.every((x, i) => x === xs[0] + gap * i);
+    return `${thName(t, rest)} ${plus}${xs[0]}～${plus}${xs[xs.length - 1]}${even && gap > 1 ? ` 每 ${gap}` : ''}`;
+  };
+  const runs = new Map();
+  raw.forEach(cb => {
+    const w = cb.when || {};
+    if (stepKey(cb) || w.refineMax != null || w.levelMax != null) return;
+    const { rest, ths } = splitWhen(w);
+    if (ths.length !== 1 && ths.length !== 2) return;
+    const k = JSON.stringify([ths.map(t => [t.key, t.sub]), rest, cb.bonus]);
+    if (!runs.has(k)) runs.set(k, { rest, at: new Map(), ths });
+    const r = runs.get(k), pos = ths.map(t => t.n).join();
+    if (!r.at.has(pos)) r.at.set(pos, { cb, ns: ths.map(t => t.n) });   // 同一段重複的留給下面加總
+  });
+  const merged = new Set();
+  runs.forEach(({ rest, at, ths }) => {
+    const all = [...at.values()];
+    if (ths.length === 2) {   // 其中一種門檻只有一個值（STR 90 以上、精煉 +1～+20）：當成普通條件
+      const one = ths.findIndex((t, i) => all.every(x => x.ns[i] === all[0].ns[i]));
+      if (one >= 0) {
+        const t = ths[one];
+        rest = Object.assign({}, rest, { [t.key]: t.sub ? { [t.sub]: t.n } : t.n });
+        ths = ths.filter((x, i) => i !== one);
+        all.forEach(x => { x.ns = x.ns.filter((v, i) => i !== one); });
+      }
+    }
+    const axes = ths.map((t, i) => [...new Set(all.map(x => x.ns[i]))].sort((p, q) => p - q));
+    if (all.length < 3 || axes.some(x => x.length < 2) || axes.reduce((n, x) => n * x.length, 1) !== all.length) return;   // 兩種門檻要每一格都有才合
+    all.forEach(x => merged.add(x.cb));
+    const inner = fmtBonus(all[0].cb.bonus || {});
+    const names = ths.map((t, i) => spanOf(t, axes[i], rest));
+    const rest2 = Object.assign({}, rest); delete rest2.refineSumOf;
+    const more = Object.keys(rest2).length ? describeCondition(rest2) + '，' : '';
+    if (!inner) return;
+    out.push(ths.length === 1 ? `${more}${names[0]} 共 ${all.length} 段，每段：${inner}`
+      : `${more}${names.join(' × ')}，達到的段數相乘（最多 ${axes.map(x => x.length).join('×')}＝${all.length} 次），每次：${inner}`);
+  });
+  const condList = [], byWhen = new Map();
+  raw.forEach(cb => {
+    if (merged.has(cb)) return;
+    const k = 'castFixedPct' in (cb.bonus || {}) ? Symbol() : JSON.stringify(cb.when || {});   // 固定詠唱取最大不相加
+    const hit = byWhen.get(k);
+    if (!hit) { const c = { when: cb.when, bonus: Object.assign({}, cb.bonus) }; byWhen.set(k, c); condList.push(c); return; }
+    for (const [b, v] of Object.entries(cb.bonus || {})) hit.bonus[b] = typeof v === 'number' ? +((hit.bonus[b] || 0) + v).toFixed(4) : v;
+  });
+  condList.forEach(cb => {
     const sk = stepKey(cb);
     if (sk) { steps[sk].push(cb); return; }
     const inner = fmtBonus(cb.bonus || {});
@@ -8497,7 +8617,7 @@ function itemTooltipHtml(itemId, opts) {
     html += `<div class="tt-slots">插槽 ${cards.length}/${maxSlots}</div>`;
     if (cards.length && typeof socketedCardsHtml === 'function') html += socketedCardsHtml(cards);
   }
-  if (opts.compare) html += renderCompareBadge(itemId, refLevel);
+  if (opts.compare) html += renderCompareBadge(itemId, refLevel, opts.instanceId, false, opts.cards);
   if (opts.hint) html += `<div class="tt-hint">${shopEsc(opts.hint)}</div>`;
   return html;
 }
@@ -8522,15 +8642,24 @@ function showShopItemTooltip(event, itemId) {
   const tt = document.getElementById('ro-equip-tooltip');
   if (!item || !tt) return;
   const gear = item.type === 'weapon' || item.type === 'armor' || item.type === 'shadow';
+  const click = event.type === 'click';
+  if (!click && (bagTipPinned || equipSlotTipPinned)) return;
   tt.innerHTML = itemTooltipHtml(itemId, { maxSlots: item.slots || 0, compare: gear });
+  if (click) pinBagTip();   // 點過就釘住，才能把滑鼠移上去捲
   placeEquipTooltip(tt, event.currentTarget || event.target);
 }
 /* 背包列只留一行縮寫，完整說明跟裝備欄共用同一顆浮層。
    ⓘ 點開的要釘住：手機沒有懸停，點一下還會補送 mouseleave，不釘住說明會瞬間關掉。 */
 let bagTipPinned = false;
+/* 釘住的要收得到滑鼠：平常的懸停提示不擋滑鼠，釘住還這樣的話，點捲軸會點到後面的畫面、當成點外面就關掉（使用者 2026-12-19） */
+function pinBagTip() {
+  bagTipPinned = true;
+  const tt = document.getElementById('ro-equip-tooltip');
+  if (tt) { tt.classList.add('interactive'); tt.scrollTop = 0; }
+}
 function showBagInfo(event, itemId, instanceId) {
   if (event) { event.stopPropagation(); event.preventDefault(); }
-  bagTipPinned = true;
+  pinBagTip();
   showBagTooltip(event, itemId, instanceId);
 }
 /* 不在自己背包的道具（交易所、兌換商、收購攤，使用者 2026-12-08）：精煉／卡片直接帶進來，cards 用逗號分隔 */
@@ -8551,6 +8680,7 @@ function showBagTooltip(event, itemId, instanceId) {
     cards: inst && inst.cards ? inst.cards : [],
     maxSlots: item.slots || 0,
     compare: item.type === 'weapon' || item.type === 'armor' || item.type === 'shadow',
+    instanceId: typeof instanceId === 'string' && state.instances && state.instances[instanceId] ? instanceId : null,
   };
   if (card) {
     opts.descHtml = `<div class="tt-desc">${cardFxHtml(card)}</div>`
@@ -8559,7 +8689,7 @@ function showBagTooltip(event, itemId, instanceId) {
   tt.innerHTML = itemTooltipHtml(itemId, opts);
   const row = (event.currentTarget && event.currentTarget.classList && event.currentTarget.classList.contains('inv-row'))
     ? event.currentTarget
-    : (event.target && event.target.closest ? event.target.closest('.inv-row, .wh-row, .market-row, .town-npc-card, .shop-row') : null);
+    : (event.target && event.target.closest ? event.target.closest('.inv-row, .wh-row, .market-row, .town-npc-card, .shop-row, .codex-drop') : null);
   placeEquipTooltip(tt, row || event.currentTarget);
 }
 function dismissBagTip(ev) {
@@ -8709,7 +8839,7 @@ function statWithRefine(itemId, key, ref) {
   // 精煉只加成武器 ATK 與防具 DEF，跟 equippedAtk()/equippedDef() 的算法一致
   ref = ref || 0;
   if (ref > 0 && key === 'atk' && d.type === 'weapon') v += getRefinementAtkBonus(ref, getRefineWeaponLv(d));
-  if (ref > 0 && key === 'def' && d.type === 'armor') v += ref;
+  if (ref > 0 && key === 'def' && d.type === 'armor') v += getRefinementDefBonus(ref);
   return v + refineOnlyBonus(d, key, ref);
 }
 /* 裝備自己隨精煉變動的加成（緋紅色的精煉²、每精煉 +N、「精煉 +N 以上」分段），算法同 engine 的裝備加成。
@@ -8751,19 +8881,21 @@ function compareEquip(itemId, newRefine) {
    武器 ATK 要經過精煉曲線、卡片與條件式加成（#19）、素質衍生的 ATK 也會跟著動。
    現在走 engine.js 的 previewEquipDelta()——暫時穿上去重算一次再還原，數字保證跟實戰一致。
    穿不上的（職業／等級擋住）沒辦法模擬，退回舊的「只比裝備本身數值」並標明原因。 */
-function renderCompareBadge(itemId, newRefine, instanceId, compact) {
+function renderCompareBadge(itemId, newRefine, instanceId, compact, cards) {
   const slot = targetSlotOf(itemId);
   if (!slot) return '';
   const curId = getEquipBaseItemId(slot);
   const curRef = getRefinementLevel(slot);
   const curName = curId ? `${curRef > 0 ? '+' + curRef + ' ' : ''}${getItemDisplayName(curId)}` : '（空欄位）';
 
-  const prev = typeof previewEquipDelta === 'function' ? previewEquipDelta(itemId, instanceId) : null;
+  const prev = typeof previewEquipDelta === 'function' ? previewEquipDelta(itemId, instanceId, { refine: newRefine || 0, cards }) : null;
   if (prev) {
     if (!prev.changes.length) return compact
       ? `<div class="inv-compare same" title="對比 ${shopEsc(curName)}：角色數值沒有變化">＝ 數值不變</div>`
       : `<div class="inv-compare same">對比 ${curName}：角色數值沒有變化</div>`;
-    const parts = prev.changes.map(c =>
+    // 兩欄的小卡只放得下 3 項：先列戰鬥數值，素質排後面（完整的在滑鼠提示）
+    const list = compact ? prev.changes.slice().sort((a, b) => (a.key[0] === '_') - (b.key[0] === '_')) : prev.changes;
+    const parts = list.map(c =>
       `<span class="cmp-${c.delta > 0 ? 'up' : 'down'}">${c.label} ${c.delta > 0 ? '▲+' : '▼'}${c.delta}</span>`
     );
     /* 卡片版（使用者 2026-11-23：換裝清單改兩欄）只列前 3 項，完整的放滑鼠提示 */
@@ -8907,13 +9039,13 @@ function buildEquipWinHtmlInner(tabsHtml) {
   const row = (key, side) => {
     const p = EQUIPWIN_POS[key];
     const shadow = (key === 'shield' && twoHanded);   // 左手被雙手武器佔住時，顯示同一把武器
-    const srcSlot = shadow ? 'weapon' : key;
+    const srcSlot = shadow ? 'weapon' : headOwnerSlot(key);   // 佔多格的頭飾：被佔的格子也顯示同一頂
     const itemId = getEquipBaseItemId(srcSlot);
     if (!itemId) return equipWinRow(side, { empty: true, label: p.name });
     const ref = getRefinementLevel(srcSlot);
     const cards = getEquippedCards(srcSlot);
     return equipWinRow(side, {
-      slotCls: shadow ? 'two-hand-shadow' : '',
+      slotCls: shadow || srcSlot !== key ? 'two-hand-shadow' : '',
       attrs: `title="${p.name}" onmouseenter="showEquipTooltip(event,'${srcSlot}')" onmouseleave="hideEquipTooltip()" onclick="openEquipSlotPanel(event,'${srcSlot}')"`,
       icon: `<img src="${itemImgSrc(itemId)}" onerror="this.onerror=null;this.src='${placeholderImgSrc('armor')}'">${cards.length ? `<span class="equipwin-card">🃏</span>` : ''}`,
       label: `${ref > 0 ? `+${ref} ` : ''}${equipWinLabel(itemId, cards)}`,
@@ -9668,6 +9800,7 @@ function confirmHairPick(n) {
   if (img && typeof paperdollParts === 'function') syncPaperdoll(img, paperdollParts(), false);
   if (typeof paintEquipDoll === 'function') paintEquipDoll();
 }
+const delayPctText = v => (v ? `${v > 0 ? '+' : '−'}${Math.abs(+v.toFixed(1))}%` : '0%');
 function renderCharacterTab() {
   _charStatSig = charStatSig();
   const job = currentJob();
@@ -9731,27 +9864,31 @@ function renderCharacterTab() {
       <div id="char-sheet-body" class="${charSheetOpen ? '' : 'hidden'}">
     <div class="char-sec-title">攻擊</div>
     <div class="char-grid">
-      <div><span>ATK</span><b>${state.atk}${(() => { const r = getRefinementLevel('weapon'); const wId = getEquipBaseItemId('weapon'); const wLv = wId ? getRefineWeaponLv(ITEMS[wId]) : 1; return r > 0 ? `（精煉加成 ${getRefinementAtkBonus(r, wLv)}）` : ''; })()}</b></div>
-      <div><span>MATK</span><b>${state.matkMin}～${state.matkMax}</b></div>
-      <div><span>ASPD</span><b>${state.aspd}${state.buffs.some(b => b.type === 'aspd') ? ' <span class="buff-active">BUFF</span>' : ''}</b></div>
-      <div><span>攻擊間隔</span><b>${(state.attackInterval / 1000).toFixed(2)} 秒</b></div>
-      <div><span>HIT</span><b>${effectiveHit}${effectiveHit > state.hit ? ` <span class="buff-active">(+${effectiveHit - state.hit})</span>` : ''}</b></div>
-      <div><span>暴擊</span><b>${effectiveCritRate}%${effectiveCritRate > state.critRate ? ` <span class="buff-active">(+${effectiveCritRate - state.critRate})</span>` : ''}</b></div>
-      <div><span>武器屬性</span><b>${(() => { const wId = getEquipBaseItemId('weapon'); const w = wId ? ITEMS[wId] : null; const el = w && w.element ? w.element : 'none'; return ELEMENT_ICONS[el] + ' ' + ELEMENT_NAMES[el]; })()}</b></div>
+      <div><span>ATK${statInfoBtn('atk')}</span><b>${state.atk}</b></div>
+      <div><span>MATK${statInfoBtn('matk')}</span><b>${state.matkMin}～${state.matkMax}</b></div>
+      <div><span>ASPD${statInfoBtn('aspd')}</span><b>${state.aspd}${state.buffs.some(b => b.type === 'aspd') ? ' <span class="buff-active">BUFF</span>' : ''}</b></div>
+      <div><span>攻擊間隔${statInfoBtn('interval')}</span><b>${(state.attackInterval / 1000).toFixed(2)} 秒</b></div>
+      <div><span>攻擊後延遲${statInfoBtn('aspdDelay')}</span><b>${delayPctText(-attackDelayCutPct())}</b></div>
+      <div><span>技能後延遲${statInfoBtn('skillDelay')}</span><b>${delayPctText(skillDelayPct())}</b></div>
+      <div><span>HIT${statInfoBtn('hit')}</span><b>${effectiveHit}${effectiveHit > state.hit ? ` <span class="buff-active">(+${effectiveHit - state.hit})</span>` : ''}</b></div>
+      <div><span>暴擊${statInfoBtn('crit')}</span><b>${effectiveCritRate}%${effectiveCritRate > state.critRate ? ` <span class="buff-active">(+${effectiveCritRate - state.critRate})</span>` : ''}</b></div>
+      <div><span>武器屬性${statInfoBtn('atkEle')}</span><b>${(() => { const wId = getEquipBaseItemId('weapon'); const w = wId ? ITEMS[wId] : null; const el = w && w.element ? w.element : 'none'; return ELEMENT_ICONS[el] + ' ' + ELEMENT_NAMES[el]; })()}</b></div>
     </div>
     <div class="char-sec-title">防禦</div>
     <div class="char-grid">
-      <div title="硬防（裝備）走比例減傷、軟防（等級+VIT）每一擊固定扣血"><span>DEF</span><b>${state.defHard || 0}+${state.defSoft || 0}${(() => { let refBonus = 0; ['head_top','head_mid','head_bottom','armor','shield','garment','footgear','accessory1','accessory2'].forEach(s => { const lv = getRefinementLevel(s); if (lv > 0) refBonus += getRefinementDefBonus(lv); }); return refBonus > 0 ? `（精煉加成 ${refBonus}）` : ''; })()}</b><span class="dim">硬防減傷 ${Math.round((1 - (4000 + (state.defHard||0)) / (4000 + 10 * (state.defHard||0))) * 100)}%</span></div>
-      <div title="怪物的魔法技能看魔防。硬魔防走比例減傷、軟魔防（INT/2）每一發固定扣血"><span>MDEF</span><b>${state.mdefHard || 0}+${state.mdefSoft || 0}</b><span class="dim">硬魔防減傷 ${Math.round((1 - (4000 + Math.max(0, state.mdefHard || 0)) / (4000 + 10 * Math.max(0, state.mdefHard || 0))) * 100)}%</span></div>
+      <div title="硬防（裝備）走比例減傷、軟防（等級+VIT）每一擊固定扣血"><span>DEF${statInfoBtn('def')}</span><b>${state.defHard || 0}+${state.defSoft || 0}</b><span class="dim">硬防減傷 ${Math.round((1 - (4000 + (state.defHard||0)) / (4000 + 10 * (state.defHard||0))) * 100)}%</span></div>
+      <div title="怪物的魔法技能看魔防。硬魔防走比例減傷、軟魔防（INT/2）每一發固定扣血"><span>MDEF${statInfoBtn('mdef')}</span><b>${state.mdefHard || 0}+${state.mdefSoft || 0}</b><span class="dim">硬魔防減傷 ${Math.round((1 - (4000 + Math.max(0, state.mdefHard || 0)) / (4000 + 10 * Math.max(0, state.mdefHard || 0))) * 100)}%</span></div>
       ${state.playerElement && state.playerElement !== 'none'
-        ? `<div title="被攻擊時吃屬性相剋"><span>鎧甲屬性</span><b><span class="set-tag">${ELEMENT_ICONS[state.playerElement] || ''}${ELEMENT_NAMES[state.playerElement] || state.playerElement}</span></b></div>` : ''}
-      ${state.cardMagicReflectChance ? `<div title="成功時完全不受傷，法術原樣彈回施法者"><span>魔法反射</span><b>${state.cardMagicReflectChance}%</b></div>` : ''}
-      <div title="場上怪愈多，迴避上限愈低：1隻95%／2隻90%／3隻85%／4隻80%／5隻75%"><span>FLEE</span><b>${state.flee}</b>${typeof fleeCapPct === 'function'
+        ? `<div title="被攻擊時吃屬性相剋"><span>鎧甲屬性${statInfoBtn('armorEle')}</span><b><span class="set-tag">${ELEMENT_ICONS[state.playerElement] || ''}${ELEMENT_NAMES[state.playerElement] || state.playerElement}</span></b></div>` : ''}
+      ${state.cardMagicReflectChance ? `<div title="成功時完全不受傷，法術原樣彈回施法者"><span>魔法反射${statInfoBtn('reflect')}</span><b>${state.cardMagicReflectChance}%</b></div>` : ''}
+      <div title="場上怪愈多，迴避上限愈低：1隻95%／2隻90%／3隻85%／4隻80%／5隻75%"><span>FLEE${statInfoBtn('flee')}</span><b>${state.flee}</b>${typeof fleeCapPct === 'function'
         ? `<span class="dim">上限 ${fleeCapPct()}%（場上 ${Math.max(1, (state.monsters || []).length)} 隻）</span>` : ''}</div>
-      <div><span>完全迴避</span><b>${state.perfectDodge}%</b></div>
+      <div><span>完全迴避${statInfoBtn('pdodge')}</span><b>${state.perfectDodge}%</b></div>
     </div>
     <div class="char-sec-title">生存</div>
     <div class="char-grid">
+      <div><span>最大 HP${statInfoBtn('maxHp')}</span><b>${state.maxHp}</b></div>
+      <div><span>最大 SP${statInfoBtn('maxSp')}</span><b>${state.maxSp}</b></div>
       ${(() => {
         /* 自然回復（#102）。禪心／快速恢復／運氣調息／聖母之頌歌只動這個數字，
            不動 HP/SP 上限——畫面上沒有這一行的話，點下去看起來就像沒有效果。
@@ -9769,7 +9906,7 @@ function renderCharacterTab() {
           const pctAmt = Math.round(state.maxSp * (state.zenSpPctBonus || 0) / 100 * 10) / 10;
           zen = `\n禪心：每次恢復 +${state.zenSpFlatBonus} 與 +${state.zenSpPctBonus}% 最大SP（${pctAmt} 點）`;
         }
-        return `<div title="每秒回復量。禪心、快速恢復、運氣調息等被動加的是這個，不是 HP/SP 上限。${zen}"><span>自然回復</span><b>${r.hp} HP／${r.sp} SP 每秒</b>${tag}</div>`;
+        return `<div title="每秒回復量。禪心、快速恢復、運氣調息等被動加的是這個，不是 HP/SP 上限。${zen}"><span>自然回復${statInfoBtn('regen')}</span><b>${r.hp}／${r.sp}</b><span class="dim">每秒 HP／SP${tag}</span></div>`;
       })()}
       ${/* 生怪速度（#146）。本作沒有「移動」，官方所有「移動速度上升」的效果
            一律換算成生怪加速——但畫面上以前沒有任何地方看得到，
@@ -9780,16 +9917,13 @@ function renderCharacterTab() {
         const src = typeof spawnSpeedSources === 'function' ? spawnSpeedSources() : [];
         const gap = spawnDelayMs(false), first = spawnDelayMs(true);
         const tag = src.length
-          ? ` <span class="buff-active">快 ${Math.round((3000 / gap - 1) * 100)}%</span>`
+          ? `，<span class="buff-active">快 ${Math.round((SPAWN_BASE_MS.some / gap - 1) * 100)}%</span>`
           : '';
-        const list = src.length
-          ? `　<span class="dim">${src.map(x => x.name + ' +' + x.pct + '%').join('、')}</span>`
-          : '　<span class="dim">目前沒有加速來源</span>';
         return `<div title="本作沒有移動，所以官方「移動速度上升」的效果一律換算成生怪加速。場上清空時補第一批比較快。">`
-          + `<span>生怪間隔</span><b>${(gap / 1000).toFixed(2)} 秒</b><span class="dim">清場後 ${(first / 1000).toFixed(2)} 秒</span>${tag}${list}</div>`;
+          + `<span>生怪間隔${statInfoBtn('spawn')}</span><b>${(gap / 1000).toFixed(2)} 秒</b><span class="dim">清場後 ${(first / 1000).toFixed(2)} 秒${tag}</span></div>`;
       })()}
-      <div class="set-row"><span>套裝</span>${setListHtml}</div>
       ${castInfoRowHtml()}
+      <div class="set-row"><span>套裝</span>${setListHtml}</div>
     </div>
       </div>
     </div>
@@ -9803,7 +9937,7 @@ function castInfoRowHtml() {
   const need = Math.max(0, 530 - st.score);
   const vPct = getCardBonus('castVarPct'), fMs = getCardBonus('castFixedMs'), fPct = getCardBonus('castFixedPct');
   const gear = [vPct ? `變動 ${vPct > 0 ? '+' : ''}${vPct}%` : '', fMs ? `固定 ${fMs > 0 ? '+' : ''}${fMs}ms` : '', fPct ? `固定 ${fPct > 0 ? '+' : ''}${fPct}%` : ''].filter(Boolean).join('、');
-  return `<div><span>詠唱 <button type="button" class="wh-info-btn" onclick="openCastInfo()" aria-label="詠唱明細">ⓘ</button></span>
+  return `<div class="wide"><span>詠唱 <button type="button" class="wh-info-btn" onclick="openCastInfo()" aria-label="詠唱明細">ⓘ</button></span>
     <b>變動詠唱 −${cut}%</b><span class="dim">DEX×2＋INT ＝ ${st.score}${need ? `，再 ${need} 點變動詠唱歸零` : '（素質無詠）'}${gear ? `；裝備：${gear}` : ''}</span></div>`;
 }
 function openCastInfo() {
@@ -10005,7 +10139,9 @@ function renderJobTree() {
     ${/* 轉生面板搬到地圖分頁的安全區了，這裡只留指路 */
       (state.rebirthCount || 0) >= REBIRTH_MAX ? renderRebirthPanel()
         : `<div class="rebirth-pointer">🌟 轉生要到<b>朱諾</b>找<b>女武神</b>辦理。
-            ${rebirthBlockReason(true) === null ? '<button class="btn-small" onclick="jobTreeGoRebirth()">前往朱諾</button>' : ''}</div>`}`;
+            ${rebirthBlockReason(true) === null ? '<button class="btn-small" onclick="jobTreeGoRebirth()">前往朱諾</button>' : ''}</div>`}
+    ${secondLifeBlockReason(true) === null ? `<div class="rebirth-pointer">🌱 可以進行 <b>${SECOND_LIFE_TITLE}</b> 了，到<b>朱諾</b>找<b>女武神</b>辦理。
+            <button class="btn-small" onclick="jobTreeGoRebirth()">前往朱諾</button></div>` : ''}`;
 }
 function jobTreeGoGuild(jobId) {
   const g = jobGuildFor(jobId);
@@ -10078,13 +10214,59 @@ function renderRebirthPanel() {
   return `<div class="rebirth-panel${ok ? ' rebirth-ready' : ''}">
     <h4>🌟 轉生祭壇　<span class="dim">每隻角色只能一次</span></h4>
     <div class="rebirth-req">條件：基礎等級 ${REBIRTH_REQ.baseLevel}　職業等級 ${REBIRTH_REQ.jobLevel}　${REBIRTH_REQ.zeny.toLocaleString()}z</div>
-    <div class="rebirth-gain">回到新手，素質歸零並獲得 <b>${REBIRTH_STAT_POINTS}</b> 點素質點、<b>${rebirthSkillPoints()}</b> 點新手技能點（滿級時剛好點滿新手全部技能）。<br>
+    <div class="rebirth-gain">回到新手，素質歸零並獲得 <b>${rebirthStatPointsNow()}</b> 點素質點、<b>${rebirthSkillPoints()}</b> 點新手技能點（滿級時剛好點滿新手全部技能）。<br>
       <b>路線會被鎖死</b>——轉生後只能重走你現在這條路，走完再接進階二轉${nextAdv && JOB_TREE[nextAdv] ? `「${JOB_TREE[nextAdv].name}」` : ''}。<br>
       <span class="dim">裝備、道具、卡片、圖鑑都會保留；目前職業的技能會全部清除。
       ${worn ? `身上的 <b>${worn}</b> 件裝備會自動卸下放回背包（轉生後等級與職業都穿不上）。` : ''}</span></div>
-    ${ok ? `<button class="btn-primary" onclick="confirmRebirth()">進行轉生</button>`
+    ${ok ? `<button class="btn btn-primary" onclick="confirmRebirth()">進行轉生</button>`
          : `<div class="rebirth-block">尚未符合條件：${reason}</div>`}
   </div>`;
+}
+
+/* Second Life（js/second_life.js）：女武神面板。三轉以後才顯示，做過的只留一行 */
+function secondLifePanelHtml() {
+  if (slDone()) return `<div class="rebirth-panel rebirth-done"><h4>🌱 ${SECOND_LIFE_TITLE}</h4>
+    <div class="rebirth-gain">這是你的第二段人生，起始素質點多 ${SECOND_LIFE_STAT_POINTS} 點（轉生後共 ${REBIRTH_STAT_POINTS + SECOND_LIFE_STAT_POINTS} 點）。</div></div>`;
+  if (!isTier3()) return '';
+  const why = secondLifeBlockReason();
+  return `<div class="rebirth-panel${why ? '' : ' rebirth-ready'}">
+    <h4>🌱 ${SECOND_LIFE_TITLE}　<span class="dim">每隻角色只能一次</span></h4>
+    <div class="rebirth-req">條件：基礎等級 ${SECOND_LIFE_REQ.baseLevel}　職業等級 ${currentJob().jobLevelMax}　${SECOND_LIFE_REQ.zeny.toLocaleString()}z　主線任務做到「${SECOND_LIFE_TITLE}」</div>
+    <div class="rebirth-gain">變回 Lv1 初心者，帶著 <b>${SECOND_LIFE_STAT_POINTS}</b> 點素質點重新開始，之後轉生再拿 <b>${REBIRTH_STAT_POINTS}</b> 點（共 ${REBIRTH_STAT_POINTS + SECOND_LIFE_STAT_POINTS} 點）。<br>
+      <b>可以重新選擇任何職業</b>，不必照原本的路線。<br>
+      <span class="dim">等級、素質、技能、職業會歸零，並離開隊伍；裝備、道具、卡片、鋅幣、圖鑑、成就、寵物、公會都保留。再次三轉要交新職業的三轉信物。</span></div>
+    ${why ? `<div class="rebirth-block">尚未符合條件：${why}</div>`
+      : `<button class="btn btn-primary" onclick="confirmSecondLife()">開始 ${SECOND_LIFE_TITLE}</button>`}
+  </div>`;
+}
+/* 說明 → 輸入角色名稱 → 下載備份 → 執行 */
+async function confirmSecondLife() {
+  if (secondLifeBlockReason()) { openTownNpc('g_valkyrie'); return; }
+  const who = state, name = state.name;
+  const worn = EQUIP_SLOTS_ALL.filter(s => state.equip[s]).length;
+  const typed = await uiPrompt([
+    `${SECOND_LIFE_TITLE} 會把你變回 Lv1 初心者：`,
+    `　・基礎等級、職業等級歸 1，技能全部清除`,
+    `　・素質全部歸 1，改發 ${SECOND_LIFE_STAT_POINTS} 點素質點`,
+    ...(worn ? [`　・卸下身上 ${worn} 件裝備放回背包`] : []),
+    `　・離開目前的隊伍`,
+    `　・扣除 ${SECOND_LIFE_REQ.zeny.toLocaleString()}z`,
+    ``,
+    `裝備、道具、卡片、鋅幣、圖鑑、成就、寵物、公會、城池都保留。`,
+    `按下確定後會先下載一份全體備份檔，請收好；要反悔只能匯入那份備份（所有角色與倉庫都會回到現在）。`,
+    ``,
+    `【每隻角色只能一次】確定的話，請輸入角色名稱「${name}」：`,
+  ].join('\n'), '');
+  if (typed === null) return;
+  if (typed.trim() !== name) { uiAlert('角色名稱不符，沒有執行。'); return; }
+  // 視窗開著的時候遊戲照跑：換了角色或條件變了就不做
+  if (state !== who || secondLifeBlockReason()) { uiAlert('狀態已經改變，沒有執行，請重新確認。'); return; }
+  saveGame();
+  exportFullBackupFile();
+  if (!doSecondLife()) return;
+  renderAll();
+  openTownNpc('g_valkyrie');
+  uiAlert(`🌱 歡迎來到你的第二段人生。\n\n先到角色分頁分配 ${SECOND_LIFE_STAT_POINTS} 點素質點，再到任務分頁領獎。卸下的裝備都在背包裡。`);
 }
 
 /* 洗點要二次確認：花 10 萬且素質全歸 1，手滑的代價不小（#120）*/
@@ -10115,7 +10297,7 @@ async function confirmRebirth() {
   const msg = [
     `轉生會把你變回新手：`,
     `　・基礎等級與職業等級歸 1`,
-    `　・素質全部歸 1，改發 ${REBIRTH_STAT_POINTS} 點素質點`,
+    `　・素質全部歸 1，改發 ${rebirthStatPointsNow()} 點素質點`,
     `　・清除 ${p.skills.length} 個技能，改發 ${rebirthSkillPoints()} 點新手技能點`,
     ...(worn ? [`　・卸下身上 ${worn} 件裝備放回背包（轉生後等級與職業都穿不上）`] : []),
     `　・扣除 ${REBIRTH_REQ.zeny.toLocaleString()}z`,
@@ -12431,7 +12613,7 @@ function cardSelectParts(slotKey) {
    只挑結果重要、而且只有按鈕會呼叫的（掛機流程不會叫到，才不會一直跳窗）；
    賣一個道具、點一級技能這類頻繁操作維持寫戰鬥訊息。精煉有自己的結果畫面，不包。 */
 const NOTICE_ACTIONS = {
-  confirmJobChange: '🎊 轉職', confirmRebirth: '🔄 轉生', confirmStatReset: '🔁 重置素質',
+  confirmJobChange: '🎊 轉職', confirmRebirth: '🔄 轉生', confirmSecondLife: '🌱 Second Life', confirmStatReset: '🔁 重置素質',
   huntClaim: '📜 討伐', huntClaimRepeat: '📜 討伐', doDestroyInstance: '🃏 取出卡片', insertCard: '🃏 插卡',
   memoWarpPoint: '📌 記錄點', doEvolvePet: '🐾 寵物進化',
   synthesizeOreAll: '⚒️ 合成', runAutoSellNow: '💰 自動販賣', doSetPlagiarism: '📖 抄襲',

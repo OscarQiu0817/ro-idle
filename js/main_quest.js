@@ -1,6 +1,7 @@
 /* T19 主線任務（使用者 2026-11-05／11-07）
    全職業同一條，照轉職分章、一次一步、每步教一個系統；不鎖功能，靠獎勵吸引；進度各角色獨立。
    第一章：初心者 → 一轉　第二章：一轉 → 二轉　第三章：二轉 → 三轉（2026-12-04）
+   第四章：Second Life（2026-12-19，js/second_life.js）：三轉滿等 → 變回初心者、換職業再走一次。
    超級初心者線不轉生：第二章二轉、第三章轉生／進階二轉那幾步直接算過，三轉看進階終極初學者。
 
    每步 check() 回 [目前, 目標]；達成後在「📜 任務」分頁領獎才進下一步。
@@ -83,6 +84,29 @@ const MAIN_QUEST = [
   { ch: 3, title: '三轉', desc: '進階二轉職業等級 70（超級初心者 Lv99／JOB99）、交齊三轉信物就能三轉，等級上限 175、素質上限 130。三轉裝備從 Lv100 起，三轉裝備轉蛋或打怪拿。',
     check: () => [mqTier() >= 3 ? 1 : 0, 1], go: 'jobtree',
     reward: { points: 150, zeny: 200000 } },
+  // ---- 第四章：Second Life ----
+  { ch: 4, title: '更高的山', desc: '三轉之後的路還很長，把基礎等級練到 150。',
+    check: () => [slDone() ? 150 : Math.min(150, state.baseLevel), 150], go: 'map',
+    reward: { points: 100, zeny: 300000 } },
+  { ch: 4, title: '站上頂點', desc: '基礎等級 175、職業等級練滿。',
+    check: () => [slDone() || (mqTier() >= 3 && state.baseLevel >= 175 && state.jobLevel >= currentJob().jobLevelMax) ? 1 : 0, 1], go: 'map',
+    reward: { points: 150, zeny: 500000 } },
+  { ch: 4, title: '女武神的考驗', desc: '證明你的實力：接到這個任務之後，再打倒 10 隻 MVP。',
+    begin: () => { mainQuestState().flags.mvpBase = slMvpKills(); },
+    check: () => [slDone() ? 10 : Math.min(10, Math.max(0, slMvpKills() - (mainQuestState().flags.mvpBase || 0))), 10], go: 'map',
+    reward: { points: 150, zeny: 500000 } },
+  { ch: 4, title: SECOND_LIFE_TITLE, desc: '到朱諾找女武神，從 Lv1 初心者重新開始，選一個不同的人生。一開始就有 200 點素質點，之後轉生再拿 100 點。等級、素質、技能、職業會歸零，裝備、道具、鋅幣都保留。每隻角色只有一次，不想重練就停在這裡也沒關係。',
+    check: () => [slDone(), 1], go: 'jobtree',
+    reward: { points: 200, items: [['red_potion', 100], ['blue_potion', 20]] } },
+  { ch: 4, title: '新的道路', desc: '職業等級 10 就能重新選擇一轉，任何職業都可以。',
+    check: () => [mqTier() >= 1 ? 1 : 0, 1], go: 'jobtree',
+    reward: { points: 50, zeny: 100000 } },
+  { ch: 4, title: '再次轉生', desc: '基礎 Lv99、職業等級練滿後再轉生一次，素質點從 300 點開始。（超級初心者不用轉生，這步直接算過）',
+    check: () => [(state.rebirthCount || 0) > 0 || mqSN() ? 1 : 0, 1], go: 'jobtree',
+    reward: { points: 100, zeny: 300000 } },
+  { ch: 4, title: '第二次巔峰', desc: '交齊新職業的三轉信物，再次三轉。',
+    check: () => [mqTier() >= 3 ? 1 : 0, 1], go: 'jobtree',
+    reward: { points: 300, zeny: 1000000 } },
 ];
 
 function mainQuestState() {
@@ -108,7 +132,9 @@ function claimMainQuest() {
     got.push(`${ITEMS[id].name} ×${n}`);
   });
   mainQuestState().i++;
-  logMsg(`📖 新手教學「${step.title}」完成！獲得 ${got.join('、') || '—'}。`);
+  const next = mainQuestStep();
+  if (next && next.begin) next.begin();   // 從接到這一步才開始算的，記下起點
+  logMsg(`📖 主線任務「${step.title}」完成！獲得 ${got.join('、') || '—'}。`);
   return true;
 }
 function questMark(flag) {
