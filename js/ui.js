@@ -5096,7 +5096,7 @@ function renderGuildTab() {
       <div class="guild-intro">用 <b>1 個華麗金屬</b>創建公會（巴風特、黃金蟲等魔物掉落；目前持有 ${have}）。<br>
         公會全帳號共用：你所有角色自動入會。成員打怪的經驗可以上繳給公會升級，升級拿公會技能點；
         也能用商城點數招募 NPC 冒險者，同職業抽到就升星，同系成員的星數給全公會加成。</div>
-      <div class="guild-create"><input id="guild-name-input" maxlength="12" placeholder="公會名（12 字內）" value="${shopEsc((state.gvgLocal && state.gvgLocal.guildName) || '')}">
+      <div class="guild-create"><input id="guild-name-input" maxlength="12" placeholder="公會名（12 字內）" value="${shopEsc(gvgLocal().guildName || '')}">
         <button class="btn-small${have ? ' active' : ''}" ${have ? '' : 'disabled'} onclick="guildCreateUi()">創建公會</button></div>`;
     return;
   }
@@ -13018,7 +13018,7 @@ function gvgNpcPanelHtml(n, back) {
   const log = L.log.slice(0, 8).map(e => `<div class="gvg-log-row"><span class="dim">${fmtT(e.at)}</span> ${shopEsc(e.text)}</div>`).join('') || '<div class="dim">還沒有戰報。</div>';
   return `<div class="npc-shop gvg-panel"><div class="npc-shop-header">${back}<h3 class="panel-title">🏰 ${shopEsc(n.name)}</h3></div>
     <div class="town-npc-say">三座城都在 NPC 公會手上。打倒守城隊伍、打破華麗金屬，城就是你的。之後每 4 小時會有公會來攻，你的隊伍會留下來守（離線也照算）。</div>
-    <div class="gvg-settle">⏰ 每天 ${GVG_SETTLE_HOUR}:00 結算：那時城是誰的，誰拿獎勵。下次結算 <b>${fmtT(L.nextSettleAt || gvgNextSettleAfter(gameNow()))}</b></div>
+    <div class="gvg-settle">⏰ 每天 ${GVG_SETTLE_HOUR}:00 結算：那時城是誰的，誰拿獎勵。三座城全帳號共用，獎勵一天一份，由結算時在線上、或之後第一個上線的角色領。下次結算 <b>${fmtT(L.nextSettleAt || gvgNextSettleAfter(gameNow()))}</b></div>
     <div class="gvg-guild">你的公會名：<input id="gvg-guild-name" maxlength="12" value="${shopEsc(gvgGuildName())}">
       <button class="btn-small" onclick="gvgRenameUi()">改名</button></div>
     ${rows}

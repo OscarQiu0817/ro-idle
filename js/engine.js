@@ -120,10 +120,12 @@ function importWarehouse(obj) {
    跟現有的舊存檔一樣。 */
 function buildFullBackup() {
   const slots = {};
+  let gvg = null;   // 全帳號共用的城池（js/gvg.js GVG_KEY）
+  try { gvg = JSON.parse(localStorage.getItem('ro_idle_gvg') || 'null'); } catch (e) { gvg = null; }
   for (let i = 0; i < MAX_SLOTS; i++) {
     const raw = localStorage.getItem(getSlotKey(i));
     if (!raw) { slots[i] = null; continue; }
-    try { slots[i] = slimSaveSnapshots(JSON.parse(raw)); } catch (e) { slots[i] = null; }
+    try { slots[i] = slimSaveSnapshots(JSON.parse(raw)); if (gvg) delete slots[i].gvgLocal; } catch (e) { slots[i] = null; }
   }
   const whRaw = localStorage.getItem(WAREHOUSE_KEY);
   const out = {
@@ -135,10 +137,17 @@ function buildFullBackup() {
   if (ledgerRaw) { try { out.mercLedger = JSON.parse(ledgerRaw); } catch (e) { /* 損壞就略過 */ } }
   // 全帳號公會（使用者 2026-11-22：公會放進備份跟雲端）；沒公會存 null，套用時才知道要清掉
   try { out.guild = JSON.parse(localStorage.getItem('ro_idle_guild') || 'null'); } catch (e) { out.guild = null; }
+  if (gvg) out.gvg = gvg;   // 還沒合併過就不帶，城池還在各角色的 gvgLocal 裡
   return out;
 }
 /* 備份裡的公會寫回本機。舊備份沒有 guild 欄位就不動本機的公會 */
 function applyBackupGuild(obj) {
+  // 城池：舊備份沒有 gvg 就清掉本機的，下次讀檔從備份裡各角色的舊資料合併
+  try {
+    if (obj && obj.gvg && typeof obj.gvg === 'object') localStorage.setItem('ro_idle_gvg', JSON.stringify(obj.gvg));
+    else localStorage.removeItem('ro_idle_gvg');
+  } catch (e) { /* 略過 */ }
+  if (typeof gvgReload === 'function') gvgReload();
   if (!obj || !('guild' in obj)) return;
   try {
     if (obj.guild && typeof obj.guild === 'object') localStorage.setItem('ro_idle_guild', JSON.stringify(obj.guild));

@@ -1,6 +1,6 @@
 /* 雲端存檔（整包存檔同步，使用者 2026-11-08）
    伺服器在 world-chat（POST /account/register、/account/login、/save/get、/save/put、/save/claim，見 world-chat docs/API.md）。
-   上傳的內容就是「匯出全部（含倉庫）」那份 buildFullBackup()：所有角色欄位＋跨角色倉庫＋傭兵帳本。
+   上傳的內容就是「匯出全部（含倉庫）」那份 buildFullBackup()：所有角色欄位＋跨角色倉庫＋傭兵帳本，分成兩包（cloudSplitSave）。
 
    決定（使用者）：
      - 帳號密碼登入，忘了就沒了（不收 Email）
@@ -97,11 +97,38 @@ function cloudLocalHasData() {
   for (let i = 0; i < MAX_SLOTS; i++) if (localStorage.getItem(getSlotKey(i))) return true;
   return false;
 }
+/* 上傳分兩包（使用者 2026-12-19）：伺服器的合理性檢查要拆解整包 JSON，太大就跳過不檢查。
+   檢查用不到又很大的這幾個欄位放進 extra，伺服器只存、不拆解。
+   讀回時只認這裡列的欄位：鋅幣、裝備這些要檢查的東西藏在 extra 裡不會生效 */
+const CLOUD_EXTRA_FIELDS = ['allies', 'codex', 'mobField', 'liveRate', 'offlineLog', '_statBreakdown', 'gvgLocal'];
+const CLOUD_EXTRA_TOP = ['gvg'];
+function cloudSplitSave(backup) {
+  const main = Object.assign({}, backup, { slots: {} }), extra = { slots: {} };
+  const move = (from, to, keys) => keys.forEach(k => { if (k in from) { to[k] = from[k]; delete from[k]; } });
+  move(main, extra, CLOUD_EXTRA_TOP);
+  Object.keys(backup.slots).forEach(i => {
+    const s = backup.slots[i];
+    if (!s) { main.slots[i] = s; return; }
+    main.slots[i] = Object.assign({}, s);
+    move(main.slots[i], extra.slots[i] = {}, CLOUD_EXTRA_FIELDS);
+  });
+  return { data: JSON.stringify(main), extra: JSON.stringify(extra) };
+}
+/* 雲端存檔還原成一份完整備份。沒有 extra＝舊格式，全部都在 data */
+function cloudJoinSave(save) {
+  const obj = JSON.parse(save.data);
+  if (!save.extra || !obj || !obj.slots) return obj;
+  const extra = JSON.parse(save.extra);
+  const take = (from, to, keys) => keys.forEach(k => { if (from && k in from) to[k] = from[k]; });
+  take(extra, obj, CLOUD_EXTRA_TOP);
+  Object.keys(obj.slots).forEach(i => { if (obj.slots[i]) take(extra.slots && extra.slots[i], obj.slots[i], CLOUD_EXTRA_FIELDS); });
+  return obj;
+}
 /* 套用雲端存檔：整個取代本機（角色欄位、倉庫、傭兵帳本、公會）。
    跟「匯入全部」不同：倉庫是整個換掉，不是併進去。 */
 function cloudApply(save) {
   let obj;
-  try { obj = JSON.parse(save.data); } catch (e) { return false; }
+  try { obj = cloudJoinSave(save); } catch (e) { return false; }
   if (!obj || obj.app !== 'ro-idle' || obj.type !== 'backup' || !obj.slots) return false;
   for (let i = 0; i < LEGACY_SLOTS; i++) {   // 舊版雲端可能有 11～15 格，照寫回再搬進空格
     const v = obj.slots[i];
@@ -114,7 +141,7 @@ function cloudApply(save) {
   else localStorage.removeItem(MERC_LEDGER_KEY);
   applyBackupGuild(obj);
   const c = cloudConf();
-  if (c) { c.version = save.version; c.lastSyncAt = Date.now(); c.lastHash = cloudHash(save.data); cloudSetConf(c); }
+  if (c) { c.version = save.version; c.lastSyncAt = Date.now(); c.lastHash = cloudHash(save.data + (save.extra || '')); cloudSetConf(c); }
   return true;
 }
 function cloudHash(s) {
@@ -135,13 +162,13 @@ async function cloudUpload(opts) {
   if (!c || cloud.status === 'other_device' || cloud.busy) return false;
   if (typeof gameUpdateRequired === 'function' && gameUpdateRequired()) return false;   // 版本太舊：伺服器也不收
   if (cloudInGame() && typeof saveGame === 'function') saveGame();
-  const data = JSON.stringify(buildFullBackup());
-  const hash = cloudHash(data);
+  const { data, extra } = cloudSplitSave(buildFullBackup());
+  const hash = cloudHash(data + extra);
   if (hash === c.lastHash && !opts.force) return true;
   cloud.busy = true;
   try {
     // keepalive 的請求內容上限 64KB；太大就用一般請求（關閉分頁時不保證送到，下次開遊戲前那台會再傳）
-    const r = await cloudPost('/save/put', { token: c.token, data, baseVersion: c.version || 0, reason: opts.reason || '', build: typeof GAME_BUILD === 'string' ? GAME_BUILD : '' }, opts.keepalive && data.length < 60000);
+    const r = await cloudPost('/save/put', { token: c.token, data, extra, baseVersion: c.version || 0, reason: opts.reason || '', build: typeof GAME_BUILD === 'string' ? GAME_BUILD : '' }, opts.keepalive && data.length + extra.length < 60000);
     if (r.status === 200) {
       Object.assign(c, { version: r.data.version, lastSyncAt: Date.now(), lastHash: hash });
       cloudNoteTrust(c, r.data);

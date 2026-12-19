@@ -5,8 +5,9 @@
      結算：每天 22:00（台灣時間），當下城是誰的，誰拿獎勵（守住不另外給，使用者 2026-11-21）
      公告：易主時 broadcast（js/announce.js）「XX城被 XX 公會佔領了！」
    傷害：雙方角色互打套 GVG_DMG_RATE（0.3）；倒下出局、沒有復活，我方三人全倒才算輸。
-   城的資料存在 state.gvgLocal（角色存檔）。雲端版在 commit 012d22df2 之前的這支檔案。
+   城的資料全帳號共用，存在 GVG_KEY（使用者 2026-12-19；以前每個角色各一份 state.gvgLocal，第一次讀會合併）。雲端版在 commit 012d22df2 之前的這支檔案。
    這個檔案在 actor_battle.js 之後載入。 */
+const GVG_KEY = 'ro_idle_gvg';
 const GVG_MAP = 'gvg_castle_1';
 const GVG_TOWN = 'hub';   // 冒險者主城（HUB_TOWN，towns.js 比這支晚載入）
 const GVG_DMG_RATE = 0.3;   // 使用者 2026-11-13：0.6 時三人隊 5～6 秒分勝負，改 0.3
@@ -324,20 +325,67 @@ function gvgDefendChance(defPower, atkPower) {
 }
 
 /* ---------------- 城的資料 ---------------- */
+let _gvg;
+function gvgSave() {
+  if (!_gvg || tabSessionBlocked()) return false;
+  try { localStorage.setItem(GVG_KEY, JSON.stringify(_gvg)); return true; } catch (e) { noteSaveFailure(e); return false; }
+}
+function gvgReload() { _gvg = undefined; }
+/* 舊存檔：每個角色各有一份 → 合併成一份。任一角色佔著就算公會的；多人佔同一座，留戰力最高的守城隊伍 */
+function gvgMergeOldSlots() {
+  const all = state && state.gvgLocal ? [state.gvgLocal] : [];
+  for (let i = 0; i < LEGACY_SLOTS; i++) {
+    if (String(i) === String(currentSlot)) continue;
+    try {
+      const raw = JSON.parse(localStorage.getItem(getSlotKey(i)) || 'null');
+      if (raw && raw.gvgLocal) all.push(slimSaveSnapshots(raw).gvgLocal);
+    } catch (e) { /* 壞掉的格子略過 */ }
+  }
+  const olds = all.filter(L => L && L.castles);
+  const out = { castles: {}, guildName: (olds.find(L => L.guildName) || {}).guildName || '', log: [] };
+  const holders = new Set();
+  // 讀檔途中算的戰力不留快取
+  const power = sn => { const v = gvgSnapPower(sn); if (sn) _gvgPowerCache.delete(sn); return v; };
+  GVG_CASTLES.forEach(d => {
+    const has = olds.filter(L => L.castles[d.id] && L.castles[d.id].owner);
+    if (!has.length) return;
+    const mine = has.filter(L => L.castles[d.id].owner.kind === 'player');
+    mine.forEach(L => holders.add(L));
+    const best = mine.length ? mine.map(L => [power(L.castles[d.id].owner.snap), L]).sort((a, b) => b[0] - a[0])[0][1] : has[0];
+    const c = out.castles[d.id] = best.castles[d.id];
+    // 反攻接最晚排的那一輪：不然很久沒上的角色佔的城，一合併就連補好幾輪
+    if (mine.length) c.nextRaidAt = Math.max(...mine.map(L => L.castles[d.id].nextRaidAt || 0));
+  });
+  // 結算接最晚的：已經領過的那幾天不再領一次
+  const settle = Math.max(0, ...(holders.size ? [...holders] : olds).map(L => L.nextSettleAt || 0));
+  if (settle) out.nextSettleAt = settle;
+  const seen = new Set();
+  out.log = [].concat(...olds.map(L => Array.isArray(L.log) ? L.log : [])).sort((a, b) => b.at - a.at)
+    .filter(e => { const k = e.at + e.text; return !seen.has(k) && seen.add(k); }).slice(0, 30);
+  return out;
+}
 function gvgLocal() {
-  if (!state.gvgLocal) state.gvgLocal = { castles: {}, guildName: '', log: [] };
-  const L = state.gvgLocal;
+  let fresh = false;
+  if (!_gvg) {
+    try { _gvg = JSON.parse(localStorage.getItem(GVG_KEY) || 'null'); } catch (e) { _gvg = null; }
+    if (!_gvg || !_gvg.castles) { _gvg = gvgMergeOldSlots(); fresh = true; }
+  }
+  const L = _gvg;
   const now = gameNow();
   GVG_CASTLES.forEach((d, i) => {
     if (L.castles[d.id]) return;
     L.castles[d.id] = { owner: { kind: 'npc', guild: GVG_NPC_GUILDS[(i * 2 + Math.floor(rng() * 2)) % GVG_NPC_GUILDS.length] }, era: 0, since: now, nextRaidAt: now + GVG_RAID_MS * (0.5 + rng() * 0.5) };
   });
   if (!Array.isArray(L.log)) L.log = [];
+  if (fresh) {
+    Object.values(L.castles).forEach(c => { if (c.owner.kind === 'player') c.owner.guild = gvgGuildName(); });
+    gvgSave();
+  }
   return L;
 }
 function gvgGuildName() {
   const g = typeof guildData === 'function' && guildData();   // 有公會就用公會名
-  return (g && g.name) || (state.gvgLocal && state.gvgLocal.guildName) || state.name || '冒險者';
+  return (g && g.name) || (_gvg && _gvg.guildName) || state.name || '冒險者';
 }
 function setGvgGuildName(name) {
   const n = String(name || '').trim().slice(0, 12);
@@ -345,6 +393,7 @@ function setGvgGuildName(name) {
   gvgLocal().guildName = n;
   // 自己的城：城主名一起換
   Object.values(gvgLocal().castles).forEach(c => { if (c.owner.kind === 'player') c.owner.guild = n; });
+  gvgSave();
   saveGame();
   return null;
 }
@@ -400,6 +449,7 @@ function gvgResolveRaid(castleId, live) {
 function gvgRaidTick(now) {
   const L = gvgLocal();
   const from = now - GVG_CATCHUP_MS;   // 太久以前的不補
+  let changed = !L.nextSettleAt;
   if (!L.nextSettleAt) L.nextSettleAt = gvgNextSettleAfter(now);
   if (L.nextSettleAt < from) L.nextSettleAt = gvgNextSettleAfter(from);
   const busy = state.gvg && state.gvg.castleId;   // 正在攻這座城：先不算它的反攻
@@ -409,7 +459,6 @@ function gvgRaidTick(now) {
     if (c.nextRaidAt < from) c.nextRaidAt = from + rng() * GVG_RAID_MS;
     count[d.id] = 0;
   });
-  let changed = false;
   for (let guard = 0; guard < 200; guard++) {
     let next = null;
     GVG_CASTLES.forEach(d => {
@@ -432,9 +481,9 @@ function gvgRaidTick(now) {
   }
   GVG_CASTLES.forEach(d => {
     const c = L.castles[d.id];
-    if (d.id !== busy && c.nextRaidAt <= now) c.nextRaidAt = now + GVG_RAID_MS * (0.5 + rng() * 0.5);
+    if (d.id !== busy && c.nextRaidAt <= now) { c.nextRaidAt = now + GVG_RAID_MS * (0.5 + rng() * 0.5); changed = true; }
   });
-  if (changed) saveGame();
+  if (changed) { gvgSave(); saveGame(); }
 }
 
 /* 離線收益要用：先把反攻補算到現在，再取出期間被搶走的城（取完清掉） */
@@ -444,7 +493,7 @@ function gvgTakeOfflineLosses() {
   state._gvgTickAt = gameNow();
   const L = gvgLocal();
   const out = L.lostPending || [];
-  delete L.lostPending;
+  if (out.length) { delete L.lostPending; gvgSave(); }
   return out;
 }
 
@@ -456,6 +505,7 @@ function gvgNextSettleAfter(t) {
   if (at < t) at += 24 * 3600000;
   return at;
 }
+// 全帳號一天一份：由結算時在線上、或結算後第一個上線的角色領
 function gvgSettle(live) {
   const L = gvgLocal();
   const parts = [];
@@ -465,7 +515,7 @@ function gvgSettle(live) {
     if (c.owner.kind !== 'player') return;
     addCashPoints(d.points);
     state.gold = (state.gold || 0) + d.gold;
-    gvgLogPush(`💰 結算：${d.name}是你的，獲得 ${d.points} 商城點數＋${d.gold.toLocaleString()} 鋅幣`);
+    gvgLogPush(`💰 結算：${d.name}是你的，${state.name}獲得 ${d.points} 商城點數＋${d.gold.toLocaleString()} 鋅幣`);
     logMsg(`🏰 攻城結算：${d.name}城主獎勵 ${d.points} 商城點數＋${d.gold.toLocaleString()} 鋅幣。`);
     if (typeof openCastleChests === 'function') openCastleChests(d);   // 神器材料寶箱（js/godly_mats.js）
   });
@@ -565,6 +615,7 @@ function gvgCapture() {
   const d = gvgCastleDef(g.castleId);
   gvgChangeOwner(g.castleId, { kind: 'player', guild: gvgGuildName(), name: state.name, snap: snapshotParty() }, true);
   c.nextRaidAt = Math.max(c.nextRaidAt, gameNow() + GVG_GRACE_MS);
+  gvgSave();
   logMsg(`🎉 你成為 ${d.name} 的城主！你的隊伍會留下來守城；每天 ${GVG_SETTLE_HOUR}:00 結算時城還是你的，就拿 ${d.points} 商城點數＋${d.gold.toLocaleString()} 鋅幣。`);
   gvgExit(null);
 }
@@ -575,6 +626,7 @@ function gvgUpdateDefense(castleId) {
   const c = gvgLocal().castles[castleId];
   c.owner.snap = snapshotParty();
   c.owner.name = state.name;
+  gvgSave();
   logMsg(`🛡️ ${gvgCastleDef(castleId).name}的守城隊伍換成了目前的隊伍。`);
   saveGame();
   return null;
@@ -622,9 +674,10 @@ function gvgDownedTick() {
 function gvgOnLoad() {
   if (state.gvg) state.gvg = null;
   if (state.mapId === GVG_MAP) state.mapId = GVG_TOWN;
+  gvgLocal();   // 第一次：把各角色的舊城池資料合併
   if (gldCastleOf(state.mapId) && !gldCanEnter(state.mapId)) state.mapId = GVG_TOWN;   // 城丟了：放回主城
   delete state.gvgRewardDay;
-  if (state.gvgLocal) Object.values(state.gvgLocal.castles || {}).forEach(c => { delete c.rewardDay; });
+  if (localStorage.getItem(GVG_KEY)) delete state.gvgLocal;   // 合併有存成功才拿掉舊的
 }
 
 /* ---------------- 公會地城（使用者 2026-12-07：把官方公會地城加回來，融入攻城）----------------

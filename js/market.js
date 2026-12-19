@@ -122,7 +122,7 @@ function marketApplySave(save) {
   if (typeof recomputeDerived === 'function') recomputeDerived(true);
   saveGame();
   const c = cloudConf();
-  Object.assign(c, { version: save.version, lastSyncAt: Date.now(), lastHash: cloudHash(JSON.stringify(buildFullBackup())) });
+  Object.assign(c, { version: save.version, lastSyncAt: Date.now(), lastHash: (p => cloudHash(p.data + p.extra))(cloudSplitSave(buildFullBackup())) });
   cloudSetConf(c);
 }
 
