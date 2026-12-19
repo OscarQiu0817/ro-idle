@@ -156,7 +156,20 @@ function paperdollFrame(part, act, fi) {
   part = pdKey(part, act);
   const seq = window.PAPERDOLL.clip[part] && window.PAPERDOLL.clip[part][act];
   if (!seq || !seq.length) return null;
-  return seq[Math.min(fi, seq.length - 1)];
+  const fr = seq[Math.min(fi, seq.length - 1)];
+  return part.indexOf('hat/') >= 0 ? pdDropHidden(fr) : fr;
+}
+/* 官方把背面看不到的頭飾（花葉、眼鏡、面具…共 52 種外觀）往下推 150～300px 當作藏起來，照畫會飄在腳下（使用者 2026-12-19）。
+   離頭部錨點太遠的圖層直接拿掉；正常頭飾（含飄在旁邊的服飾）中心最遠 109px */
+const PD_HIDDEN_OFFSET = 130;
+function pdDropHidden(fr) {
+  if (fr.checked) return fr;
+  fr.checked = true;
+  const flat = fr[2];
+  for (let i = flat.length - 4; i >= 0; i -= 4) {
+    if (Math.abs(flat[i + 2] - fr[1]) > PD_HIDDEN_OFFSET) flat.splice(i, 4);
+  }
+  return fr;
 }
 function paperdollFrameCount(part, act) {
   part = pdKey(part, act);
