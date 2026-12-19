@@ -21,10 +21,22 @@ node tools/pack_release.js v1.1
 
 ```sh
 #!/bin/sh
-printf "/* 遊戲版本：提交前由本機 git hook 自動寫入（見 tools/README.md），不要手改 */\nconst GAME_BUILD = '%s';\n" "$(date '+%Y-%m-%d %H:%M')" > js/version.js
+# 每次提交前把時間寫進 js/version.js，選角畫面用它比對網站上的最新版（見 tools/README.md）
+NOW=$(date '+%Y-%m-%d %H:%M')
+# 最低版本晚於這次的遊戲版本會把所有玩家擋在更新畫面：擋下提交（看要提交的內容，不是工作區）
+MIN=$(git show :js/min_build.js | sed -n "s/^const GAME_MIN_BUILD = '\([0-9: -]*\)'.*/\1/p")
+if [ -z "$MIN" ]; then
+  echo "✗ 提交擋下：讀不到 js/min_build.js 的 GAME_MIN_BUILD" >&2
+  exit 1
+fi
+if expr "x$MIN" \> "x$NOW" >/dev/null; then
+  echo "✗ 提交擋下：最低版本 $MIN 晚於這次的遊戲版本 $NOW，所有玩家會被擋住。請把 js/min_build.js 改成 $NOW 或更早" >&2
+  exit 1
+fi
+printf "/* 遊戲版本：提交前由本機 git hook 自動寫入（見 tools/README.md），不要手改 */\nconst GAME_BUILD = '%s';\n" "$NOW" > js/version.js
 git add js/version.js
 ```
 
-再執行 `chmod +x .git/hooks/pre-commit`。
+再執行 `chmod +x .git/hooks/pre-commit`。最低版本（`js/min_build.js`）晚於這次的遊戲版本時會擋下提交，避免所有玩家被擋在更新畫面。
 
 一次性資料匯入腳本已刪；遊戲資料在 `js/` 裡，不必再跑舊工具。
