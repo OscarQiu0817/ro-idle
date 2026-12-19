@@ -74,16 +74,29 @@ function setRngSeed(seed) { _rngState = seed ? ((seed >>> 0) || 1) : 0; }
 
 /* 改過代號的道具：舊存檔與倉庫裡的舊代號換成新的，精煉、卡片、附魔不動。
    'null'＝聖誕帽 2236（官方代號帶撇號，當初轉壞了）；後兩件是官方管理員專用道具（DEF 5000／ATK 5000），換成同名的一般版本 */
-const ITEM_ID_RENAMES = { 'null': 'santas_hat', ahura_mazda: 'buckler', angra_manyu: 'grand_cross' };
+const ITEM_ID_RENAMES = { 'null': 'santas_hat', ahura_mazda: 'buckler', angra_manyu: 'grand_cross',
+  // 同編號的重複代號：寵物進化只認後者，以前多數怪掉的是前者
+  petite_diabl_ofs_wing: 'petite_diablofs_wing', petite_diabl_ofs_horn: 'petite_diablofs_horn' };
 const renameItemId = id => (typeof id === 'string' && Object.prototype.hasOwnProperty.call(ITEM_ID_RENAMES, id) ? ITEM_ID_RENAMES[id] : id);
+/* 道具列換代號；換完跟既有的那疊同代號就併成一疊（只併沒有其他欄位的堆疊列） */
+function renameItemRows(l) {
+  if (!Array.isArray(l)) return;
+  const plain = r => !r.instanceId && Object.keys(r).every(k => k === 'item' || k === 'qty');
+  for (let i = l.length - 1; i >= 0; i--) {
+    const r = l[i], n = r && r.item && renameItemId(r.item);
+    if (!n || n === r.item) continue;
+    r.item = n;
+    const to = plain(r) && l.find(x => x && x !== r && x.item === n && plain(x));
+    if (to) { to.qty += r.qty; l.splice(i, 1); }
+  }
+}
 function renameCastleSnaps(g) {   // 守城隊伍快照
   Object.values((g && g.castles) || {}).forEach(c => { const m = c && c.owner && c.owner.snap && c.owner.snap.members; if (Array.isArray(m)) m.forEach(renameSavedItems); });
 }
 function renameSavedItems(st) {
   if (!st || typeof st !== 'object') return st;
-  const rows = l => { if (Array.isArray(l)) l.forEach(r => { if (r && r.item) r.item = renameItemId(r.item); }); };
-  const keys = m => { if (m) Object.keys(m).forEach(k => { const n = renameItemId(k); if (n !== k) { m[n] = m[n] || m[k]; delete m[k]; } }); };
-  rows(st.inventory); rows(st.vendingItems); rows(Object.values(st.instances || {}));
+  const keys = m => { if (m) Object.keys(m).forEach(k => { const n = renameItemId(k); if (n !== k) { m[n] = typeof m[n] === 'number' && typeof m[k] === 'number' ? m[n] + m[k] : m[n] || m[k]; delete m[k]; } }); };
+  renameItemRows(st.inventory); renameItemRows(st.vendingItems); renameItemRows(Object.values(st.instances || {}));
   Object.keys(st.equip || {}).forEach(s => { st.equip[s] = renameItemId(st.equip[s]); });
   if (st.codex) { keys(st.codex.item); }
   keys(st.lockedItems);
@@ -99,7 +112,7 @@ function loadWarehouse() {
     const raw = localStorage.getItem(WAREHOUSE_KEY);
     const wh = raw ? JSON.parse(raw) : { items: [] };
     if (!wh.items) wh.items = [];
-    wh.items.forEach(r => { if (r) r.item = renameItemId(r.item); });
+    renameItemRows(wh.items);
     wh.items = wh.items.filter(r => r && ITEMS[r.item]);   // 已刪除的道具（js/item_prune.js）
     if (typeof wh.gold !== 'number') wh.gold = 0;
     return wh;
@@ -3712,6 +3725,8 @@ function tryCardKillDrops(monDef) {
    兩個池子都只建一次，之後查快取。 */
 const BOX_ITEM_NAMES = ['神秘箱子', '神秘紫箱', '禮物箱'];   // 箱子不會開出箱子（同名的另一份也一起擋掉）
 const EQUIP_TYPES = ['armor', 'weapon', 'ammo'];
+// 租賃版飾品（跟正式版同名，2026-12-19 前誤混進怪物掉落）：不掉落、箱子與轉蛋也不開
+const RENTAL_ACC = new Set(['elven_ears_c', 'rosary_c', 'brooch_c', 'glove_c', 'necklace_c', 'ring_c']);
 
 /* 能不能進箱子的道具池。
    `ITEMS` 有 23,407 筆，裡面混著大量沒翻譯完或本作根本取得不到的東西：
@@ -3719,6 +3734,7 @@ const EQUIP_TYPES = ['armor', 'weapon', 'ammo'];
    使用者要求把這些擋掉，只留有中文名的道具。過濾後剩 14,509 件。 */
 function boxEligible(k) {
   const it = ITEMS[k];
+  if (RENTAL_ACC.has(k)) return false;
   if (!it || CARDS[k] || /卡片$/.test(it.name)) return false;
   if (it.boxOpen || BOX_ITEM_NAMES.includes(it.name)) return false;
   const n = it.name || '';
