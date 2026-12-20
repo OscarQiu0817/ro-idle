@@ -16,10 +16,74 @@
 <title>諸神放置錄 — RO 風放置冒險</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;700;900&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;700;900&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<!-- 載入畫面（使用者 2026-12-20）：樣式寫在這裡，不等 style.css 就能先畫出來；字型改成不擋第一次顯示 -->
+<style>
+  .boot-load { position: fixed; inset: 0; z-index: 99000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; background: #12141c; color: #e7e2d3; font-family: 'Noto Sans TC', sans-serif; transition: opacity .25s; }
+  .boot-load.off { opacity: 0; pointer-events: none; }
+  .boot-load.gone { display: none; }
+  .boot-load b { font: 900 34px 'Noto Serif TC', serif; color: #d4af37; letter-spacing: 4px; }
+  .boot-load-track { width: min(300px, 80vw); height: 10px; border: 1px solid #d4af37; border-radius: 6px; overflow: hidden; }
+  .boot-load-track i { display: block; width: 0; height: 100%; background: linear-gradient(90deg, #d4af37, #e8c96a); transition: width .2s; }
+  .boot-load-text { font-size: 14px; min-height: 1.5em; }
+  .boot-load-hint { font-size: 12px; color: #9aa0b4; min-height: 1.5em; }
+  .boot-load button { padding: 8px 18px; border: 1px solid #d4af37; border-radius: 6px; background: #232842; color: #e8c96a; font: inherit; cursor: pointer; }
+</style>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+<!-- data-files＝下面 <script src> 的數量，進度條用；不準也只是進度條快一點或慢一點 -->
+<div id="boot-load" class="boot-load" data-files="88" role="status">
+  <b>諸神放置錄</b>
+  <div class="boot-load-track"><i></i></div>
+  <div class="boot-load-text">載入中…</div>
+  <div class="boot-load-hint"></div>
+</div>
+<script>
+  /* 載入畫面。打開遊戲：數載好的程式檔；進入角色：js/ui.js 的 waitFieldReady 用同一塊 */
+  window.BootLoad = (() => {
+    const el = document.getElementById('boot-load'), q = s => el.querySelector(s);
+    let hideTimer = 0, slowTimer = 0, failed = false;
+    const api = {
+      show(text) {
+        clearTimeout(hideTimer); clearTimeout(slowTimer);
+        q('i').style.transition = 'none'; q('i').style.width = '0'; void el.offsetWidth; q('i').style.transition = '';
+        q('.boot-load-text').textContent = text; q('.boot-load-hint').textContent = '';
+        el.classList.remove('off', 'gone');
+      },
+      set(p, text) { q('i').style.width = Math.round(Math.max(0, Math.min(1, p)) * 100) + '%'; if (text) q('.boot-load-text').textContent = text; },
+      hide() {
+        if (failed) return;
+        clearTimeout(slowTimer);
+        el.classList.add('off');
+        hideTimer = setTimeout(() => el.classList.add('gone'), 300);
+      },
+      fail() {
+        if (failed) return;
+        failed = true; clearTimeout(slowTimer);
+        q('.boot-load-text').textContent = '⚠️ 有檔案下載失敗';
+        q('.boot-load-hint').textContent = '請檢查網路後重新載入，存檔不會受影響。';
+        const b = document.createElement('button');
+        b.textContent = '重新載入'; b.onclick = () => location.reload();
+        el.appendChild(b);
+      },
+    };
+    const total = +el.dataset.files, done = new Set();
+    const note = name => {
+      if (failed || !/\/js\/[^/]+\.js/.test(name)) return;
+      done.add(name.split('?')[0]);
+      const n = Math.min(done.size, total);
+      api.set(n / total, `載入中… ${n} / ${total}`);
+    };
+    let ob = null;
+    try { ob = new PerformanceObserver(l => l.getEntries().forEach(e => note(e.name))); ob.observe({ type: 'resource', buffered: true }); } catch (e) { /* 舊瀏覽器只有文字 */ }
+    const onErr = e => { if (e.target && e.target.tagName === 'SCRIPT' && /\/js\/[^/]+\.js/.test(e.target.src)) api.fail(); };
+    document.addEventListener('error', onErr, true);
+    slowTimer = setTimeout(() => { q('.boot-load-hint').textContent = '第一次開啟要下載約 4 MB，網路較慢時請再等一下。'; }, 5000);
+    window.addEventListener('load', () => { if (ob) ob.disconnect(); document.removeEventListener('error', onErr, true); });
+    return api;
+  })();
+</script>
 
 <!-- ===================== 標題畫面 ===================== -->
 <div id="screen-title" class="screen active">
@@ -158,6 +222,7 @@
           <button id="btn-mute" class="hud-menu-row" onclick="toggleMute()" title="靜音/取消靜音">🔊 靜音</button>
           <button id="btn-idle-report" class="hud-menu-row" onclick="toggleIdleReport()" title="最近 3 筆離線／切分頁的結算">掛機收益</button>
           <button class="hud-menu-row cloud-status" onclick="openCloudModal();closeHudMenu()">☁ 雲端存檔</button>
+          <button id="btn-patch-notes" class="hud-menu-row" onclick="openPatchNotes();closeHudMenu()" title="看每一次更新的內容">📜 更新紀錄</button>
           <button class="hud-menu-row" onclick="openFeedbackModal();closeHudMenu()">💬 意見回饋</button>
           <button class="hud-menu-row" onclick="openAboutModal();closeHudMenu()">關於本作</button>
           <button class="hud-menu-row" onclick="closeHudMenu();backToTitle()" title="回到標題，換一個存檔角色">👥 換角色</button>
@@ -449,7 +514,7 @@
 <script src="js/cloud_save.js"></script>
 <script src="js/market.js"></script>
 <script>
-  window.addEventListener('load', initApp);
+  window.addEventListener('load', () => { try { initApp(); } finally { BootLoad.hide(); } });
   window.addEventListener('beforeunload', () => { if (typeof state !== 'undefined' && state) saveGame(); });
 </script>
 <script>

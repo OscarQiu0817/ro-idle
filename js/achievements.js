@@ -6,6 +6,8 @@
    集中判定。成就幾乎都是「累計數量門檻」，而這些累計值圖鑑系統
    (state.codex) 已經在記了，直接讀就好——少了散落各處的觸發點，
    之後要加新成就只要在下面的表格加一行，不用再動 engine.js。
+   收集、探索兩類看的是全帳號共用的圖鑑，所以全帳號只發一次（使用者 2026-12-20），
+   達成紀錄在 codexShared().acv；其他類各角色自己算。
 
    解鎖延遲最多 1 秒，對放置遊戲來說無感。
 
@@ -56,7 +58,7 @@ function acvCodexCount(kind) {
   return p[kind].found;
 }
 function acvMapsVisited() {
-  return Object.keys((state.codex && state.codex.maps) || {}).length;
+  return Object.keys(codexShared().maps).length;
 }
 function acvMaxStat() {
   const s = state.stats || {};
@@ -191,6 +193,10 @@ const ACHIEVEMENTS = [].concat(
 
 const ACHIEVEMENTS_BY_ID = {};
 ACHIEVEMENTS.forEach(a => { ACHIEVEMENTS_BY_ID[a.id] = a; });
+const acvShared = a => a.cat === 'collect' || a.cat === 'explore';
+function acvIsShared(id) { const a = ACHIEVEMENTS_BY_ID[id]; return !!a && acvShared(a); }
+function acvDone(a) { return !!(acvShared(a) ? codexShared().acv : ensureAchievements().done)[a.id]; }
+function acvDoneCount() { return ACHIEVEMENTS.filter(acvDone).length; }
 
 /* ---------------- 判定 ---------------- */
 function ensureAchievements() {
@@ -213,9 +219,10 @@ function checkAchievements() {
   try {
     for (let i = 0; i < ACHIEVEMENTS.length; i++) {
       const a = ACHIEVEMENTS[i];
-      if (av.done[a.id]) continue;
+      if (acvDone(a)) continue;
       if (achievementProgress(a) < a.goal) continue;
-      av.done[a.id] = Date.now();
+      if (acvShared(a)) { codexShared().acv[a.id] = Date.now(); _codexDirty = true; }
+      else av.done[a.id] = Date.now();
       if (a.reward.gold) state.gold += a.reward.gold;
       unlocked.push(a);
     }

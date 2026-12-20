@@ -38,6 +38,7 @@ function initApp() {
   showTitleMenu();
   // 瀏覽器要使用者先互動才能出聲：標題畫面第一次點擊時開始播標題音樂
   document.addEventListener('pointerdown', ensureTitleMusic, { once: true });
+  resumeAfterUpdate();
 }
 /* 後開的分頁寫一筆鎖，先開的分頁收到 storage 事件就停手。
    同一個分頁自己寫入不會觸發 storage，所以後開的那個留著。 */
@@ -170,7 +171,7 @@ function titleLocalOnly() {
 }
 function showTitleMenu() {
   const noCloud = typeof cloudConf !== 'function';
-  if (noCloud || cloudConf() || titleLocalOnly()) showSlotSelect();
+  if (noCloud || cloudConf() || (titleLocalOnly() && !cloudOwner())) showSlotSelect();
   else showTitleLogin();
 }
 function showTitleLogin() {
@@ -184,14 +185,22 @@ function titleLoginVisible() {
   const scr = document.getElementById('screen-title');
   return !!el && !el.classList.contains('hidden') && !!scr && scr.classList.contains('active');
 }
-/* 「不登入，只存在這台」：記住，下次直接進角色選單（之後仍可從選單下方的雲端按鈕登入） */
-function titleSkipLogin() {
+/* 「不登入，離線遊玩」：先講清楚差別；選過就記住，下次直接進角色選單（之後仍可從選單下方的雲端按鈕登入） */
+async function titleSkipLogin() {
+  const own = cloudOwner();
+  if (!await uiConfirm('不登入的話：\n1. 進度只存在這台，沒辦法在不同裝置之間同步。\n2. 之後登入雲端帳號要從頭練起，現在的角色、裝備和倉庫都不會帶過去。'
+    + (own ? `\n\n⚠ 帳號「${own.u}」還沒上傳的進度會從這台移除。` : ''), { title: '確定要離線遊玩嗎？', ok: '離線遊玩', cancel: '回去登入' })) return;
+  if (own) { state = null; cloudRestoreOffline(); }
   try { localStorage.setItem(TITLE_LOCAL_ONLY_KEY, '1'); } catch (e) { /* 存不了就每次問 */ }
   showSlotSelect();
 }
 function ensureTitleMusic() {
   const scr = document.getElementById('screen-title');
-  if (!scr || !scr.classList.contains('active')) return;
+  if (!scr || !scr.classList.contains('active')) {
+    // 更新後自動進角色：還沒點過畫面，地圖音樂播不出來，第一次點擊時補播
+    if (state && (!bgmAudio || bgmAudio.paused)) playMapMusic();
+    return;
+  }
   if (bgmAudio && !bgmAudio.paused && /0000\.mp3$/.test(bgmAudio.src)) return;
   playTitleMusic();
 }
@@ -224,6 +233,8 @@ function backToTitle() {
   if (animCanvas) animCanvas.style.display = 'none';
   const img = document.getElementById('player-img');
   if (img) img.style.display = '';
+  if (typeof StrPlayer !== 'undefined') StrPlayer.stopAll();
+  document.querySelectorAll('.skill-hit-fx').forEach(el => { el.style.display = 'none'; });   // 時間到會自己移除
   showScreen('screen-title');
   showTitleMenu();
   playTitleMusic();
@@ -433,8 +444,11 @@ function markPatchNotesSeen() {
   try { localStorage.setItem(PATCH_SEEN_KEY, PATCH_NOTES[0].id); } catch (e) {}
 }
 function syncPatchNotesDot() {
-  const hint = document.getElementById('update-game-hint');
-  if (hint) hint.classList.toggle('has-unseen', unseenPatchNotes().length > 0);
+  const unseen = unseenPatchNotes().length > 0;
+  for (const id of ['update-game-hint', 'btn-patch-notes']) {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle('has-unseen', unseen);
+  }
 }
 function patchNotesHtml(notes) {
   const list = (label, arr) => (arr && arr.length ? `<h5>${label}</h5><ul>${arr.map(t => `<li>${shopEsc(t)}</li>`).join('')}</ul>` : '');
@@ -479,9 +493,16 @@ async function fillForcedUpdateNotes(el) {
 }
 
 /* 強制更新（使用者 2026-12-18）：js/min_build.js 的 GAME_MIN_BUILD 是最低可玩版本，修重大問題時手動調高。
-   開遊戲、每 10 分鐘、切回分頁時跳過快取抓網站上的這個檔；自己的 GAME_BUILD 比較舊就跳出擋住畫面的視窗，
-   只能按更新（雲端伺服器也會拒收舊版上傳，回 UPDATE_REQUIRED 時同樣跳出）。離線、抓不到就不擋 */
-const FORCED_UPDATE_POLL_MS = 10 * 60 * 1000;
+   開遊戲、每 2 分鐘、切回分頁時跳過快取抓網站上的這個檔；自己的 GAME_BUILD 比較舊就跳出擋住畫面的視窗，
+   倒數 10 秒自動更新並回到原角色（使用者 2026-12-20）；雲端伺服器也會拒收舊版上傳，回 UPDATE_REQUIRED 時同樣跳出。
+   離線、抓不到就不擋 */
+const FORCED_UPDATE_POLL_MS = 2 * 60 * 1000;
+const AUTO_UPDATE_SEC = 10;
+const AUTO_UPDATE_RETRY_SEC = 30;                // 網站還沒發布完：過這麼久再試
+const UPDATE_HOLD_MAX_MS = 30 * 60 * 1000;       // 等玩家打完最多等多久（魔法大賽一場上限 30 分鐘）；背景分頁的時間不算
+const AUTO_UPDATE_KEY = 'ro_idle_auto_update';   // 記哪個版本自動更新過；重新整理後還是同一版就改手動，不會一直重整
+const RESUME_SLOT_KEY = 'ro_idle_resume_slot';   // 更新前在玩的角色
+const RESUME_SLOT_MS = 2 * 60 * 1000;
 let _forcedUpdateMin = '';
 function gameUpdateRequired() { return !!_forcedUpdateMin; }
 function showForcedUpdate(min) {
@@ -495,12 +516,75 @@ function showForcedUpdate(min) {
     el.innerHTML = '<div class="forced-update-box"><h3>⚠ 需要更新遊戲</h3>'
       + '<p>這個版本有重大問題已經修正，請更新後再繼續玩。存檔在這台裝置上，更新不會遺失。</p>'
       + '<p class="forced-update-ver"></p><div class="patch-notes-list"></div>'
+      + '<p class="forced-update-count"></p>'
       + '<button class="btn btn-primary" onclick="forceUpdateGame(this)">🔄 立即更新</button></div>';
     document.body.appendChild(el);
     fillForcedUpdateNotes(el);
+    startAutoUpdate(el);
   }
   const ver = el.querySelector('.forced-update-ver');
   if (ver) ver.textContent = `目前 ${typeof GAME_BUILD === 'string' ? GAME_BUILD : '?'}` + (_forcedUpdateMin !== '?' ? `，最低需要 ${_forcedUpdateMin}` : '');
+}
+/* 正在做、重新整理會有損失的事（使用者 2026-12-20）：有就先不擋畫面，等打完才倒數。回傳名稱，沒有回 null。
+   不用列：趕路（存在存檔）、賽跑與單次精煉（開始時就結算完） */
+function updateBlockingActivity() {
+  if (!state || !document.getElementById('screen-game').classList.contains('active')) return null;
+  if (state.gvg) return '攻城戰';
+  if (state.gmt) return '魔法大賽';
+  if (state.dojo) return '道館';
+  if (state.bossChallenge) return '首領挑戰';
+  if (state.bossHunt) return '首領討伐';
+  if (state.vDuel) return '對戰';
+  const ev = typeof liveEventCurrent === 'function' ? liveEventCurrent() : null;
+  if (ev && (ev.kind === 'festival' || ev.kind === 'rescue') && !ev.result) return '地圖事件';
+  const f = flipCurrent(), card = document.querySelector('.mg-card');
+  if (f && f.paid && !f.done && card && card.offsetParent) return '卡片翻牌';
+  if (_refineBulkRunning) return '連續精煉';
+  if (typeof market !== 'undefined' && market.busy) return '交易';
+  return null;
+}
+/* 分頁在背景時不倒數：瀏覽器會把計時器壓慢，也等玩家回來、離線收益結算完再更新 */
+function startAutoUpdate(el) {
+  const text = el.querySelector('.forced-update-count');
+  const btn = el.querySelector('button');
+  try {
+    if (sessionStorage.getItem(AUTO_UPDATE_KEY) === GAME_BUILD) { text.textContent = '自動更新沒有成功，請按下面的按鈕再試一次。'; return; }
+  } catch (e) { return; }   // 記不住就不自動更新，免得一直重整
+  let end = 0, sec = AUTO_UPDATE_SEC, label = '秒後自動更新' + (state ? '，會回到現在的角色' : ''), ready = null;
+  let held = 0, lastTick = Date.now();
+  // 要不要繼續等：等待中只在下方顯示一條提示，不擋操作
+  const hold = () => {
+    const now = Date.now(), dt = Math.min(1000, now - lastTick);
+    lastTick = now;
+    const what = held < UPDATE_HOLD_MAX_MS ? updateBlockingActivity() : null;
+    if (what) { held += dt; text.textContent = `⚠ 遊戲有重要更新，${what}結束後會自動更新`; }
+    el.classList.toggle('waiting', !!what || (held > 0 && held < UPDATE_HOLD_MAX_MS && sec === AUTO_UPDATE_SEC));   // 剛打完：倒數也不擋，讓玩家看結算
+    return !!what;
+  };
+  hold();
+  const timer = setInterval(async () => {
+    if (btn.disabled) { clearInterval(timer); text.textContent = ''; return; }   // 玩家自己按了
+    if (ready === 'wait') return;
+    if (document.hidden) { end = 0; return; }
+    if (hold()) { end = 0; return; }
+    if (!end) { end = Date.now() + sec * 1000; if (sec === AUTO_UPDATE_SEC) ready = downloadGameFiles(); }   // 第一次邊倒數邊下載；重試等時間到才抓
+    const left = Math.ceil((end - Date.now()) / 1000);
+    if (left > 0) { text.textContent = `${left} ${label}`; return; }
+    const got = ready || downloadGameFiles();
+    ready = 'wait';
+    text.textContent = '更新中…';
+    const build = await got;
+    if (btn.disabled) return;
+    if (hold()) { end = 0; ready = null; return; }   // 下載期間又開打
+    if (!(build > GAME_BUILD) || (_forcedUpdateMin !== '?' && build < _forcedUpdateMin)) {
+      end = 0; sec = AUTO_UPDATE_RETRY_SEC; label = '秒後再試（新版還在發布中）'; ready = null;
+      return;
+    }
+    clearInterval(timer);
+    btn.disabled = true;
+    sessionStorage.setItem(AUTO_UPDATE_KEY, GAME_BUILD);
+    reloadGame();
+  }, 250);
 }
 async function checkForcedUpdate() {
   if (typeof GAME_BUILD !== 'string' || location.protocol === 'file:') return;
@@ -523,11 +607,46 @@ async function checkForcedUpdate() {
    存檔在 localStorage，不受影響。 */
 async function forceUpdateGame(btn) {
   if (btn) { btn.disabled = true; btn.textContent = '🔄 更新中…'; }
+  await downloadGameFiles();
+  reloadGame();
+}
+// 重新抓一次所有檔案；回傳抓到的版本，抓不到回空字串
+async function downloadGameFiles() {
   const urls = [location.pathname || './',
     ...[...document.querySelectorAll('script[src]')].map(s => s.getAttribute('src')),
     ...[...document.querySelectorAll('link[rel="stylesheet"][href]')].map(l => l.getAttribute('href'))];
-  await Promise.all(urls.map(u => fetch(u, { cache: 'reload' }).catch(() => null)));
+  const res = await Promise.all(urls.map(u => fetch(u, { cache: 'reload' }).catch(() => null)));
+  if (res.some((r, i) => !/^https?:/.test(urls[i]) && !(r && r.ok))) return '';   // 外站的字型抓不到沒關係
+  const m = /GAME_BUILD\s*=\s*'([^']+)'/.exec(await res[urls.indexOf('js/version.js')].text());
+  return m ? m[1] : '';
+}
+function reloadGame() {
+  if (state && document.getElementById('screen-game').classList.contains('active')) {
+    try {
+      saveGame();
+      sessionStorage.setItem(RESUME_SLOT_KEY, JSON.stringify({ slot: currentSlot, name: state.name, at: Date.now() }));
+    } catch (e) { /* 記不住就回選角畫面 */ }
+  }
   location.reload();
+}
+/* 更新後直接回到原本的角色。等雲端檢查完再認人：下載雲端存檔可能換掉角色格 */
+async function resumeAfterUpdate() {
+  let r = null;
+  try {
+    r = JSON.parse(sessionStorage.getItem(RESUME_SLOT_KEY) || 'null');
+    sessionStorage.removeItem(RESUME_SLOT_KEY);
+  } catch (e) { return; }
+  if (!r || !(Date.now() - r.at < RESUME_SLOT_MS)) return;
+  showToast('🔄 更新完成，正在回到角色…');
+  if (typeof cloudBootPromise !== 'undefined' && cloudBootPromise) {
+    await Promise.race([cloudBootPromise, new Promise(res => setTimeout(res, 8000))]);
+  }
+  const onMenu = document.getElementById('screen-title').classList.contains('active')
+    && !document.getElementById('slot-select').classList.contains('hidden');
+  const s = readSlotSummary(r.slot);
+  if (!onMenu || gameUpdateRequired() || !s || s.broken || s.deleteAt || s.name !== r.name) return;
+  if (typeof cloud !== 'undefined' && cloud.status === 'other_device') return;
+  selectSlot(r.slot);
 }
 
 async function deleteSlotConfirm(slot) {
@@ -595,6 +714,7 @@ function ensureImportInput() {
   return input;
 }
 async function importSlotFile(slot) {
+  if (cloudBlocksImport()) return;
   if (localStorage.getItem(getSlotKey(slot)) && !await uiConfirm('欄位 ' + (slot + 1) + ' 已有存檔，匯入會覆蓋它。確定嗎？')) return;
   _importTargetSlot = slot;
   const input = ensureImportInput();
@@ -615,7 +735,8 @@ function onImportFileChosen(ev) {
   reader.readAsText(file);
 }
 
-function goCreateNew() {
+async function goCreateNew() {
+  if (typeof cloudGate === 'function' && typeof cloudConf === 'function' && !await cloudGate()) return;
   creationAlloc = { str: 0, agi: 0, vit: 0, int: 0, dex: 0, luk: 0 };
   creationBudget = CREATE_FREE_POINTS;
   createHair = { style: 1, color: 0 };
@@ -723,6 +844,32 @@ function confirmCreate() {
   const name = (nameInput.value || '').trim().slice(0, 12) || '無名冒險者';
   createCharacter(name, creationAlloc, selectedGender, { hairStyle: createHair.style, hairColor: createHair.color });
   enterGame();
+  if (typeof cloudUpload === 'function') cloudUpload({ reason: 'create' });   // 雲端帳號：從剛建好的樣子開始比對
+}
+
+/* 進入角色時先蓋住畫面，等地圖底圖、角色、畫面上的 NPC 與怪物圖載好再打開（使用者 2026-12-20）。
+   最多等 FIELD_WAIT_MS：有圖抓不到也要進得去，沒載完的照舊自己補上 */
+const FIELD_WAIT_MS = 6000;
+async function waitFieldReady() {
+  if (typeof BootLoad === 'undefined') return;
+  const paper = () => document.getElementById('player-paper');
+  if (paper()) paper()._plFrame = -1;   // 上一個角色畫過的不算
+  let map = false;
+  const probe = new Image();
+  probe.onload = probe.onerror = () => { map = true; };
+  probe.src = mapImgSrc(state.mapId);
+  const name = (currentMap() || {}).name || '';
+  BootLoad.show(`正在進入 ${name}…`);
+  const t0 = performance.now();
+  for (;;) {
+    await new Promise(r => setTimeout(r, 60));
+    const doll = !bfPaper || !paper() || paper()._plFrame >= 0;
+    const imgs = [...document.querySelectorAll('#battle-scene img')].filter(i => i.offsetWidth && i.getAttribute('src'));
+    const ok = imgs.filter(i => i.complete).length + (map ? 1 : 0) + (doll ? 1 : 0);
+    BootLoad.set(ok / (imgs.length + 2));
+    if (ok === imgs.length + 2 || performance.now() - t0 > FIELD_WAIT_MS || !gameScreenOn()) break;
+  }
+  BootLoad.hide();
 }
 
 function enterGame() {
@@ -749,6 +896,7 @@ function enterGame() {
   refreshIdleReportBtn();
   playMapMusic();
   showScreen('screen-game');
+  waitFieldReady();
   if (unseenPatchNotes().some(n => n.big)) openPatchNotes();
 }
 
@@ -2321,7 +2469,8 @@ function fxRectOf(el) {
   if (!el) return null;
   const host = el.querySelector ? (el.querySelector('canvas, img') || el) : el;
   const r = host.tagName === 'CANVAS' ? paperRect(host) : host.getBoundingClientRect();
-  return r.width || r.height ? r : (el.getBoundingClientRect ? el.getBoundingClientRect() : null);
+  const b = r.width || r.height ? r : (el.getBoundingClientRect ? el.getBoundingClientRect() : null);
+  return b && (b.width || b.height) ? b : null;   // 隱藏的元素量到 0×0，照播會跑到左上角
 }
 /* engine.castSkill 確定放出去時呼叫（玩家與隊友都會）。目標＝當下的 monsters[0] */
 /* 其他技能（roBrowser 官方特效定義轉來的 SKILL_FX_PLAN）：
@@ -2426,6 +2575,7 @@ const SKILL_FX_ON_CASTER = ['as_sonicblow'];
 // casterEl：施法者不是玩家／隊友時給他的畫布（假人放音速投擲以前會畫在主角身上，使用者 2026-12-18）
 function playSkillPlanFx(sk, at, quiet, casterEl) {
   if (typeof SKILL_FX_PLAN === 'undefined' || !SKILL_FX_PLAN[sk.id]) return;
+  if (at === null) return;   // 指定了目標但畫面上看不到（fxRectOf 回 null）：不畫，也不要改播在主角身上
   const cr = (casterEl && fxRectOf(casterEl)) || at || fxRectOf(fxCasterEl());
   // 對怪放的就播在怪身上，不看它歸在攻擊欄還是輔助清單（天使之怒、挑釁這類減益以前播在自己身上，使用者 2026-11-27）
   const offensive = typeof skillNeedsMonster === 'function' ? skillNeedsMonster(sk)
@@ -4486,10 +4636,12 @@ function mobAnimTick() {
 /* 高更新率螢幕（120／144Hz）不用每幀都排版：間隔不到 12ms 跳過，
    60Hz 照樣每幀、120Hz 變 60 次、144Hz 變 72 次，補間看起來一樣順，排版成本少一半 */
 let _bfFrameAt = 0;
+function gameScreenOn() { const g = document.getElementById('screen-game'); return !!g && g.classList.contains('active'); }
 if (!bfTimer) {
   const bfLoop = (t) => {
     bfTimer = requestAnimationFrame(bfLoop);
     if (t - _bfFrameAt < 12) return;
+    if (!gameScreenOn()) return;   // 回選角畫面後戰場要停：假人會繼續放技能，特效全畫在左上角（使用者 2026-12-20）
     _bfFrameAt = t;
     layoutBattlefield();
   };
@@ -4946,7 +5098,7 @@ function huntTabSig() {
     return e.id + ':' + p.map(x => x.have).join(',');
   }).join('|') + '#' + (hb.noAuto || 0) + '#' + mainQuestSig() + '#' + questSub + (questSub === 'daily' && typeof periodQuestList === 'function' ? ':' + periodQuestList('d').concat(periodQuestList('w')).map(x => x.have + (x.claimed ? 'c' : '')).join(',') : '')
     + '#' + (typeof periodQuestClaimable === 'function' ? periodQuestClaimable() : 0)
-    + '#' + Object.keys(((state.achievements || {}).done) || {}).length;
+    + '#' + (state ? acvDoneCount() : 0);
 }
 function mainQuestSig() {
   const st = typeof mainQuestStep === 'function' ? mainQuestStep() : null;
@@ -7496,15 +7648,14 @@ function periodQuestGo(kind) {
 
 function sideQuestHtml() {
   if (typeof ACHIEVEMENTS === 'undefined') return '';
-  const done = ensureAchievements().done;
   const rows = ACHIEVEMENTS.map(a => {
     const cur = achievementProgress(a);
-    return { a, cur, done: !!done[a.id], ratio: Math.min(1, cur / a.goal) };
+    return { a, cur, done: acvDone(a), ratio: Math.min(1, cur / a.goal) };
   }).filter(r => sideQuestShowAll || !r.done);
   // 未完成的排前面，差最少就達成的排最前
   rows.sort((x, y) => (x.done !== y.done) ? (x.done ? 1 : -1) : y.ratio - x.ratio);
   const shown = sideQuestShowAll ? rows : rows.slice(0, 8);
-  const nDone = Object.keys(done).length;
+  const nDone = acvDoneCount();
   let html = `<h3 class="panel-title">🏆 成就 <span class="acv-cat-n">${nDone} / ${ACHIEVEMENTS.length}</span></h3>
     <div class="empty-hint">達成條件自動完成、發鋅幣。${sideQuestShowAll ? '' : '只列最接近完成的 8 項。'}
     <label class="auto-toggle"><input type="checkbox" ${sideQuestShowAll ? 'checked' : ''} onchange="setSideQuestShowAll(this.checked)"> 全部（含已完成）</label></div><div class="acv-list">`;
@@ -7514,7 +7665,7 @@ function sideQuestHtml() {
       <div class="acv-icon">${a.icon}</div>
       <div class="acv-body">
         <div class="acv-name">${a.name}${r.done ? ' <span class="acv-check">✔</span>' : ''}</div>
-        <div class="acv-desc">${a.desc}</div>
+        <div class="acv-desc">${a.desc}${acvShared(a) ? '<span class="acv-shared">全帳號一次</span>' : ''}</div>
         <div class="acv-bar"><div class="acv-bar-fill" style="width:${r.ratio * 100}%"></div></div>
       </div>
       <div class="acv-side">
@@ -7750,7 +7901,7 @@ function renderCodexTab() {
   if (!el || !state) return;
 
   const pool = getCodexPool();
-  const book = ensureCodex();
+  const book = codexShared();
   const prog = getCodexProgress();
 
   if (codexView === 'hidden') codexView = 'item';   // 隱藏圖鑑 2026-11-16 拿掉，內容併進道具／卡片分頁
@@ -7822,7 +7973,7 @@ function renderCodexTab() {
     if (outRows.length > 240) outRows.length = 240;
   }
 
-  let html = `<h3 class="panel-title">📕 圖鑑</h3>
+  let html = `<h3 class="panel-title">📕 圖鑑 <span class="acv-cat-n">全帳號共用</span></h3>
     <div class="codex-progress">
       ${codexBar('👾 怪物', prog.monsters.found, prog.monsters.total)}
       ${codexBar('🃏 卡片', prog.cards.found, prog.cards.total)}
@@ -7960,8 +8111,13 @@ function codexMapRow(m, extra) {
 function dropInfoBtn(itemId) {
   return ITEMS[itemId] ? `<button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showItemInfo(event,'${itemId}')">ⓘ</button>` : '';
 }
+function codexFirstText(kind, id) {
+  const f = codexFirst(kind, id);
+  if (!f) return '<span class="dim">早期紀錄（當時沒記角色）</span>';
+  return `<b>${shopEsc(f.name)}</b>　${new Date(f.at).toLocaleDateString('zh-TW')}`;
+}
 function renderCodexDetail(id) {
-  const book = ensureCodex();
+  const book = codexShared();
   if (codexView === 'mon') {
     const d = MONSTERS[id];
     if (!d) return '';
@@ -8004,7 +8160,8 @@ function renderCodexDetail(id) {
             ${d.isMvp ? '<span class="codex-mvp">MVP</span>'
               : (d.isBoss ? '<span class="codex-miniboss">迷你王</span>' : '')}
           </div>
-          <div class="codex-detail-kills">累計擊殺 <b>${kills}</b>${bossTimeHtml(id, d)}</div>
+          <div class="codex-detail-kills">全帳號擊殺 <b>${kills.toLocaleString()}</b>${kills ? `（這個角色 ${(ensureCodex().mon[id] || 0).toLocaleString()}）` : ''}${bossTimeHtml(id, d)}</div>
+          ${kills ? `<div class="codex-detail-kills">首個打倒：${codexFirstText('mon', id)}</div>` : ''}
         </div>
       </div>
       <div class="codex-detail-stats">
@@ -8083,7 +8240,8 @@ function renderCodexDetail(id) {
           ${card ? `<span>${CARD_SLOT_LABELS[card.slot] || card.slot}</span>` : ''}
           ${d.sell ? `<span>售價 ${d.sell}</span>` : ''}
         </div>
-        <div class="codex-detail-kills">累計取得 <b>${got}</b></div>
+        <div class="codex-detail-kills">全帳號取得 <b>${got.toLocaleString()}</b> 次</div>
+        ${got ? `<div class="codex-detail-kills">首個取得：${codexFirstText('item', id)}</div>` : ''}
       </div>
     </div>
     ${illustration}
@@ -12137,6 +12295,7 @@ function exportWarehouse() {
 
 let _whImportFileInput = null;
 async function importWarehouseFile() {
+  if (cloudBlocksImport()) return;
   const wh = loadWarehouse();
   if ((wh.items && wh.items.length) || (wh.gold || 0) > 0) {
     if (!await uiConfirm('目前倉庫裡有物品或鋅幣，匯入會覆蓋掉。確定嗎？')) return;
@@ -12186,6 +12345,7 @@ function exportFullBackupFile() {
 
 let _backupImportInput = null;
 async function importFullBackupFile() {
+  if (cloudBlocksImport()) return;
   if (!await uiConfirm('匯入會覆蓋所有存檔欄位與倉庫，確定嗎？')) return;
   if (!_backupImportInput) {
     _backupImportInput = document.createElement('input');

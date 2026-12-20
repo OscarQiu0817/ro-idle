@@ -146,6 +146,12 @@ html, body { margin: 0; padding: 0; height: 100%; background: var(--bg-deep); co
 .forced-update { position: fixed; inset: 0; z-index: 100000; background: rgba(0,0,0,.78); display: flex; align-items: center; justify-content: center; }
 .forced-update-box { background: var(--bg-deep); border: 2px solid var(--gold); border-radius: 8px; padding: 20px 24px; max-width: 360px; text-align: center; color: var(--ink); }
 .forced-update-box h3 { color: var(--gold); margin: 0 0 10px; }
+/* 等玩家打完才更新：縮成下方一條，不擋操作 */
+.forced-update.waiting { inset: auto 0 12px; background: none; pointer-events: none; padding: 0 12px; }
+.forced-update.waiting .forced-update-box { padding: 8px 14px; max-width: 420px; }
+.forced-update.waiting .forced-update-box > :not(.forced-update-count) { display: none; }
+.forced-update.waiting .forced-update-count { margin: 0; font-size: 13px; }
+.forced-update-count { min-height: 1.4em; color: var(--gold-soft); font-weight: 700; }
 .forced-update-ver { font-size: 12px; color: var(--ink-dim); }
 .update-game-hint { position: relative; font: inherit; font-size: 12px; color: var(--ink-dim); margin-top: 4px; padding: 4px 8px; background: none; border: 0; cursor: pointer; }
 .update-game-hint::after { content: '　📜 更新內容'; color: var(--gold-soft); text-decoration: underline; }
@@ -317,6 +323,7 @@ html, body { margin: 0; padding: 0; height: 100%; background: var(--bg-deep); co
   padding: 6px 8px; font-size: 13px; font-weight: 700;
 }
 .hud-menu-row:hover { background: rgba(212,175,55,0.22); color: var(--ink); }
+.hud-menu-row.has-unseen::after { content: ''; display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: #e5484d; }
 #btn-menu.has-new { box-shadow: inset 0 0 0 2px var(--gold); }
 .btn-save { background: var(--bg-panel-2); color: var(--gold-soft); border: 1px solid var(--gold); border-radius: 8px; padding: 8px 14px; font-weight: 700; font-size: 13px; cursor: pointer; white-space: nowrap; }
 .btn-save:hover { background: #2a2f4e; }
@@ -2165,6 +2172,7 @@ img.shop-item-icon { object-fit: contain; image-rendering: pixelated; }
 .acv-row:not(.done) .acv-name { color: var(--ink-dim); }
 .acv-check { color: var(--gold); font-size: 12px; }
 .acv-desc { font-size: 11px; color: var(--ink-dim); margin-top: 2px; }
+.acv-shared { margin-left: 6px; padding: 0 5px; border: 1px solid var(--gold); border-radius: 4px; color: var(--gold-soft); font-size: 10px; }
 .acv-bar { height: 4px; background: #0c0e16; border-radius: 3px; overflow: hidden; margin-top: 6px; }
 .acv-bar-fill { height: 100%; background: linear-gradient(90deg, #8a6d1f, var(--gold-soft)); transition: width .3s ease; }
 .acv-row.done .acv-bar-fill { background: var(--gold); }

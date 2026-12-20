@@ -237,6 +237,7 @@ const StrPlayer = (() => {
     if (tx.done) go(); else { tx.wait.push(go); setTimeout(go, 1500); }
     return h;
   };
+  api.stopAll = () => { active.length = 0; };   // 回選角畫面
   api.activeCount = () => active.length;
   return api;
 })();

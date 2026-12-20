@@ -5,7 +5,9 @@
    決定（使用者）：
      - 帳號密碼登入，忘了就沒了（不收 Email）
      - 全自動：開遊戲時下載；遊戲中每 5 分鐘、切到背景、回標題、關閉前上傳
-     - 同時只允許一台：另一台登入後，這台的上傳會被擋（OTHER_DEVICE），停止同步並問玩家要不要改在這台玩
+     - 雲端帳號一律從零開始（2026-12-20）：不收這台的離線存檔，也不能匯入檔案。離線存檔登入時收到 CLOUD_STASH_KEY，登出後還原
+     - 連不上雲端不能進遊戲；遊戲中連不上超過 10 分鐘就暫停，恢復後接著玩（照離線收益結算）
+     - 同時只允許一台：另一台登入後，這台的上傳會被擋（OTHER_DEVICE），停下來並問玩家要不要改在這台玩
 
    這是「整包上傳」，存檔仍在瀏覽器裡算，防不了改存檔（伺服器權威是之後的 T23）。 */
 
@@ -18,15 +20,49 @@ const CLOUD_TURNSTILE_KEY = CLOUD_LOCAL ? '1x00000000000000000000AA' : '0x4AAAAA
 const CLOUD_KEY = 'ro_idle_cloud';            // { token, username, version, lastSyncAt, lastHash }
 const CLOUD_DEVICE_KEY = 'ro_idle_device_id';
 const CLOUD_SYNC_MS = 5 * 60 * 1000;
+const CLOUD_OWNER_KEY = 'ro_idle_save_owner';   // { u, v }：本機這份存檔屬於哪個雲端帳號、第幾版；沒有＝離線存檔
+const CLOUD_STASH_KEY = 'ro_idle_offline_save'; // 登入時收起來的離線存檔
+const CLOUD_DOWN_MS = 10 * 60 * 1000;           // 遊戲中連不上多久就暫停（伺服器的預算池有 12 小時份，不會因此被標記）
+const CLOUD_RETRY_MS = 30 * 1000;
+const CLOUD_GATE_MS = 8000;
 
-const cloud = { status: 'off', busy: false, msg: '', turnstileToken: null, turnstileWidget: null };
+const cloud = { status: 'off', busy: false, msg: '', turnstileToken: null, turnstileWidget: null,
+  failAt: 0, paused: false };   // failAt：從什麼時候開始連不上；paused：因此暫停中
 
 function cloudConf() {
   try { return JSON.parse(localStorage.getItem(CLOUD_KEY) || 'null'); } catch (e) { return null; }
 }
 function cloudSetConf(c) {
   if (c && typeof gameClockOffset === 'number') c.clockOffset = gameClockOffset;   // 雲端時差一起存
-  if (c) localStorage.setItem(CLOUD_KEY, JSON.stringify(c)); else localStorage.removeItem(CLOUD_KEY);
+  if (!c) { localStorage.removeItem(CLOUD_KEY); return; }
+  localStorage.setItem(CLOUD_KEY, JSON.stringify(c));
+  if (c.username) localStorage.setItem(CLOUD_OWNER_KEY, JSON.stringify({ u: c.username, v: c.version || 0 }));
+}
+/* 本機存檔是雲端帳號的（登入失效時設定會清掉，這個還在） */
+function cloudOwner() {
+  try { return JSON.parse(localStorage.getItem(CLOUD_OWNER_KEY) || 'null'); } catch (e) { return null; }
+}
+const EMPTY_BACKUP = { app: 'ro-idle', type: 'backup', slots: {}, guild: null };
+/* 離線存檔收起來。存不下就回 false，不要登入，免得弄丟 */
+function cloudStashOffline() {
+  if (cloudOwner()) return true;   // 這台放的已經是雲端的
+  if (cloudInGame()) saveGame();
+  if (!cloudLocalHasData()) return true;
+  try { localStorage.setItem(CLOUD_STASH_KEY, JSON.stringify(buildFullBackup())); return true; } catch (e) { return false; }
+}
+/* 換成離線存檔（沒有就清空） */
+function cloudRestoreOffline() {
+  let obj = null;
+  try { obj = JSON.parse(localStorage.getItem(CLOUD_STASH_KEY) || 'null'); } catch (e) { obj = null; }
+  cloudWriteBackup(obj && obj.slots ? obj : EMPTY_BACKUP);
+  localStorage.removeItem(CLOUD_STASH_KEY);
+  localStorage.removeItem(CLOUD_OWNER_KEY);
+}
+/* 匯入只給離線存檔用 */
+function cloudBlocksImport() {
+  if (!cloudConf() && !cloudOwner()) return false;
+  showToast('☁ 雲端帳號不能匯入存檔');
+  return true;
 }
 function cloudDeviceId() {
   let id = localStorage.getItem(CLOUD_DEVICE_KEY);
@@ -37,13 +73,21 @@ function cloudDeviceId() {
   return id;
 }
 async function cloudPost(path, body, keepalive) {
-  const res = await fetch(CLOUD_BASE + path, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: !!keepalive,
-  });
+  let res;
+  try {
+    res = await fetch(CLOUD_BASE + path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: !!keepalive,
+    });
+  } catch (e) { cloudNoteReach(false); throw e; }
+  cloudNoteReach(res.status < 500);
   let data = null;
   try { data = await res.json(); } catch (e) { /* 沒有內容 */ }
   if (data && typeof data.serverNow === 'number') cloudNoteClock(data.serverNow);
   return { status: res.status, data: data || {} };
+}
+function cloudNoteReach(ok) {
+  if (ok) cloud.failAt = 0;
+  else if (!cloud.failAt) cloud.failAt = Date.now();
 }
 const CLOUD_ERRORS = {
   INVALID_INPUT: '帳號要 3～20 個英數或底線，密碼要 6～64 個字。',
@@ -101,7 +145,7 @@ function cloudLocalHasData() {
    檢查用不到又很大的這幾個欄位放進 extra，伺服器只存、不拆解。
    讀回時只認這裡列的欄位：鋅幣、裝備這些要檢查的東西藏在 extra 裡不會生效 */
 const CLOUD_EXTRA_FIELDS = ['allies', 'codex', 'mobField', 'liveRate', 'offlineLog', '_statBreakdown', 'gvgLocal'];
-const CLOUD_EXTRA_TOP = ['gvg'];
+const CLOUD_EXTRA_TOP = ['gvg', 'codex'];
 function cloudSplitSave(backup) {
   const main = Object.assign({}, backup, { slots: {} }), extra = { slots: {} };
   const move = (from, to, keys) => keys.forEach(k => { if (k in from) { to[k] = from[k]; delete from[k]; } });
@@ -130,6 +174,12 @@ function cloudApply(save) {
   let obj;
   try { obj = cloudJoinSave(save); } catch (e) { return false; }
   if (!obj || obj.app !== 'ro-idle' || obj.type !== 'backup' || !obj.slots) return false;
+  cloudWriteBackup(obj);
+  const c = cloudConf();
+  if (c) { c.version = save.version; c.lastSyncAt = Date.now(); c.lastHash = cloudHash(save.data + (save.extra || '')); cloudSetConf(c); }
+  return true;
+}
+function cloudWriteBackup(obj) {
   for (let i = 0; i < LEGACY_SLOTS; i++) {   // 舊版雲端可能有 11～15 格，照寫回再搬進空格
     const v = obj.slots[i];
     if (v && typeof v === 'object') { localStorage.setItem(getSlotKey(i), JSON.stringify(v)); if (typeof noteSlotWrite === 'function') noteSlotWrite(i, v, 'cloudApply'); }
@@ -140,9 +190,6 @@ function cloudApply(save) {
   if (obj.mercLedger) localStorage.setItem(MERC_LEDGER_KEY, JSON.stringify(obj.mercLedger));
   else localStorage.removeItem(MERC_LEDGER_KEY);
   applyBackupGuild(obj);
-  const c = cloudConf();
-  if (c) { c.version = save.version; c.lastSyncAt = Date.now(); c.lastHash = cloudHash(save.data + (save.extra || '')); cloudSetConf(c); }
-  return true;
 }
 function cloudHash(s) {
   let h = 0;
@@ -155,7 +202,7 @@ function cloudInGame() {
 }
 
 /* 上傳。跟上次上傳的內容一樣就不送（省伺服器寫入）。
-   opts.reason：觸發原因（interval／hidden／title／unload／first／choose_local／claim／manual／share／market），伺服器記進上傳紀錄給分析用 */
+   opts.reason：觸發原因（interval／hidden／title／unload／create／login／retry／logout／claim／manual／share／market），伺服器記進上傳紀錄給分析用 */
 async function cloudUpload(opts) {
   opts = opts || {};
   const c = cloudConf();
@@ -199,14 +246,19 @@ function cloudFlagged() { const c = cloudConf(); return !!(c && c.trust === 'fla
 function cloudHandleError(code) {
   if (code === 'OTHER_DEVICE' || code === 'VERSION_CONFLICT') {
     cloud.status = 'other_device';
+    if (cloudInGame()) stopLoop();   // 別台在玩：這台停下來
     cloudShowOtherDevice();
   } else if (code === 'UPDATE_REQUIRED') {
     cloud.msg = cloudErr(code);
     if (typeof showForcedUpdate === 'function') showForcedUpdate('');
   } else if (code === 'INVALID_TOKEN') {
+    // 進度留在這台，重新登入同一個帳號就接上
+    if (cloudInGame()) { stopLoop(); saveGame(); }
     cloudSetConf(null);
     cloud.status = 'off';
     cloud.msg = cloudErr(code);
+    if (cloudInGame()) showScreen('screen-title');
+    if (typeof showTitleLogin === 'function') showTitleLogin();
   } else {
     cloud.msg = cloudErr(code);
   }
@@ -243,21 +295,14 @@ async function cloudBoot() {
    回傳 true＝由這裡接手（之後會呼叫 resume 或等玩家回答）；false＝沒登入，照原本流程。 */
 function cloudBeforeResume(resume) {
   if (!cloudConf() || cloud.status === 'other_device') {
-    if (cloud.status === 'other_device') { cloud.pendingResume = resume; cloudShowOtherDevice(); return true; }
+    if (cloud.status === 'other_device') { cloudShowOtherDevice(); return true; }
     return false;
   }
   cloudCheckDevice().then(() => {
-    if (cloud.status === 'other_device') cloud.pendingResume = resume;   // 等玩家選「改在這台玩」或「先不要」
-    else resume();
+    if (cloud.status === 'other_device' || cloud.paused || !cloudConf()) return;   // 等玩家選、等連線恢復、要重新登入
+    resume();
   });
   return true;
-}
-/* 「先不要」：只在這台繼續玩（不再同步），補上剛才擋住的結算 */
-function cloudContinueLocal() {
-  closeCloudModal();
-  const r = cloud.pendingResume;
-  cloud.pendingResume = null;
-  if (r) r();
 }
 /* 切回這個分頁時立刻問一次：別台已經接手就馬上停，不要繼續在舊進度上玩 */
 async function cloudCheckDevice() {
@@ -282,21 +327,21 @@ async function cloudSubmit(mode) {
     const r = await cloudPost(mode === 'register' ? '/account/register' : '/account/login', body);
     cloud.turnstileToken = null;
     if (r.status !== 200) { cloud.msg = cloudErr(r.data.error); return; }
-    const conf = { token: r.data.token, username: r.data.username, version: 0, lastSyncAt: 0, lastHash: '' };
+    if (!cloudStashOffline()) { cloud.msg = '這台的空間不夠保留離線存檔，請先匯出並刪除一些角色再登入。'; return; }
+    const save = r.data.save, own = cloudOwner();
+    const conf = { token: r.data.token, username: r.data.username, version: save ? save.version : 0, lastSyncAt: 0, lastHash: '' };
+    // 同一個帳號登入失效後再登入，雲端沒被別台改過：接著用這台還沒上傳的進度
+    const mine = !!own && own.u === conf.username && own.v === conf.version && cloudLocalHasData();
     cloudNoteTrust(conf, r.data);
     cloudSetConf(conf);
     cloud.status = 'ok';
-    const save = r.data.save;
-    if (save && cloudLocalHasData()) {
-      // 兩邊都有：讓玩家選
-      cloud.pendingSave = save;
-      cloud.view = 'choose';
-    } else if (save) {
-      cloudApplyAndRefresh(save);
-    } else {
+    if (mine) {
       cloud.busy = false;
-      await cloudUpload({ force: true, reason: 'first' });
-      cloud.msg = '已登入，本機存檔已上傳。';
+      await cloudUpload({ force: true, reason: 'login' });
+      cloud.msg = '已登入，接續這台的進度。';
+    } else {
+      cloudApplyAndRefresh(save);
+      cloud.msg = save ? '已下載雲端存檔。' : '已登入。雲端帳號從零開始，請建立新角色。';
     }
   } catch (e) {
     cloud.msg = cloudErr();
@@ -304,14 +349,14 @@ async function cloudSubmit(mode) {
     cloud.busy = false;
     renderCloudModal();
     cloudRefreshUi();
-    if (cloudConf() && cloud.view !== 'choose' && cloudOnTitleLogin()) {
+    if (cloudConf() && cloudOnTitleLogin()) {
       if (cloud.msg) showToast('☁ ' + cloud.msg);
       cloud.msg = '';
       showSlotSelect();
     }
   }
 }
-/* 套用雲端存檔：在遊戲中就重新整理頁面（記憶體裡的角色是舊的），在標題就重畫欄位 */
+/* 套用雲端存檔（null＝新帳號，清空）：在遊戲中就重新整理頁面（記憶體裡的角色是舊的），在標題就重畫欄位 */
 function cloudApplyAndRefresh(save) {
   const inGame = cloudInGame();
   if (inGame) {
@@ -319,7 +364,7 @@ function cloudApplyAndRefresh(save) {
     _suppressSave = true;                 // engine：saveGame() 看到就不存
     window.__cloudReloading = true;
   }
-  cloudApply(save);
+  if (save) cloudApply(save); else cloudWriteBackup(EMPTY_BACKUP);
   if (inGame) {
     window.removeEventListener('beforeunload', cloudOnUnload);
     location.reload();
@@ -328,26 +373,6 @@ function cloudApplyAndRefresh(save) {
   // 標題畫面：記憶體裡可能還留著回標題前的角色，清掉免得之後被存回去
   if (typeof state !== 'undefined') state = null;
   if (typeof renderSlotList === 'function') renderSlotList();
-  cloud.msg = '已下載雲端存檔。';
-}
-async function cloudChoose(useCloud) {
-  const save = cloud.pendingSave;
-  cloud.pendingSave = null; cloud.view = null;
-  if (useCloud && save) {
-    const c = cloudConf(); c.version = save.version; cloudSetConf(c);
-    cloudApplyAndRefresh(save);
-  } else {
-    const c = cloudConf(); c.version = save ? save.version : 0; cloudSetConf(c);
-    await cloudUpload({ force: true, reason: 'choose_local' });
-    cloud.msg = '已用本機存檔覆蓋雲端。';
-  }
-  renderCloudModal();
-  cloudRefreshUi();
-  if (cloudOnTitleLogin()) {
-    if (cloud.msg) showToast('☁ ' + cloud.msg);
-    cloud.msg = '';
-    showSlotSelect();
-  }
 }
 /* 改在這台玩：取得同步權，下載雲端進度蓋掉這台 */
 async function cloudClaim() {
@@ -368,31 +393,84 @@ async function cloudClaim() {
   cloudRefreshUi();
 }
 async function cloudLogout() {
-  if (!await uiConfirm('登出後這台裝置不再同步（存檔仍留在這台與雲端）。確定登出？')) return;
+  if (!await uiConfirm('確定登出？雲端的角色會從這台移除，下次登入再下載。\n這台原本的離線角色會還原。', { ok: '登出' })) return;
+  for (let i = 0; i < 20 && cloud.busy; i++) await new Promise(r => setTimeout(r, 250));
+  if (cloud.status !== 'other_device' && !await cloudUpload({ reason: 'logout' })
+    && !await uiConfirm('⚠ 最新進度還沒上傳到雲端，現在登出會遺失這段進度。仍要登出嗎？', { ok: '仍要登出' })) return;
+  cloudLeave();
+}
+/* 離開雲端帳號：換回離線存檔，重新整理回到登入畫面 */
+function cloudLeave() {
+  if (typeof stopLoop === 'function') stopLoop();
+  _suppressSave = true;
+  window.__cloudReloading = true;
   cloudSetConf(null);
-  if (typeof setGameClockOffset === 'function') setGameClockOffset(0);
-  cloud.status = 'off'; cloud.msg = '已登出。';
-  cloudRefreshUi();
-  const scr = document.getElementById('screen-title');
-  if (scr && scr.classList.contains('active') && typeof showTitleLogin === 'function') {
-    try { localStorage.removeItem(TITLE_LOCAL_ONLY_KEY); } catch (e) { /* 忽略 */ }
-    closeCloudModal();
-    showTitleLogin();
-    return;
+  cloudRestoreOffline();
+  try { localStorage.removeItem(TITLE_LOCAL_ONLY_KEY); } catch (e) { /* 忽略 */ }
+  location.reload();
+}
+
+/* ---------------- 連不上雲端（使用者 2026-12-20）----------------
+   不讓大家在雲端停機時一直玩：本機累積太多，恢復後上傳會被當成不合理 */
+/* 進遊戲、建角色前：要連得上、而且是這台在玩。離線存檔不用問 */
+async function cloudGate() {
+  const c = cloudConf();
+  if (!c) {
+    if (!cloudOwner()) return true;
+    showTitleLogin();   // 登入失效
+    return false;
   }
-  renderCloudModal();
+  if (!cloud.booting && (cloud.failAt || cloud.status !== 'ok') && cloud.status !== 'other_device') cloudBootPromise = cloudBoot();
+  if (cloud.booting) {
+    showToast('☁ 正在檢查雲端存檔…');
+    await Promise.race([cloudBootPromise, new Promise(res => setTimeout(res, CLOUD_GATE_MS))]);
+  }
+  if (cloud.status === 'other_device') { cloudShowOtherDevice(); return false; }
+  if (!cloudConf()) return false;
+  if (cloud.booting || cloud.failAt || cloud.status !== 'ok') {
+    uiAlert('☁ 連不上雲端，暫時不能進遊戲。\n為了避免進度對不上，雲端恢復後才能繼續玩，請稍後再試。');
+    return false;
+  }
+  return true;
+}
+let _cloudRetrying = false;
+async function cloudWatchdog() {
+  if (!cloudConf() || !cloudInGame() || cloud.status === 'other_device' || _cloudRetrying) return;
+  if (gameUpdateRequired()) { cloudSetPaused(false); return; }   // 更新視窗會處理
+  if (!cloud.failAt) { cloudSetPaused(false); return; }
+  if (!cloud.paused && Date.now() - cloud.failAt >= CLOUD_DOWN_MS) cloudSetPaused(true);
+  _cloudRetrying = true;
+  try { await cloudUpload({ force: true, reason: 'retry' }); } finally { _cloudRetrying = false; }
+  if (cloud.paused && !cloud.failAt) cloudSetPaused(false);
+}
+function cloudSetPaused(on) {
+  if (cloud.paused === on) return;
+  cloud.paused = on;
+  const old = document.getElementById('cloud-down');
+  if (old) old.remove();
+  if (on) {
+    stopLoop();
+    if (typeof stampPlayedClocks === 'function') stampPlayedClocks();
+    saveGame();
+    const el = document.createElement('div');
+    el.id = 'cloud-down';
+    el.className = 'forced-update';
+    el.innerHTML = '<div class="forced-update-box"><h3>☁ 連不上雲端</h3><p>遊戲先暫停，進度已存在這台。每 30 秒會自動重試，恢復後接著玩，暫停的時間照離線收益計算。</p></div>';
+    document.body.appendChild(el);
+  } else if (!document.hidden && cloudInGame() && cloud.status === 'ok' && !loopRunning()) resumeFromHidden();   // 在背景就等切回來再接
 }
 
 /* ---------------- 畫面 ---------------- */
 function openCloudModal() {
   const m = document.getElementById('cloud-modal');
   if (!m) return;
-  cloud.view = cloud.status === 'other_device' ? 'other' : (cloud.view === 'choose' ? 'choose' : null);
+  cloud.view = cloud.status === 'other_device' ? 'other' : null;
   renderCloudModal();
   m.classList.remove('hidden');
 }
 function closeCloudModal() {
   const m = document.getElementById('cloud-modal');
+  if (cloud.status === 'other_device' && cloudInGame()) return;   // 要先選
   if (m) m.classList.add('hidden');
 }
 function cloudShowOtherDevice() {
@@ -420,21 +498,11 @@ function renderCloudModal() {
   const c = cloudConf();
   const msg = cloud.msg ? `<div class="cloud-msg">${shopEsc(cloud.msg)}</div>` : '';
   if (cloud.view === 'other') {
-    el.innerHTML = `<div class="empty-hint">這個帳號已在其他裝置登入，這台已停止雲端同步。</div>
+    el.innerHTML = `<div class="empty-hint">這個帳號已在其他裝置登入，這台先停止遊戲。</div>
       <div class="empty-hint">要改在這台玩嗎？會下載雲端進度、蓋掉這台目前的進度。</div>${msg}
       <div class="cloud-btns">
         <button class="btn btn-primary" onclick="cloudClaim()">改在這台玩</button>
-        <button class="btn-small" onclick="cloudContinueLocal()">先不要（只存在這台）</button>
-      </div>`;
-    return;
-  }
-  if (cloud.view === 'choose') {
-    const s = cloud.pendingSave;
-    el.innerHTML = `<div class="empty-hint">雲端和這台都有存檔，要用哪一份？另一份會被覆蓋。</div>
-      <div class="empty-hint">雲端存檔：${cloudTimeText(s && s.updatedAt)} 上傳</div>
-      <div class="cloud-btns">
-        <button class="btn btn-primary" onclick="cloudChoose(true)">用雲端（覆蓋這台）</button>
-        <button class="btn-small" onclick="cloudChoose(false)">用這台（覆蓋雲端）</button>
+        <button class="btn-small" onclick="cloudLogout()">登出這台</button>
       </div>`;
     return;
   }
@@ -448,7 +516,10 @@ function renderCloudModal() {
       </div>`;
     return;
   }
-  el.innerHTML = `<div class="empty-hint">登入雲端存檔後，手機和電腦共用同一份存檔（所有角色＋倉庫）。同時只能一台在玩。</div>
+  const own = cloudOwner();
+  el.innerHTML = `${own ? `<div class="cloud-msg">帳號「${shopEsc(own.u)}」要重新登入，才能接著玩。</div>` : ''}
+    <div class="empty-hint">手機和電腦共用同一份進度（所有角色＋倉庫），同時只能一台在玩。</div>
+    <div class="empty-hint">🆕 雲端帳號<b>從零開始</b>：這台的離線角色<b>不會帶進帳號</b>，也不能匯入檔案。離線角色會保留在這台，登出後還在。</div>
     <div class="empty-hint">⚠ 沒有 Email 驗證，<b>忘記密碼就無法找回帳號</b>。</div>
     <div class="cloud-form">
       <input id="cloud-user" class="ab-select" placeholder="帳號（3～20 個英數或底線）" maxlength="20" autocomplete="username">
@@ -458,7 +529,7 @@ function renderCloudModal() {
     <div class="cloud-btns">
       <button class="btn btn-primary" ${cloud.busy ? 'disabled' : ''} onclick="cloudSubmit('login')">登入</button>
       <button class="btn-small" ${cloud.busy ? 'disabled' : ''} onclick="cloudSubmit('register')">註冊新帳號</button>
-    </div>${onTitle ? `<div class="cloud-btns"><button class="btn-small ghost" onclick="titleSkipLogin()">不登入，只存在這台</button></div>` : ''}`;
+    </div>${onTitle ? `<div class="cloud-btns"><button class="btn-small ghost" onclick="titleSkipLogin()">不登入，離線遊玩</button></div>` : ''}`;
   cloudRenderTurnstile();
 }
 /* 註冊才需要人機驗證；Turnstile 的程式第一次打開表單時才載入 */
@@ -502,19 +573,16 @@ function cloudOnUnload() {
   const conf0 = cloudConf();
   if (conf0 && typeof conf0.clockOffset === 'number' && typeof setGameClockOffset === 'function') setGameClockOffset(conf0.clockOffset);
   window.addEventListener('load', () => { cloudBootPromise = cloudBoot(); });
-  // 進角色前等開遊戲時的雲端檢查（最多 8 秒，連不上就照本機存檔玩）
+  // 進角色前要先過雲端檢查
   if (typeof continueGame === 'function') {
     const orig = continueGame;
     continueGame = async function () {
-      if (cloudBootPromise && cloud.booting) {
-        if (typeof showToast === 'function') showToast('☁ 正在檢查雲端存檔…');
-        await Promise.race([cloudBootPromise, new Promise(res => setTimeout(res, 8000))]);
-        if (cloud.status === 'other_device') return;   // 已在別台登入：先回答「要不要改在這台玩」
-      }
+      if (!await cloudGate()) return;
       return orig.apply(this, arguments);
     };
   }
   setInterval(() => { if (cloudInGame()) cloudUpload({ reason: 'interval' }); }, CLOUD_SYNC_MS);
+  setInterval(cloudWatchdog, CLOUD_RETRY_MS);
   // 切回分頁的檢查由 ui.js 呼叫 cloudBeforeResume（要在結算前問）；這裡只管切走時上傳
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') cloudUpload({ keepalive: true, reason: 'hidden' });

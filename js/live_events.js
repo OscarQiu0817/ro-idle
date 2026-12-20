@@ -33,6 +33,7 @@ const _live = { next: 0, cur: null, seq: 0 };
 // 什麼時候可以發生：畫面開著、人在野外、沒有在做別的特殊玩法
 function liveEventsOn() {
   if (typeof document === 'undefined' || document.hidden) return false;
+  if (typeof gameUpdateRequired === 'function' && gameUpdateRequired()) return false;   // 等著更新：不再開新事件
   return liveFieldOk();
 }
 function liveFieldOk() {

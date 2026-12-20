@@ -99,6 +99,7 @@ function renameSavedItems(st) {
   renameItemRows(st.inventory); renameItemRows(st.vendingItems); renameItemRows(Object.values(st.instances || {}));
   Object.keys(st.equip || {}).forEach(s => { st.equip[s] = renameItemId(st.equip[s]); });
   if (st.codex) { keys(st.codex.item); }
+  if (st.firstItem) { keys(st.item); keys(st.firstItem); }   // 全帳號圖鑑
   keys(st.lockedItems);
   if (st.autoSellConfig && Array.isArray(st.autoSellConfig.items)) st.autoSellConfig.items = st.autoSellConfig.items.map(renameItemId);
   (Array.isArray(st.allies) ? st.allies : []).forEach(renameSavedItems);
@@ -172,6 +173,7 @@ function buildFullBackup() {
   if (ledgerRaw) { try { out.mercLedger = JSON.parse(ledgerRaw); } catch (e) { /* 損壞就略過 */ } }
   // 全帳號公會（使用者 2026-11-22：公會放進備份跟雲端）；沒公會存 null，套用時才知道要清掉
   try { out.guild = JSON.parse(localStorage.getItem('ro_idle_guild') || 'null'); } catch (e) { out.guild = null; }
+  try { const cx = JSON.parse(localStorage.getItem(CODEX_KEY) || 'null'); if (cx) out.codex = cx; } catch (e) { /* 損壞就略過 */ }
   if (gvg) out.gvg = gvg;   // 還沒合併過就不帶，城池還在各角色的 gvgLocal 裡
   return out;
 }
@@ -183,6 +185,12 @@ function applyBackupGuild(obj) {
     else localStorage.removeItem('ro_idle_gvg');
   } catch (e) { /* 略過 */ }
   if (typeof gvgReload === 'function') gvgReload();
+  // 圖鑑：同樣做法
+  try {
+    if (obj && obj.codex && typeof obj.codex === 'object') localStorage.setItem(CODEX_KEY, JSON.stringify(obj.codex));
+    else localStorage.removeItem(CODEX_KEY);
+  } catch (e) { /* 略過 */ }
+  codexReload();
   if (!obj || !('guild' in obj)) return;
   try {
     if (obj.guild && typeof obj.guild === 'object') localStorage.setItem('ro_idle_guild', JSON.stringify(obj.guild));
@@ -232,9 +240,9 @@ function depositToWarehouse(itemId, qty) {
 }
 /* 從倉庫領出不算再取得一次：拿過的維持原次數；沒拿過的（別隻角色存的）照樣記成拿過 */
 function codexKeepCount(itemId, fn) {
-  const book = ensureCodex().item, had = book[itemId];
+  const book = codexShared().item, had = book[itemId];
   fn();
-  if (had) book[itemId] = had;
+  if (had && book[itemId] !== had) { book[itemId] = had; _codexDirty = true; }
 }
 function withdrawFromWarehouse(itemId, qty) {
   const wh = loadWarehouse();
@@ -470,7 +478,7 @@ function createCharacter(name, statAlloc, gender, look) {
     autoSellConfig: { enabled: false, items: [] }, // 自動販賣：每30秒自動賣出背包內已選擇的道具
     autoSellReadyAt: 0,
     cardEleDmgBonus: {}, // 屬性傷害加成（由卡片提供）
-    codex: { mon: {}, seen: {}, item: {}, maps: {} }, // 圖鑑：擊殺數 / 已發現怪物 / 累計取得道具 / 造訪過的地圖
+    codex: { mon: {} }, // 這個角色的擊殺數；圖鑑其他部分全帳號共用（codexShared）
     lockedItems: {}, // { itemId: 1 } 鎖定的道具，不會被賣出／自動販賣／露天商店處理
     achievements: { done: {}, points: 0 },
     deaths: 0,
@@ -7663,7 +7671,7 @@ function mobFieldSpawnMon(F, e) {
 // 重生時擲首領；中了就照以前的規則（討伐中結算，或直接生在身邊帶護衛）
 function mobFieldRollBoss(map) {
   const bossAlive = state.monsters.some(m => m.hp > 0 && MONSTERS[m.defId] && MONSTERS[m.defId].isBoss);
-  if (bossAlive) return false;
+  if (bossAlive || (typeof gameUpdateRequired === 'function' && gameUpdateRequired())) return false;   // 等著強制更新：不再開新的討伐
   const hit = activeBossLists(map.id).filter(l => rng() * 100 < l.pct * MOB_FIELD_BOSS_SCALE);
   if (!hit.length) return false;
   const l = hit[Math.floor(rng() * hit.length)];
@@ -7811,7 +7819,7 @@ function spawnMonster() {
   /* 首領每批只擲一次（使用者 2026-11-26），中了就當這批的第一隻。
      場上已經有首領（MVP 或迷你王，任何一隻）就不擲（使用者 2026-11-08）。 */
   const bossAlive = state.monsters.some(m => m.hp > 0 && MONSTERS[m.defId] && MONSTERS[m.defId].isBoss);
-  const bossHit = (bossAlive || !batch) ? [] : bossLists.filter(l => rng() * 100 < l.pct);
+  const bossHit = (bossAlive || !batch || (typeof gameUpdateRequired === 'function' && gameUpdateRequired())) ? [] : bossLists.filter(l => rng() * 100 < l.pct);
 
   for (let i = 0; i < batch; i++) {
     // MVP 帶小弟時會自己把空位填滿，所以每一輪都要重新確認還有沒有位置
@@ -9076,37 +9084,114 @@ function monsterHitProcs(mon, monDef, dmg) {
 }
 
 /* ---------------- 圖鑑（收集追蹤） ----------------
-   state.codex = {
-     mon:  { 怪物id: 累計擊殺數 },
-     seen: { 怪物id: 1 },          // 遭遇過就算發現，不一定要打倒
-     item: { 道具id: 累計取得數 }
-   }
+   全帳號共用一份，存在 CODEX_KEY（使用者 2026-12-20；以前每個角色各一份 state.codex，第一次讀檔會合併）：
+     mon／item { id: 全帳號總擊殺數／總取得次數 }
+     seen { 怪物id: 1 }            // 遭遇過就算發現，不一定要打倒
+     maps { 地圖id: 1 }
+     who [角色名]、firstMon／firstItem { id: [who 的第幾個, 秒] }   // 首個打倒／取得的角色；合併前的沒有
+     acv { 成就id: 時間 }          // 收集、探索成就全帳號只發一次
+   state.codex.mon 是這個角色自己的擊殺數：擊殺成就、懸賞、Second Life 各角色自己算。
    完成度的分母只算「玩家真的碰得到」的內容：掛在地圖上的怪、這些怪掉得到的道具、
    商店買得到的道具。資料表裡有 2000 多隻沒有出沒地圖的孤兒怪與兩萬多個沒有取得
    管道的道具，全部算進分母的話完成度永遠停在個位數，收集就失去意義。
 ------------------------------------------------- */
+const CODEX_KEY = 'ro_idle_codex';
+let _codex = null, _codexDirty = false;
+function codexReload() { _codex = null; _codexDirty = false; }
+function codexShape(c) {
+  ['mon', 'item', 'seen', 'maps', 'firstMon', 'firstItem', 'acv'].forEach(k => { if (!c[k] || typeof c[k] !== 'object') c[k] = {}; });
+  if (!Array.isArray(c.who)) c.who = [];
+  return c;
+}
+function codexShared() {
+  if (!_codex) {
+    try { _codex = JSON.parse(localStorage.getItem(CODEX_KEY) || 'null'); } catch (e) { _codex = null; }
+    _codex = renameSavedItems(codexShape(_codex || {}));
+  }
+  return _codex;
+}
+// 跟著 saveGame 一起寫，圖鑑與角色的進度才對得上
+function codexSave() {
+  if (!_codex || !_codexDirty || tabSessionBlocked()) return;
+  localStorage.setItem(CODEX_KEY, JSON.stringify(_codex));
+  _codexDirty = false;
+}
 function ensureCodex() {
   if (!state.codex) state.codex = {};
   if (!state.codex.mon) state.codex.mon = {};
-  if (!state.codex.seen) state.codex.seen = {};
-  if (!state.codex.item) state.codex.item = {};
-  if (!state.codex.maps) state.codex.maps = {};
   return state.codex;
+}
+/* 舊存檔的圖鑑併進共用那份：次數加總，收集與探索成就任一角色領過就算領過 */
+function codexAbsorb(raw) {
+  const c = raw && raw.codex;
+  if (!c || !(c.item || c.seen || c.maps)) return false;
+  const s = codexShared();
+  const add = (to, from) => Object.keys(from || {}).forEach(k => { if (from[k] > 0) to[k] = (to[k] || 0) + from[k]; });
+  add(s.mon, c.mon); add(s.item, c.item);
+  Object.keys(c.seen || {}).concat(Object.keys(c.mon || {})).forEach(k => { s.seen[k] = 1; });
+  Object.keys(c.maps || {}).forEach(k => { s.maps[k] = 1; });
+  const done = (raw.achievements && raw.achievements.done) || {};
+  Object.keys(done).forEach(id => { if (acvIsShared(id)) s.acv[id] = Math.min(s.acv[id] || Infinity, done[id] || gameNow()); });
+  raw.codex = { mon: c.mon || {} };
+  _codexDirty = true;
+  return true;
+}
+/* 讀檔時呼叫。共用那份還不存在＝第一次，全部角色一起併；之後只剩匯入的舊檔需要併。
+   先寫共用那份，成功了才把各角色的舊欄位拿掉：順序反過來，中途關掉會弄丟紀錄 */
+function codexMergeOldSlots() {
+  if (tabSessionBlocked()) return;
+  codexReload();
+  const first = !localStorage.getItem(CODEX_KEY);
+  const changed = [];
+  for (let i = 0; i < LEGACY_SLOTS; i++) {
+    if (!first && String(i) !== String(currentSlot)) continue;
+    try {
+      const raw = renameSavedItems(JSON.parse(localStorage.getItem(getSlotKey(i)) || 'null'));
+      if (codexAbsorb(raw)) changed.push([i, raw]);
+    } catch (e) { /* 壞掉的格子略過 */ }
+  }
+  _codexDirty = _codexDirty || first;
+  try {
+    codexSave();
+    changed.forEach(([i, raw]) => localStorage.setItem(getSlotKey(i), saveJson(raw)));
+  } catch (e) { noteSaveFailure(e); }
+}
+// 圖鑑詳情用：{ name, at }；合併前就有的沒有紀錄回 null
+function codexFirst(kind, id) {
+  const s = codexShared(), f = s[kind === 'mon' ? 'firstMon' : 'firstItem'][id];
+  return f ? { name: s.who[f[0]] || '', at: f[1] * 1000 } : null;
+}
+function codexAdd(book, firsts, id, n) {
+  const s = codexShared();
+  if (!s[book][id]) {
+    const name = (allyOwnerState() || state).name || '';
+    let w = s.who.indexOf(name);
+    if (w < 0) w = s.who.push(name) - 1;
+    s[firsts][id] = [w, Math.floor(gameNow() / 1000)];
+  }
+  s[book][id] = (s[book][id] || 0) + n;
+  _codexDirty = true;
+}
+function codexRecordMap(mapId) {
+  const s = codexShared();
+  if (!mapId || s.maps[mapId]) return;
+  s.maps[mapId] = 1; _codexDirty = true;
 }
 function codexRecordSeen(defId) {
   if (!state || !defId) return;
-  ensureCodex().seen[defId] = 1;
+  const s = codexShared();
+  if (!s.seen[defId]) { s.seen[defId] = 1; _codexDirty = true; }
 }
-function codexRecordKill(defId) {
+function codexRecordKill(defId, n = 1) {
   if (!state || !defId) return;
   const c = ensureCodex();
-  c.seen[defId] = 1;
-  c.mon[defId] = (c.mon[defId] || 0) + 1;
+  codexRecordSeen(defId);
+  codexAdd('mon', 'firstMon', defId, n);
+  c.mon[defId] = (c.mon[defId] || 0) + n;
 }
 function codexRecordItem(itemId, qty) {
   if (!state || !itemId) return;
-  const c = ensureCodex();
-  c.item[itemId] = (c.item[itemId] || 0) + (qty || 1);
+  codexAdd('item', 'firstItem', itemId, qty || 1);
 }
 /* 卡冊限定卡：卡冊抽得到、但來源怪根本沒實裝（打不到）的卡片。
    列在圖鑑卡片分頁最後面、不算收集總數（2026-11-16 隱藏圖鑑拿掉後併進來）。 */
@@ -9268,7 +9353,7 @@ function getItemFarmSpots(itemId) {
 
 function getCodexProgress() {
   const pool = getCodexPool();
-  const c = ensureCodex();
+  const c = codexShared();
   const count = (ids, book) => ids.reduce((n, id) => n + (book[id] ? 1 : 0), 0);
   return {
     monsters: { found: count(pool.monsters, c.seen), killed: count(pool.monsters, c.mon), total: pool.monsters.length },
@@ -9785,7 +9870,7 @@ function onPlayerDown() {
   movePartyWith(downMap);
   state.partyFollow = pf;
   reviveAlliesInTown();   // 被抬回城，隊友一起站起來（#83）
-  ensureCodex().maps[safeMap] = 1; // 被抬回城也算造訪過，這條路徑沒有經過 changeMap()
+  codexRecordMap(safeMap); // 被抬回城也算造訪過，這條路徑沒有經過 changeMap()
   state.hp = state.maxHp;
   state.sp = state.maxSp;
   state.attackAccumulator = 0;
@@ -17218,7 +17303,7 @@ function changeMap(mapId, opt) {
   if (typeof townEnter === 'function') townEnter(mapId);   // T27：分區城鎮從城門口進
   // 回安全區全隊免費滿血復活（#83）——不然倒地的隊友只能靠天地樹葉子
   if ((map.monsters || []).length === 0) reviveAlliesInTown();
-  ensureCodex().maps[mapId] = 1; // 探索成就用
+  codexRecordMap(mapId); // 探索成就用
   state.monsters = [];
   state.monster = null;
   state._enterFrom = prevMapId;   // 地圖族群照「回上一張圖的傳點」擺，人就站在那個傳點上（buildMobField）
@@ -17405,6 +17490,7 @@ function saveGame() {
     stampPlayedClocks();
     // 隊友身上的戰場欄位是代理（FIELD_SHARED_KEYS，不可列舉），不會重複存進快照
     localStorage.setItem(getSlotKey(currentSlot), saveJson(state));
+    codexSave();
     noteSlotWrite(currentSlot, state, 'saveGame');
     lastSaveTs = gameNow();
   } catch (e) { noteSaveFailure(e); }
@@ -17424,6 +17510,7 @@ function noteSaveFailure(e) {
 }
 function loadGame() {
   try {
+    codexMergeOldSlots();
     const raw = localStorage.getItem(getSlotKey(currentSlot));
     if (!raw) return false;
     state = renameSavedItems(slimSaveSnapshots(JSON.parse(raw)));
@@ -17499,13 +17586,13 @@ function loadGame() {
     // 圖鑑遷移：舊存檔沒有紀錄，至少把背包/裝備裡現有的東西補登為「已取得」，
     // 免得老角色開圖鑑看到一片空白
     if (!state.codex) {
-      state.codex = { mon: {}, seen: {}, item: {}, maps: {} };
-      (state.inventory || []).forEach(r => { state.codex.item[r.item] = r.qty; });
-      Object.values(state.equip || {}).forEach(id => { if (id) state.codex.item[id] = state.codex.item[id] || 1; });
-      allEquippedCards().forEach(id => { state.codex.item[id] = state.codex.item[id] || 1; });
+      state.codex = { mon: {} };
+      const had = (id, n) => { if (ITEMS[id] && !codexShared().item[id]) codexRecordItem(id, n); };
+      (state.inventory || []).forEach(r => had(r.item, r.qty));
+      Object.values(state.equip || {}).forEach(id => had(id, 1));
+      allEquippedCards().forEach(id => had(id, 1));
     }
-    if (!state.codex.maps) state.codex.maps = {};
-    if (state.mapId) state.codex.maps[state.mapId] = 1; // 至少把現在站的地圖算進去
+    codexRecordMap(state.mapId); // 至少把現在站的地圖算進去
     if (typeof state.deaths !== 'number') state.deaths = 0;
     if (!state.achievements) state.achievements = { done: {}, points: 0 };
     if (!state.lockedItems) state.lockedItems = {};
@@ -17873,6 +17960,7 @@ function computeOfflineProgress(minMs, opts) {
     gold: state.gold,
     inventory: JSON.parse(JSON.stringify(state.inventory || [])),
     codex: state.codex ? JSON.parse(JSON.stringify(state.codex)) : null,
+    shared: JSON.stringify(codexShared()),
     bossKills: state.bossKills ? JSON.parse(JSON.stringify(state.bossKills)) : null,
   } : null;
 
@@ -18279,20 +18367,19 @@ function computeOfflineProgress(minMs, opts) {
   pool.forEach(m => {
     if (!MONSTERS[m.id]) return;
     const share = Math.floor(totalKills * (m.weight / totalWeight));
-    if (share > 0) codexRecordKill(m.id);
-    if (share > 1) ensureCodex().mon[m.id] += share - 1;
+    if (share > 0) codexRecordKill(m.id, share);
   });
   // 頭目同理。**不動 bossKills 的耗時紀錄**：那是線上實測的數字，離線不該回頭寫它
   lootBossList.forEach(b => {
     const share = Math.floor(b.kills);
-    if (share > 0) codexRecordKill(b.id);
-    if (share > 1) ensureCodex().mon[b.id] += share - 1;
+    if (share > 0) codexRecordKill(b.id, share);
   });
 
   if (expOnlyKeep) {
     state.gold = expOnlyKeep.gold;
     state.inventory = expOnlyKeep.inventory;
     state.codex = expOnlyKeep.codex;
+    _codex = JSON.parse(expOnlyKeep.shared);
     state.bossKills = expOnlyKeep.bossKills;
     goldGained = 0;
     itemsGained.length = 0;
