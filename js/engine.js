@@ -9576,10 +9576,10 @@ function grantQuotedExp(member, owner, quoted) {
   const tax = b => (typeof guildTaxExp === 'function' ? guildTaxExp(b) : b);
   if (member === owner) got = withOwner(() => gainExp(tax(q.base), q.job));
   else {
-    got = withAlly(member, () => gainExp(tax(q.base), q.job));
+    got = gainExpForAlly(member, withAlly(member, () => tax(q.base)), q.job);
     if (member.hp > member.maxHp) member.hp = member.maxHp;
     if (member.sp > member.maxSp) member.sp = member.maxSp;
-    writeAllyProgress(member);
+    writeAllyProgress(member, got);
   }
   return got || q;
 }
@@ -10184,7 +10184,7 @@ function withOwner(fn) {
 const ALLY_SNAPSHOT_DROP = ['inventory', 'warehouse', 'codex', 'achievements', 'log',
   'monsters', 'monster', 'dpsTracker', 'allies', 'autoSellItems', 'vendingItems', 'partySlots', 'gvgLocal',
   // 戰鬥用不到、每份 0.4～4 千字（使用者 2026-12-16 存檔瘦身）：地圖族群（戰場共用主角的）、速率實測與離線紀錄（記在主角）、背包鎖定、素質明細暫存
-  'mobField', 'liveRate', 'offlineLog', 'lockedItems', '_statBreakdown'];
+  'mobField', 'liveRate', 'offlineLog', 'lockedItems', '_statBreakdown', 'expPrepaid'];
 /* 攻城資料（gvgLocal）只該在角色自己身上：城主快照、隊友快照裡帶著它，下次佔城又把整份包進新快照，
    一層包一層（每佔一次約 ×6），存檔衝到上百萬字、雲端擋下（使用者 2026-12-16 存檔太大無法分享）。
    讀檔與上傳前把巢狀的那些拿掉；頂層的保留 */
@@ -10286,7 +10286,9 @@ function partySlotList(raw) {
 }
 /* 只補等級、經驗、屬性點、技能點。不整份覆蓋，避免把他的背包和地圖蓋掉。
    同圖只推進經驗時鐘。道具時鐘留著，他上線仍領得到這段的掉落與鋅幣。 */
-function writeAllyProgress(ally) {
+/* got：這次替他領的經驗（實得量）。累計在他自己的存檔 expPrepaid，他上線的冒險回顧才對得上總數
+   （使用者 2026-12-20：以前只記「回到地圖」那一種，線上同圖打怪與代為離線結算的都沒記）。 */
+function writeAllyProgress(ally, got) {
   if (!ally || ally._slot == null) return;
   if (String(ally._slot) === String(currentSlot)) return;
   const raw = readSaveSlot(ally._slot);
@@ -10294,9 +10296,7 @@ function writeAllyProgress(ally) {
   ['baseLevel', 'baseExp', 'jobLevel', 'jobExp', 'statPoints', 'jobSkillPoints', 'skillPoints'].forEach(k => {
     if (ally[k] != null) raw[k] = ally[k];
   });
-  if (ally.expPrepaid && ((ally.expPrepaid.base || 0) > 0 || (ally.expPrepaid.job || 0) > 0)) {
-    raw.expPrepaid = { base: ally.expPrepaid.base || 0, job: ally.expPrepaid.job || 0, at: ally.expPrepaid.at || gameNow() };
-  }
+  if (got) noteExpPrepaid(raw, got.base, got.job, got.lv, got.jlv);
   if (allyOnThisMap(ally)) {
     raw.lastExpAt = gameNow();
     // 隊伍實測抄給同圖隊友：誰先上線、後上線領掉落，都用同一份擊殺速度
@@ -10308,13 +10308,24 @@ function writeAllyProgress(ally) {
   }
   writeSaveSlot(ally._slot, raw);
 }
-function noteExpPrepaid(obj, base, job) {
+function noteExpPrepaid(obj, base, job, lv, jlv) {
   if (!obj || (!(base > 0) && !(job > 0))) return;
   const n = obj.expPrepaid || { base: 0, job: 0 };
   n.base = (n.base || 0) + base;
   n.job = (n.job || 0) + job;
+  n.lv = (n.lv || 0) + (lv || 0);
+  n.jlv = (n.jlv || 0) + (jlv || 0);
   n.at = gameNow();
   obj.expPrepaid = n;
+}
+// 職業已滿級：gainExp 不會加職業經驗，回報也要是 0
+function jobMaxed() { return (state.jobLevel || 1) >= currentJob().jobLevelMax; }
+// 替隊友領經驗，回傳真的加進去的量與升的等級
+function gainExpForAlly(member, base, job) {
+  return withAlly(member, () => {
+    const full = jobMaxed(), lv = state.baseLevel, jlv = state.jobLevel, got = gainExp(base, job);
+    return { base: got.base, job: full ? 0 : got.job, lv: state.baseLevel - lv, jlv: state.jobLevel - jlv };
+  });
 }
 /* 上線說明用過就清掉，避免下次進遊戲又講一次。 */
 function takeExpPrepaidNote() {
@@ -10322,7 +10333,7 @@ function takeExpPrepaidNote() {
   const n = state.expPrepaid;
   state.expPrepaid = null;
   if (!(n.base > 0) && !(n.job > 0)) return null;
-  return { base: n.base || 0, job: n.job || 0 };
+  return { base: n.base || 0, job: n.job || 0, lv: n.lv || 0, jlv: n.jlv || 0 };
 }
 function pullAllyLevels(ally) {
   if (!ally || ally._slot == null) return;
@@ -10410,7 +10421,7 @@ function settleAllyBeforeMove(ally) {
     recomputeDerived(false);
     syncPartyOnLoad();
     off = computeOfflineProgress(OFFLINE_MIN_MS, { excludeSlots: [String(ownerSlot)] });
-    if (off) pushOfflineLog(off);
+    if (off) { off.expPrepaid = takeExpPrepaidNote(); pushOfflineLog(off); }
     stampPlayedClocks();
     writeSaveSlot(currentSlot, state);
   } catch (e) {
@@ -18390,9 +18401,10 @@ function computeOfflineProgress(minMs, opts) {
   const beforeBaseLv = state.baseLevel;
   const beforeJobLv = state.jobLevel;
   const taxed = !expOnly && typeof guildTaxExp === 'function' ? guildTaxExp(expGained) : expGained;   // 公會上繳
+  const jobFull = jobMaxed();
   const gotExp = gainExp(taxed, jobExpGained);   // 回報乘完經驗書的實得量
   expGained = gotExp.base;
-  jobExpGained = gotExp.job;
+  jobExpGained = jobFull ? 0 : gotExp.job;
   /* expOnly 是替別人的存檔提前發經驗，buffs 不寫回，不扣時間（他自己上線結算時扣） */
   offlineCandyClose(candyKept, expOnly ? 0 : combatMs);
   state.gold += goldGained;
@@ -18407,17 +18419,17 @@ function computeOfflineProgress(minMs, opts) {
   /* 同圖的隊友此刻結算，並寫進他自己的存檔。不同圖的不在 partyCtx 裡。 */
   allyQuotes.forEach(row => {
     const q = row.q;
+    let got = null;
     if (q.base > 0 || q.job > 0) {
-      withAlly(row.member, () => gainExp(q.base, q.job));
+      got = gainExpForAlly(row.member, q.base, q.job);
       if (row.member.hp > row.member.maxHp) row.member.hp = row.member.maxHp;
       if (row.member.sp > row.member.maxSp) row.member.sp = row.member.maxSp;
-      if (expOnly) noteExpPrepaid(row.member, q.base, q.job);
     }
-    writeAllyProgress(row.member);
+    writeAllyProgress(row.member, got);
   });
   if (expOnly) {
     if (expGained > 0 || jobExpGained > 0) {
-      noteExpPrepaid(state, expGained, jobExpGained);
+      noteExpPrepaid(state, expGained, jobExpGained, state.baseLevel - beforeBaseLv, state.jobLevel - beforeJobLv);
       state.lastExpAt = gameNow();
     }
   } else {
@@ -18437,6 +18449,7 @@ function computeOfflineProgress(minMs, opts) {
   return {
     elapsedMs, elapsedSec,
     expGained, jobExpGained, goldGained,
+    jobMaxed: jobFull,
     itemsGained,
     baseLevelUps: state.baseLevel - beforeBaseLv,
     jobLevelUps: state.jobLevel - beforeJobLv,
@@ -18508,6 +18521,7 @@ function pushOfflineLog(off) {
     kills: off.kills || 0,
     expGained: off.expGained || 0,
     jobExpGained: off.jobExpGained || 0,
+    jobMaxed: !!off.jobMaxed,
     goldGained: off.goldGained || 0,
     baseLevelUps: off.baseLevelUps || 0,
     jobLevelUps: off.jobLevelUps || 0,

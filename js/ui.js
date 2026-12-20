@@ -11102,6 +11102,16 @@ function offlineSpoilsHtml(items, more) {
 function offlineCastleLostHtml(list, cls) {
   return (list || []).map(x => `<p class="${cls} yield-warn">🏰 ${shopEsc(x.castle)}被 ${shopEsc(x.by)}搶走了（${formatStamp(x.at)}）。到主城找攻城戰管理員可以再打回來。</p>`).join('');
 }
+/* 整段離開時間的經驗：隊友先幫忙領的＋這次結算的，跟場數、掉落同一段時間（使用者 2026-12-20：經驗對不上） */
+function offlineExpTotal(off) {
+  const p = off.expPrepaid || {};
+  const base = off.expGained || 0, job = off.jobExpGained || 0, pb = p.base || 0, pj = p.job || 0;
+  const n = x => Math.round(x).toLocaleString();
+  const jobLine = off.jobMaxed && !(job + pj > 0) ? '已滿級' : `+${n(job + pj)}`;
+  const note = pb > 0 || pj > 0
+    ? `經驗包含隊友先幫你領的 ${n(pb)}（職業 ${n(pj)}），這次結算 ${n(base)}（職業 ${n(job)}）。` : '';
+  return { base: `+${n(base + pb)}`, job: jobLine, note, lv: (off.baseLevelUps || 0) + (p.lv || 0), jlv: (off.jobLevelUps || 0) + (p.jlv || 0) };
+}
 function showOfflineModal(off) {
   if (off.safeTown) {
     document.getElementById('offline-modal-body').innerHTML = `
@@ -11113,13 +11123,11 @@ function showOfflineModal(off) {
   // 貴重的排前面（#135）：掛一整晚有上百種掉落，卡片不該被藥草擠到最下面
   const itemsHtml = offlineSpoilsHtml(off.itemsGained);
 
-  const levelUpHtml = (off.baseLevelUps > 0 || off.jobLevelUps > 0)
-    ? `<div class="offline-levelup">🎉 基礎等級 +${off.baseLevelUps}　職業等級 +${off.jobLevelUps}</div>`
+  const exp = offlineExpTotal(off);
+  const levelUpHtml = (exp.lv > 0 || exp.jlv > 0)
+    ? `<div class="offline-levelup">🎉 基礎等級 +${exp.lv}　職業等級 +${exp.jlv}</div>`
     : '';
-  const prepaid = off.expPrepaid;
-  const prepaidHtml = (prepaid && ((prepaid.base || 0) > 0 || (prepaid.job || 0) > 0))
-    ? `<p class="offline-duration">隊友回到這張地圖時，已先結算經驗 ${(prepaid.base || 0).toLocaleString()}、職業經驗 ${(prepaid.job || 0).toLocaleString()}。</p>`
-    : '';
+  const prepaidHtml = exp.note ? `<p class="offline-duration">${exp.note}</p>` : '';
   // 隊友有出力的話寫出來——#135 之前隊友的傷害根本沒算進離線收益
   const partyHtml = off.allyCount
     ? `<p class="offline-duration">🤝 ${off.allyCount} 位隊友一起參戰。</p>` : '';
@@ -11142,15 +11150,15 @@ function showOfflineModal(off) {
     ${rateHtml}
     ${downHtml}
     ${potionHtml}
-    ${prepaidHtml}
     ${partyHtml}
     ${bossHtml}
     ${levelUpHtml}
     <div class="offline-stats-grid">
-      <div>經驗值 +${off.expGained}</div>
-      <div>職業經驗 +${off.jobExpGained}</div>
-      <div>鋅幣 +${off.goldGained}</div>
+      <div>經驗值 ${exp.base}</div>
+      <div>職業經驗 ${exp.job}</div>
+      <div>鋅幣 +${(off.goldGained || 0).toLocaleString()}</div>
     </div>
+    ${prepaidHtml}
     <div class="offline-spoils-box">${itemsHtml}</div>`;
   document.getElementById('offline-modal').classList.remove('hidden');
 }
@@ -11203,8 +11211,7 @@ function deliverOfflineResult(off) {
   else if (showOfflineReport()) showOfflineModal(off);
   else {
     _idleReportUnseen = true;
-    const extra = off.expPrepaid ? `（已先結算經驗 ${(off.expPrepaid.base || 0).toLocaleString()}）` : '';
-    showToast(`📈 掛機收益已記錄：經驗 +${(off.expGained || 0).toLocaleString()}${extra}`);
+    showToast(`📈 掛機收益已記錄：經驗 ${offlineExpTotal(off).base}`);
   }
   refreshIdleReportBtn();
   if (idleReportOpen) renderIdleReport();
@@ -11259,11 +11266,10 @@ function renderIdleReport() {
       </div>`;
     }
     const items = offlineSpoilsHtml(r.itemsGained, r.itemsMore);
-    const prepaid = (r.expPrepaid && ((r.expPrepaid.base || 0) > 0 || (r.expPrepaid.job || 0) > 0))
-      ? `<div class="idle-rec-lv">隊友回到地圖時已先結算經驗 ${(r.expPrepaid.base || 0).toLocaleString()}、職業 ${(r.expPrepaid.job || 0).toLocaleString()}</div>`
-      : '';
-    const lv = (r.baseLevelUps > 0 || r.jobLevelUps > 0)
-      ? `<div class="idle-rec-lv">🎉 等級 +${r.baseLevelUps}　職業 +${r.jobLevelUps}</div>` : '';
+    const exp = offlineExpTotal(r);
+    const prepaid = exp.note ? `<div class="idle-rec-lv">${exp.note}</div>` : '';
+    const lv = (exp.lv > 0 || exp.jlv > 0)
+      ? `<div class="idle-rec-lv">🎉 等級 +${exp.lv}　職業 +${exp.jlv}</div>` : '';
     const party = r.allyCount ? `　🤝 ${r.allyCount} 位隊友` : '';
     const boss = (r.bossList || []).length
       ? `<div class="idle-rec-lv">👑 ${r.bossList.map(b => `${b.name} ×${b.kills}`).join('、')}</div>` : '';
@@ -11273,8 +11279,8 @@ function renderIdleReport() {
       <div class="idle-rec-grid">
         <div>擊殺 ${(r.kills || 0).toLocaleString()}</div>
         <div>鋅幣 +${(r.goldGained || 0).toLocaleString()}</div>
-        <div>經驗 +${(r.expGained || 0).toLocaleString()}</div>
-        <div>職業 +${(r.jobExpGained || 0).toLocaleString()}</div>
+        <div>經驗 ${exp.base}</div>
+        <div>職業 ${exp.job}</div>
       </div>
       ${lost}
       ${boss}
