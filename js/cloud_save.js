@@ -1,5 +1,5 @@
 /* 雲端存檔（整包存檔同步，使用者 2026-11-08）
-   伺服器在 world-chat（POST /account/register、/account/login、/save/get、/save/put、/save/claim，見 world-chat docs/API.md）。
+   伺服器在 world-chat（POST /account/register、/account/login、/account/password、/save/get、/save/put、/save/claim，見 world-chat docs/API.md）。
    上傳的內容就是「匯出全部（含倉庫）」那份 buildFullBackup()：所有角色欄位＋跨角色倉庫＋傭兵帳本，分成兩包（cloudSplitSave）。
 
    決定（使用者）：
@@ -73,13 +73,14 @@ function cloudDeviceId() {
   return id;
 }
 async function cloudPost(path, body, keepalive) {
+  const core = !path.startsWith('/feedback');   // 意見回饋壞掉不算連不上雲端，不能因此暫停遊戲
   let res;
   try {
     res = await fetch(CLOUD_BASE + path, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: !!keepalive,
     });
-  } catch (e) { cloudNoteReach(false); throw e; }
-  cloudNoteReach(res.status < 500);
+  } catch (e) { if (core) cloudNoteReach(false); throw e; }
+  if (core) cloudNoteReach(res.status < 500);
   let data = null;
   try { data = await res.json(); } catch (e) { /* 沒有內容 */ }
   if (data && typeof data.serverNow === 'number') cloudNoteClock(data.serverNow);
@@ -93,6 +94,8 @@ const CLOUD_ERRORS = {
   INVALID_INPUT: '帳號要 3～20 個英數或底線，密碼要 6～64 個字。',
   USERNAME_TAKEN: '這個帳號已經有人用了。',
   LOGIN_FAILED: '帳號或密碼錯誤。',
+  WRONG_PASSWORD: '舊密碼不對。',
+  TICKET_EXPIRED: '等太久了，請再按一次。',
   CHALLENGE_FAILED: '人機驗證沒有通過，請再試一次。',
   RATE_LIMITED: '操作太頻繁，請稍後再試。',
   TOO_LARGE: '存檔太大，無法上傳。',
@@ -290,6 +293,7 @@ async function cloudBoot() {
   }
   cloud.booting = false;
   cloudRefreshUi();
+  feedbackCheck();
 }
 /* 切回分頁時（ui.js 的 visibilitychange 呼叫）：登入中就先問伺服器，還是這台才結算離線收益。
    回傳 true＝由這裡接手（之後會呼叫 resume 或等玩家回答）；false＝沒登入，照原本流程。 */
@@ -349,6 +353,7 @@ async function cloudSubmit(mode) {
     cloud.busy = false;
     renderCloudModal();
     cloudRefreshUi();
+    feedbackCheck();
     if (cloudConf() && cloudOnTitleLogin()) {
       if (cloud.msg) showToast('☁ ' + cloud.msg);
       cloud.msg = '';
@@ -398,6 +403,41 @@ async function cloudLogout() {
   if (cloud.status !== 'other_device' && !await cloudUpload({ reason: 'logout' })
     && !await uiConfirm('⚠ 最新進度還沒上傳到雲端，現在登出會遺失這段進度。仍要登出嗎？', { ok: '仍要登出' })) return;
   cloudLeave();
+}
+/* 改密碼：其他裝置的登入憑證全部失效，這台換成新的。
+   過程中佔住 cloud.busy：上傳完會把手上那份設定寫回去，同時跑會把新憑證蓋成舊的 */
+async function cloudChangePassword() {
+  const val = id => document.getElementById(id).value;
+  const old = val('cloud-pass-old'), p1 = val('cloud-pass-new'), p2 = val('cloud-pass-new2');
+  const say = m => { const e = document.getElementById('cloud-pass-msg'); if (e) e.textContent = m; };   // 不重畫，免得清掉剛打的字
+  if (cloud.changing) return;
+  if (p1.length < 6 || p1.length > 64) { say('新密碼要 6～64 個字。'); return; }
+  if (p1 !== p2) { say('兩次輸入的新密碼不一樣。'); return; }
+  if (p1 === old) { say('新密碼不能跟舊密碼一樣。'); return; }
+  cloud.changing = true;
+  say('處理中…');
+  for (let i = 0; i < 40 && (cloud.busy || cloud.booting); i++) await new Promise(r => setTimeout(r, 250));
+  const c = cloudConf();
+  if (!c || cloud.busy || cloud.booting) { cloud.changing = false; say('雲端正在同步，請稍後再試。'); return; }
+  cloud.busy = true;
+  let err = '', sent = false;
+  try {
+    let r = await cloudPost('/account/password', { token: c.token, password: old });   // 先驗舊密碼，再設新的（伺服器一次只算得了一次雜湊）
+    if (r.status === 200) { sent = true; r = await cloudPost('/account/password', { token: c.token, ticket: r.data.ticket, newPassword: p1 }); }
+    const now = cloudConf();
+    if (r.status === 200 && now) { now.token = r.data.token; cloudSetConf(now); }
+    else err = r.data.error === 'INVALID_INPUT' ? '新密碼要 6～64 個字。' : cloudErr(r.data.error);
+    if (['OTHER_DEVICE', 'INVALID_TOKEN'].includes(r.data.error)) cloudHandleError(r.data.error);
+  } catch (e) {
+    // 回應沒收到：伺服器可能已經改好，這台的憑證就失效了，下次同步會要求重新登入
+    err = !sent ? cloudErr() : '沒有收到雲端的回應，密碼可能已經改好。如果等一下被要求重新登入，請先試新密碼。';
+  } finally {
+    cloud.busy = false; cloud.changing = false;
+  }
+  if (err) { say(err); return; }
+  cloud.view = null;
+  cloud.msg = '密碼已修改，其他裝置要用新密碼重新登入。';
+  renderCloudModal();
 }
 /* 離開雲端帳號：換回離線存檔，重新整理回到登入畫面 */
 function cloudLeave() {
@@ -505,12 +545,29 @@ function renderCloudModal() {
       </div>`;
     return;
   }
+  if (c && cloud.view === 'password') {
+    el.innerHTML = `<div class="empty-hint">改完後，其他裝置都會登出，要用新密碼重新登入；這台不受影響。</div>
+      <div class="empty-hint">⚠ <b>忘記密碼就無法找回帳號</b>，請先把新密碼存好。建議 12 個字以上，不要跟其他網站共用。</div>
+      <form class="cloud-form" onsubmit="cloudChangePassword();return false">
+        <input type="text" value="${shopEsc(c.username)}" autocomplete="username" hidden>
+        <input id="cloud-pass-old" class="ab-select" type="password" placeholder="舊密碼" maxlength="64" autocomplete="current-password">
+        <input id="cloud-pass-new" class="ab-select" type="password" placeholder="新密碼（6～64 字）" maxlength="64" autocomplete="new-password">
+        <input id="cloud-pass-new2" class="ab-select" type="password" placeholder="再輸入一次新密碼" maxlength="64" autocomplete="new-password">
+        <div id="cloud-pass-msg" class="cloud-msg"></div>
+        <div class="cloud-btns">
+          <button type="submit" class="btn btn-primary">修改密碼</button>
+          <button type="button" class="btn-small" onclick="cloud.view=null;renderCloudModal()">取消</button>
+        </div>
+      </form>`;
+    return;
+  }
   if (c) {
     el.innerHTML = `<div class="empty-hint">已登入：<b>${shopEsc(c.username)}</b></div>
       <div class="empty-hint">上次同步：${cloudTimeText(c.lastSyncAt)}　｜　自動同步：開遊戲時下載，遊戲中每 5 分鐘、切到背景、回標題時上傳</div>
       ${c.trust === 'flagged' ? `<div class="cloud-msg">⚠ 雲端存檔檢查發現不合理的變化：${shopEsc(c.flagReason || '')}<br>存檔照常保存、可以繼續玩；但交易所、裝備分享、排行等需要信任的功能不能使用。如果是誤判，請把帳號名稱回報給作者。</div>` : ''}${msg}
       <div class="cloud-btns">
         <button class="btn btn-primary" ${cloud.busy ? 'disabled' : ''} onclick="cloudUpload({force:true,reason:'manual'}).then(renderCloudModal)">立即上傳</button>
+        <button class="btn-small" onclick="cloud.view='password';cloud.msg='';renderCloudModal()">修改密碼</button>
         <button class="btn-small" onclick="cloudLogout()">登出</button>
       </div>`;
     return;
@@ -588,88 +645,3 @@ function cloudOnUnload() {
   });
   window.addEventListener('beforeunload', cloudOnUnload);
 })();
-
-/* ---------------- 意見回饋（T22）----------------
-   POST /feedback（world-chat src/feedback.ts）：分類＋內容（最多 1000 字），每次都要過 Turnstile。
-   有登入雲端存檔就帶 token（記下帳號）；附上版本、職業、等級、地圖，方便對照問題。 */
-const FEEDBACK_MAX = 1000;
-const feedback = { category: 'bug', text: '', token: null, widget: null, busy: false, msg: '', sent: false };
-function openFeedbackModal() {
-  const m = document.getElementById('feedback-modal');
-  if (!m) return;
-  feedback.msg = ''; feedback.sent = false;
-  renderFeedback();
-  m.classList.remove('hidden');
-}
-function closeFeedbackModal() {
-  const m = document.getElementById('feedback-modal');
-  if (m) m.classList.add('hidden');
-}
-function renderFeedback() {
-  const el = document.getElementById('feedback-modal-body');
-  if (!el) return;
-  if (feedback.sent) {
-    el.innerHTML = `<div class="empty-hint">已收到，謝謝你的回饋！</div>
-      <div class="cloud-btns"><button class="btn-small" onclick="feedback.sent=false;feedback.text='';renderFeedback()">再寫一則</button></div>`;
-    return;
-  }
-  const opt = (v, t) => `<option value="${v}" ${feedback.category === v ? 'selected' : ''}>${t}</option>`;
-  el.innerHTML = `<div class="empty-hint">遇到問題、有想法都可以寫在這裡。作者會看，但不一定會個別回覆。</div>
-    <div class="cloud-form">
-      <select id="feedback-cat" class="ab-select" onchange="feedback.category=this.value">${opt('bug', '🐞 問題回報')}${opt('idea', '💡 建議')}${opt('other', '💬 其他')}</select>
-      <textarea id="feedback-text" class="feedback-text ab-select" maxlength="${FEEDBACK_MAX}" placeholder="發生了什麼事？怎麼重現？（最多 ${FEEDBACK_MAX} 字）"
-        oninput="feedback.text=this.value;document.getElementById('feedback-count').textContent=[...this.value].length+' / ${FEEDBACK_MAX}'">${shopEsc(feedback.text)}</textarea>
-      <div id="feedback-count" class="feedback-count">${[...feedback.text].length} / ${FEEDBACK_MAX}</div>
-      <div id="feedback-turnstile"></div>
-    </div>${feedback.msg ? `<div class="cloud-msg">${shopEsc(feedback.msg)}</div>` : ''}
-    <div class="cloud-btns"><button class="btn btn-primary" ${feedback.busy ? 'disabled' : ''} onclick="sendFeedback()">送出</button></div>`;
-  feedbackRenderTurnstile();
-}
-function feedbackRenderTurnstile() {
-  feedback.token = null;
-  const render = () => {
-    if (!window.turnstile || !document.getElementById('feedback-turnstile')) return;
-    feedback.widget = window.turnstile.render('#feedback-turnstile', {
-      sitekey: CLOUD_TURNSTILE_KEY,
-      callback: t => { feedback.token = t; },
-      'expired-callback': () => { feedback.token = null; },
-    });
-  };
-  if (window.turnstile) { render(); return; }
-  let s = document.getElementById('cloud-turnstile-script');
-  if (!s) {
-    s = document.createElement('script');
-    s.id = 'cloud-turnstile-script';
-    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-    s.async = true;
-    document.head.appendChild(s);
-  }
-  s.addEventListener('load', render);
-}
-function feedbackMeta() {
-  const m = { page: location.pathname, ua: navigator.userAgent.slice(0, 120) };
-  if (typeof state !== 'undefined' && state && cloudInGame()) {
-    Object.assign(m, { job: state.jobId, lv: state.baseLevel, map: state.mapId });
-  }
-  return m;
-}
-async function sendFeedback() {
-  const text = feedback.text.trim();
-  if (!text) { feedback.msg = '請先寫一點內容。'; renderFeedback(); return; }
-  if ([...text].length > FEEDBACK_MAX) { feedback.msg = `最多 ${FEEDBACK_MAX} 字。`; renderFeedback(); return; }
-  if (!feedback.token) { feedback.msg = '請先完成人機驗證。'; renderFeedback(); return; }
-  const c = cloudConf();
-  feedback.busy = true;
-  try {
-    const r = await cloudPost('/feedback', { category: feedback.category, text, turnstile: feedback.token, token: c ? c.token : undefined, meta: feedbackMeta() });
-    if (r.status === 200) { feedback.sent = true; feedback.text = ''; feedback.msg = ''; }
-    else feedback.msg = r.data.error === 'RATE_LIMITED' ? '送太快了，請稍等一分鐘再送。'
-      : r.data.error === 'CHALLENGE_FAILED' ? '人機驗證失敗，請重新驗證。'
-      : r.data.error === 'TOO_LONG' ? `最多 ${FEEDBACK_MAX} 字。` : cloudErr(r.data.error);
-  } catch (e) {
-    feedback.msg = cloudErr();
-  } finally {
-    feedback.busy = false;
-    renderFeedback();
-  }
-}

@@ -324,6 +324,8 @@ html, body { margin: 0; padding: 0; height: 100%; background: var(--bg-deep); co
 }
 .hud-menu-row:hover { background: rgba(212,175,55,0.22); color: var(--ink); }
 .hud-menu-row.has-unseen::after { content: ''; display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: #e5484d; }
+#btn-menu.has-unseen { position: relative; }
+#btn-menu.has-unseen::after { content: ''; position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: #e5484d; }
 #btn-menu.has-new { box-shadow: inset 0 0 0 2px var(--gold); }
 .btn-save { background: var(--bg-panel-2); color: var(--gold-soft); border: 1px solid var(--gold); border-radius: 8px; padding: 8px 14px; font-weight: 700; font-size: 13px; cursor: pointer; white-space: nowrap; }
 .btn-save:hover { background: #2a2f4e; }
@@ -2712,6 +2714,16 @@ img.shop-item-icon { object-fit: contain; image-rendering: pixelated; }
 .cloud-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .cloud-msg { margin-top: 8px; color: #f5c46a; font-size: 13px; }
 .feedback-text { width: 100%; box-sizing: border-box; min-height: 120px; resize: vertical; font: inherit; padding: 8px 10px; }
+.fb-thread { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin: 10px 0; text-align: left; }
+.fb-thread.closed { opacity: .75; }
+.fb-head { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 13px; }
+.fb-status { font-size: 12px; opacity: .75; }
+.fb-msg { max-width: 92%; width: fit-content; margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: var(--bg-panel-2); }
+.fb-msg.mine { margin-left: auto; background: rgba(212,175,55,0.14); }
+.fb-who { font-size: 11px; opacity: .7; }
+.fb-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+.fb-meta { font-size: 11px; opacity: .6; overflow-wrap: anywhere; }
+.fb-reply { min-height: 56px; margin-top: 6px; }
 .feedback-count { font-size: 12px; opacity: .7; text-align: right; }
 
 /* 遇怪列表可收合 */
