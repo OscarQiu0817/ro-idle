@@ -3228,12 +3228,12 @@ function liveRateStats(who = state) {
 }
 /* 離線擊殺速度：自己的實測，或隊長掛機時抄過來的隊伍實測（partyLiveRate），取比較新的。
    以前只看自己的：沒當過隊長的輔助先上線，全隊經驗照原地估算 ×0.1；後上線領掉落也一樣偏低。 */
-function offlineKillRate() {
-  const own = liveRateStats();
+function offlineKillRate(who = state) {
+  const own = liveRateStats(who);
   const rows = [];
-  if (own && own.sec >= LIVE_RATE_MIN_SEC) rows.push({ kills: own.kills, sec: own.sec, at: (state.liveRate && state.liveRate.at) || 0 });
-  const p = state.partyLiveRate;
-  if (p && p.mapId === state.mapId && p.sec >= LIVE_RATE_MIN_SEC) rows.push({ kills: p.kills, sec: p.sec, at: p.at || 0 });
+  if (own && own.sec >= LIVE_RATE_MIN_SEC) rows.push({ kills: own.kills, sec: own.sec, at: (who.liveRate && who.liveRate.at) || 0 });
+  const p = who.partyLiveRate;
+  if (p && p.mapId === who.mapId && p.sec >= LIVE_RATE_MIN_SEC) rows.push({ kills: p.kills, sec: p.sec, at: p.at || 0 });
   rows.sort((a, b) => b.at - a.at);
   return rows[0] || null;
 }
@@ -10301,8 +10301,10 @@ function writeAllyProgress(ally) {
     raw.lastExpAt = gameNow();
     // 隊伍實測抄給同圖隊友：誰先上線、後上線領掉落，都用同一份擊殺速度
     const o = allyOwnerState();
-    const st = liveRateStats(o);
-    if (st && st.sec >= LIVE_RATE_MIN_SEC) raw.partyLiveRate = { mapId: o.mapId, sec: st.sec, kills: st.kills, at: gameNow() };
+    /* 時間照實測當下的，不是現在：離線結算也會走到這裡，以前先登入的人把更早自己單獨練的速度
+       蓋成最新，後登入的隊友掉落少一半（使用者 2026-12-20） */
+    const st = offlineKillRate(o), had = raw.partyLiveRate;
+    if (st && !(had && had.mapId === o.mapId && had.at >= st.at)) raw.partyLiveRate = { mapId: o.mapId, sec: st.sec, kills: st.kills, at: st.at };
   }
   writeSaveSlot(ally._slot, raw);
 }
