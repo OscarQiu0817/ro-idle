@@ -6195,14 +6195,14 @@ function mgFlipHtml(q) {
     const up = f.matched[i] || f.open.indexOf(i) >= 0;
     return `<div class="mg-card ${up ? 'up' : ''} ${f.matched[i] ? 'ok' : ''}" onclick="mgFlip(${i})">${up ? `<img src="${cardArtSrc(id)}" alt="">` : '<span>?</span>'}</div>`;
   }).join('');
-  let foot = `<div class="town-npc-say">步數：<b>${f.moves}</b>　${f.paid ? `${FLIP_PERFECT} 步內碎片 ×2、${FLIP_GOOD} 步內 ×1` : '今天的獎勵次數用完了，這局只是練習'}</div>`;
+  let foot = `<div class="town-npc-say">步數：<b>${f.moves}</b>　${f.paid ? '轉蛋碎片：' + FLIP_REWARDS.map(([m, n]) => `${m} 步內 ×${n}`).join('、') : '今天的獎勵次數用完了，這局只是練習'}</div>`;
   if (f.done) {
     const r = f.reward || {};
     foot = `<div class="town-npc-say">${f.moves} 步配完！${f.paid ? (r.shards ? `轉蛋碎片 ×${r.shards}` : `${(r.zeny || 0).toLocaleString()}z`) : '（練習局）'}</div>
       <button class="btn-small" onclick="flipNew();openTownNpc('minigame')">再一局</button>`;
   }
   return `<div class="mg-flip">${cells}</div>${foot}
-    <div class="town-npc-hint">翻兩張一樣的就配對成功；翻開兩張算一步。每天前 ${FLIP_DAILY} 局有獎（開局就算），沒進 ${FLIP_GOOD} 步給 ${FLIP_ZENY.toLocaleString()}z。</div>`;
+    <div class="town-npc-hint">翻兩張一樣的就配對成功；翻開兩張算一步。每天前 ${FLIP_DAILY} 局有獎（開局就算），超過 ${FLIP_REWARDS[FLIP_REWARDS.length - 1][0]} 步給 ${FLIP_ZENY.toLocaleString()}z。</div>`;
 }
 let _mgFlipHide = null;
 function mgFlip(i) {
@@ -7639,6 +7639,7 @@ function periodQuestGo(kind) {
   const g = PERIOD_QUEST_GO[kind];
   if (!g) return;
   if (g.open === 'cash') { openCashShopModal(); return; }
+  if (g.open === 'hunt') { setQuestSub('hunt'); return; }
   if (goToHubNpc(g.npc)) {
     showToast(isHubTown(state.mapId) ? '走向' + (townNpc(g.npc) || {}).name : '前往主城…');
     switchTab('map');

@@ -15324,6 +15324,7 @@ function openAllBoxes(itemId) {
   }
   if (!opened) return 0;
   removeItem(itemId, opened);
+  if (typeof questCount === 'function') questCount('box', opened);
   let worth = 0;
   Object.entries(got).forEach(([id, q]) => {
     addItem(id, q);
@@ -15428,6 +15429,7 @@ function useItem(itemId) {
       const got = roll.id;
       removeItem(itemId, 1);
       addItem(got, roll.qty);
+      if (typeof questCount === 'function') questCount('box', 1);
       const g = ITEMS[got];
       // 卡片跟高價道具各自有自己的「中大獎」提示
       const kind = CARDS[got] ? bossCardKind(got) : null;

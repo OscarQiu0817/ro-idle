@@ -85,6 +85,7 @@ function raceStart(pick, bet) {
   logMsg(win ? `🏁 怪物賽跑：${name(r.id)} 跑第一！押 ${bet.toLocaleString()}z 拿回 ${payout.toLocaleString()}z`
     : `🏁 怪物賽跑：${name(race.runners[sim.winner].id)} 跑第一，押的 ${name(r.id)} 沒中（-${bet.toLocaleString()}z）`);
   _raceCard = null;   // 下一場重新抽
+  if (typeof questCount === 'function') questCount('minigame', 1);
   if (typeof saveGame === 'function') saveGame();
   return { ok: true, race, pick, bet, winner: sim.winner, frames: sim.frames, payout };
 }
@@ -98,9 +99,8 @@ const FLIP_CARDS = ['poring_card', 'fabre_card', 'pupa_card', 'drops_card', 'lun
   'deviruchi_card', 'sohee_card', 'munak_card', 'isis_card', 'marionette_card', 'dark_lord_card', 'ghostring_card', 'angeling_card'];
 const FLIP_PAIRS = 8;
 const FLIP_DAILY = 3;          // 每天 3 次有獎（之後還能玩，只是沒獎）
-const FLIP_GOOD = 12;          // 12 步內：轉蛋碎片 1 片
-const FLIP_PERFECT = 9;        // 9 步內：再多 1 片
-const FLIP_ZENY = 20000;       // 沒進 12 步：安慰獎鋅幣
+const FLIP_REWARDS = [[12, 3], [15, 2], [18, 1]];   // [幾步內, 轉蛋碎片]，由少到多（使用者 2026-12-20；原本 9 步 2 片、12 步 1 片）
+const FLIP_ZENY = 20000;       // 超過最後一級的步數：安慰獎鋅幣
 
 let _flip = null;   // { deck, open: [i], matched: {i:1}, moves, done, reward }
 function flipNew(seed) {
@@ -130,13 +130,15 @@ function flipPick(i) {
   f.open = [];
   if (Object.keys(f.matched).length < f.deck.length) return { ok: true, state: 'match', a, b };
   f.done = true;
+  if (typeof questCount === 'function') questCount('minigame', 1);
   f.reward = flipReward(f);
   return { ok: true, state: 'done', a, b, reward: f.reward };
 }
 function flipReward(f) {
   const r = { shards: 0, zeny: 0 };
   if (f.paid) {
-    if (f.moves <= FLIP_GOOD) r.shards = f.moves <= FLIP_PERFECT ? 2 : 1;
+    const hit = FLIP_REWARDS.find(([m]) => f.moves <= m);
+    if (hit) r.shards = hit[1];
     else r.zeny = FLIP_ZENY;
     if (r.shards) addItem(typeof GACHA_SHARD !== 'undefined' ? GACHA_SHARD : 'gacha_shard', r.shards);
     if (r.zeny) state.gold += r.zeny;

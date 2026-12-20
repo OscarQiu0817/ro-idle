@@ -1,23 +1,27 @@
 /* 每日／每週任務（T19，使用者 2026-11-14）：鼓勵消費與玩法輪轉，獎勵發商城點數。
    計數由各系統呼叫 questCount(kind, n)；每日照台灣日期換，每週從週一換。
    kind：kill 擊殺、mvp 打倒 MVP、refine 精煉（成敗都算）、cashbuy 商城購買、dungeon 挑戰副本（道館／吉芬大賽／打王）、
-         enchant 附魔（隨機或裝石）。
+         enchant 附魔（隨機或裝石）、hunt 領討伐令獎勵、minigame 玩完小遊戲、box 開箱子／轉蛋／卡冊。
+   點數（使用者 2026-12-20）：每日每項 2 → 5、每週每項 8 → 15，每日多三項。改點數或項目要重產雲端規則（scripts/gen_cloud_rules.js），伺服器先部署。
    state.periodQuests = { day, week, d: { kind: n }, w: { kind: n }, claimed: { 'd:id' | 'w:id': 1 } }
    這個檔案在 cash_shop.js 之後載入。 */
 const DAILY_QUESTS = [
-  { id: 'kill', kind: 'kill', goal: 300, name: '擊敗 300 隻魔物', pts: 2 },
-  { id: 'mvp', kind: 'mvp', goal: 1, name: '打倒 1 隻 MVP', pts: 2 },
-  { id: 'refine', kind: 'refine', goal: 1, name: '精煉 1 次', pts: 2 },
-  { id: 'cashbuy', kind: 'cashbuy', goal: 1, name: '在商城購買 1 次', pts: 2 },
-  { id: 'dungeon', kind: 'dungeon', goal: 1, name: '挑戰 1 次副本（道館／吉芬大賽／打王）', pts: 2 },
+  { id: 'kill', kind: 'kill', goal: 300, name: '擊敗 300 隻魔物', pts: 5 },
+  { id: 'mvp', kind: 'mvp', goal: 1, name: '打倒 1 隻 MVP', pts: 5 },
+  { id: 'refine', kind: 'refine', goal: 1, name: '精煉 1 次', pts: 5 },
+  { id: 'cashbuy', kind: 'cashbuy', goal: 1, name: '在商城購買 1 次', pts: 5 },
+  { id: 'dungeon', kind: 'dungeon', goal: 1, name: '挑戰 1 次副本（道館／吉芬大賽／打王）', pts: 5 },
+  { id: 'hunt', kind: 'hunt', goal: 1, name: '完成 1 張討伐令', pts: 5 },
+  { id: 'minigame', kind: 'minigame', goal: 1, name: '玩 1 次小遊戲（怪物賽跑／卡片翻牌）', pts: 5 },
+  { id: 'box', kind: 'box', goal: 1, name: '打開 1 個箱子、轉蛋或卡冊', pts: 5 },
 ];
 const WEEKLY_QUESTS = [
-  { id: 'kill', kind: 'kill', goal: 5000, name: '擊敗 5,000 隻魔物', pts: 8 },
-  { id: 'mvp', kind: 'mvp', goal: 20, name: '打倒 20 隻 MVP', pts: 8 },
-  { id: 'refine', kind: 'refine', goal: 10, name: '精煉 10 次', pts: 8 },
-  { id: 'cashbuy', kind: 'cashbuy', goal: 5, name: '在商城購買 5 次', pts: 8 },
-  { id: 'dungeon', kind: 'dungeon', goal: 5, name: '挑戰 5 次副本', pts: 8 },
-  { id: 'enchant', kind: 'enchant', goal: 3, name: '附魔 3 次', pts: 8 },
+  { id: 'kill', kind: 'kill', goal: 5000, name: '擊敗 5,000 隻魔物', pts: 15 },
+  { id: 'mvp', kind: 'mvp', goal: 20, name: '打倒 20 隻 MVP', pts: 15 },
+  { id: 'refine', kind: 'refine', goal: 10, name: '精煉 10 次', pts: 15 },
+  { id: 'cashbuy', kind: 'cashbuy', goal: 5, name: '在商城購買 5 次', pts: 15 },
+  { id: 'dungeon', kind: 'dungeon', goal: 5, name: '挑戰 5 次副本', pts: 15 },
+  { id: 'enchant', kind: 'enchant', goal: 3, name: '附魔 3 次', pts: 15 },
 ];
 
 function questWeekKey() {
@@ -89,6 +93,8 @@ const PERIOD_QUEST_GO = {
   enchant: { npc: 'enchanter', label: '前往附魔師' },
   dungeon: { npc: 'dojo', label: '前往道館' },
   cashbuy: { open: 'cash', label: '打開商城' },
+  hunt: { open: 'hunt', label: '看討伐令' },
+  minigame: { npc: 'minigame', label: '前往遊樂區' },
 };
 /* 可以領的數量（任務分頁按鈕提示用） */
 function periodQuestClaimable() {
@@ -114,6 +120,8 @@ function periodQuestClaimable() {
   wrap('buyCashItem', 'cashbuy', r => r === true);
   wrap('enchantRandom', 'enchant', r => !!r);
   wrap('enchantInstall', 'enchant', r => r === true);
+  wrap('huntClaim', 'hunt', r => r === true);
+  wrap('huntClaimRepeat', 'hunt', r => r === true);
   wrap('dojoEnter', 'dungeon', r => r !== false && !!(state && state.dojo));
   wrap('gmtEnter', 'dungeon', r => r !== false && !!(state && state.gmt));
   wrap('startBossChallenge', 'dungeon', r => r !== false && !!(state && state.bossChallenge));
