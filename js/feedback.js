@@ -21,11 +21,11 @@ const feedbackErr = code => FEEDBACK_ERRORS[code] || cloudErr(code);
 
 /* 紅點。跟帳號綁在一起：登出或換帳號就歸零 */
 async function feedbackCheck() {
-  const c = cloudConf();
-  if (!c) { Object.assign(feedback, { unread: 0, admin: false, open: 0 }); feedbackRefreshDot(); return; }
-  if (cloud.status !== 'ok') return;
+  const token = cloudFeedbackToken();
+  if (!token) { Object.assign(feedback, { unread: 0, admin: false, open: 0 }); feedbackRefreshDot(); return; }
+  if (cloud.status !== 'ok' && !cloud.banned) return;
   try {
-    const r = await cloudPost('/feedback/status', { token: c.token });
+    const r = await cloudPost('/feedback/status', { token });
     if (r.status === 200) Object.assign(feedback, { unread: r.data.unread, admin: !!r.data.admin, open: r.data.open });
   } catch (e) { /* 連不上就等下次 */ }
   feedbackRefreshDot();
@@ -48,7 +48,7 @@ async function openFeedbackModal() {
   if (!m) return;
   Object.assign(feedback, { msg: '', sent: false, threads: null });
   // 先用上次問到的狀態決定開哪一頁：有新回覆 → 我的回饋；管理員有待處理 → 管理
-  const tab = !cloudConf() ? 'write' : feedback.unread ? 'mine' : feedback.admin && feedback.open ? 'admin' : 'write';
+  const tab = !cloudFeedbackToken() ? 'write' : feedback.unread ? 'mine' : feedback.admin && feedback.open ? 'admin' : 'write';
   m.classList.remove('hidden');
   await feedbackTab(tab);
   feedbackCheck();   // 等讀完再問：同時問會拿到清掉未讀之前的數字
@@ -59,7 +59,7 @@ function closeFeedbackModal() {
 }
 function feedbackTabsHtml() {
   const tabs = [['write', '✏️ 寫回饋', 0]];
-  if (cloudConf()) tabs.push(['mine', '📨 我的回饋', feedback.unread]);
+  if (cloudFeedbackToken()) tabs.push(['mine', '📨 我的回饋', feedback.unread]);
   if (cloudConf() && feedback.admin) tabs.push(['admin', '🛠️ 管理', feedback.open]);
   return tabs.map(([k, label, n]) =>
     `<button class="btn-chip ${k === feedback.tab ? 'active' : ''}" onclick="feedbackTab('${k}')">${label}${n ? ` <span class="quest-sub-n">${n}</span>` : ''}</button>`).join('');
@@ -73,8 +73,8 @@ function feedbackTab(tab) {
 function feedbackFilter(f) { feedback.filter = f; feedbackLoad(); }
 /* 讀對話。older＝管理分頁往前翻，接在後面 */
 async function feedbackLoad(older) {
-  const c = cloudConf(), tab = feedback.tab, seq = ++feedback.seq;
-  if (!c) { feedback.tab = 'write'; renderFeedback(); return; }
+  const token = cloudFeedbackToken(), tab = feedback.tab, seq = ++feedback.seq;
+  if (!token) { feedback.tab = 'write'; renderFeedback(); return; }
   const last = older && feedback.threads && feedback.threads[feedback.threads.length - 1];
   if (!last) feedback.threads = null;
   feedback.loading = true;
@@ -82,7 +82,7 @@ async function feedbackLoad(older) {
   let msg = '';
   try {
     const r = await cloudPost(tab === 'admin' ? '/feedback/admin/list' : '/feedback/mine',
-      Object.assign({ token: c.token }, tab === 'admin' ? { filter: feedback.filter } : {}, last ? { before: last.id } : {}));
+      Object.assign({ token }, tab === 'admin' ? { filter: feedback.filter } : {}, last ? { before: last.id } : {}));
     if (seq !== feedback.seq || tab !== feedback.tab) return;   // 已經切到別頁
     if (r.status === 200) {
       feedback.threads = last ? feedback.threads.concat(r.data.threads) : r.data.threads;
@@ -99,13 +99,13 @@ async function feedbackLoad(older) {
 }
 /* 回覆、結案。成功後重讀這一頁 */
 async function feedbackAct(path, body) {
-  const c = cloudConf();
-  if (!c || feedback.busy) return false;
+  const token = cloudFeedbackToken();
+  if (!token || feedback.busy) return false;
   feedback.busy = true; feedback.msg = '';
   renderFeedback();
   let done = false;
   try {
-    const r = await cloudPost(path, Object.assign({ token: c.token }, body));
+    const r = await cloudPost(path, Object.assign({ token }, body));
     if (r.status === 200) done = true;
     else feedback.msg = feedbackErr(r.data.error);
   } catch (e) { feedback.msg = cloudErr(); }
@@ -186,7 +186,7 @@ function feedbackWriteHtml() {
   }
   const opt = v => `<option value="${v}" ${feedback.category === v ? 'selected' : ''}>${FEEDBACK_CATS[v]}</option>`;
   return `<div class="empty-hint">遇到問題、有想法都可以寫在這裡。作者會看，但不一定會個別回覆。</div>
-    ${cloudConf() ? '' : '<div class="empty-hint">⚠ 你沒有登入雲端帳號：回饋照樣收得到，但<b>看不到作者的回覆</b>。</div>'}
+    ${cloudFeedbackToken() ? '' : '<div class="empty-hint">⚠ 你沒有登入雲端帳號：回饋照樣收得到，但<b>看不到作者的回覆</b>。</div>'}
     <div class="cloud-form">
       <select id="feedback-cat" class="ab-select" onchange="feedback.category=this.value">${Object.keys(FEEDBACK_CATS).map(opt).join('')}</select>
       <textarea id="feedback-text" class="feedback-text ab-select" maxlength="${FEEDBACK_MAX}" placeholder="發生了什麼事？怎麼重現？（最多 ${FEEDBACK_MAX} 字）"
@@ -229,10 +229,10 @@ async function sendFeedback() {
   if (!text) { feedback.msg = '請先寫一點內容。'; renderFeedback(); return; }
   if ([...text].length > FEEDBACK_MAX) { feedback.msg = `最多 ${FEEDBACK_MAX} 字。`; renderFeedback(); return; }
   if (!feedback.token) { feedback.msg = '請先完成人機驗證。'; renderFeedback(); return; }
-  const c = cloudConf();
+  const token = cloudFeedbackToken();
   feedback.busy = true;
   try {
-    const r = await cloudPost('/feedback', { category: feedback.category, text, turnstile: feedback.token, token: c ? c.token : undefined, meta: feedbackMeta() });
+    const r = await cloudPost('/feedback', { category: feedback.category, text, turnstile: feedback.token, token: token || undefined, meta: feedbackMeta() });
     if (r.status === 200) { feedback.sent = true; feedback.linked = !!r.data.linked; feedback.text = ''; feedback.msg = ''; }
     else feedback.msg = feedbackErr(r.data.error);
   } catch (e) {

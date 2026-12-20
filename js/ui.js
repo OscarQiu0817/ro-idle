@@ -643,7 +643,7 @@ async function resumeAfterUpdate() {
     && !document.getElementById('slot-select').classList.contains('hidden');
   const s = readSlotSummary(r.slot);
   if (!onMenu || gameUpdateRequired() || !s || s.broken || s.deleteAt || s.name !== r.name) return;
-  if (typeof cloud !== 'undefined' && cloud.status === 'other_device') return;
+  if (typeof cloud !== 'undefined' && (cloud.status === 'other_device' || cloud.banned)) return;
   selectSlot(r.slot);
 }
 

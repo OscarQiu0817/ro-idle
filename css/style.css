@@ -146,6 +146,9 @@ html, body { margin: 0; padding: 0; height: 100%; background: var(--bg-deep); co
 .forced-update { position: fixed; inset: 0; z-index: 100000; background: rgba(0,0,0,.78); display: flex; align-items: center; justify-content: center; }
 .forced-update-box { background: var(--bg-deep); border: 2px solid var(--gold); border-radius: 8px; padding: 20px 24px; max-width: 360px; text-align: center; color: var(--ink); }
 .forced-update-box h3 { color: var(--gold); margin: 0 0 10px; }
+/* 停權：蓋住整個遊戲，但意見回饋要能疊在上面 */
+.cloud-banned { z-index: 9500; }
+body:has(> .cloud-banned) #feedback-modal { z-index: 9600; }
 /* 等玩家打完才更新：縮成下方一條，不擋操作 */
 .forced-update.waiting { inset: auto 0 12px; background: none; pointer-events: none; padding: 0 12px; }
 .forced-update.waiting .forced-update-box { padding: 8px 14px; max-width: 420px; }

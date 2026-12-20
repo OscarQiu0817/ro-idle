@@ -27,7 +27,7 @@ const CLOUD_RETRY_MS = 30 * 1000;
 const CLOUD_GATE_MS = 8000;
 
 const cloud = { status: 'off', busy: false, msg: '', turnstileToken: null, turnstileWidget: null,
-  failAt: 0, paused: false };   // failAt：從什麼時候開始連不上；paused：因此暫停中
+  failAt: 0, paused: false, banned: null };   // failAt：從什麼時候開始連不上；paused：因此暫停中
 
 function cloudConf() {
   try { return JSON.parse(localStorage.getItem(CLOUD_KEY) || 'null'); } catch (e) { return null; }
@@ -107,6 +107,7 @@ const cloudErr = code => CLOUD_ERRORS[code] || ('連不上雲端（' + (code || 
 
 /* 分享到世界頻道（T21，world-chat POST /share/equip、/share/item）：先上傳存檔，雲端從存檔讀出這樣道具再發到聊天室 */
 const SHARE_ERRORS = {
+  CHAT_BANNED: '你已被禁止使用聊天室，不能分享。',
   ACCOUNT_FLAGGED: '帳號沒有通過雲端存檔檢查，不能分享。',
   NOT_FOUND: '雲端存檔裡找不到這樣道具，請稍後再試。',
   SESSION_EXPIRED: '世界頻道連線已過期，請重新進入世界頻道。',
@@ -209,7 +210,7 @@ function cloudInGame() {
 async function cloudUpload(opts) {
   opts = opts || {};
   const c = cloudConf();
-  if (!c || cloud.status === 'other_device' || cloud.busy) return false;
+  if (!c || cloud.status === 'other_device' || cloud.banned || cloud.busy) return false;
   if (typeof gameUpdateRequired === 'function' && gameUpdateRequired()) return false;   // 版本太舊：伺服器也不收
   if (cloudInGame() && typeof saveGame === 'function') saveGame();
   const { data, extra } = cloudSplitSave(buildFullBackup());
@@ -226,7 +227,7 @@ async function cloudUpload(opts) {
       cloud.status = 'ok'; cloud.msg = '';
       return true;
     }
-    cloudHandleError(r.data.error);
+    cloudHandleError(r.data.error, r.data);
     return false;
   } catch (e) {
     cloud.msg = cloudErr();
@@ -246,7 +247,8 @@ function cloudNoteTrust(c, data) {
   if (c.trust === 'flagged' && was !== 'flagged' && typeof showToast === 'function') showToast('⚠ 雲端存檔檢查：帳號已被標記，詳情見「☁ 雲端存檔」');
 }
 function cloudFlagged() { const c = cloudConf(); return !!(c && c.trust === 'flagged'); }
-function cloudHandleError(code) {
+function cloudHandleError(code, data) {
+  if (code === 'ACCOUNT_BANNED') { cloudSetBanned(data); return; }
   if (code === 'OTHER_DEVICE' || code === 'VERSION_CONFLICT') {
     cloud.status = 'other_device';
     if (cloudInGame()) stopLoop();   // 別台在玩：這台停下來
@@ -278,6 +280,7 @@ async function cloudBoot() {
     const r = await cloudPost('/save/get', { token: c.token });
     if (r.status === 200) {
       cloud.status = 'ok';
+      cloudSetBanned(null);
       cloudNoteTrust(c, r.data); cloudSetConf(c);
       const s = r.data.save;
       if (s && s.version > (c.version || 0) && !cloudInGame()) {
@@ -286,7 +289,7 @@ async function cloudBoot() {
         if (typeof showToast === 'function') showToast('☁ 已下載雲端存檔');
       }
     } else {
-      cloudHandleError(r.data.error);
+      cloudHandleError(r.data.error, r.data);
     }
   } catch (e) {
     cloud.msg = cloudErr();
@@ -298,12 +301,13 @@ async function cloudBoot() {
 /* 切回分頁時（ui.js 的 visibilitychange 呼叫）：登入中就先問伺服器，還是這台才結算離線收益。
    回傳 true＝由這裡接手（之後會呼叫 resume 或等玩家回答）；false＝沒登入，照原本流程。 */
 function cloudBeforeResume(resume) {
+  if (cloud.banned) return true;
   if (!cloudConf() || cloud.status === 'other_device') {
     if (cloud.status === 'other_device') { cloudShowOtherDevice(); return true; }
     return false;
   }
   cloudCheckDevice().then(() => {
-    if (cloud.status === 'other_device' || cloud.paused || !cloudConf()) return;   // 等玩家選、等連線恢復、要重新登入
+    if (cloud.status === 'other_device' || cloud.banned || cloud.paused || !cloudConf()) return;   // 等玩家選、等連線恢復、要重新登入
     resume();
   });
   return true;
@@ -314,7 +318,7 @@ async function cloudCheckDevice() {
   if (!c || cloud.status === 'other_device' || cloud.busy) return;
   try {
     const r = await cloudPost('/save/get', { token: c.token });
-    if (r.status !== 200) cloudHandleError(r.data.error);
+    if (r.status !== 200) cloudHandleError(r.data.error, r.data);
     else if (r.data.save && r.data.save.version > (c.version || 0)) cloudHandleError('VERSION_CONFLICT');
   } catch (e) { /* 連不上就等下次 */ }
   cloudRefreshUi();
@@ -330,6 +334,7 @@ async function cloudSubmit(mode) {
     if (mode === 'register') body.turnstile = cloud.turnstileToken;
     const r = await cloudPost(mode === 'register' ? '/account/register' : '/account/login', body);
     cloud.turnstileToken = null;
+    if (r.data.error === 'ACCOUNT_BANNED') { cloudSetBanned(r.data); return; }
     if (r.status !== 200) { cloud.msg = cloudErr(r.data.error); return; }
     if (!cloudStashOffline()) { cloud.msg = '這台的空間不夠保留離線存檔，請先匯出並刪除一些角色再登入。'; return; }
     const save = r.data.save, own = cloudOwner();
@@ -385,7 +390,7 @@ async function cloudClaim() {
   if (!c) return;
   try {
     const r = await cloudPost('/save/claim', { token: c.token });
-    if (r.status !== 200) { cloudHandleError(r.data.error); renderCloudModal(); return; }
+    if (r.status !== 200) { cloudHandleError(r.data.error, r.data); renderCloudModal(); return; }
     cloud.status = 'ok';
     cloudNoteTrust(c, r.data); cloudSetConf(c);
     closeCloudModal();
@@ -427,7 +432,7 @@ async function cloudChangePassword() {
     const now = cloudConf();
     if (r.status === 200 && now) { now.token = r.data.token; cloudSetConf(now); }
     else err = r.data.error === 'INVALID_INPUT' ? '新密碼要 6～64 個字。' : cloudErr(r.data.error);
-    if (['OTHER_DEVICE', 'INVALID_TOKEN'].includes(r.data.error)) cloudHandleError(r.data.error);
+    if (['OTHER_DEVICE', 'INVALID_TOKEN', 'ACCOUNT_BANNED'].includes(r.data.error)) cloudHandleError(r.data.error, r.data);
   } catch (e) {
     // 回應沒收到：伺服器可能已經改好，這台的憑證就失效了，下次同步會要求重新登入
     err = !sent ? cloudErr() : '沒有收到雲端的回應，密碼可能已經改好。如果等一下被要求重新登入，請先試新密碼。';
@@ -466,16 +471,54 @@ async function cloudGate() {
     await Promise.race([cloudBootPromise, new Promise(res => setTimeout(res, CLOUD_GATE_MS))]);
   }
   if (cloud.status === 'other_device') { cloudShowOtherDevice(); return false; }
-  if (!cloudConf()) return false;
+  if (!cloudConf() || cloud.banned) return false;
   if (cloud.booting || cloud.failAt || cloud.status !== 'ok') {
     uiAlert('☁ 連不上雲端，暫時不能進遊戲。\n為了避免進度對不上，雲端恢復後才能繼續玩，請稍後再試。');
     return false;
   }
   return true;
 }
+/* ---------------- 停權 ----------------
+   伺服器任何一次回 ACCOUNT_BANNED 就停下來蓋住畫面；本機進度留著，到期後重新整理就接著玩。
+   data.token 只有登入時才有：沒有存檔可用，只拿來看意見回饋（申訴） */
+function cloudSetBanned(data) {
+  const old = document.getElementById('cloud-banned');
+  if (old) old.remove();
+  cloud.banned = data ? { until: data.until, reason: data.reason || '', token: data.token || null } : null;
+  if (!data) return;
+  cloud.status = 'banned';
+  if (cloudInGame()) { if (loopRunning()) saveGame(); stopLoop(); }
+  if (typeof closeFeedbackModal === 'function') closeFeedbackModal();
+  closeCloudModal();
+  if (window._worldChat) window._worldChat.stop();
+  const d = new Date(data.until), p = n => String(n).padStart(2, '0');
+  const when = d.getFullYear() >= 2900 ? '永久' : `到 ${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  const el = document.createElement('div');
+  el.id = 'cloud-banned';
+  el.className = 'forced-update cloud-banned';
+  el.innerHTML = `<div class="forced-update-box"><h3>⛔ 帳號已停權</h3>
+    <p>期限：<b>${when}</b></p>${cloud.banned.reason ? `<p>原因：${shopEsc(cloud.banned.reason)}</p>` : ''}
+    ${when === '永久' ? '' : '<p>期限過了重新整理就能繼續玩。</p>'}
+    <p>有疑問可以用「意見回饋」聯絡作者，也能在那裡看回覆。</p>
+    <div class="cloud-btns">
+      <button class="btn btn-primary" onclick="openFeedbackModal()">💬 意見回饋</button>
+      ${cloudConf() ? '<button class="btn-small" onclick="cloudBannedLogout()">登出這個帳號</button>' : '<button class="btn-small" onclick="cloudSetBanned(null);cloud.status=\'off\'">返回</button>'}
+    </div></div>`;
+  document.body.appendChild(el);
+  feedbackCheck();
+}
+async function cloudBannedLogout() {
+  if (await uiConfirm('確定登出？停權期間沒辦法上傳，上次同步之後的進度會遺失。\n這台原本的離線角色會還原。', { ok: '登出' })) cloudLeave();
+}
+/* 意見回饋用的憑證：停權中登入不進去，但還是要能申訴 */
+function cloudFeedbackToken() {
+  const c = cloudConf();
+  return c ? c.token : cloud.banned ? cloud.banned.token : null;
+}
+
 let _cloudRetrying = false;
 async function cloudWatchdog() {
-  if (!cloudConf() || !cloudInGame() || cloud.status === 'other_device' || _cloudRetrying) return;
+  if (!cloudConf() || !cloudInGame() || cloud.status === 'other_device' || cloud.banned || _cloudRetrying) return;
   if (gameUpdateRequired()) { cloudSetPaused(false); return; }   // 更新視窗會處理
   if (!cloud.failAt) { cloudSetPaused(false); return; }
   if (!cloud.paused && Date.now() - cloud.failAt >= CLOUD_DOWN_MS) cloudSetPaused(true);
@@ -615,6 +658,7 @@ function cloudRefreshUi() {
   const c = cloudConf();
   const text = !c ? '☁ 雲端存檔：未登入'
     : cloud.booting ? '☁ 同步中…'
+    : cloud.banned ? '⛔ 帳號已停權'
     : cloud.status === 'other_device' ? '☁ 已在其他裝置登入（未同步）'
     : `☁ ${c.username}｜${cloudTimeText(c.lastSyncAt)}${c.trust === 'flagged' ? '｜⚠ 已標記' : ''}`;
   document.querySelectorAll('.cloud-status').forEach(e => { e.textContent = text; });

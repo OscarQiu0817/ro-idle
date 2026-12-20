@@ -290,6 +290,7 @@ export function initWorldChatLog() {
     baseUrl: WORLD_CHAT_BASE,
     turnstileSiteKey: TURNSTILE_SITE_KEY,
     identityStore: chatIdentityStore(),
+    accountToken: () => (typeof cloudConf === 'function' && cloudConf() ? cloudConf().token : null),
   });
   mountWorldChatLog(root, chat);
   window._worldChat = chat;

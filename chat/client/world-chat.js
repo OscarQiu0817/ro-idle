@@ -37,17 +37,20 @@ const NOTICE_TEXT = {
  *        用 world-chat-ui.js 的話會自動設定）
  * @param {{load(): string|null, save(value: string|null): void}} [options.identityStore]
  *        identity 的存放方式。預設 localStorage；建議同時存進遊戲存檔，玩家匯出匯入存檔時才不會變成新玩家
+ * @param {() => string|null} [options.accountToken]  遊戲帳號的登入憑證（有登入才有），server 用來連結聊天身分
  */
 export function createWorldChat(options) {
   const { baseUrl, turnstileSiteKey } = options;
   let turnstileContainer = options.turnstileContainer; // 也可以之後再設定（例如由 UI 面板指定）
   const identityStore = options.identityStore ?? localStorageStore(IDENTITY_KEY);
+  const accountToken = () => options.accountToken?.() ?? null;
   const wsBase = baseUrl.replace(/^http/, "ws");
 
   const listeners = {};
   const emit = (type, payload) => (listeners[type] ?? []).forEach((fn) => fn(payload));
 
   let ws = null;
+  let banned = false;          // 剛收到 BANNED：接著的斷線不要再蓋成「連線已中斷」
   let session = null;          // { token, expiresAt, playerId, playerName }
   let playerName = null;
   let active = false;          // 玩家想保持連線嗎（被踢、手動離開後為 false）
@@ -94,6 +97,8 @@ export function createWorldChat(options) {
     const body = identity
       ? { name: playerName, identity }
       : { name: playerName, turnstile: await getTurnstileToken(turnstileSiteKey, turnstileContainer) };
+    const account = accountToken();
+    if (account) body.account = account;
     const res = await fetch(`${baseUrl}/session`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -106,7 +111,7 @@ export function createWorldChat(options) {
     }
     if (!res.ok) throw new Error(data.error ?? "NETWORK");
     identityStore.save(data.identity);
-    return data;
+    return { ...data, account };
   }
 
   function scheduleRetry(delay) {
@@ -121,7 +126,7 @@ export function createWorldChat(options) {
     const gen = ++connectGen;
     setStatus("connecting");
 
-    if (!session || Date.now() > session.expiresAt - SESSION_REFRESH_MARGIN) {
+    if (!session || session.account !== accountToken() || Date.now() > session.expiresAt - SESSION_REFRESH_MARGIN) {
       try {
         session = await requestSession();
       } catch (err) {
@@ -176,6 +181,7 @@ export function createWorldChat(options) {
           emit("presence", online);
           break;
         case "error":
+          banned = data.code === "BANNED";
           notice(data.code);
           break;
         case "system":
@@ -195,7 +201,8 @@ export function createWorldChat(options) {
       if (ev.code === 1008) {
         active = false; // 被踢或 token 無效：不自動重連
         setStatus("stopped");
-        notice("KICKED");
+        if (banned) session = null;   // 下次進入重新申請，解除後才進得來
+        notice(banned ? "BANNED" : "KICKED");
       } else if (ev.code === 4001) {
         session = null; // session 過期：換新的立刻重連
         connect();
