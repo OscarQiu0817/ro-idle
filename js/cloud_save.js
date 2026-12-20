@@ -449,9 +449,8 @@ function cloudSetPaused(on) {
   const old = document.getElementById('cloud-down');
   if (old) old.remove();
   if (on) {
+    if (loopRunning()) saveGame();
     stopLoop();
-    if (typeof stampPlayedClocks === 'function') stampPlayedClocks();
-    saveGame();
     const el = document.createElement('div');
     el.id = 'cloud-down';
     el.className = 'forced-update';

@@ -515,7 +515,7 @@
 <script src="js/market.js"></script>
 <script>
   window.addEventListener('load', () => { try { initApp(); } finally { BootLoad.hide(); } });
-  window.addEventListener('beforeunload', () => { if (typeof state !== 'undefined' && state) saveGame(); });
+  window.addEventListener('beforeunload', () => { if (typeof state !== 'undefined' && state && loopRunning()) saveGame(); });   // 背景分頁已經存過，離線時間不能重算
 </script>
 <script>
   if (location.protocol === 'file:') {

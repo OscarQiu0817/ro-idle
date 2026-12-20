@@ -104,7 +104,7 @@ async function marketAct(path, body, doneMsg) {
   } catch (e) {
     market.msg = cloudErr();
   } finally {
-    if (wasRunning && !loopRunning()) startLoop();
+    if (wasRunning && !document.hidden && cloud.status !== 'other_device') resumeFromHidden();   // 交易中切走或離開角色就不接；切回來由 ui.js 接
     market.busy = false;
     if (typeof renderAll === 'function') renderAll();
     renderMarket();

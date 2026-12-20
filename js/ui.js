@@ -226,9 +226,7 @@ function showSlotSelect() {
 function backToTitle() {
   saveGame();
   if (typeof cloudUpload === 'function') cloudUpload({ reason: 'title' });   // 回標題時同步一次
-  // 走 stopLoop() 而不是自己清計時器：那支還會把 loopRunning() 的旗標放下來（#135），
-  // 少了那一步，切分頁的處理會以為迴圈還在跑，回來就不重啟了
-  stopLoop();
+  leaveGame();   // 停迴圈，之後不再寫這個角色的存檔（engine.js）
   stopAnim();
   if (animCanvas) animCanvas.style.display = 'none';
   const img = document.getElementById('player-img');
@@ -507,7 +505,7 @@ let _forcedUpdateMin = '';
 function gameUpdateRequired() { return !!_forcedUpdateMin; }
 function showForcedUpdate(min) {
   _forcedUpdateMin = min || _forcedUpdateMin || '?';
-  try { if (typeof state !== 'undefined' && state && typeof saveGame === 'function') saveGame(); } catch (e) {}
+  try { if (gameScreenOn() && state) saveGame(); } catch (e) {}
   let el = document.getElementById('forced-update');
   if (!el) {
     el = document.createElement('div');
@@ -896,6 +894,7 @@ function enterGame() {
   refreshIdleReportBtn();
   playMapMusic();
   showScreen('screen-game');
+  if (document.hidden) stopLoop();   // 等雲端時就切走了：當離線，切回來再接
   waitFieldReady();
   if (unseenPatchNotes().some(n => n.big)) openPatchNotes();
 }
@@ -11299,10 +11298,9 @@ document.addEventListener('visibilitychange', () => {
   const inGame = document.getElementById('screen-game').classList.contains('active');
   if (!inGame) return;
   if (document.hidden) {
-    stopLoop();
-    if (typeof stampPlayedClocks === 'function') stampPlayedClocks();
-    else state.lastActiveAt = gameNow();
+    if (!loopRunning()) return;   // 上一次切回來還沒接上（等雲端確認）或雲端暫停中：離線時間接著算
     saveGame();
+    stopLoop();
   } else if (!loopRunning()) {
     /* 雲端存檔（2026-11-09）：登入時先確認還是由這台同步，確認了才結算。
        不先問的話，另一台在玩的那段時間會被這台當成離線再領一次經驗（換裝置經驗暴增）。 */
@@ -11311,7 +11309,8 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 function resumeFromHidden() {
-  if (!state || loopRunning()) return;
+  // 等雲端回應的期間可能又切走、或已經回到選角畫面：都不能把戰鬥接起來（使用者 2026-12-20）
+  if (!state || loopRunning() || document.hidden || !gameScreenOn()) return;
   {
     let off = null;
     try { off = computeOfflineProgress(IDLE_SETTLE_MIN_MS); }

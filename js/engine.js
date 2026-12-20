@@ -416,6 +416,7 @@ function createCharacter(name, statAlloc, gender, look) {
   const stats = { str: 1, agi: 1, vit: 1, int: 1, dex: 1, luk: 1 };
   STAT_KEYS.forEach(k => { stats[k] += (statAlloc[k] || 0); });
 
+  _leftGame = false;
   state = {
     name: name || '無名冒險者',
     gender: gender || 'male',
@@ -5902,7 +5903,7 @@ function tryOnHitStunProc2(mon, monDef) {
 
 /* ---------------- 戰鬥主迴圈 ---------------- */
 function startLoop() {
-  if (tabSessionBlocked()) return;
+  if (tabSessionBlocked() || _leftGame) return;
   if (tickTimer) clearInterval(tickTimer);
   tickTimer = setInterval(gameTick, TICK_MS);
   _loopOn = true;
@@ -5930,8 +5931,12 @@ function stopLoop() {
 }
 /* 用獨立旗標而不是 `!!tickTimer`：計時器 id 是不透明值，不保證非 0
    （Node 的測試治具就把 setInterval 樁成回傳 0），拿它當布林會漏判。 */
-let _loopOn = false;
-function loopRunning() { return _loopOn; }
+let _loopOn = null;   // null＝這次還沒跑過（剛建角）
+function loopRunning() { return !!_loopOn; }
+/* 回選角畫面後，記憶體裡還留著剛才的角色：不再存檔、不再跑迴圈，等下次讀檔或建角才解除。
+   以前選角畫面上的重新整理、強制更新會拿舊資料蓋回去，離線時間也歸零（使用者 2026-12-20） */
+let _leftGame = false;
+function leaveGame() { stopLoop(); _leftGame = true; }
 
 /* 場域持續效果的一跳：光耀之堂（回血）、十字驅魔攻擊（範圍聖傷）、聖音…
    抽成獨立一支是因為**隊友也會放這些**（#131）。以前這段長在 gameTick() 裡面，
@@ -17487,7 +17492,7 @@ function activityClock(key) {
   return (typeof v === 'number' && v > 0) ? v : ((state && state.lastActiveAt) || gameNow());
 }
 function saveGame() {
-  if (!state || _tabSessionBlocked || _suppressSave) return;
+  if (!state || _tabSessionBlocked || _suppressSave || _leftGame) return;
   /* 換身期間（withAlly）**絕對不能存**（#105）：那時候的 `state` 是隊友快照，
      存下去等於把玩家的存檔格整個換成隊友——名字、職業、等級、背包全部變成他的。
 
@@ -17500,7 +17505,9 @@ function saveGame() {
      換回玩家之後的任何一次正常存檔都會把它一起寫進去。 */
   if (_allyActing) return;
   try {
-    stampPlayedClocks();
+    /* 迴圈停著（分頁在背景、等雲端確認、雲端暫停）就不是在玩，離線時鐘不能往前推：
+       以前背景每 5 分鐘的雲端上傳會先存檔，離線收益一直被歸零（使用者 2026-12-20） */
+    if (_loopOn !== false) stampPlayedClocks();
     // 隊友身上的戰場欄位是代理（FIELD_SHARED_KEYS，不可列舉），不會重複存進快照
     localStorage.setItem(getSlotKey(currentSlot), saveJson(state));
     codexSave();
@@ -17527,6 +17534,7 @@ function loadGame() {
     const raw = localStorage.getItem(getSlotKey(currentSlot));
     if (!raw) return false;
     state = renameSavedItems(slimSaveSnapshots(JSON.parse(raw)));
+    _leftGame = false;
     // 管理員圓盾換成一般圓盾後，這個職業穿不了的（例：妖術師）放回背包
     if (raw.includes('"ahura_mazda"') && getEquipBaseItemId('shield') === 'buckler' && equipBlockReason('buckler')) returnEquipToInventory('shield');
     // 已刪除的道具（js/item_prune.js）從背包拿掉，不然畫面查不到定義
@@ -18604,6 +18612,7 @@ function importSaveToSlot(slot, obj) {
     else localStorage.setItem(getSlotKey(slot), prevRaw);
     return { ok: false, msg: '存檔無法通過相容性檢查，已取消匯入（原有存檔未被覆蓋）。' };
   }
+  stampPlayedClocks();   // 匯入的檔案不補算離線收益
   saveGame();   // 把遷移後的正常化版本寫回去
   return { ok: true, slot: slot };
 }
