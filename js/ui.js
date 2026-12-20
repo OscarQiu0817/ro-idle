@@ -9668,6 +9668,14 @@ function buyItemFromShop(itemId, shopId) {
   renderTopBar();
 }
 
+/* 背包會不會出現「使用」鈕。消耗品要真的有效果才算——沒有效果的按下去只會得到一句警告 */
+function bagUsable(itemId) {
+  const def = ITEMS[itemId];
+  return (def.type === 'consumable' &&
+      !!(def.heal || def.restoreSp || def.healPct || def.restoreSpPct || def.boxOpen || def.aspdPct || def.hairPick || def.reviveAlly || def.warpToSave))
+    || !!(typeof TAME_TO_PET !== 'undefined' && TAME_TO_PET[itemId])
+    || !!(typeof EXP_DROP_CANDY !== 'undefined' && EXP_DROP_CANDY[itemId]);
+}
 function renderInventoryTab() {
   const el = document.getElementById('tab-inventory');
   if (!el) return;
@@ -9694,7 +9702,11 @@ function renderInventoryTab() {
     if (invSub !== 'all') rows = rows.filter(r => invSubOf(r.item) === invSub);
     if (invSearch) rows = rows.filter(r => (ITEMS[r.item].name || '').toLowerCase().includes(invSearch));
 
+    // 道具：能使用的一律排前面，再照選的方式排（使用者 2026-12-20）
+    const usable = new Set(invCategory === 'item' ? rows.filter(r => bagUsable(r.item)).map(r => r.item) : []);
     rows = rows.slice().sort((a, b) => {
+      const useCmp = usable.has(b.item) - usable.has(a.item);
+      if (useCmp) return useCmp;
       if (invSort === 'qty') return b.qty - a.qty;
       if (invSort === 'value') return (ITEMS[b.item].sell || 0) * b.qty - (ITEMS[a.item].sell || 0) * a.qty;
       // 同名時把個體裝備（精煉/插卡過的）排在普通那疊前面，比較顯眼
@@ -9719,12 +9731,7 @@ function renderInventoryTab() {
       const rowInst = row.instanceId && state.instances ? state.instances[row.instanceId] : null;
       const displayName = rowInst ? getEquipNameWithCards(row.item, rowInst.cards) : getItemDisplayName(row.item);
       const isCard = !!CARDS[row.item];
-      // 消耗品要真的有效果才給「使用」鈕——沒有效果的按下去只會得到一句警告
-      const usableConsumable = def.type === 'consumable' &&
-        !!(def.heal || def.restoreSp || def.healPct || def.restoreSpPct || def.boxOpen || def.aspdPct || def.hairPick || def.reviveAlly || def.warpToSave);
-      const effectUse = (typeof TAME_TO_PET !== 'undefined' && TAME_TO_PET[row.item])
-        || (typeof EXP_DROP_CANDY !== 'undefined' && EXP_DROP_CANDY[row.item]);
-      const canUse = usableConsumable || effectUse || def.type === 'weapon' || def.type === 'armor';
+      const canUse = bagUsable(row.item) || def.type === 'weapon' || def.type === 'armor';
       const elemTag = def.element ? ` ${ELEMENT_ICONS[def.element]}${ELEMENT_NAMES[def.element]}` : '';
 
       // ---- 個體裝備（精煉過或插過卡）：獨立一行，狀態跟著這一件走 ----
