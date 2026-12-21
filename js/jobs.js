@@ -336,8 +336,10 @@ const JOB_TREE = {
       'rg_snatcher', 'rg_stealcoin', 'rg_backstap', 'rg_tunneldrive', 'rg_raid',
       'rg_intimidate', 'rg_plagiarism', 'rg_striphelm', 'rg_stripshield',
       'rg_striparmor', 'rg_stripweapon', 'rg_compulsion', 'rg_closeconfine',
+      // 官方流氓技能樹也學得到這四招（rAthena skill_tree Rogue），用流氓自己的點數學（玩家回報：單手劍熟練度不見了）
+      'sm_sword', 'ac_vulture', 'ac_double', 'ht_removetrap',
     ],
-    // 官方借用盜賊全套 + 劍士的單手劍熟練、弓箭手的蒼鷹之眼與二連矢、獵人的陷阱移除
+    // 官方借用盜賊全套；劍士的單手劍熟練、弓箭手的蒼鷹之眼與二連矢、獵人的陷阱移除直接列在上面
     borrowSkillsFrom: ['thief'],
     desc: '不擇手段，也不留下名字。'
   },

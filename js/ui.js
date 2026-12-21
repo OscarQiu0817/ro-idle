@@ -1817,6 +1817,19 @@ function leaveBuffTip() {
   buffTipKey = '';
   paintBuffTip();
 }
+/* 箭矢格：圖＋剩餘支數（千以上縮成 1.2k），剩 AUTO_BUY_ARROW_THRESHOLD 支以下變紅；沒選箭種顯示 ⚠ */
+const ammoChipLow = n => n <= (typeof AUTO_BUY_ARROW_THRESHOLD !== 'undefined' ? AUTO_BUY_ARROW_THRESHOLD : 50);
+const ammoChipShort = n => n >= 10000 ? Math.floor(n / 1000) + 'k' : n >= 1000 ? (Math.floor(n / 100) / 10) + 'k' : String(n);
+function ammoChipTip(id, n) {
+  const def = id && ITEMS[id];
+  return (def ? `${def.name} 剩 ${n.toLocaleString()} 支` : '沒有裝備箭矢') + (state.autoBuyArrow ? `\n剩 ${AUTO_BUY_ARROW_THRESHOLD} 支以下自動補` : '\n自動補箭沒開');
+}
+function ammoChipHtml(id, n) {
+  const def = id && ITEMS[id];
+  const esc = ammoChipTip(id, n).replace(/&/g, '＆').replace(/"/g, '＂').replace(/</g, '＜').replace(/\n/g, '&#10;');
+  const face = def ? `<img class="buff-chip-img" src="${itemImgSrc(id)}" alt="">` : '🏹';
+  return `<button type="button" class="buff-chip ammo${ammoChipLow(n) ? ' low' : ''}" data-key="ammo" data-tip="${esc}" onclick="openBuffTip(this, true)" onmouseenter="openBuffTip(this, false)" onmouseleave="leaveBuffTip()">${face}<span class="buff-chip-t">${def ? ammoChipShort(n) : '⚠'}</span></button>`;
+}
 function updateBuffCountdown() {
   const el = document.getElementById('battle-buffs');
   if (!el || !state) return;
@@ -1825,7 +1838,10 @@ function updateBuffCountdown() {
   // 異常狀態與氣球體也放這一欄（以前在 HUD，出現／消失會讓整個畫面上下跳）
   const ailKeys = typeof playerAilList === 'function' ? playerAilList() : [];
   const spirits = state.spiritsMax > 0 ? Math.min(state.spirits || 0, state.spiritsMax) : -1;
-  if (!list.length && !debKeys.length && !ailKeys.length && spirits < 0) {
+  // 箭矢剩餘（使用者 2026-12-21）：拿弓／樂器／鞭時放在這一欄最前面
+  const ammoId = typeof needsAmmo === 'function' && needsAmmo() ? (getEquippedAmmoId() || '') : null;
+  const ammoN = ammoId != null ? getAmmoCount() : 0;
+  if (!list.length && !debKeys.length && !ailKeys.length && spirits < 0 && ammoId == null) {
     if (el.childElementCount) el.innerHTML = '';
     buffTipText = '';
     return;
@@ -1836,8 +1852,18 @@ function updateBuffCountdown() {
     const remain = buffChipRemain(g);
     return key + ':' + remain + ':' + g.map(b => b.type).join(',');
   }).join('|') + '|D:' + debKeys.map(k => k + ':' + pdebuffChipRemain(k)).join(',')
-    + '|A:' + ailKeys.map(t => t + ':' + Math.ceil((state.playerAil[t] - gameNow()) / 1000)).join(',') + '|S:' + spirits;
-  if (el.dataset.sig === sig) return;
+    + '|A:' + ailKeys.map(t => t + ':' + Math.ceil((state.playerAil[t] - gameNow()) / 1000)).join(',') + '|S:' + spirits
+    + '|M:' + ammoId + ':' + ammoChipLow(ammoN);
+  /* 箭數每一箭都在變（攻速 190 一秒 5～6 支）：只改那一格的數字，不整欄重畫（使用者 2026-12-21：怕頻繁更新造成負擔） */
+  if (el.dataset.sig === sig) {
+    const t = ammoId != null && el.querySelector('.buff-chip.ammo .buff-chip-t');
+    if (t && ITEMS[ammoId]) {
+      const txt = ammoChipShort(ammoN);
+      if (t.textContent !== txt) t.textContent = txt;
+      t.parentNode.dataset.tip = ammoChipTip(ammoId, ammoN);
+    }
+    return;
+  }
   el.dataset.sig = sig;
   let html = groups.map(g => {
     const label = buffChipLabel(g);
@@ -1860,6 +1886,7 @@ function updateBuffCountdown() {
     const sec = Math.max(0, Math.ceil((state.playerAil[t] - gameNow()) / 1000));
     return `<button type="button" class="buff-chip ailment" data-key="a:${t}" data-tip="${esc(a.name)}（剩 ${sec} 秒）" onclick="openBuffTip(this, true)" onmouseenter="openBuffTip(this, false)" onmouseleave="leaveBuffTip()">${a.icon}<span class="buff-chip-t">${sec}</span></button>`;
   }).join('') + html;
+  if (ammoId != null) html = ammoChipHtml(ammoId, ammoN) + html;
   if (spirits >= 0) {
     html += `<button type="button" class="buff-chip" data-key="spirits" data-tip="氣球體 ${spirits}/${state.spiritsMax}" onclick="openBuffTip(this, true)" onmouseenter="openBuffTip(this, false)" onmouseleave="leaveBuffTip()">🔵<span class="buff-chip-t">${spirits}</span></button>`;
   }
@@ -1958,7 +1985,7 @@ function renderTopBar() {
   document.getElementById('hud-job').textContent = `${job.name} Lv. ${state.baseLevel} ( ${bPct}% ) / JLv. ${state.jobLevel} (${jPct}%)`;
   document.getElementById('hud-gold').textContent = `Zeny : ${Number(state.gold || 0).toLocaleString()}`;
   const cashEl = document.getElementById('hud-cash');
-  if (cashEl) cashEl.textContent = `💎 ${Number(state.cashPoints || 0).toLocaleString()}`;
+  if (cashEl) cashEl.textContent = `💎 ${cashPoints().toLocaleString()}`;
   paintHudBar('hud-hp-bar', 'hud-hp-text', 'hud-hp-pct', state.hp, state.maxHp);
   paintHudBar('hud-sp-bar', 'hud-sp-text', 'hud-sp-pct', state.sp, state.maxSp);
 
@@ -5133,7 +5160,7 @@ function mainQuestHtml() {
     </div></div>`;
 }
 function attendanceSig() {
-  const at = (state && state.attendance) || { day: 0, n: 0 };
+  const at = state && typeof sharedAttendance === 'function' ? sharedAttendance() : { day: 0, n: 0 };
   return at.day + ':' + at.n;
 }
 function petsSig() {
@@ -5473,7 +5500,7 @@ function renderPetsTab() {
 function renderAttendanceCard() {
   if (typeof ATTENDANCE_REWARDS === 'undefined' || !ATTENDANCE_REWARDS.length || !state) return '';
   const day = Math.floor((gameNow() + 8 * 3600 * 1000) / 86400000);
-  const at = state.attendance || { day: 0, n: 0 };
+  const at = sharedAttendance();
   const len = ATTENDANCE_REWARDS.length;
   const nextIdx = at.n % len;
   const claimedToday = at.day === day;
@@ -6085,12 +6112,22 @@ function pecoNpcPanelHtml(n, back) {
   return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🐤 ${shopEsc(n.name)}</h3></div>${body}
     <div class="town-npc-hint">大嘴鳥租給學過騎乘術的騎士、十字軍（含進階）；獵鷹租給學過馴鷹術的獵人、神射手。只換外觀，技能效果照舊。</div></div>`;
 }
-/* 遊戲介紹員（使用者 2026-12-20）：基礎玩法＋跟正式版不一樣的地方。數字從設定值讀，改規則時不用回來改 */
+/* 遊戲 Q&A（使用者 2026-12-20 遊戲介紹員；2026-12-21 改名並加 Q&A 頁）。
+   「遊戲介紹」頁：基礎玩法＋跟正式版不一樣的地方，數字從設定值讀，改規則時不用回來改。
+   「Q&A」頁：存在雲端、管理員在遊戲裡編輯（js/faq.js）。 */
+let _introView = 'intro';
+function introNpcView(v) { _introView = v; openTownNpc('intro'); }
 function introNpcPanelHtml(n, back) {
+  const tabs = `<div class="mg-tabs">
+    <button class="btn-small ${_introView === 'intro' ? 'active' : ''}" onclick="introNpcView('intro')">📖 遊戲介紹</button>
+    <button class="btn-small ${_introView === 'faq' ? 'active' : ''}" onclick="introNpcView('faq')">❓ Q&amp;A</button></div>`;
+  const body = _introView === 'faq' && typeof faqHtml === 'function' ? faqHtml() : introGuideHtml();
+  return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">❓ ${shopEsc(n.name)}</h3></div>${tabs}${body}</div>`;
+}
+function introGuideHtml() {
   const h = OFFLINE_CAP_MS / 3600000;
   const sec = (title, list) => `<h4 class="town-npc-title">${title}</h4><ul class="gmt-rules">${list.map(x => `<li>${x}</li>`).join('')}</ul>`;
-  return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">📖 ${shopEsc(n.name)}</h3></div>
-    <div class="town-npc-say">歡迎來到諸神放置錄！角色會自己找怪、打怪、撿東西，你只要決定去哪裡、怎麼變強。</div>
+  return `<div class="town-npc-say">歡迎來到諸神放置錄！角色會自己找怪、打怪、撿東西，你只要決定去哪裡、怎麼變強。</div>
     ${sec('🎮 基礎玩法', [
     '<b>出發</b>：找旁邊的卡普拉職員傳送到各城，再從地圖分頁選練功地點，角色會自己走過去打',
     `<b>自動戰鬥</b>：攻擊技能最多放 ${AUTO_SKILL_SLOTS} 格，可以設施放條件；輔助技能另外勾選，不佔格子`,
@@ -6113,7 +6150,7 @@ function introNpcPanelHtml(n, back) {
     ...(GVG_SHARED_OPEN ? ['<b>共有城</b>：登入雲端帳號後，跟全服玩家搶同一座城，照佔領時間領獎'] : []),
     `<b>交易所</b>：跟其他玩家買賣道具，成交收 ${MARKET_FEE * 100}% 手續費；要登入雲端帳號`,
     '<b>雲端存檔</b>：在標題畫面登入，手機和電腦共用同一份進度',
-  ])}</div>`;
+  ])}`;
 }
 /* 活動 NPC（js/events.js）：目前舉辦中的活動 */
 function eventNpcPanelHtml(n, back) {
@@ -6570,7 +6607,7 @@ function townNpcPanelHtml() {
   if (!L) return `<div class="town-npcs"><div class="empty-hint">🏪 商店、精煉、附魔都在冒險者主城，各大城的卡普拉可以免費「前往主城」。</div></div>`;
   const here = townDistrictHere();
   const icon = n => n.role === 'shop' ? ((NPC_SHOPS[n.shop] || {}).icon || '🏪')
-    : n.role === 'kafra' ? '💁' : n.role === 'vendor' ? '🛒' : n.role === 'buyer' ? '💰' : n.role === 'refine' ? '🔨' : n.role === 'job' ? '🎓' : n.role === 'soon' ? '🔒' : n.role === 'gmt' ? '🏟️' : n.role === 'gvg' ? '🏰' : n.role === 'dojo' ? '🥋' : n.role === 'enchant' ? '💠' : n.role === 'peco' ? '🐤' : n.role === 'event' ? '🎉' : n.role === 'intro' ? '📖' : n.role === 'minigame' ? '🎪' : n.role === 'costume_recycle' ? '♻️' : '🧑';
+    : n.role === 'kafra' ? '💁' : n.role === 'vendor' ? '🛒' : n.role === 'buyer' ? '💰' : n.role === 'refine' ? '🔨' : n.role === 'job' ? '🎓' : n.role === 'soon' ? '🔒' : n.role === 'gmt' ? '🏟️' : n.role === 'gvg' ? '🏰' : n.role === 'dojo' ? '🥋' : n.role === 'enchant' ? '💠' : n.role === 'peco' ? '🐤' : n.role === 'event' ? '🎉' : n.role === 'intro' ? '❓' : n.role === 'minigame' ? '🎪' : n.role === 'costume_recycle' ? '♻️' : '🧑';
   /* NPC 列表（使用者 2026-12-05）：拿掉各區的 📍 按鈕，改成跟遇怪列表一樣可收合；區名只當分組標題 */
   return `<details class="map-preview-box town-npcs" ${townNpcListOpen ? 'open' : ''} ontoggle="setTownNpcListOpen(this.open)">
     <summary class="map-preview-title">🧑 NPC 列表　<span class="town-here">目前在：${here ? shopEsc(here.name) : '—'}</span></summary>
@@ -9673,6 +9710,9 @@ function bagUsable(itemId) {
   const def = ITEMS[itemId];
   return (def.type === 'consumable' &&
       !!(def.heal || def.restoreSp || def.healPct || def.restoreSpPct || def.boxOpen || def.aspdPct || def.hairPick || def.reviveAlly || def.warpToSave))
+    /* useItem() 認得、但不是 consumable 或沒有上面那些欄位的（玩家回報：12 精煉方塊按不到）：
+       吉芬 12 精煉方塊、素質料理、屬性抵抗藥水 */
+    || itemId === 'geffen_refine_cube' || !!def.foodStat || !!def.eleResist
     || !!(typeof TAME_TO_PET !== 'undefined' && TAME_TO_PET[itemId])
     || !!(typeof EXP_DROP_CANDY !== 'undefined' && EXP_DROP_CANDY[itemId]);
 }
@@ -10872,7 +10912,7 @@ function wmPlan(id) {
 function warpGoConfirm(townId, dest, home) {
   const t = WORLD.towns.find(x => x.id === townId) || {};
   const cost = typeof npcWarpCost === 'function' ? npcWarpCost(townId) : 0;
-  const why = partyTopLevel() < (t.lv || 0) ? `${t.name}要 Lv${t.lv} 才開放`
+  const why = partyTopLevel() < warpReqLv(t.lv) ? `${t.name}要 Lv${warpReqLv(t.lv)} 才開放`
     : (state.gold || 0) < cost ? `鋅幣不足（傳送要 ${cost.toLocaleString()}z）` : '';
   const via = home ? `先回 ${(wmMapOf(home) || {}).name || home}，` : '';
   return { act: 'warpgo', id: dest, town: townId, why,
@@ -11005,9 +11045,9 @@ function openTownWarp(tab) {
   if (tab === 'warp') {
     // 依開放等級排（同等級維持原順序，主城 Lv1 在最前面）
     const rows = WORLD.towns.filter(t => t.id !== state.mapId).sort((a, b) => a.lv - b.lv).map(t => {
-      const lock = lv < t.lv;
+      const lock = lv < warpReqLv(t.lv);
       return `<button class="wm-floor${lock ? ' locked' : ''}" ${lock ? 'disabled' : ''} onclick="doTownWarp('${t.id}')">
-        <span>${t.id === HUB_TOWN ? '🏰 ' : ''}${shopEsc(t.name)}</span><small>${lock ? `Lv${t.lv} 開放` : npcWarpCost(t.id) ? npcWarpCost(t.id).toLocaleString() + 'z' : '免費'}</small></button>`;
+        <span>${t.id === HUB_TOWN ? '🏰 ' : ''}${shopEsc(t.name)}</span><small>${lock ? `Lv${warpReqLv(t.lv)} 開放` : npcWarpCost(t.id) ? npcWarpCost(t.id).toLocaleString() + 'z' : '免費'}</small></button>`;
     }).join('');
     body = `<div class="wm-sheet-title">🌀 傳送 NPC <small>隊伍最高 Lv${lv}・持有 ${(state.gold || 0).toLocaleString()}z</small></div>
       <div class="ab-info-text">${npcWarpIsNoviceFree() ? '還沒一轉的新手全部免費。' : '冒險者主城免費，其他城鎮照右邊價格，一次收費。'}</div>
@@ -11016,11 +11056,11 @@ function openTownWarp(tab) {
   } else if (tab === 'special') {
     // 副本、夢魘版、任務地圖：沒有路走過去，直接傳（使用者 2026-11-24）
     const rows = SPECIAL_WARPS.filter(s => MAPS.some(m => m.id === s.id) && s.id !== state.mapId).map(s => {
-      const lock = lv < s.lv;
+      const lock = lv < warpReqLv(s.lv);
       const cost = npcWarpIsNoviceFree() ? 0 : SPECIAL_WARP_COST;
       const name = (MAPS.find(m => m.id === s.id) || {}).name || s.id;
       return `<button class="wm-floor${lock ? ' locked' : ''}" ${lock ? 'disabled' : ''} onclick="doSpecialWarp('${s.id}')">
-        <span>${shopEsc(name)}</span><small>${lock ? `Lv${s.lv} 開放` : cost ? cost.toLocaleString() + 'z' : '免費'}</small></button>`;
+        <span>${shopEsc(name)}</span><small>${lock ? `Lv${warpReqLv(s.lv)} 開放` : cost ? cost.toLocaleString() + 'z' : '免費'}</small></button>`;
     }).join('');
     body = `<div class="wm-sheet-title">🗝️ 特殊地區 <small>隊伍最高 Lv${lv}・持有 ${(state.gold || 0).toLocaleString()}z</small></div>
       <div class="ab-info-text">副本、夢魘版與任務地圖，沒有路走得到，從這裡直接傳過去。一次 ${SPECIAL_WARP_COST.toLocaleString()}z，在裡面倒下會回附近的城鎮。</div>
@@ -11163,7 +11203,7 @@ function showOfflineModal(off) {
     <div class="offline-stats-grid">
       <div>經驗值 ${exp.base}</div>
       <div>職業經驗 ${exp.job}</div>
-      <div>鋅幣 +${(off.goldGained || 0).toLocaleString()}</div>
+      <div>鋅幣 +${(off.goldGained || 0).toLocaleString()}${off.autoSoldGold > 0 ? `（自動販賣 ${off.autoSoldGold.toLocaleString()}）` : ''}</div>
     </div>
     ${prepaidHtml}
     <div class="offline-spoils-box">${itemsHtml}</div>`;

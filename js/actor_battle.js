@@ -499,6 +499,8 @@ function actorSyncAil(mon, run) {
   const ail = Object.assign({}, mon.ail || {});
   if (mon.stunnedUntil > now && !Object.keys(ail).some(t => ail[t] > now && MON_AILMENTS[t] && MON_AILMENTS[t].immobile)) ail.stun = mon.stunnedUntil;
   const seen = mon._ailSeen || {};
+  // 代理怪的冰被打碎了（breakFreezeOnDamage 刪掉 ail.freeze）：本人的冰也要碎，不然下一拍又鏡像回來
+  const broke = seen.freeze > now && !(ail.freeze > now);
   const add = Object.keys(ail).filter(t => ail[t] > now && PLAYER_AILMENTS[t] && ail[t] > (seen[t] || 0) + 50);
   const srcs = add.map(t => dotSrcOf(mon, t));   // 中毒、出血的施放者，跟著轉到本人身上
   const deb = [];
@@ -506,6 +508,7 @@ function actorSyncAil(mon, run) {
   if (mon.debuffAspd && mon.debuffAspdEnd > now) deb.push(['aspdPct', -Math.round((1 - mon.debuffAspd) * 100), mon.debuffAspdEnd]);
   delete mon.debuffAtk; delete mon.debuffAtkEnd; delete mon.debuffAspd; delete mon.debuffAspdEnd;
   const mirror = run(() => {
+    if (broke && playerAilActive('freeze')) playerAilBreakOnDamage();
     add.forEach((t, i) => withHitSrc(srcs[i], () => applyPlayerAilment(t, { sec: (ail[t] - now) / 1000 })));
     deb.forEach(([k, v, end]) => { if (v) pDebuffAdd(k, v, (end - now) / 1000); });
     return playerAilActive('freeze') ? state.playerAil.freeze : 0;

@@ -34,7 +34,11 @@ function cloudConf() {
 }
 function cloudSetConf(c) {
   if (c && typeof gameClockOffset === 'number') c.clockOffset = gameClockOffset;   // 雲端時差一起存
-  if (!c) { localStorage.removeItem(CLOUD_KEY); return; }
+  if (!c) {
+    localStorage.removeItem(CLOUD_KEY);
+    if (typeof window !== 'undefined' && window._worldChat) window._worldChat.stop();   // 沒登入不能待在聊天室（使用者 2026-12-21）
+    return;
+  }
   localStorage.setItem(CLOUD_KEY, JSON.stringify(c));
   if (c.username) localStorage.setItem(CLOUD_OWNER_KEY, JSON.stringify({ u: c.username, v: c.version || 0 }));
 }
@@ -73,7 +77,7 @@ function cloudDeviceId() {
   return id;
 }
 async function cloudPost(path, body, keepalive) {
-  const core = !path.startsWith('/feedback');   // 意見回饋壞掉不算連不上雲端，不能因此暫停遊戲
+  const core = !path.startsWith('/feedback') && !path.startsWith('/faq');   // 意見回饋、Q&A 壞掉不算連不上雲端，不能因此暫停遊戲
   let res;
   try {
     res = await fetch(CLOUD_BASE + path, {

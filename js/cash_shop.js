@@ -1,6 +1,6 @@
 /* 商城點數＋點數商城（T10／T19，使用者 2026-11-07）
    來源：主線每步、每日簽到。用途：上方「商城」按鈕買加倍道具、卡冊、轉蛋、鐵匠的祝福。
-   點數跟角色走（存在 state.cashPoints），跟鋅幣一樣。
+   點數全帳號共用（使用者 2026-12-21，存在 WALLET_KEY，跟倉庫、圖鑑一樣不放進角色存檔）；取得照舊各角色自己拿。
    只上架效果有實作的道具（經驗書／掉寶糖讀 EXP_DROP_CANDY、卡冊與箱子讀 boxOpen、祝福在精煉用）。 */
 
 const CASH_POINT_NAME = '商城點數';
@@ -17,36 +17,130 @@ const CASH_SHOP = [
 ];
 
 /* 每日簽到（使用者 2026-11-07：取代原本匯入的官方簽到表，那份多是本作沒效果的道具）
-   每天都給點數＋鋅幣＋一樣實用道具，20 天一輪；第 5、15 天點數加倍，第 10、20 天 50 點。
-   道具（使用者 2026-12-20）：逢 5 鐵匠的祝福、逢 4／9 掉寶與經驗加倍輪流、逢 3／8 轉蛋碎片 10 片。
+   每天都給點數＋鋅幣＋一樣實用道具，20 天一輪。點數（使用者 2026-12-21）：平常 20，第 5／10／15／20 天 40／60／80／100，一輪 600。
+   全帳號一份（進度存在錢包 att，見下方），道具和鋅幣發給當天第一個上線的角色。
+   道具（使用者 2026-12-20）：逢 5 鐵匠的祝福（2026-12-21 改 2 個）、逢 4／9 掉寶與經驗加倍輪流、逢 3／8 轉蛋碎片 10 片。
    每天 items[0] 是簽到格子上顯示的圖。 */
 const ATTENDANCE_REWARDS = [
-  { points: 10, zeny: 3000, items: [['white_potion', 10]] },
-  { points: 10, zeny: 3000, items: [['blue_potion', 5]] },
-  { points: 10, zeny: 5000, items: [['gacha_shard', 10]] },
-  { points: 10, zeny: 3000, items: [['bubble_gum', 1]] },
-  { points: 20, zeny: 5000, items: [['blacksmith_blessing', 1]] },
-  { points: 10, zeny: 3000, items: [['blue_potion', 5]] },
-  { points: 10, zeny: 5000, items: [['oridecon', 1], ['elunium', 1]] },
-  { points: 10, zeny: 3000, items: [['gacha_shard', 10]] },
-  { points: 10, zeny: 3000, items: [['battle_manual', 1]] },
-  { points: 50, zeny: 10000, items: [['blacksmith_blessing', 1]] },
-  { points: 10, zeny: 3000, items: [['white_potion', 10]] },
-  { points: 10, zeny: 3000, items: [['blue_potion', 5]] },
-  { points: 10, zeny: 5000, items: [['gacha_shard', 10]] },
-  { points: 10, zeny: 3000, items: [['bubble_gum', 1]] },
-  { points: 20, zeny: 5000, items: [['blacksmith_blessing', 1]] },
-  { points: 10, zeny: 3000, items: [['blue_potion', 5]] },
-  { points: 10, zeny: 5000, items: [['oridecon', 1], ['elunium', 1]] },
-  { points: 10, zeny: 3000, items: [['gacha_shard', 10]] },
-  { points: 10, zeny: 3000, items: [['battle_manual', 1]] },
-  { points: 50, zeny: 20000, items: [['blacksmith_blessing', 1]] },
+  { points: 20, zeny: 3000, items: [['white_potion', 10]] },
+  { points: 20, zeny: 3000, items: [['blue_potion', 5]] },
+  { points: 20, zeny: 5000, items: [['gacha_shard', 10]] },
+  { points: 20, zeny: 3000, items: [['bubble_gum', 1]] },
+  { points: 40, zeny: 5000, items: [['blacksmith_blessing', 2]] },
+  { points: 20, zeny: 3000, items: [['blue_potion', 5]] },
+  { points: 20, zeny: 5000, items: [['oridecon', 1], ['elunium', 1]] },
+  { points: 20, zeny: 3000, items: [['gacha_shard', 10]] },
+  { points: 20, zeny: 3000, items: [['battle_manual', 1]] },
+  { points: 60, zeny: 10000, items: [['blacksmith_blessing', 2]] },
+  { points: 20, zeny: 3000, items: [['white_potion', 10]] },
+  { points: 20, zeny: 3000, items: [['blue_potion', 5]] },
+  { points: 20, zeny: 5000, items: [['gacha_shard', 10]] },
+  { points: 20, zeny: 3000, items: [['bubble_gum', 1]] },
+  { points: 80, zeny: 5000, items: [['blacksmith_blessing', 2]] },
+  { points: 20, zeny: 3000, items: [['blue_potion', 5]] },
+  { points: 20, zeny: 5000, items: [['oridecon', 1], ['elunium', 1]] },
+  { points: 20, zeny: 3000, items: [['gacha_shard', 10]] },
+  { points: 20, zeny: 3000, items: [['battle_manual', 1]] },
+  { points: 100, zeny: 20000, items: [['blacksmith_blessing', 2]] },
 ];
 
-function cashPoints() { return (state && state.cashPoints) || 0; }
+/* ---------------- 全帳號點數錢包（使用者 2026-12-21） ----------------
+   商城點數、MVP 點數全帳號一份：{ cash, mvp }。MVP 點數的每日上限照舊各角色自己算（state.mvpPointsDay）。
+   跟圖鑑同一套：改了先記 dirty，隨 saveGame 一起寫（js/engine.js），角色進度跟點數才不會一邊存到一邊沒存到。
+   舊存檔的 state.cashPoints／mvpPoints：錢包還不存在＝第一次，全部角色一起併進來；之後只併匯入的舊檔（walletMergeOldSlots）。 */
+const WALLET_KEY = 'ro_idle_wallet';
+let _wallet = null, _walletDirty = false;
+function wallet() {
+  if (!_wallet) {
+    try { _wallet = JSON.parse(localStorage.getItem(WALLET_KEY) || 'null'); } catch (e) { _wallet = null; }
+    if (!_wallet || typeof _wallet !== 'object') _wallet = {};
+    if (!(_wallet.cash >= 0)) _wallet.cash = 0;
+    if (!(_wallet.mvp >= 0)) _wallet.mvp = 0;
+  }
+  return _wallet;
+}
+function walletReload() { _wallet = null; _walletDirty = false; }
+function walletSave() {
+  if (!_wallet || !_walletDirty || (typeof tabSessionBlocked === 'function' && tabSessionBlocked())) return;
+  localStorage.setItem(WALLET_KEY, JSON.stringify(_wallet));
+  _walletDirty = false;
+}
+function walletTouch() { _walletDirty = true; }
+function walletAdd(key, n) { const w = wallet(); w[key] = Math.max(0, (w[key] || 0) + n); _walletDirty = true; }
+// 角色存檔裡的舊點數併進錢包；回傳有沒有動到
+/* 同一個角色只併一次（以名字＋建立時間認）：不然把錢包出現前匯出的舊存檔一再匯入，點數會一直加 */
+function walletAbsorb(raw) {
+  if (!raw || !((raw.cashPoints || 0) > 0 || (raw.mvpPoints || 0) > 0)) return false;
+  const w = wallet();
+  if (!w.absorbed || typeof w.absorbed !== 'object') w.absorbed = {};
+  const key = `${raw.name || ''}|${raw.createdAt || 0}`;
+  if (!w.absorbed[key]) {
+    walletAdd('cash', raw.cashPoints || 0);
+    walletAdd('mvp', raw.mvpPoints || 0);
+    w.absorbed[key] = 1;
+  }
+  raw.cashPoints = 0; raw.mvpPoints = 0;
+  _walletDirty = true;
+  return true;
+}
+/* 讀檔時呼叫（loadGame）。先寫錢包，成功了才把各角色的舊欄位清掉：順序反過來，中途關掉會弄丟點數 */
+function walletMergeOldSlots() {
+  if (typeof tabSessionBlocked === 'function' && tabSessionBlocked()) return;
+  walletReload();
+  const first = !localStorage.getItem(WALLET_KEY);
+  const changed = [];
+  for (let i = 0; i < LEGACY_SLOTS; i++) {
+    if (!first && String(i) !== String(currentSlot)) continue;
+    try {
+      const raw = JSON.parse(localStorage.getItem(getSlotKey(i)) || 'null');
+      if (walletAbsorb(raw)) changed.push([i, raw]);
+    } catch (e) { /* 壞掉的格子略過 */ }
+  }
+  _walletDirty = _walletDirty || first;
+  walletMergeShared();
+  try {
+    walletSave();
+    changed.forEach(([i, raw]) => localStorage.setItem(getSlotKey(i), saveJson(raw)));
+  } catch (e) { if (typeof noteSaveFailure === 'function') noteSaveFailure(e); }
+}
+
+/* 簽到、每日／每週任務全帳號一份（使用者 2026-12-21）：錢包裡的 att、pq。
+   第一次（錢包還沒有）從所有角色併：簽到取天數最多的那個；任務取今天／本週的計數最大值、已領的取聯集，免得換角色重領。 */
+function walletMergeShared() {
+  const w = wallet();
+  if (w.att && w.pq) return;
+  const day = typeof gmtToday === 'function' ? gmtToday() : '', week = typeof questWeekKey === 'function' ? questWeekKey() : '';
+  const att = { day: 0, n: 0 }, pq = { day, week, d: {}, w: {}, claimed: {} };
+  for (let i = 0; i < LEGACY_SLOTS; i++) {
+    let raw = null;
+    try { raw = JSON.parse(localStorage.getItem(getSlotKey(i)) || 'null'); } catch (e) { continue; }
+    if (!raw) continue;
+    const a = raw.attendance;
+    if (a) { att.n = Math.max(att.n, a.n || 0); att.day = Math.max(att.day, a.day || 0); }   // 今天任何角色簽過就算簽過
+    const q = raw.periodQuests;
+    if (!q) continue;
+    ['d', 'w'].forEach(t => {
+      if (q[t === 'd' ? 'day' : 'week'] !== pq[t === 'd' ? 'day' : 'week']) return;
+      Object.keys(q[t] || {}).forEach(k => { pq[t][k] = Math.max(pq[t][k] || 0, q[t][k] || 0); });
+      Object.keys(q.claimed || {}).forEach(k => { if (k[0] === t) pq.claimed[k] = 1; });
+    });
+  }
+  if (!w.att) w.att = att;
+  if (!w.pq) w.pq = pq;
+  _walletDirty = true;
+}
+function sharedAttendance() { const w = wallet(); if (!w.att) w.att = { day: 0, n: 0 }; return w.att; }
+
+function cashPoints() { return wallet().cash; }
 function addCashPoints(n) {
-  if (!state || !(n > 0)) return;
-  state.cashPoints = cashPoints() + n;
+  if (!(n > 0)) return;
+  walletAdd('cash', n);
+}
+// 扣商城點數：不夠回 false、不扣
+function spendCashPoints(n) {
+  if (!(n > 0) || cashPoints() < n) return false;
+  walletAdd('cash', -n);
+  return true;
 }
 function cashShopPrice(itemId) {
   for (const c of CASH_SHOP) for (const [id, p] of c.items) if (id === itemId) return p;
@@ -58,7 +152,7 @@ function buyCashItem(itemId, qty) {
   if (!p || !def) return false;
   const n = Math.min(qty || 1, Math.floor(cashPoints() / p));
   if (n <= 0) { logMsg(`⚠️ ${CASH_POINT_NAME}不足，${def.name} 要 ${p} 點。`); return false; }
-  state.cashPoints -= p * n;
+  spendCashPoints(p * n);
   addItem(itemId, n);
   logMsg(`💎 用 ${p * n} ${CASH_POINT_NAME}買了 ${def.name} ×${n}。`);
   saveGame();
@@ -192,7 +286,7 @@ const MVP_SHOP = [
   { cat: '精煉', items: [['enriched_oridecon', 5], ['enriched_elunium', 5], ['bradium', 3], ['carnium', 3],
     ['hd_bradium', 10], ['hd_carnium', 10], ['blacksmith_blessing', 50]] },
 ];
-function mvpPoints() { return (state && state.mvpPoints) || 0; }
+function mvpPoints() { return wallet().mvp; }
 function mvpPointsToday() {
   const d = state && state.mvpPointsDay;
   return d && d.day === gmtToday() ? d.got : 0;
@@ -206,7 +300,7 @@ function addMvpPoints(n, owner) {
   const add = Math.min(n, MVP_POINT_DAILY_CAP - st.mvpPointsDay.got);
   if (add <= 0) return 0;
   st.mvpPointsDay.got += add;
-  st.mvpPoints = (st.mvpPoints || 0) + add;
+  walletAdd('mvp', add);
   logMsg(`🏅 ${MVP_POINT_NAME} +${add}（今天 ${st.mvpPointsDay.got}／${MVP_POINT_DAILY_CAP}）`);
   return add;
 }
@@ -220,7 +314,7 @@ function buyMvpItem(itemId, qty) {
   if (!p || !def) return false;
   const n = Math.min(qty || 1, Math.floor(mvpPoints() / p));
   if (n <= 0) { logMsg(`⚠️ ${MVP_POINT_NAME}不足，${def.name} 要 ${p} 點。`); return false; }
-  state.mvpPoints -= p * n;
+  walletAdd('mvp', -p * n);
   addItem(itemId, n);
   logMsg(`🏅 用 ${p * n} ${MVP_POINT_NAME}買了 ${def.name} ×${n}。`);
   saveGame();

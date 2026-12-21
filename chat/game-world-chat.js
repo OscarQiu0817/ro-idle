@@ -26,6 +26,11 @@ function isChatPending(st) {
   return st === 'connecting' || st === 'reconnecting' || st === 'paused' || st === 'closed-today';
 }
 
+// 有登入雲端帳號才能進聊天室
+function chatLoggedIn() {
+  return typeof cloudConf === 'function' && !!(cloudConf() && cloudConf().token);
+}
+
 function getPlayerName() {
   if (typeof state !== 'undefined' && state && state.name) return state.name;
   return '冒險者';
@@ -188,6 +193,13 @@ function mountWorldChatLog(root, chat) {
   }, { passive: true });
 
   joinBtn.onclick = () => {
+    // 沒登入雲端帳號不能進（使用者 2026-12-21：無痕視窗也進得來）
+    if (!chatLoggedIn()) {
+      noticeEl.textContent = '要先登入雲端帳號才能進入聊天室。';
+      noticeEl.hidden = false;
+      if (typeof openCloudModal === 'function') openCloudModal();
+      return;
+    }
     noticeEl.hidden = true;
     phaseHint = '';
     chat.start(getPlayerName());
@@ -279,6 +291,7 @@ export function syncWorldChatPlayer() {
   if (!chat) return;
   const st = chat.status;
   if (st === 'idle' || st === 'stopped') return;
+  if (!chatLoggedIn()) { chat.stop(); return; }   // 登出了：離開聊天室
   chat.start(getPlayerName());
 }
 

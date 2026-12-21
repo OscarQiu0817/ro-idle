@@ -1119,6 +1119,11 @@ body:has(> .cloud-banned) #feedback-modal { z-index: 9600; }
   border-color: rgba(255, 120, 120, 0.55);
   background: rgba(48, 18, 18, 0.65);
 }
+/* 箭矢剩餘（使用者 2026-12-21）：金框；快用完變紅 */
+.buff-chip.ammo { border-color: rgba(232, 196, 106, 0.7); }
+.buff-chip.ammo .buff-chip-t { font-size: 10px; font-weight: 700; }
+.buff-chip.ammo.low { border-color: rgba(255, 110, 110, 0.85); background: rgba(48, 18, 18, 0.65); }
+.buff-chip.ammo.low .buff-chip-t { color: #ff8a8a; }
 .ro-equip-tooltip .tt-actions {
   margin-top: 10px;
   padding-top: 8px;
@@ -3332,3 +3337,12 @@ img#player-transform { transform: translateX(-50%); image-rendering: pixelated; 
 .mg-card span { font-size: 22px; color: rgba(230,193,90,.7); }
 .mg-card img { width: 100%; height: 100%; object-fit: cover; }
 .mg-card.ok { opacity: .55; cursor: default; }
+
+/* 遊戲 Q&A（js/faq.js） */
+.faq-list { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
+.faq-item { border: 1px solid var(--border, #555); border-radius: 6px; padding: 6px 8px; background: rgba(0, 0, 0, 0.15); }
+.faq-q { display: flex; justify-content: space-between; gap: 8px; cursor: pointer; font-size: 14px; color: var(--gold-soft); }
+.faq-a { margin-top: 6px; font-size: 13px; line-height: 1.6; white-space: normal; }
+.faq-tools { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+.faq-edit { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
+.faq-edit input, .faq-edit textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; padding: 4px 6px; }

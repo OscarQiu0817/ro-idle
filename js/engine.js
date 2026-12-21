@@ -174,6 +174,9 @@ function buildFullBackup() {
   // 全帳號公會（使用者 2026-11-22：公會放進備份跟雲端）；沒公會存 null，套用時才知道要清掉
   try { out.guild = JSON.parse(localStorage.getItem('ro_idle_guild') || 'null'); } catch (e) { out.guild = null; }
   try { const cx = JSON.parse(localStorage.getItem(CODEX_KEY) || 'null'); if (cx) out.codex = cx; } catch (e) { /* 損壞就略過 */ }
+  // 全帳號點數錢包（js/cash_shop.js）：先寫進本機再打包，剛賺的點數才不會漏
+  if (typeof walletSave === 'function') { try { walletSave(); } catch (e) { /* 略過 */ } }
+  try { const w = JSON.parse(localStorage.getItem('ro_idle_wallet') || 'null'); if (w) out.wallet = w; } catch (e) { /* 損壞就略過 */ }
   if (gvg) out.gvg = gvg;   // 還沒合併過就不帶，城池還在各角色的 gvgLocal 裡
   return out;
 }
@@ -191,6 +194,12 @@ function applyBackupGuild(obj) {
     else localStorage.removeItem(CODEX_KEY);
   } catch (e) { /* 略過 */ }
   codexReload();
+  /* 點數錢包：舊備份沒有 wallet 就清掉本機的，下次讀檔從備份裡各角色的舊點數重新合併（不會重複算） */
+  try {
+    if (obj && obj.wallet && typeof obj.wallet === 'object') localStorage.setItem('ro_idle_wallet', JSON.stringify(obj.wallet));
+    else localStorage.removeItem('ro_idle_wallet');
+  } catch (e) { /* 略過 */ }
+  if (typeof walletReload === 'function') walletReload();
   if (!obj || !('guild' in obj)) return;
   try {
     if (obj.guild && typeof obj.guild === 'object') localStorage.setItem('ro_idle_guild', JSON.stringify(obj.guild));
@@ -539,13 +548,16 @@ function canDualWield(jobId) {
    （官方 RO 規則：弓本身無屬性，實際打出去的屬性由箭矢決定）。
    每次普攻消耗 1 支，用完會自動從背包補同一種，沒有就停手。
 ------------------------------------------------- */
-// 只有真的弓要箭。樂器在本作的 weaponType 也是 'bow'（分類壓縮的產物），
-// 但官方樂器是詩人專用、不吃箭，所以這裡要看還原後的官方分類而不是 weaponType。
+/* 遠攻武器（弓、樂器、鞭）：近戰／遠攻判定、遠攻卡片加成、保持距離都看這支。
+   樂器在本作的 weaponType 也是 'bow'（分類壓縮的產物），所以看還原後的官方分類而不是 weaponType。 */
 function isBowWeapon(itemId) {
   const c = aspdCategoryOf(itemId);
   return c === 'bow' || c === 'instrument' || c === 'whip';
 }
-function needsAmmo() { return isBowWeapon(getEquipBaseItemId('weapon')); }
+/* 普攻吃箭、箭矢 ATK 與屬性：只有弓（官方規則，使用者 2026-12-21）。
+   樂器、鞭的普攻不吃箭，裝著箭也不加 ATK、不換屬性；吃箭的技能（樂器打擊、箭雨）照技能自己的 consumeAmmo 扣 */
+function usesArrows(itemId) { return aspdCategoryOf(itemId) === 'bow'; }
+function needsAmmo() { return usesArrows(getEquipBaseItemId('weapon')); }
 function isAmmoItem(itemId) {
   const d = itemId ? ITEMS[itemId] : null;
   return !!(d && d.ammo);
@@ -586,17 +598,32 @@ function consumeAmmo() {
   removeItem(id, 1); liveRateUse(id);
   if (getItemQty(id) <= 0) {
     logMsg(`🏹 ${ITEMS[id].name} 用完了！`);
-    // 背包還有別種箭就自動換上，免得掛機時默默停擺
-    const next = state.inventory.find(r => !r.instanceId && isAmmoItem(r.item) && r.qty > 0);
-    if (next) {
-      state.equip.ammo = next.item;
-      logMsg(`🏹 自動換上 ${ITEMS[next.item].name}（剩餘 ${next.qty}）。`);
-    } else {
-      state.equip.ammo = null;
+    /* 自動補箭開著、買得起：箭種不動，下一個慢心跳補同一種（玩家回報：破魔箭用完被換成鋼鐵箭矢）。
+       否則背包還有別種箭就換上；一種都沒有也保留箭種，自動補箭才知道要買什麼 */
+    if (!keepAmmoWhenEmpty(id)) {
+      const next = allyOwnerState().inventory.find(r => !r.instanceId && isAmmoItem(r.item) && r.qty > 0);
+      if (next) {
+        state.equip.ammo = next.item;
+        logMsg(`🏹 自動換上 ${ITEMS[next.item].name}（剩餘 ${next.qty}）。`);
+      }
     }
     recomputeDerived(false);
   }
   return true;
+}
+
+/* 箭用完時要不要保留箭種：自動補箭（玩家或隊友那一份）開著、商店有賣、至少買得起 1 支 */
+function keepAmmoWhenEmpty(id) {
+  const def = id ? ITEMS[id] : null;
+  if (!def || !def.buyPrice) return false;
+  const owner = allyOwnerState();
+  if (!(_allyActing ? owner.autoBuyAllyArrow : owner.autoBuyArrow)) return false;
+  return owner.gold >= Math.max(1, Math.round(def.buyPrice * (owner.shopDiscountMult || 1)));
+}
+// 自動補箭這次買幾支：買得起多少買多少，最多 max 支
+function autoArrowBuyQty(def, max) {
+  const unit = Math.max(1, Math.round(def.buyPrice * (state.shopDiscountMult || 1)));
+  return Math.min(max, Math.floor(state.gold / unit));
 }
 
 function hasSpearEquipped() {
@@ -696,7 +723,7 @@ function equippedAtk() {
   const weaponLv = w ? getRefineWeaponLv(w) : 1;
   let mainAtk = baseAtk + getRefinementAtkBonus(refLevel, weaponLv);
   // 弓：箭矢的 ATK 直接加進武器攻擊力（官方 RO 就是這樣算）
-  if (isBowWeapon(wId)) {
+  if (usesArrows(wId)) {
     const ammo = getEquippedAmmo();
     if (ammo && ammo.atk) mainAtk += ammo.atk;
   }
@@ -3187,9 +3214,33 @@ const LIVE_RATE_MIN_SEC = 60;
 const OFFLINE_SHORT_DATA_MULT = 0.1;
 const LIVE_BUCKET_SEC = 10;
 const liveEmptyBucket = () => ({ sec: 0, kills: 0, exp: 0, jobExp: 0, gold: 0, trapKills: 0, use: {} });
+/* 隊伍組成（使用者 2026-12-21）：實測速度跟「誰在同一張圖一起打」綁在一起。
+   以前退隊不會清實測，三人刷一分鐘再退掉兩個，單人就照三人速度、而且不用分經驗結算 12 小時；
+   隊友存檔抄到的隊伍速度也一樣，三個角色各自拿一份。組成不同的實測一律不採用。 */
+/* 隊友存檔抄到的隊伍速度：自己不是隊長時，自己的存檔看不出隊伍還在不在，
+   改看隊長的存檔——隊長那邊同一張圖的隊伍還是這幾個人，才算數。退隊（隊長解散）之後就不採用 */
+function partyStillTogether(p, who) {
+  if (!p || p.leader == null || !p.party || !String(p.party).split(',').includes(String(currentSlot))) return false;
+  if (String(p.leader) === String(currentSlot)) return false;
+  let raw = null;
+  try { raw = readSaveSlot(p.leader); } catch (e) { raw = null; }
+  if (!raw || raw.mapId !== who.mapId) return false;
+  const slots = [String(p.leader)];
+  (raw.allies || []).forEach(a => { if (a && a._slot != null && (a._homeMapId == null || a._homeMapId === '' || a._homeMapId === raw.mapId)) slots.push(String(a._slot)); });
+  return slots.sort().join(',') === p.party;
+}
+function livePartySig(skip) {
+  const out = (skip || []).map(String);
+  const slots = [String(currentSlot)];
+  // 隊友出手時 state 是隊友本人，隊伍名單要看隊長（玩家）那份
+  (allyOwnerState().allies || []).forEach(a => { if (a && a._slot != null && allyOnThisMap(a) && !out.includes(String(a._slot))) slots.push(String(a._slot)); });
+  return slots.sort().join(',');
+}
 function liveRateTick(dtSec) {
   let r = state.liveRate;
-  if (!r || r.mapId !== state.mapId) r = state.liveRate = { mapId: state.mapId, buckets: [], cur: liveEmptyBucket() };
+  const party = livePartySig();
+  if (!r || r.mapId !== state.mapId || (r.party != null && r.party !== party)) r = state.liveRate = { mapId: state.mapId, party, buckets: [], cur: liveEmptyBucket() };
+  if (r.party == null) r.party = party;   // 舊存檔：沿用，補上目前的組成
   r.cur.sec += dtSec;
   r.at = gameNow();
   if (r.cur.sec >= LIVE_BUCKET_SEC) {
@@ -3229,36 +3280,52 @@ function liveRateStats(who = state) {
 }
 /* 離線擊殺速度：自己的實測，或隊長掛機時抄過來的隊伍實測（partyLiveRate），取比較新的。
    以前只看自己的：沒當過隊長的輔助先上線，全隊經驗照原地估算 ×0.1；後上線領掉落也一樣偏低。 */
-function offlineKillRate(who = state) {
+/* party：結算當下的隊伍組成（livePartySig）。自己的實測沒記組成（更新前的存檔）照舊採用；
+   隊友存檔裡的隊伍速度沒記組成就不採用（那正是會被拿來單人套用的那份） */
+function offlineKillRate(who = state, party) {
   const own = liveRateStats(who);
   const rows = [];
-  if (own && own.sec >= LIVE_RATE_MIN_SEC) rows.push({ kills: own.kills, sec: own.sec, at: (who.liveRate && who.liveRate.at) || 0 });
+  const ownParty = who.liveRate && who.liveRate.party;
+  if (own && own.sec >= LIVE_RATE_MIN_SEC && (party == null || ownParty == null || ownParty === party)) rows.push({ kills: own.kills, sec: own.sec, at: (who.liveRate && who.liveRate.at) || 0, party: ownParty });
   const p = who.partyLiveRate;
-  if (p && p.mapId === who.mapId && p.sec >= LIVE_RATE_MIN_SEC) rows.push({ kills: p.kills, sec: p.sec, at: p.at || 0 });
+  if (p && p.mapId === who.mapId && p.sec >= LIVE_RATE_MIN_SEC && (party == null || p.party === party || partyStillTogether(p, who))) rows.push({ kills: p.kills, sec: p.sec, at: p.at || 0, party: p.party });
   rows.sort((a, b) => b.at - a.at);
   return rows[0] || null;
 }
 /* 離線藥水模擬（使用者 2026-11-05）：照實測的喝水速度，先扣背包、再用錢自動補貨（錢照實測速度進帳）。
    紅水那組喝完又買不起＝倒地，收益只算到那一刻，之後全隊回城。藍水、攻速藥水用完只是不喝，不停止。 */
 const OFFLINE_POTION_STEP_SEC = 10;
+const OFFLINE_SP_DRY_MULT = 0.5;   // 藍水喝完之後那段的收益比例
 function offlinePotionSim(live, sec) {
   const use = live.use || {};
   const price = id => { const d = ITEMS[id]; return d && d.buyPrice ? Math.max(1, Math.round(d.buyPrice * (state.shopDiscountMult || 1))) : 0; };
   const groups = [];
-  const addGroup = (ids, buyId, critical) => {
-    ids = ids.filter(Boolean);
-    const rate = ids.reduce((a, id) => a + (use[id] || 0), 0) / live.sec;
-    if (rate > 0) groups.push({ ids, buyId, critical, rate, owe: 0 });
+  /* 攻速藥水一瓶撐 30 分鐘，實測視窗最多 10 分鐘：視窗裡剛好喝了一瓶，就會被當成每 1～10 分鐘喝一瓶
+     （玩家回報：加速水離線喝好快）。上限＝隊伍人數（隊友也喝玩家的水）每人每個效果時間一瓶 */
+  const drinkers = 1 + ((typeof allyList === 'function' ? allyList() : []).filter(a => a && allyOnThisMap(a)).length);
+  const addGroup = (ids, buyIds, kind) => {
+    ids = [...new Set(ids.filter(Boolean))];
+    buyIds = [].concat(buyIds || []).filter(Boolean);
+    let rate = ids.reduce((a, id) => a + (use[id] || 0), 0) / live.sec;
+    const durs = ids.map(id => ITEMS[id] && ITEMS[id].aspdPct ? (ITEMS[id].aspdDuration || 1800) : 0);
+    if (rate > 0 && durs.every(d => d > 0)) rate = Math.min(rate, drinkers / Math.min(...durs));
+    if (rate > 0) groups.push({ ids, buyIds, kind, critical: kind === 'hp', rate, owe: 0 });
   };
+  /* 補血、補魔分組看「實測真的喝掉的」，不看目前設定的藥水種類（使用者 2026-12-21）：
+     以前下線前把設定換成別種，實測喝掉的白水就被當成「其他耗材」，喝完不會倒地，收益照算滿。
+     隊友喝的也算進來（同一個背包），保守一點。 */
   const ap = state.autoPotion || {}, sp = state.autoSpPotion || {};
-  addGroup([ap.primary, ap.fallback], state.autoBuyPotion ? ap.fallback : null, true);
-  addGroup([sp.primary, sp.fallback], state.autoBuySpPotion ? sp.fallback : null, false);
-  ((state.autoAspdPotion || {}).items || []).forEach(id => addGroup([id], state.autoBuyAspdPotion ? id : null, false));
+  const al = state.allyPotion || {}, asp = state.allySpPotion || {};
+  const usedIds = Object.keys(use);
+  const healIds = usedIds.filter(id => ITEMS[id] && ITEMS[id].heal > 0);
+  const spIds = usedIds.filter(id => ITEMS[id] && ITEMS[id].restoreSp > 0 && !(ITEMS[id].heal > 0));
+  addGroup([ap.primary, ap.fallback, ...healIds], [state.autoBuyPotion && ap.fallback, state.autoBuyAllyPotion && (al.fallback || ALLY_POTION_FALLBACK)], 'hp');
+  addGroup([sp.primary, sp.fallback, ...spIds], [state.autoBuySpPotion && sp.fallback, state.autoBuyAllySpPotion && (asp.fallback || ALLY_SP_POTION_FALLBACK)], 'sp');
+  ((state.autoAspdPotion || {}).items || []).forEach(id => { if (!groups.some(g => g.ids.includes(id))) addGroup([id], state.autoBuyAspdPotion ? id : null, null); });
   /* 其他照實測用掉的（隊友的水、箭矢、技能耗材）：用完只是不喝／不放，不倒地。
      有開對應的自動購買才用錢補（盤查 O2） */
   const covered = new Set();
   groups.forEach(g => g.ids.forEach(id => covered.add(id)));
-  const al = state.allyPotion || {}, asp = state.allySpPotion || {};
   const autoBuys = id => {
     const d = ITEMS[id];
     if (!d || !d.buyPrice) return false;
@@ -3267,12 +3334,12 @@ function offlinePotionSim(live, sec) {
     if (id === asp.primary || id === (asp.fallback || ALLY_SP_POTION_FALLBACK)) return !!state.autoBuyAllySpPotion;
     return !!state.autoBuyMats;
   };
-  Object.keys(use).forEach(id => { if (!covered.has(id)) addGroup([id], autoBuys(id) ? id : null, false); });
+  Object.keys(use).forEach(id => { if (!covered.has(id)) addGroup([id], autoBuys(id) ? id : null, null); });
   if (!groups.length) return null;
   const stock = {}, used = {}, bought = {};
   groups.forEach(g => g.ids.forEach(id => { stock[id] = getItemQty(id); }));
   const goldRate = live.gold / live.sec;
-  let gold = state.gold || 0, spent = 0, t = 0, downed = false;
+  let gold = state.gold || 0, spent = 0, t = 0, downed = false, spDrySec = null;
   while (t < sec && !downed) {
     const dt = Math.min(OFFLINE_POTION_STEP_SEC, sec - t);
     gold += goldRate * dt;
@@ -3282,16 +3349,17 @@ function offlinePotionSim(live, sec) {
       while (g.owe >= 1) {
         const id = g.ids.find(x => stock[x] > 0);
         if (id) { stock[id]--; used[id] = (used[id] || 0) + 1; g.owe--; continue; }
-        const p = g.buyId ? price(g.buyId) : 0;
-        if (p && gold >= p) { gold -= p; spent += p; bought[g.buyId] = (bought[g.buyId] || 0) + 1; used[g.buyId] = (used[g.buyId] || 0) + 1; g.owe--; continue; }
+        const buyId = g.buyIds.find(b => price(b) && gold >= price(b));
+        if (buyId) { const p = price(buyId); gold -= p; spent += p; bought[buyId] = (bought[buyId] || 0) + 1; used[buyId] = (used[buyId] || 0) + 1; g.owe--; continue; }
         if (g.critical) downed = true; else g.dry = true;
+        if (g.kind === 'sp' && spDrySec == null) spDrySec = Math.floor(t + dt);
         break;
       }
       if (downed) break;
     }
     t += dt;
   }
-  return { survSec: Math.floor(t), downed, used, bought, spent: Math.round(spent) };
+  return { survSec: Math.floor(t), downed, spDrySec, used, bought, spent: Math.round(spent) };
 }
 /* 右側「離線預估」：現在離線的話，每 10 分鐘會拿到多少。
    滿 1 分鐘用實測速度；未滿用原地估算 ×0.1（跟離線結算同一條規則） */
@@ -3309,7 +3377,7 @@ function offlineYieldPer10m() {
 /* 離線預估重新計算（使用者 2026-11-23：換了好裝備，不想讓前面打得慢的那段拉低速度）。
    清掉這張圖的實測，重新累計；未滿 1 分鐘前離線預估與離線結算照規則 ×0.1 */
 function resetLiveRate() {
-  state.liveRate = { mapId: state.mapId, buckets: [], cur: liveEmptyBucket() };
+  state.liveRate = { mapId: state.mapId, party: livePartySig(), buckets: [], cur: liveEmptyBucket() };
   saveGame();
 }
 function resetDpsTracker() {
@@ -3514,7 +3582,7 @@ function tickPoisonDot() {
     const monDef = MONSTERS[mon.defId];
     const dmg = mitigateDamage(mon.poisonDotPerTick, ...defOf(monDef, 0.6));
     _hurtCredit = mon._dotCredit || 'self';
-    noteMonsterDamage(mon, dmg);
+    noteMonsterDamage(mon, dmg, true);
     withHitSrc(dotSrcOf(mon, 'poison'), () => { mon.hp -= dmg; });
     _hurtCredit = null;
     logMsg(`☠️ 中毒對 ${monDef.name} 造成 ${dmg} 點傷害！`);
@@ -3671,7 +3739,7 @@ function tickBleed() {
     mon.bleedNextTick = now + 1000;
     const monDef = MONSTERS[mon.defId];
     const dmg = Math.max(1, Math.round(mon.maxHp * MON_AILMENTS.bleed.dotPctMaxHp / 100));
-    noteMonsterDamage(mon, dmg);
+    noteMonsterDamage(mon, dmg, true);
     withHitSrc(dotSrcOf(mon, 'bleed'), () => { mon.hp -= dmg; });
     noteDealtDamage(dmg);
     logMsg(`🩸 出血對 ${monDef.name} 造成 ${dmg} 點傷害！`);
@@ -3920,7 +3988,8 @@ function drawFromBox(kind) {
    官方那 10 種對玩家的效果跟對怪物不完全一樣，這裡各自寫清楚：
      昏迷／冰凍／石化／睡眠／混亂  無法攻擊（本作沒有移動，所以「不能動」＝不能攻擊）
      睡眠   額外：受到的傷害 ×1.5，而且**被打就醒**
-     冰凍   額外：一定被打中
+     冰凍   額外：一定被打中，而且**被打就碎**（rAthena status_damage：SC_FREEZE 受傷即解除）
+     石化   額外：**被打就碎**（SC_STONE 同上）
      黑暗   命中 −25%、迴避 −25%
      詛咒   ATK −25%
      沉默   **不能施放技能**（這是玩家端才真正有意義的那一條）
@@ -3930,8 +3999,8 @@ function drawFromBox(kind) {
    抗性：`state.ailResist[狀態]` 是百分比減免（卡片給的），100 以上等於免疫。 */
 const PLAYER_AILMENTS = {
   stun:      { name: '昏迷', icon: '💫', sec: 3, immobile: true },
-  freeze:    { name: '冰凍', icon: '🧊', sec: 4, immobile: true, alwaysHit: true },
-  stone:     { name: '石化', icon: '🗿', sec: 5, immobile: true },
+  freeze:    { name: '冰凍', icon: '🧊', sec: 4, immobile: true, alwaysHit: true, breakOnHit: true },
+  stone:     { name: '石化', icon: '🗿', sec: 5, immobile: true, breakOnHit: true },
   sleep:     { name: '睡眠', icon: '💤', sec: 6, immobile: true, alwaysHit: true, dmgTakenMult: 1.5, breakOnHit: true },
   confusion: { name: '混亂', icon: '😵', secMin: 1, secMax: 3, immobile: true },
   blind:     { name: '黑暗', icon: '🌑', sec: 8, hitPct: -25, fleePct: -25 },
@@ -4008,12 +4077,13 @@ function applyPlayerAilment(type, opts) {
   }
   return true;
 }
-// 睡眠：受到任何傷害就醒
-function playerAilBreakOnDamage() {
+// 睡眠、冰凍、石化：受到傷害就解除。dmg 有給且是 0（護盾全吸收）不算受傷
+function playerAilBreakOnDamage(dmg) {
+  if (dmg != null && !(dmg > 0)) return;
   playerAilList().forEach(t => {
     if (!PLAYER_AILMENTS[t].breakOnHit) return;
     delete state.playerAil[t];
-    logMsg(`${PLAYER_AILMENTS[t].icon} 你被打醒了！`);
+    logMsg(t === 'freeze' ? '🧊 冰塊被打碎了！' : t === 'stone' ? '🗿 石化被打碎了！' : `${PLAYER_AILMENTS[t].icon} 你被打醒了！`);
   });
 }
 /* 玩家身上的持續傷害（中毒／出血），每秒跳一次。
@@ -4369,7 +4439,28 @@ function applyStun(mon, sec, additive) {
   if (!wasStunned && typeof playStatusSound === 'function') playStatusSound('stun');
 }
 
-// 冰凍術/石化術：被反制暈眩的目標，之後只要受到我方魔法傷害就會提前甦醒
+/* 冰凍、石化受到傷害就解除（rAthena status.cpp status_damage：SC_FREEZE、SC_STONE 為 RemoveOnDamaged；
+   持續傷害走 status_zap，帶 flag 1「不解除狀態」）。所有打怪傷害都經過 noteMonsterDamage，掛在那裡。
+   rAthena 石化先有一段「石化中」（SC_STONEWAIT）才完全石化，本作只有完全石化這一段，所以一律解除。 */
+const BREAK_ON_DAMAGE_MSG = { freeze: '的冰塊被打碎了！', stone: '身上的石化被打碎了！' };
+function breakFreezeOnDamage(mon) {
+  if (!mon) return;
+  if (mon.frozenByProc) wakeIfFrozen(mon);
+  const def = MONSTERS[mon.defId];
+  ['freeze', 'stone'].forEach(type => {
+    if (!ailActive(mon, type)) return;
+    const end = mon.ail[type];
+    delete mon.ail[type];
+    // 只收回這段不能動；同時掛著的昏迷等照舊
+    if ((mon.stunnedUntil || 0) <= end) {
+      const rest = ailList(mon).filter(t => MON_AILMENTS[t].immobile).map(t => mon.ail[t]);
+      mon.stunnedUntil = rest.length ? Math.max(...rest) : 0;
+    }
+    if (def) logMsg(`${MON_AILMENTS[type].icon} ${def.name} ${BREAK_ON_DAMAGE_MSG[type]}`);
+  });
+}
+
+// 冰凍術/石化術：被反制暈眩的目標，受到傷害就提前甦醒
 function wakeIfFrozen(mon) {
   if (mon && mon.frozenByProc) {
     mon.stunnedUntil = gameNow();
@@ -4487,13 +4578,13 @@ function tryMagicStunProcs(mon, monDef) {
     state.magicStunReadyAt[skillId] = gameNow() + cdSec * 1000;
 
     const stunSec = Array.isArray(sk.stunSec) ? sk.stunSec[lv - 1] : (sk.stunSec || 10);
-    applyStun(mon, stunSec, true);
-    mon.frozenByProc = true;
     const dmgMult = Array.isArray(sk.mult) ? sk.mult[lv - 1] : sk.mult;
     const elemMult = getElementMultiplierVsMonster(sk.element || 'none', monDef, mon);
     const dmg = mitigateDamage(state.matk * dmgMult * elemMult, ...defOf(monDef, 1, true));
     noteMonsterDamage(mon, dmg);
     mon.hp -= dmg;
+    // 先扣血再凍：反過來的話自己這一下就把冰打碎
+    if (mon.hp > 0) { applyStun(mon, stunSec, true); mon.frozenByProc = true; }
     if (typeof showDamageFloatAt === 'function') showDamageFloatAt(mon.id, '-' + dmg, 'normal', sk.element || null);
     logMsg(`❄️ 「${sk.name}」觸發！${monDef.name} 暈眩了，並受到 ${dmg} 點魔法傷害！`);
     if (mon.hp <= 0) killMonster(monDef, mon);
@@ -6581,12 +6672,13 @@ function setAutoBuySpPotion(v) { state.autoBuySpPotion = !!v; saveGame(); }
      背包有箭就挑一種裝上；一種都沒有就保留原本的箭種（沒有就退回鋼鐵箭矢），
      留著欄位讓 `tryAutoBuyArrow()` 知道要買什麼。
 
-   弓、樂器、鞭都算（見 isBowWeapon），所以整條弓箭手線都吃得到。 */
+   只有弓吃箭（見 usesArrows；樂器、鞭照官方不吃箭，使用者 2026-12-21）。 */
 const PLAYER_ARROW_FALLBACK = 'steel_arrow';
 function ensurePlayerAmmo() {
   if (!state || !state.equip || !needsAmmo()) return;
   const cur = state.equip.ammo;
   if (cur && getItemQty(cur) > 0) return;          // 現在這種還有，不動
+  if (cur && keepAmmoWhenEmpty(cur)) return;       // 用完了但自動補箭會補同一種
   const row = (state.inventory || []).find(r => !r.instanceId && isAmmoItem(r.item) && r.qty > 0);
   const next = row ? row.item : (cur || PLAYER_ARROW_FALLBACK);
   if (next === cur) return;
@@ -6608,9 +6700,9 @@ function tryAutoBuyArrow() {
   if (getItemQty(id) > AUTO_BUY_ARROW_THRESHOLD) return;
   const def = ITEMS[id];
   if (!def || !def.buyPrice) return;
-  const unit = Math.max(1, Math.round(def.buyPrice * (state.shopDiscountMult || 1)));
-  if (state.gold < unit * AUTO_BUY_ARROW_QTY) return;
-  buyItem(id, AUTO_BUY_ARROW_QTY);
+  // 買不起 500 支就買得起多少買多少（以前整批買不起就跳過，貴的箭用完就斷）
+  const n = autoArrowBuyQty(def, AUTO_BUY_ARROW_QTY);
+  if (n > 0) buyItem(id, n);
 }
 function setAutoBuyArrow(v) { state.autoBuyArrow = !!v; saveGame(); }
 
@@ -6961,7 +7053,7 @@ function spawnSpeedSources() {
   if (state.hasRiding) out.push({ name: '騎乘術／弓身彈影', pct: 33 });   // 500→375、3000→2250
   if (state.cardSpawnSpeedPct) out.push({ name: '卡片', pct: state.cardSpawnSpeedPct });
   const cb = buffMult('spawnspeed').mult;
-  if (cb !== 1) out.push({ name: '手推車加速', pct: Math.round((cb - 1) * 100) });
+  if (cb !== 1) out.push({ name: '加速類技能（手推車加速、風之步、加速術）', pct: Math.round((cb - 1) * 100) });
   if (state.songSpawnSpeedPct) out.push({ name: '合奏', pct: state.songSpawnSpeedPct });
   return out;
 }
@@ -7059,11 +7151,14 @@ const TRAVEL_PORTAL_CELLS = { town: 20, dungeon: 30, field: 40 };
 const TRAVEL_ENTER_CELLS = 0.6;
 /* 趕路被怪卡住（使用者 2026-11-09）：同一張圖打滿這麼多隻就不再停下來打，比照回城直接走（怪照樣會追著打） */
 const TRAVEL_FIGHT_MAX = 10;   // 2026-11-19 由 30 改 10
+/* 同一張圖趕路超過這麼久還沒走到傳點就不再停下來打（玩家回報：打不動螳螂，往朱諾的路卡在第一張圖） */
+const TRAVEL_MAP_MAX_MS = 30000;
 const TRAVEL_NEAR_PORTAL_CELLS = 6;
 function travelForcedThrough() {
   const t = state.travel;
   if (!t) return false;
   if (t.flee || (t.kills || 0) >= TRAVEL_FIGHT_MAX) return true;
+  if (t.mapAt && t.mapAtId === state.mapId && gameNow() - t.mapAt >= TRAVEL_MAP_MAX_MS) return true;
   if (state.mapId === (typeof TRAIN_MAP !== 'undefined' && TRAIN_MAP)) return true;   // 測傷區木樁打不死，停下來打就走不出去
   // 傳點就在眼前：不回頭打（隊友遠攻把怪打醒，會在傳點前走來走去，使用者 2026-11-19）
   const p = travelPortalPolar();
@@ -7131,6 +7226,7 @@ function placeTravelPortal() {
   const t = state.travel;
   const next = travelNextMapId();
   if (!t || !next) { state.travel = null; return; }
+  if (t.mapAtId !== state.mapId) { t.mapAtId = state.mapId; t.mapAt = gameNow(); }   // 這張圖開始趕路的時間（TRAVEL_MAP_MAX_MS）
   const rk = worldMapRegion(state.mapId);   // 兩張圖要在同一區，座標才比得出方向
   const a0 = worldMapPos(state.mapId, rk), a1 = worldMapPos(next, rk);
   const ang = a0 && a1 && (a0[0] !== a1[0] || a0[1] !== a1[1]) ? Math.atan2(a1[1] - a0[1], a1[0] - a0[0]) : rng() * Math.PI * 2 - Math.PI;
@@ -7968,7 +8064,7 @@ function handPct(hand) {
 function magnumFireAtk(monDef, hand) {
   const b = state.buffs.find(x => x.type === 'magnumfire');
   if (!b) return 0;
-  const ammo = isBowWeapon(getEquipBaseItemId('weapon')) ? getEquippedAmmo() : null;
+  const ammo = usesArrows(getEquipBaseItemId('weapon')) ? getEquippedAmmo() : null;
   const w = hand === 'left' ? (state._offHandAtk || 0) : Math.max(0, (state._mainHandAtk || 0) - ((ammo && ammo.atk) || 0));
   return w * b.flatBonus * getElementMultiplierVsMonster('fire', monDef);
 }
@@ -8223,7 +8319,7 @@ function playerAttackInner() {
 
   // 屬性相剋：武器屬性 vs 怪物屬性（弓由箭矢決定）
   let atkElement = (weapon && weapon.element) ? weapon.element : (state.cardAtkElement || 'none');
-  if (isBowWeapon(atkWeaponId)) {
+  if (usesArrows(atkWeaponId)) {
     const ammo = getEquippedAmmo();
     if (ammo && ammo.element) atkElement = ammo.element;
   }
@@ -8737,7 +8833,7 @@ function monsterCastSkillInner(mon, monDef, sk) {
     logMsg(`✨ ${nameOf()} 造成了 ${dmg} 點傷害！`);
     if (sk.magic && state.hp > 0) tryAutoSpells('hitMagic', mon);   // 被魔法打到時（BF_MAGIC 的 autoSpellWhenHit）
     if (typeof showPlayerFloat === 'function') showPlayerFloat('-' + dmg, 'normal');
-    playerAilBreakOnDamage();
+    playerAilBreakOnDamage(dmg);
     castBreakOnDamage(dmg);
     pDebuffConsumeOnce('dmgTakenPct');
     // 吸血（NPC_BLOODDRAIN）：造成多少傷害就補自己多少
@@ -9015,7 +9111,7 @@ function monsterMeleeHit(mon, monDef, pre) {
   state.hp -= dmg;
   noteTakenDamage(state, dmg, mon, '普攻');
   // 同上：睡眠「被打就醒」以前也只寫在技能那條路徑，普攻打不醒
-  playerAilBreakOnDamage();
+  playerAilBreakOnDamage(dmg);
   castBreakOnDamage(dmg);
   pDebuffConsumeOnce('dmgTakenPct');
   if (pre && pre.quiet) { if (pre.onHurt) pre.onHurt(dmg); }
@@ -9497,7 +9593,7 @@ function monsterDamageKey() {
   if (_allyActing && _allyActing._slot != null) return String(_allyActing._slot);
   return 'self';
 }
-function noteMonsterDamage(mon, dmg) {
+function noteMonsterDamage(mon, dmg, passive) {
   const n = Number(dmg) || 0;
   if (!mon || !(n > 0)) return;
   /* 魔法反射（怪物的 NPC_MAGICMIRROR）：這一下魔法彈回施法者，怪不掉血。
@@ -9513,6 +9609,7 @@ function noteMonsterDamage(mon, dmg) {
     return;
   }
   if (mon.charmUntil) delete mon.charmUntil;   // 眨眼之誘：受到傷害就解除
+  if (!passive) breakFreezeOnDamage(mon);      // 冰凍、石化：受到傷害就解除（中毒、出血這類持續傷害不算）
   if (!mon._dmgBy) mon._dmgBy = {};
   const key = monsterDamageKey();
   mon._dmgBy[key] = (mon._dmgBy[key] || 0) + n;
@@ -9671,8 +9768,7 @@ function killMonster(def, monObj) {
   if (def.isMvp && !acting && typeof playEventSfx === 'function') playEventSfx('mvp');
   if (def.isMvp && typeof addMvpPoints === 'function') addMvpPoints(1, owner);
   if (typeof questCount === 'function') {
-    questCount('kill', 1, owner); if (def.isMvp) questCount('mvp', 1, owner);
-    if (typeof questCountParty === 'function') { questCountParty('kill', 1); if (def.isMvp) questCountParty('mvp', 1); }   // 隊友也算（輔助職業才領得到）
+    questCount('kill', 1); if (def.isMvp) questCount('mvp', 1);   // 全帳號一份，隊友打的也算在這裡
   }
   const goldGain = Math.round(mobZeny(def.level) * buffMult('gold').mult);
   owner.gold += goldGain;
@@ -10308,8 +10404,9 @@ function writeAllyProgress(ally, got) {
     const o = allyOwnerState();
     /* 時間照實測當下的，不是現在：離線結算也會走到這裡，以前先登入的人把更早自己單獨練的速度
        蓋成最新，後登入的隊友掉落少一半（使用者 2026-12-20） */
-    const st = offlineKillRate(o), had = raw.partyLiveRate;
-    if (st && !(had && had.mapId === o.mapId && had.at >= st.at)) raw.partyLiveRate = { mapId: o.mapId, sec: st.sec, kills: st.kills, at: st.at };
+    const party = livePartySig();
+    const st = offlineKillRate(o, party), had = raw.partyLiveRate;
+    if (st && !(had && had.mapId === o.mapId && had.party === party && had.at >= st.at)) raw.partyLiveRate = { mapId: o.mapId, sec: st.sec, kills: st.kills, at: st.at, party, leader: String(currentSlot) };
   }
   writeSaveSlot(ally._slot, raw);
 }
@@ -10765,10 +10862,11 @@ function alliesTick() {
    戰鬥訊息卻只有「沒有箭矢」（使用者 2026-08-15 回報）。 */
 function ensureAllyAmmo(ally) {
   if (!ally.equip) return;
-  if (!isBowWeapon(ally.equip.weapon && ally.equip.weapon.item ? ally.equip.weapon.item : ally.equip.weapon)
-      && !allyNeedsAmmo(ally)) return;
+  if (!allyNeedsAmmo(ally)) return;
   const cur = ally.equip.ammo;
   if (cur && getItemQty(cur) > 0) return;
+  // 用完了但自動補隊友箭會補同一種（買得起 1 支才算）
+  if (cur && state.autoBuyAllyArrow && ITEMS[cur] && ITEMS[cur].buyPrice && autoArrowBuyQty(ITEMS[cur], 1) > 0) return;
   const inv = state.inventory || [];
   const row = inv.find(r => !r.instanceId && isAmmoItem(r.item) && r.qty > 0);
   /* 玩家背包一種箭都沒有時**保留原本的箭種**（以前直接設成 null）。
@@ -11005,9 +11103,8 @@ function tryAutoBuyAllyArrow() {
     const def = ITEMS[id];
     if (!def || !def.buyPrice) return;
     if (getItemQty(id) > AUTO_BUY_ALLY_ARROW_THRESHOLD) return;
-    const unit = Math.max(1, Math.round(def.buyPrice * (state.shopDiscountMult || 1)));
-    if (state.gold < unit * AUTO_BUY_ALLY_ARROW_QTY) return;
-    buyItem(id, AUTO_BUY_ALLY_ARROW_QTY);
+    const n = autoArrowBuyQty(def, AUTO_BUY_ALLY_ARROW_QTY);
+    if (n > 0) buyItem(id, n);
   });
 }
 function setAutoBuyAllyArrow(v) { state.autoBuyAllyArrow = !!v; saveGame(); }
@@ -11893,12 +11990,12 @@ function applyPassiveSkillOnce(sk, lv, trigger, mon) {
     // 冰凍術：凍結目標並造成 MATK 比例的魔法傷害（跟 tryMagicStunProcs 同一套處理）
     case 'onHitMagicStunProc': {
       if (!target || !monDef) return false;
-      applyStun(target, pick('stunSec', 10), true);
-      target.frozenByProc = true;
       const elemMult = getElementMultiplierVsMonster(sk.element || 'none', monDef, target);
       const dmg = mitigateDamage(state.matk * pick('mult', 0.5) * elemMult, ...defOf(monDef, 1, true));
       noteMonsterDamage(target, dmg);
       target.hp -= dmg;
+      // 先扣血再凍：反過來的話自己這一下就把冰打碎
+      if (target.hp > 0) { applyStun(target, pick('stunSec', 10), true); target.frozenByProc = true; }
       logMsg(`❄️ ${monDef.name} 被凍結，並受到 ${dmg} 點魔法傷害！`);
       if (target.hp <= 0) killMonster(monDef, target);
       return true;
@@ -13677,6 +13774,8 @@ function castSkillInnerBody(skillId, opts) {
         const agiBonus = Array.isArray(sk.agiFlatBonus) ? sk.agiFlatBonus[lv - 1] : sk.agiFlatBonus;
         state.buffs.push({ type: 'agiflat', mult: 1, flatBonus: agiBonus, msRemaining: dur * 1000, skillId: sk.id });
       }
+      /* 加速術的移速 +25%（官方固定值）：照慣例換成生怪加速（使用者 2026-12-21） */
+      if (sk.spawnMult) state.buffs.push({ type: 'spawnspeed', mult: lvArr(sk.spawnMult, lv), msRemaining: dur * 1000, skillId: sk.id });
       logMsg(`💨 「${sk.name}」Lv${lv} 發動，攻速上升！`);
       break;
     }
@@ -14898,14 +14997,14 @@ function evolvePet(id) {
   return true;
 }
 
-/* 每天第一次上線自動發獎，20 天一輪。天數用 UTC+8。 */
+/* 每天第一次上線自動發獎，20 天一輪。天數用 UTC+8。全帳號一份（使用者 2026-12-21）：進度在錢包，當天先上線的角色拿。 */
 function tickAttendance() {
   if (!state || typeof ATTENDANCE_REWARDS === 'undefined' || !ATTENDANCE_REWARDS.length) return;
   const day = Math.floor((gameNow() + 8 * 3600 * 1000) / 86400000);
-  if (!state.attendance) state.attendance = { day: 0, n: 0 };
-  const at = state.attendance;
+  const at = sharedAttendance();
   if (at.day === day) return;
   at.day = day;
+  walletTouch();
   const idx = at.n % ATTENDANCE_REWARDS.length;
   at.n++;
   const got = grantAttendance(idx);   // 表與發獎在 cash_shop.js
@@ -17371,6 +17470,9 @@ function warpLevelOf(c) {
   const lv = (c && c.baseLevel) || 1;
   return c && (c.rebirthCount > 0 || c.secondLife > 0) ? Math.max(lv, 99) : lv;
 }
+/* 傳送開放等級一律比表上寫的低 30（使用者 2026-12-21），最低 1。城鎮、特殊地區、畫面顯示都走這支 */
+const WARP_LV_RELIEF = 30;
+function warpReqLv(lv) { return Math.max(1, (lv || 0) - WARP_LV_RELIEF); }
 function partyTopLevel() {
   return Math.max(warpLevelOf(state), ...allyList().map(warpLevelOf));
 }
@@ -17385,7 +17487,7 @@ function npcWarpBlockReason(townId) {
   if (!t) return '沒有這個傳送目的地。';
   if (!(currentMap() || {}).town) return '要在城鎮找傳送 NPC。';
   if (townId === state.mapId) return '你已經在這裡了。';
-  if (partyTopLevel() < t.lv) return `${t.name}要 Lv${t.lv} 才開放。`;
+  if (partyTopLevel() < warpReqLv(t.lv)) return `${t.name}要 Lv${warpReqLv(t.lv)} 才開放。`;
   if ((state.gold || 0) < npcWarpCost(townId)) return `鋅幣不足（需要 ${npcWarpCost(townId).toLocaleString()}z）。`;
   return null;
 }
@@ -17395,7 +17497,7 @@ function specialWarpBlockReason(id) {
   if (!s || !MAPS.some(m => m.id === id)) return '沒有這個傳送目的地。';
   if (!(currentMap() || {}).town) return '要在城鎮找傳送 NPC。';
   if (state.mapId === id) return '你已經在這裡了。';
-  if (partyTopLevel() < s.lv) return `要 Lv${s.lv} 才開放。`;
+  if (partyTopLevel() < warpReqLv(s.lv)) return `要 Lv${warpReqLv(s.lv)} 才開放。`;
   const cost = npcWarpIsNoviceFree() ? 0 : SPECIAL_WARP_COST;
   if ((state.gold || 0) < cost) return `鋅幣不足（需要 ${cost.toLocaleString()}z）。`;
   return null;
@@ -17513,6 +17615,7 @@ function saveGame() {
     // 隊友身上的戰場欄位是代理（FIELD_SHARED_KEYS，不可列舉），不會重複存進快照
     localStorage.setItem(getSlotKey(currentSlot), saveJson(state));
     codexSave();
+    if (typeof walletSave === 'function') walletSave();   // 全帳號點數（js/cash_shop.js）
     noteSlotWrite(currentSlot, state, 'saveGame');
     lastSaveTs = gameNow();
   } catch (e) { noteSaveFailure(e); }
@@ -17533,6 +17636,7 @@ function noteSaveFailure(e) {
 function loadGame() {
   try {
     codexMergeOldSlots();
+    if (typeof walletMergeOldSlots === 'function') walletMergeOldSlots();   // 舊存檔的商城／MVP 點數併進全帳號錢包
     const raw = localStorage.getItem(getSlotKey(currentSlot));
     if (!raw) return false;
     state = renameSavedItems(slimSaveSnapshots(JSON.parse(raw)));
@@ -17949,6 +18053,15 @@ function computeOfflineProgress(minMs, opts) {
     lootSec = Math.min(lootSec, potion.survSec);
     elapsedSec = Math.max(expSec, lootSec);
   }
+  /* 藍水喝完：實測速度是靠藍水撐技能打出來的，之後那段只算一部分（使用者 2026-12-21）。
+     以前藍水斷了只是「不喝」，擊殺速度照舊算滿 12 小時 */
+  if (potion && potion.spDrySec != null) {
+    const dry = potion.spDrySec;
+    const cut = x => (x > dry ? Math.floor(dry + (x - dry) * OFFLINE_SP_DRY_MULT) : x);
+    expSec = cut(expSec);
+    lootSec = cut(lootSec);
+    elapsedSec = Math.max(expSec, lootSec);
+  }
 
   const map = currentMap();
   const pool = huntPoolOf(map); // [{id, weight}]；只打勾選的怪時只算勾選的
@@ -18203,7 +18316,7 @@ function computeOfflineProgress(minMs, opts) {
   /* 近戰殺得比補怪快時，線上會清場再等 spawnDelayMs(true)。
      地圖產出已經這樣算，離線以前是怪一死立刻滿血，秒殺會變成每一刀一場。 */
   /* 線上實測滿 1 分鐘就照實測（使用者 2026-11-05）：上面的原地抽樣沒算走路、挨打、被纏住的時間，會高估很多 */
-  const live = offlineKillRate();
+  const live = offlineKillRate(state, livePartySig(Object.keys(excludeSlots)));
   const rateFromLive = !!live;
   if (rateFromLive) killsPerSec = live.kills / live.sec;
   else killsPerSec *= OFFLINE_SHORT_DATA_MULT;
@@ -18418,6 +18531,16 @@ function computeOfflineProgress(minMs, opts) {
   /* expOnly 是替別人的存檔提前發經驗，buffs 不寫回，不扣時間（他自己上線結算時扣） */
   offlineCandyClose(candyKept, expOnly ? 0 : combatMs);
   state.gold += goldGained;
+  /* 自動販賣在結算當下就賣，賣得的錢記進這次收益（玩家回報：離線回來東西被賣光、收入卻沒增加——
+     以前要等回來後 30 秒才賣，錢只寫在戰鬥紀錄裡，報告上的鋅幣一直是 0） */
+  let autoSoldGold = 0;
+  if (!expOnly && state.autoSellConfig && state.autoSellConfig.enabled) {
+    const g0 = state.gold;
+    autoSellSelectedItems();
+    state.autoSellReadyAt = gameNow() + AUTO_SELL_INTERVAL_MS;
+    autoSoldGold = state.gold - g0;
+    goldGained += autoSoldGold;
+  }
   if (potion) {
     for (const id in potion.used) {
       const fromBag = potion.used[id] - (potion.bought[id] || 0);
@@ -18458,7 +18581,7 @@ function computeOfflineProgress(minMs, opts) {
 
   return {
     elapsedMs, elapsedSec,
-    expGained, jobExpGained, goldGained,
+    expGained, jobExpGained, goldGained, autoSoldGold,
     jobMaxed: jobFull,
     itemsGained,
     baseLevelUps: state.baseLevel - beforeBaseLv,

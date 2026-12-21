@@ -247,7 +247,7 @@ function guildRecruit(times) {
   if (!g) return { err: '還沒有公會。' };
   const n = Math.max(1, times | 0);
   if (cashPoints() < GUILD_RECRUIT_COST * n) return { err: `${CASH_POINT_NAME}不足，招募 ${n} 次要 ${GUILD_RECRUIT_COST * n} 點。` };
-  state.cashPoints -= GUILD_RECRUIT_COST * n;
+  spendCashPoints(GUILD_RECRUIT_COST * n);
   const got = [];
   for (let i = 0; i < n; i++) got.push(guildRecruitOnce());
   guildSave();

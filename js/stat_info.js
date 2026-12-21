@@ -67,7 +67,7 @@ const _siWeapon = () => equipDefOf('weapon');
 const STAT_INFO = {
   atk(t) {
     const w = _siWeapon(), ref = getRefinementLevel('weapon'), wr = w ? getRefinementAtkBonus(ref, getRefineWeaponLv(w)) : 0;
-    const ammo = isBowWeapon(getEquipBaseItemId('weapon')) ? getEquippedAmmo() : null;
+    const ammo = usesArrows(getEquipBaseItemId('weapon')) ? getEquippedAmmo() : null;
     const job = currentJob(), dexW = state._atkUsesDex;
     const main = dexW ? state._totalDex : state._totalStr, sub = dexW ? state._totalStr : state._totalDex, luk = state._totalLuk;
     const st = Math.round((main + Math.floor((main / 10) ** 2) + Math.floor(sub / 5) + Math.floor(luk / 5)) * job.atkMod);
