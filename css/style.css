@@ -2609,7 +2609,7 @@ img.shop-item-icon { object-fit: contain; image-rendering: pixelated; }
 .proto-links a:hover { border-color: #c9a24a; color: #f0d68a; }
 
 /* 上緣訊息提示 */
-#notice-stack { position: fixed; top: 76px; left: 50%; transform: translateX(-50%); z-index: 3000; display: flex; flex-direction: column; gap: 6px; width: min(420px, calc(100vw - 32px)); pointer-events: none; }
+#notice-stack { position: fixed; top: 76px; left: 50%; transform: translateX(-50%); z-index: 10060;   /* 要蓋在可拖曳的視窗（.ui-dialog 10050）上面：隊友面板裡按組隊／退隊的提示才看得到 */ display: flex; flex-direction: column; gap: 6px; width: min(420px, calc(100vw - 32px)); pointer-events: none; }
 .notice-card { position: relative; pointer-events: auto; background: rgba(24, 19, 13, .94); border: 1px solid var(--gold, #c9a24a); border-radius: 8px; padding: 8px 30px 8px 12px; box-shadow: 0 4px 14px rgba(0,0,0,.5); font-size: 13px; animation: notice-in .2s ease-out; transition: opacity .25s, transform .25s; }
 .notice-card.out { opacity: 0; transform: translateY(-8px); }
 .notice-title { color: var(--gold, #f0d68a); font-weight: 600; margin-bottom: 2px; }

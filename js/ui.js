@@ -4928,7 +4928,7 @@ function renderMapYieldBox() {
   const row = (label, v, unit = '') => `<div class="yield-row"><span>${label}</span><b>${fmtNum(v)}${unit}</b></div>`;
   const offRows = off ? row('擊殺／10分', off.killsPer10m) + row('經驗／10分', off.expPer10m)
       + row('職業經驗／10分', off.jobExpPer10m) + row('金錢／10分', off.goldPer10m, 'z')
-      + (off.full ? '' : `<div class="yield-warn">這張圖的實測未滿 1 分鐘（${Math.floor(off.sec)} 秒），離線數字 ×0.1</div>`)
+      + (off.full ? '' : `<div class="yield-warn">剛換圖或隊伍成員變了，這張圖的實測未滿 1 分鐘（${Math.floor(off.sec)} 秒），離線數字 ×0.1</div>`)
     : '<div class="yield-empty">無法估算</div>';
   /* 左欄改成隊伍傷害占比（使用者 2026-11-10）：看誰輸出高，之後也可當怪物仇恨值的依據 */
   const share = typeof partyDamageShare === 'function' ? partyDamageShare() : [];
@@ -4955,7 +4955,7 @@ function renderMapYieldBox() {
         ${offRows}
       </div>
     </div>
-    <div class="map-yield-hint">隊伍傷害占比＝從上次重置到現在，每個人造成的傷害（含技能、反彈、出血）。離線預估＝現在離線的話，每 10 分鐘會拿到多少：依這張圖最近一段（最多 10 分鐘）的實際打怪表現推算，已含走路、挨打、喝水、等怪的時間，離線時照這個速度結算。這張圖的實測未滿 1 分鐘時，離線預估與離線結算 ×0.1。換了裝備想馬上照新速度算，按「↺ 重新計算」。兩欄每 10 秒更新。</div>
+    <div class="map-yield-hint">隊伍傷害占比＝從上次重置到現在，每個人造成的傷害（含技能、反彈、出血）。離線預估＝現在離線的話，每 10 分鐘會拿到多少：依這張圖最近一段（最多 10 分鐘）的實際打怪表現推算，已含走路、挨打、喝水、等怪的時間，離線時照這個速度結算。這張圖的實測未滿 1 分鐘時，離線預估與離線結算 ×0.1。隊伍成員有變動（加入、退隊）也會自動重新計算。換了裝備想馬上照新速度算，按「↺ 重新計算」。兩欄每 10 秒更新。</div>
   </div>`;
 }
 // 每 10 秒換掉表格（只換這一塊，不重畫整個地圖分頁）

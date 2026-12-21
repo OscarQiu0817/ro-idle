@@ -3229,6 +3229,11 @@ function partyStillTogether(p, who) {
   (raw.allies || []).forEach(a => { if (a && a._slot != null && (a._homeMapId == null || a._homeMapId === '' || a._homeMapId === raw.mapId)) slots.push(String(a._slot)); });
   return slots.sort().join(',') === p.party;
 }
+/* 隊伍成員一變，離線速度就重新累計（使用者 2026-12-21：退隊要看得到提示）。
+   組隊、退隊按鈕走 runWithNotice，這行會出現在畫面上緣自動消失的提示卡裡 */
+function notePartyRateReset() {
+  logMsg('⏱️ 隊伍成員變了，離線速度重新計算：在線上打滿 1 分鐘前，離線收益 ×0.1。');
+}
 function livePartySig(skip) {
   const out = (skip || []).map(String);
   const slots = [String(currentSlot)];
@@ -3256,6 +3261,15 @@ function liveRateAdd(who, exp, jobExp, gold, trap) {
   if (!r || r.mapId !== who.mapId) return;
   r.cur.kills++; r.cur.exp += exp; r.cur.jobExp += jobExp; r.cur.gold += gold;
   if (trap) r.cur.trapKills = (r.cur.trapKills || 0) + 1;   // 陷阱打死的比例：離線套陷阱探查用（盤查 O3）
+}
+/* 自動販賣、露天商店的收入也算實測鋅幣（使用者 2026-12-21）：本作打怪不掉錢，
+   以前離線買水只能花下線當下身上的錢，線上靠賣東西撐得住、離線卻錢一花完就斷水（藍水減半、紅水倒地）。
+   只記掛機中自動賣的（tryAutoSell／tryAutoVending）；手動賣、離線結算當下那次自動販賣都不算 */
+function liveRateGold(gold) {
+  if (_offlineSampling || !(gold > 0)) return;
+  const r = state.liveRate;
+  if (!r || r.mapId !== state.mapId || !r.cur) return;
+  r.cur.gold = (r.cur.gold || 0) + gold;
 }
 // 自動喝掉的藥水記在玩家身上（隊友喝的也是玩家背包），離線結算照這個速度扣
 /* 隊友喝水、箭矢、技能耗材也記（盤查 O2：以前只記玩家自己喝的，那幾樣離線不扣） */
@@ -10697,6 +10711,7 @@ function hireAlly(slot) {
   rebuildPartyAllies(members);
   const joined = state.allies.filter(a => members.indexOf(String(a._slot)) >= 0).map(a => a._allyName);
   logMsg(`🤝 組隊完成：${joined.join('、')}。`);
+  notePartyRateReset();
   saveGame();
   return true;
 }
@@ -10733,6 +10748,7 @@ function dismissAlly(slot) {
   const raw = readSaveSlot(slot);
   if (raw) { raw.partySlots = []; raw.allies = []; writeSaveSlot(slot, raw); }
   logMsg(`👋 ${ally._allyName} 離開了隊伍。`);
+  notePartyRateReset();
   saveGame();
   return true;
 }
@@ -17114,7 +17130,8 @@ function tryAutoSell() {
   const readyAt = state.autoSellReadyAt || 0;
   if (gameNow() < readyAt) return;
   state.autoSellReadyAt = gameNow() + AUTO_SELL_INTERVAL_MS;
-  if (autoSellSelectedItems()) saveGame();
+  const g0 = state.gold;
+  if (autoSellSelectedItems()) { liveRateGold(state.gold - g0); saveGame(); }
 }
 
 /* ---------------- 露天商店：選定道具後自動定時以倍率販售 ---------------- */
@@ -17147,6 +17164,7 @@ function tryAutoVending() {
     removeItem(itemId, 1);
     const price = Math.round(def.sell * sellMult);
     state.gold += price;
+    liveRateGold(price);
     logMsg(`🏪 露天商店賣出了 ${def.name}，獲得 ${price} 鋅幣！`);
     soldAny = true;
   });
