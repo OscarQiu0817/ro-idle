@@ -3852,7 +3852,7 @@ let _bfFitW = 0, _bfFitH = 0;
 function bfRefitCells() {
   const sc = document.getElementById('battle-scene');
   if (!sc) return;
-  const w = sc.clientWidth, h = sc.clientHeight;
+  const { w, h } = bfClient(sc);
   if (w === _bfFitW && h === _bfFitH) return;
   _bfFitW = w; _bfFitH = h;
   bfFitCells(w, h);
@@ -3962,7 +3962,8 @@ function layoutAllySprites(faceRight) {
   const list = (state && state.allies) || [];
   for (let i = 0; i < 2; i++) {
     const el = document.getElementById('ally-sprite-' + i);
-    if (!el || !el.offsetParent) continue;
+    const box = el && bfBox(el);
+    if (!box || !box.op) continue;
     const o = BF_ALLY_OFFSET[i];
     /* 站位系統：照引擎的位置（memberPos，以玩家為原點）畫，往旁邊錯開一點免得跟玩家疊在一起 */
     let goal = { x: bfPlayer.x - sign * o.back, y: bfPlayer.y + o.side };
@@ -3974,10 +3975,10 @@ function layoutAllySprites(faceRight) {
     const cur = bfAllyPos[i] || goal;
     const st = dt ? bfStep(cur, goal, dt) : goal;
     bfAllyPos[i] = { x: st.x, y: st.y };
-    const local = sceneToLocal(el.offsetParent, st.x, st.y);
+    const local = sceneToLocal(box.op, st.x, st.y);
     if (!local) continue;
-    el.style.left = (local.x - el.offsetWidth / 2) + 'px';
-    el.style.top = (local.y - el.offsetHeight) + 'px';
+    el.style.left = (local.x - box.w / 2) + 'px';
+    el.style.top = (local.y - box.h) + 'px';
     const fig = el.querySelector('.ally-figure');
     if (fig) fig.classList.toggle('face-left', !faceRight);
   }
@@ -4180,6 +4181,30 @@ function bfRect(el) {
   if (!r) { r = el.getBoundingClientRect(); _bfRects.set(el, r); }
   return r;
 }
+/* 同上，offsetParent／尺寸與戰場寬高也一幀只量一次（手機實測 2026-12-22：排版每幀 5～11ms，
+   一半是寫完位置又去讀下一個元素造成的強制重排）。bfPrefetch 在幀開頭把要用的一次讀完，之後只寫不讀 */
+let _bfBoxes = null, _bfClients = null;
+function bfBox(el) {
+  if (!_bfBoxes) return { op: el.offsetParent, w: el.offsetWidth, h: el.offsetHeight };
+  let b = _bfBoxes.get(el);
+  if (!b) { b = { op: el.offsetParent, w: el.offsetWidth, h: el.offsetHeight }; _bfBoxes.set(el, b); }
+  return b;
+}
+function bfClient(el) {
+  if (!_bfClients) return { w: el.clientWidth, h: el.clientHeight };
+  let c = _bfClients.get(el);
+  if (!c) { c = { w: el.clientWidth, h: el.clientHeight }; _bfClients.set(el, c); }
+  return c;
+}
+function bfPrefetch(ps, mons) {
+  const scene = document.getElementById('battle-scene');
+  if (!scene) return;
+  bfClient(scene); bfRect(scene);
+  const pre = el => { if (!el) return; const b = bfBox(el); const p = b.op || el.parentElement; if (p) bfRect(p); };
+  pre(ps);
+  for (let i = 0; i < 2; i++) pre(document.getElementById('ally-sprite-' + i));
+  for (const mon of mons) pre(document.getElementById('monster-slot-' + mon.id));
+}
 function sceneToLocal(parent, sx, sy) {
   const scene = document.getElementById('battle-scene');
   if (!scene || !parent) return null;
@@ -4213,10 +4238,11 @@ function approachPoint(self, other, gap) {
 }
 function layoutBattlefield() {
   if (typeof state === 'undefined' || !state) return;
-  _bfRects = new Map();
-  try { layoutBattlefieldInner(); } finally { _bfRects = null; }
+  _bfRects = new Map(); _bfBoxes = new Map(); _bfClients = new Map();
+  try { layoutBattlefieldInner(); } finally { _bfRects = null; _bfBoxes = null; _bfClients = null; }
 }
 function layoutBattlefieldInner() {
+  bfPrefetch(document.getElementById('player-sprite'), (state && state.monsters) || []);
   bfRefitCells();
   const now = gameNow();
   const dt = bfLast ? Math.min(0.12, (now - bfLast) / 1000) : 0;
@@ -4234,11 +4260,12 @@ function layoutBattlefieldInner() {
   }
   const stepped = dt ? bfStep(bfPlayer, goal, dt) : { x: bfPlayer.x, y: bfPlayer.y, moved: false };
   bfPlayer = { x: stepped.x, y: stepped.y };
-  const psParent = ps && ps.offsetParent;
+  const psBox = ps && bfBox(ps);
+  const psParent = psBox && psBox.op;
   if (psParent) {
     const local = sceneToLocal(psParent, bfPlayer.x, bfPlayer.y);
     if (local) {
-      const w = ps.offsetWidth, h = ps.offsetHeight;   // 先讀再寫，免得每個屬性各重排一次
+      const w = psBox.w, h = psBox.h;   // 先讀再寫，免得每個屬性各重排一次
       ps.classList.add('bf-on');
       ps.style.position = 'absolute';
       ps.style.margin = '0';
@@ -4295,7 +4322,7 @@ function layoutBattlefieldInner() {
     }
     const dx = mv.x - mon.bx;
     mon.bx = mv.x; mon.by = mv.y;
-    const parent = slot.offsetParent || slot.parentElement;
+    const parent = bfBox(slot).op || slot.parentElement;
     const local = sceneToLocal(parent, mon.bx, mon.by);
     if (local) {
       slot.style.transition = 'none';
@@ -4857,6 +4884,8 @@ function _ensureLogScrollWatch(lane, el) {
 function renderLogNow() {
   if (!_logDirty) return;
   _logDirty = false;
+  // 五格先全部寫完再一起捲到底：寫一格量一格，每格都會強制重排一次（手機實測 2026-12-22）
+  const written = [];
   Object.keys(LOG_PANES).forEach(lane => {
     const el = document.getElementById(LOG_PANES[lane]);
     if (!el) return;
@@ -4864,8 +4893,10 @@ function renderLogNow() {
     if (_logStuck[lane] === false) return;
     const rows = (combatLogLanes[lane] || []).slice(-30);
     el.innerHTML = rows.map(m => `<div class="log-line${String(m).startsWith('👑 MVP') ? ' log-mvp' : ''}">${m}</div>`).join('');
-    el.scrollTop = el.scrollHeight;
+    written.push(el);
   });
+  const heights = written.map(el => el.scrollHeight);
+  written.forEach((el, i) => { el.scrollTop = heights[i]; });
 }
 
 /* 趕路時這張圖打了幾隻（打滿 TRAVEL_FIGHT_MAX 就不再停下來打，直接走向傳點） */
@@ -13234,7 +13265,7 @@ function syncFalcons(faceRight) {
   const scene = document.getElementById('battle-scene');
   if (!scene || !state) return;
   const now = gameNow();
-  const W = scene.clientWidth, H = scene.clientHeight;   // 偏移用像素算，畫面高度不同（手機 280px）時位置才一致
+  const { w: W, h: H } = bfClient(scene);   // 偏移用像素算，畫面高度不同（手機 280px）時位置才一致
   const members = [{ k: 'p', m: state, pos: bfPlayer }];
   (state.allies || []).forEach((a, i) => { if (a && !a._downed && allyOnThisMap(a) && bfAllyPos[i]) members.push({ k: 'a' + i, m: a, pos: bfAllyPos[i] }); });
   const keep = new Set();

@@ -119,7 +119,7 @@ function syncFieldDeco(view, origin) {
   syncMiniMap(on ? F : null, view || bfWorldView);
   if (!on) { if (decoPool.size) decoClear(); return; }
   if (decoMapKey !== F.mapId + ':' + F.cx + ':' + F.cy) { decoClear(); decoMapKey = F.mapId + ':' + F.cx + ':' + F.cy; }
-  const W = scene.clientWidth, H = scene.clientHeight;
+  const { w: W, h: H } = bfClient(scene);   // 同一幀共用 layoutBattlefield 量好的戰場寬高（js/ui.js）
   const cellPx = W * BF_CELL_X / 100;
   if (!(cellPx > 0)) return;
   const toX = wx => W * (origin.x + (wx - view.x) * BF_CELL_X) / 100;
