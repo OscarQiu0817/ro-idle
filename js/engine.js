@@ -18861,13 +18861,6 @@ function logMsg(text, lane) {
       else if (elemImmune) type = 'element-immune';
       showDamageFloat('-' + dmg, type);
       if (typeof triggerMonsterHit === 'function') triggerMonsterHit(isCrit);
-      // 玩家攻擊動畫
-      const playerSprite = document.getElementById('player-sprite');
-      if (playerSprite) {
-        playerSprite.classList.remove('attacking');
-        void playerSprite.offsetWidth;
-        playerSprite.classList.add('attacking');
-      }
     }
     if (text.includes('擊敗了') && typeof triggerMonsterDie === 'function') {
       triggerMonsterDie();

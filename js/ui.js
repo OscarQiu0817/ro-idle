@@ -3294,7 +3294,7 @@ let _floatDelayMs = 0; // 累積延遲，讓連續飄字錯開
 const _monSlotRects = new Map();
 function rememberMonSlot(id, slot) {
   if (!slot) return;
-  const r = slot.getBoundingClientRect();
+  const r = recentRect(slot);
   if (r.width || r.height) _monSlotRects.set(String(id), { rect: r, at: gameNow() });
   if (_monSlotRects.size > 40) _monSlotRects.delete(_monSlotRects.keys().next().value);
 }
@@ -3495,7 +3495,7 @@ function showDamageFloat(dmg, type, element) {
   el.textContent = dmg;
 
   if (targetEl) {
-    const rect = targetEl.getBoundingClientRect();
+    const rect = targetEl.ghost ? targetEl.getBoundingClientRect() : recentRect(targetEl);
     // 每次呼叫自動遞增偏移，讓連續傷害數字錯開
     const offsetX = (Math.random() - 0.5) * 8;
     el.style.position = 'fixed';
@@ -3538,11 +3538,15 @@ const _comboTotals = new Map();   // monsterId → { el, timer }
 function pinComboTotal(el) {
   if (!el) { _comboTotals.forEach(c => { if (c.el) pinComboTotal(c.el); }); return; }
   const node = el;
-  let target = node._monId != null ? monSlotAnchor(node._monId) : document.querySelector('.monster-slot.target');
+  const target = comboAnchor(node);
   if (!target) return;   // 那隻已倒下：黃字停在原處
-  const rect = target.getBoundingClientRect();
-  node.style.left = (rect.left + rect.width / 2) + 'px';
-  node.style.top = (rect.top - 4) + 'px';
+  const rect = target.ghost ? target.getBoundingClientRect() : recentRect(target);
+  const left = (rect.left + rect.width / 2) + 'px', top = (rect.top - 4) + 'px';
+  if (node.style.left !== left) node.style.left = left;
+  if (node.style.top !== top) node.style.top = top;
+}
+function comboAnchor(node) {
+  return node._monId != null ? monSlotAnchor(node._monId) : document.querySelector('.monster-slot.target');
 }
 /* 每一發各自排時間出黃字，出來時才換掉頭上那顆。
    以前新的一發會把還沒出來的那顆取消：自動戰鬥放二連矢每 0.4 秒一發、黃字要等 0.44 秒，
@@ -4199,6 +4203,14 @@ function bfRect(el) {
 /* 同上，offsetParent／尺寸與戰場寬高也一幀只量一次（手機實測 2026-12-22：排版每幀 5～11ms，
    一半是寫完位置又去讀下一個元素造成的強制重排）。bfPrefetch 在幀開頭把要用的一次讀完，之後只寫不讀 */
 let _bfBoxes = null, _bfClients = null;
+/* 上一幀開頭量好的位置，主迴圈裡的跳字、記怪物位置直接拿來用（最多晚一幀，幾個像素），
+   不在寫完畫面後再讀 getBoundingClientRect 逼瀏覽器重排（手機實測跳字每次 0.6～0.9ms） */
+let _bfPrevRects = null, _bfPrevAt = 0;
+function recentRect(el) {
+  if (_bfRects) return bfRect(el);
+  const r = _bfPrevRects && performance.now() - _bfPrevAt < 150 ? _bfPrevRects.get(el) : null;
+  return r || el.getBoundingClientRect();
+}
 function bfBox(el) {
   if (!_bfBoxes) return { op: el.offsetParent, w: el.offsetWidth, h: el.offsetHeight };
   let b = _bfBoxes.get(el);
@@ -4218,7 +4230,9 @@ function bfPrefetch(ps, mons) {
   const pre = el => { if (!el) return; const b = bfBox(el); const p = b.op || el.parentElement; if (p) bfRect(p); };
   pre(ps);
   for (let i = 0; i < 2; i++) pre(document.getElementById('ally-sprite-' + i));
-  for (const mon of mons) pre(document.getElementById('monster-slot-' + mon.id));
+  for (const mon of mons) { const sl = document.getElementById('monster-slot-' + mon.id); pre(sl); if (sl) bfRect(sl); }
+  // 黃字要釘的怪也在這裡一起量，pinComboTotal 幀中途就不用再讀（手機實測每秒 86ms）
+  _comboTotals.forEach(c => { if (c.el) { const t = comboAnchor(c.el); if (t && !t.ghost) bfRect(t); } });
 }
 function sceneToLocal(parent, sx, sy) {
   const scene = document.getElementById('battle-scene');
@@ -4254,7 +4268,7 @@ function approachPoint(self, other, gap) {
 function layoutBattlefield() {
   if (typeof state === 'undefined' || !state) return;
   _bfRects = new Map(); _bfBoxes = new Map(); _bfClients = new Map();
-  try { layoutBattlefieldInner(); } finally { _bfRects = null; _bfBoxes = null; _bfClients = null; }
+  try { layoutBattlefieldInner(); } finally { _bfPrevRects = _bfRects; _bfPrevAt = performance.now(); _bfRects = null; _bfBoxes = null; _bfClients = null; }
 }
 function layoutBattlefieldInner() {
   bfPrefetch(document.getElementById('player-sprite'), (state && state.monsters) || []);
@@ -4760,9 +4774,10 @@ CRIT_FRAMES.forEach(src => { const im = new Image(); im.src = src; });
 
 function showCritEffect(dmgText, targetEl) {
   const host = targetEl || document.querySelector('.monster-slot.target');
-  let cx = window.innerWidth * 0.5, cy = window.innerHeight * 0.4;
+  let cx, cy;
+  if (!host) { cx = window.innerWidth * 0.5; cy = window.innerHeight * 0.4; }
   if (host) {
-    const rect = host.getBoundingClientRect();
+    const rect = host.ghost ? host.getBoundingClientRect() : recentRect(host);
     cx = rect.left + rect.width / 2;
     cy = rect.top + CRIT_HEAD_OFFSET_Y + CRIT_NUM_HALF_H;
   }
@@ -4843,17 +4858,21 @@ function syncLogPauseBar(lane) {
 /* 手機戰鬥畫面高度對齊右邊的狀態圖示（使用者 2026-12-12）：約半個螢幕，再往下縮到剛好排滿整數個圖示，
    不留一截放不下下一個的空白。圖示從小地圖下方（112px）排起，每格 36 + 間距 3，底下留 4 */
 let _sceneVh = null;
-function fitBattleSceneHeight() {
+/* 螢幕寬度與手機判斷只在 resize 時重抓：每次畫面更新都讀 innerWidth 會逼瀏覽器先排版（手機實測每次 4ms） */
+const _mqNarrow = window.matchMedia('(max-width: 860px)');
+let _winW = null;
+function fitBattleSceneHeight(ev) {
+  if (_winW == null || (ev && ev.type === 'resize')) _winW = window.innerWidth;
   const sc = document.getElementById('battle-scene');
   if (!sc) return;
-  const mobile = window.matchMedia('(max-width: 860px)').matches;
+  const mobile = _mqNarrow.matches;
   if (!mobile || document.body.classList.contains('manual-play') || document.body.classList.contains('watch-play')) {
     if (sc.style.height) sc.style.height = '';
     return;
   }
   /* 螢幕高度只在寬度變了（轉向）才重抓：手機上下滑時網址列會收起／出現，高度跟著變的話
      戰鬥畫面整塊重排、下面的東西跟著跳，滑起來一頓一頓（使用者 2026-12-12） */
-  const w = window.innerWidth;
+  const w = _winW;
   if (!_sceneVh || _sceneVh.w !== w) _sceneVh = { w, h: window.innerHeight };
   const vh = _sceneVh.h;
   const base = Math.max(280, Math.min(560, vh * 0.5));
@@ -4872,7 +4891,10 @@ function switchLogTab(lane) {
   const paneId = LOG_PANES[lane];
   if (paneId) {
     const el = document.getElementById(paneId);
-    if (el && _logStuck[lane] !== false) el.scrollTop = el.scrollHeight;
+    if (el && _logStuck[lane] !== false) {
+      if (_logStale.has(lane)) writeLogPane(lane, el);
+      el.scrollTop = el.scrollHeight;
+    }
   }
   if (lane === 'world' && typeof window._worldChatOnTabShown === 'function') window._worldChatOnTabShown();
 }
@@ -4899,19 +4921,31 @@ function _ensureLogScrollWatch(lane, el) {
 function renderLogNow() {
   if (!_logDirty) return;
   _logDirty = false;
-  // 五格先全部寫完再一起捲到底：寫一格量一格，每格都會強制重排一次（手機實測 2026-12-22）
+  // 先全部寫完再一起捲到底：寫一格量一格，每格都會強制重排一次（手機實測 2026-12-22）
+  // 只畫看得到的分頁，其他記成過期，切過去時 switchLogTab 再補畫（手機實測每秒 27ms）
   const written = [];
   Object.keys(LOG_PANES).forEach(lane => {
     const el = document.getElementById(LOG_PANES[lane]);
     if (!el) return;
     _ensureLogScrollWatch(lane, el);
     if (_logStuck[lane] === false) return;
-    const rows = (combatLogLanes[lane] || []).slice(-30);
-    el.innerHTML = rows.map(m => `<div class="log-line${String(m).startsWith('👑 MVP') ? ' log-mvp' : ''}">${m}</div>`).join('');
+    if (!logPaneShown(lane, el)) { _logStale.add(lane); return; }
+    writeLogPane(lane, el);
     written.push(el);
   });
   const heights = written.map(el => el.scrollHeight);
   written.forEach((el, i) => { el.scrollTop = heights[i]; });
+}
+const _logStale = new Set();
+function logPaneShown(lane, el) {
+  const pane = el.closest('.log-pane');
+  if (!pane || pane.classList.contains('active')) return true;
+  return lane === 'main' && document.body.classList.contains('manual-play');   // 手操、觀戰固定顯示主紀錄
+}
+function writeLogPane(lane, el) {
+  const rows = (combatLogLanes[lane] || []).slice(-30);
+  el.innerHTML = rows.map(m => `<div class="log-line${String(m).startsWith('👑 MVP') ? ' log-mvp' : ''}">${m}</div>`).join('');
+  _logStale.delete(lane);
 }
 
 /* 趕路時這張圖打了幾隻（打滿 TRAVEL_FIGHT_MAX 就不再停下來打，直接走向傳點） */
@@ -13211,6 +13245,7 @@ function syncManualHud() {
   const on = show && typeof manualActive === 'function' && manualActive();
   const watch = show && !on && !!state.watchMode;   // 觀戰：放置版的全畫面
   document.body.classList.toggle('manual-play', on || watch);
+  if ((on || watch) && _logStale.has('main')) { _logDirty = true; renderLogNow(); }   // 主紀錄可能還沒畫
   document.body.classList.toggle('watch-play', watch);
   document.body.classList.toggle('manual-log-off', (on || watch) && !!state.manualLogOff);
   fitBattleSceneHeight();   // 手操、觀戰的戰鬥畫面高度自己算，一般畫面對齊狀態圖示

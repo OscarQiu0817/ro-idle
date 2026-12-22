@@ -103,7 +103,9 @@ function decoEnsureLayers(scene) {
   decoLayer.appendChild(decoEdge);
   decoPool.clear();
 }
+let decoViewKey = '';
 function decoClear() {
+  decoViewKey = '';
   decoPool.forEach(el => el.remove());
   decoPool.clear();
   if (decoEdge) decoEdge.style.display = 'none';
@@ -118,10 +120,14 @@ function syncFieldDeco(view, origin) {
   decoLayer.style.display = on ? '' : 'none';
   syncMiniMap(on ? F : null, view || bfWorldView);
   if (!on) { if (decoPool.size) decoClear(); return; }
-  if (decoMapKey !== F.mapId + ':' + F.cx + ':' + F.cy) { decoClear(); decoMapKey = F.mapId + ':' + F.cx + ':' + F.cy; }
+  if (decoMapKey !== F.mapId + ':' + F.cx + ':' + F.cy) { decoClear(); decoMapKey = F.mapId + ':' + F.cx + ':' + F.cy; decoViewKey = ''; }
   const { w: W, h: H } = bfClient(scene);   // 同一幀共用 layoutBattlefield 量好的戰場寬高（js/ui.js）
   const cellPx = W * BF_CELL_X / 100;
   if (!(cellPx > 0)) return;
+  // 畫面沒捲動、大小沒變：裝飾位置都一樣，整段跳過（站著打怪時大多如此；手機實測每秒 48ms）
+  const viewKey = [view.x.toFixed(3), view.y.toFixed(3), origin.x.toFixed(3), origin.y.toFixed(3), W, H, decoMapKey].join('|');
+  if (viewKey === decoViewKey && decoPool.size) return;
+  decoViewKey = viewKey;
   const toX = wx => W * (origin.x + (wx - view.x) * BF_CELL_X) / 100;
   const toY = wy => H * (origin.y + (wy - view.y) * BF_CELL_Y) / 100;
   // 畫面四邊的世界座標（多抓 4 格，大的樹不會在邊上突然出現）
