@@ -5423,23 +5423,87 @@ function tryMagicRod() {
    使用者指定改成自動戰鬥面板的一個開關——選定屬性就自動維持，
    每次消耗對應的靈礦石（背包 → 倉庫 → 付 1000z），一次 20 分鐘。 */
 const SAGE_CONVERTER_ORE = { fire: 'boody_red', water: 'crystal_blue', wind: 'wind_of_verdure', earth: 'yellow_live' };
+/* 肯貝特改成實際道具（使用者 2026-12-22，原作肯貝特本來就能賣給別人）：
+   四種「X肯貝特」道具商人賣 5 萬z；賢者系用 1 顆對應靈礦石（沒有付 1000z）製作，成功率 100%（rAthena SA_CREATECON）。
+   使用一個＝武器變成該屬性 20 分鐘。自動維持開放全職業：賢者照舊扣靈礦石／1000z，其他職業扣肯貝特（背包 → 倉庫）。 */
+const CONVERTER_ITEMS = { fire: 'elemental_fire', water: 'elemental_water', wind: 'elemental_wind', earth: 'elemental_earth' };
+const CONVERTER_PRICE = 50000;
+const CONVERTER_SEC = 1200;
+const CONVERTER_CRAFT_GOLD = 1000;   // 沒有靈礦石時每個改付的鋅幣（同賢者自用）
+function converterQty(el) {
+  const id = CONVERTER_ITEMS[el];
+  if (!id) return 0;
+  const wh = typeof loadWarehouse === 'function' ? loadWarehouse() : { items: [] };
+  const row = (wh.items || []).find(r => r.item === id && !r.instanceId);
+  return getItemQty(id) + (row ? row.qty : 0);
+}
+// 扣一個肯貝特：背包 → 倉庫
+function converterTake(el) {
+  const id = CONVERTER_ITEMS[el];
+  if (!id) return null;
+  if (getItemQty(id) >= 1) { removeItem(id, 1); return { label: getItemDisplayName(id) }; }
+  const wh = loadWarehouse();
+  const row = wh.items.find(r => r.item === id && !r.instanceId);
+  if (!row || row.qty < 1) return null;
+  row.qty -= 1;
+  if (row.qty <= 0) wh.items = wh.items.filter(r => !(r.item === id && !r.instanceId));
+  saveWarehouse(wh);
+  return { label: '倉庫的 ' + getItemDisplayName(id) };
+}
+function converterApply(el, label) {
+  state.buffs = state.buffs.filter(b => b.type !== 'eleweapon');
+  state.buffs.push({ type: 'eleweapon', element: el, mult: 1, msRemaining: CONVERTER_SEC * 1000, skillId: 'sa_createcon' });
+  logMsg(`🔮 肯貝特：武器變成${ELEMENT_NAMES[el]}屬性 ${Math.round(CONVERTER_SEC / 60)} 分鐘（消耗${label}）。`);
+}
+// 背包按「使用」
+function useConverter(itemId) {
+  const el = ITEMS[itemId] && ITEMS[itemId].converterEle;
+  if (!el) return false;
+  if (!getEquipBaseItemId('weapon')) { logMsg('⚠️ 沒有裝備武器，不能使用肯貝特。'); return false; }
+  if (state.buffs.some(b => b.type === 'eleweapon' && b.eleWeaponTag === 1)) {
+    logMsg('⚠️ 屬性附加還在，用肯貝特會蓋掉它。'); return false;
+  }
+  removeItem(itemId, 1);
+  converterApply(el, getItemDisplayName(itemId));
+  saveGame();
+  return true;
+}
+// 賢者製作：每個吃 1 顆對應靈礦石（背包 → 倉庫），沒有就付 1000z
+function craftConverter(el, qty) {
+  if (!state.elementConverter) { logMsg('⚠️ 只有賢者系可以製作肯貝特。'); return 0; }
+  const id = CONVERTER_ITEMS[el], ore = SAGE_CONVERTER_ORE[el];
+  if (!id || !ITEMS[id]) return 0;
+  qty = Math.max(1, Math.min(9999, Math.floor(qty) || 1));
+  let made = 0, ores = 0, gold = 0;
+  for (; made < qty; made++) {
+    const paid = sagePay([ore], 1, CONVERTER_CRAFT_GOLD);
+    if (!paid) break;
+    if (paid.id) ores++; else gold += CONVERTER_CRAFT_GOLD;
+  }
+  if (!made) { logMsg(`⚠️ 製作${ITEMS[id].name}：沒有${getItemDisplayName(ore)}，鋅幣也不足 ${CONVERTER_CRAFT_GOLD}z。`); return 0; }
+  addItem(id, made);
+  logMsg(`🔮 製作了 ${ITEMS[id].name} ×${made}（${[ores && `${getItemDisplayName(ore)}×${ores}`, gold && `${gold.toLocaleString()} 鋅幣`].filter(Boolean).join('、')}）。`);
+  saveGame();
+  return made;
+}
 function tickConverter() {
-  const c = state.elementConverter;
   const pick = state.converterElement;
-  if (!c || !pick || !SAGE_CONVERTER_ORE[pick]) return;
+  if (!pick || !SAGE_CONVERTER_ORE[pick]) return;
+  if (!getEquipBaseItemId('weapon')) return;
   // 屬性附加放著的時候不要搶——那是玩家自己放的技能，效果比附魔好
   if (state.buffs.some(b => b.type === 'eleweapon')) return;
-  const paid = sagePay([SAGE_CONVERTER_ORE[pick]], 1, c.goldFallback);
+  const c = state.elementConverter;
+  const paid = c ? sagePay([SAGE_CONVERTER_ORE[pick]], 1, c.goldFallback) : converterTake(pick);
   if (!paid) {
     if (!state._converterWarned) {
-      logMsg(`⚠️ 肯貝特武器附魔：${getItemDisplayName(SAGE_CONVERTER_ORE[pick])}與鋅幣都不足，暫停附魔。`);
+      logMsg(c ? `⚠️ 肯貝特：${getItemDisplayName(SAGE_CONVERTER_ORE[pick])}與鋅幣都不足，暫停附魔。`
+        : `⚠️ 肯貝特：背包和倉庫都沒有${ITEMS[CONVERTER_ITEMS[pick]].name}了，暫停附魔。`);
       state._converterWarned = true;
     }
     return;
   }
   state._converterWarned = false;
-  state.buffs.push({ type: 'eleweapon', element: pick, mult: 1, msRemaining: c.durSec * 1000, skillId: 'sa_createcon' });
-  logMsg(`🔮 肯貝特武器附魔：武器變成${ELEMENT_NAMES[pick]}屬性 ${Math.round(c.durSec / 60)} 分鐘（消耗${paid.label}）。`);
+  converterApply(pick, paid.label);
 }
 function trySageProcs(target, monDef) {
   if (!state.songProcReadyAt) state.songProcReadyAt = {};
@@ -15173,6 +15237,8 @@ function openNpcShop(shopId) {
     let category = '其他';
     if (CRAFT_MATERIAL_IDS.has(id)) {
       category = '製作材料';
+    } else if (item.converterEle) {
+      category = '肯貝特';
     } else if (SKILL_SUPPLY_IDS.includes(id) || GEMSTONE_IDS.includes(id) || id === 'booby_trap') {
       category = '技能耗材';
     } else if (item.type === 'weapon') {
@@ -15226,7 +15292,10 @@ function openNpcShop(shopId) {
     grouped[category].forEach(id => {
       const item = ITEMS[id];
       const qty = getItemQty(id);
-      const canAfford = state.gold >= item.buyPrice;
+      /* 顯示與判斷都用折扣後的價格（玩家回報 2026-12-22：低價買進沒有打折——
+         實際扣款有打折，但列的是原價，錢介於折扣價與原價之間還按不下去） */
+      const unit = Math.max(1, Math.round(item.buyPrice * (state.shopDiscountMult || 1)));
+      const canAfford = state.gold >= unit;
       /* 有圖檔就用跟裝備欄同一張圖。沒有 imgId，或圖檔載入失敗，才退回原本的符號。 */
       const fb = String(item.icon || '📦').replace(/"/g, '');
       const iconHtml = item.imgId
@@ -15242,7 +15311,7 @@ function openNpcShop(shopId) {
           </div>
         </div>
         <div class="shop-item-actions">
-          <span class="shop-item-price">${item.buyPrice} 💰</span>
+          <span class="shop-item-price">${unit < item.buyPrice ? `<s class="shop-price-old">${item.buyPrice.toLocaleString()}</s> ` : ''}${unit.toLocaleString()} 💰</span>
           <span class="shop-item-owned">持有 ${qty}</span>
           <input type="number" class="shop-buy-qty" id="shop-qty-${id}" value="1" min="1" max="9999"
             style="width:52px;padding:2px 4px;" onkeydown="if(event.key==='Enter'){buyItemFromShop('${id}','${shopId}');}">
@@ -15502,6 +15571,7 @@ function useItem(itemId) {
     // 吉芬魔法大賽 12 精煉方塊（T51 第 6 期）
     if (itemId === 'geffen_refine_cube' && typeof useGmtRefineCube === 'function') return useGmtRefineCube();
     if (def.warpToSave) return useButterflyWing(itemId);   // 蝴蝶翅膀：回儲存點
+    if (def.converterEle) return useConverter(itemId);   // 肯貝特
     /* 天地樹葉子（#83）：扶起倒地的隊友。沒有人倒地就不消耗——
        這條要放在最前面，因為它沒有 heal/restoreSp 那些欄位，
        走到下面會被當成「沒有可以使用的效果」擋掉。 */
@@ -17393,6 +17463,15 @@ const SKILL_SUPPLY_IDS = ['surface_paint', 'face_paint', 'cannon_ball', 'vulcan_
 ['scarlet_pts', 'indigo_pts', 'yellow_wish_pts', 'lime_green_pts'].forEach(id => { if (ITEMS[id]) ITEMS[id].buyPrice = 200; });
 if (ITEMS.empty_cylinder) { ITEMS.empty_cylinder.buyPrice = 3; CRAFT_MATERIAL_IDS.add('empty_cylinder'); }
 SKILL_SUPPLY_IDS.concat('empty_cylinder').forEach(id => { if (ITEMS[id] && !NPC_SHOPS.item.items.includes(id)) NPC_SHOPS.item.items.push(id); });
+// 肯貝特道具（見 tickConverter 上面的說明）。回收價壓在 500：做一個成本約 1000z，不能做來賣 NPC 賺
+Object.keys(CONVERTER_ITEMS).forEach(el => {
+  const it = ITEMS[CONVERTER_ITEMS[el]];
+  if (!it) return;
+  const n = ELEMENT_NAMES[el];
+  Object.assign(it, { name: n + '肯貝特', type: 'consumable', converterEle: el, buyPrice: CONVERTER_PRICE, sell: 500,
+    desc: `使用後武器變成${n}屬性 ${CONVERTER_SEC / 60} 分鐘（只影響普通攻擊）。自動戰鬥分頁可以設定自動維持。賢者系可以用 1 顆${ITEMS[SAGE_CONVERTER_ORE[el]].name}製作。` });
+  if (!NPC_SHOPS.item.items.includes(it.id)) NPC_SHOPS.item.items.push(it.id);
+});
 // 炸彈香菇芽孢一次能做 12 個，照原本回收價 500 會變成「買材料→做→賣」穩賺，調低
 if (ITEMS.bomb_mushroom_spore) ITEMS.bomb_mushroom_spore.sell = 200;
 

@@ -252,6 +252,8 @@
       runId: auto.on ? auto.runId : null,
       testHp: lock.on,
       party: 1 + (st.allies || []).filter(Boolean).length,
+      leadJob: st.jobId || null,   // 只記職業，不記名字
+      partyJobs: [st.jobId].concat((st.allies || []).filter(Boolean).map(a => a.jobId)).filter(Boolean),
       gameVersion: typeof GAME_BUILD !== 'undefined' ? GAME_BUILD : null,
       recordedAt: new Date().toISOString(),
       durationSec: r1(durMs / 1000),

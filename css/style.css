@@ -3346,3 +3346,22 @@ img#player-transform { transform: translateX(-50%); image-rendering: pixelated; 
 .faq-tools { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
 .faq-edit { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
 .faq-edit input, .faq-edit textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; padding: 4px 6px; }
+
+/* 附魔師：隨機附魔清單 */
+.ench-pool { margin-top: 10px; }
+.ench-pool > summary { cursor: pointer; font-weight: 700; color: #f0c040; padding: 6px 0; }
+.ench-fam > summary { display: flex; gap: 8px; align-items: baseline; cursor: pointer; padding: 5px 2px; border-bottom: 1px solid rgba(255,255,255,.08); font-size: 13px; }
+.ench-fam > summary b { min-width: 7em; }
+.ench-fam > summary span { flex: 1; opacity: .8; font-size: 12px; }
+.ench-fam[open] > summary { color: #f0c040; }
+.ench-fam > summary { list-style: none; }
+.ench-fam > summary::-webkit-details-marker { display: none; }
+.ench-fam > summary::before { content: '▸'; display: inline-block; width: 1em; opacity: .7; transition: transform .15s; }
+.ench-fam[open] > summary::before { transform: rotate(90deg); }
+.ench-row { display: flex; gap: 8px; align-items: baseline; padding: 2px 0 2px 12px; border-bottom: 1px dashed rgba(255,255,255,.06); font-size: 12px; }
+.ench-row b { min-width: 8em; font-weight: 600; }
+.ench-row span { flex: 1; color: var(--ink); }
+.ench-row em { font-style: normal; opacity: .7; }
+.ench-row small { min-width: 3.5em; text-align: right; opacity: .75; }
+.ench-fx { font-weight: 400; color: var(--ink); }
+.shop-price-old { opacity: .55; font-weight: 400; }

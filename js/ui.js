@@ -283,15 +283,23 @@ function renderSlotList() {
     }
   }
   list.innerHTML = html;
+  renderSlotPagination(pagination);
+  try { renderSlotInfo(); } catch (e) { console.error('選角資訊欄', csSel, e); }
+  /* 紙娃娃最後畫、每張各自擋錯（玩家回報 2026-12-22：手機上某個角色的紙娃娃出錯，
+     後面的資訊欄、頁碼都沒更新——資訊欄空白，或頁碼、資訊停在上一頁、卡片卻是這一頁） */
   list.querySelectorAll('canvas[data-slot]').forEach(c => {
-    const s = readSlotSummary(+c.dataset.slot);
-    const parts = s && !s.broken && typeof paperdollLookParts === 'function' ? paperdollLookParts(s) : null;
-    const paint = () => paintDollStill(c, parts, paint);
+    const paint = () => {
+      try {
+        const s = readSlotSummary(+c.dataset.slot);
+        const parts = s && !s.broken && typeof paperdollLookParts === 'function' ? paperdollLookParts(s) : null;
+        paintDollStill(c, parts, paint);
+      } catch (e) { console.error('選角紙娃娃', c.dataset.slot, e); }
+    };
     paint();
   });
-  renderSlotInfo();
-
-  // 分頁按鈕
+}
+function renderSlotPagination(pagination) {
+  if (!pagination) return;
   const totalPages = Math.ceil(MAX_SLOTS / SLOTS_PER_PAGE);
   let pagHtml = `<button class="btn-small" onclick="if(slotPage>0){slotPage--;csSel=null;renderSlotList();}" ${slotPage===0?'disabled':''}>◀</button>`;
   for (let p = 0; p < totalPages; p++) {
@@ -387,7 +395,14 @@ function paintDollStill(canvas, parts, retry) {
   if (pending && retry) {
     parts.forEach(part => {
       const im = paperdollImage(part);
-      if (im && !im.complete) im.addEventListener('load', retry, { once: true });
+      if (!im || im.complete) return;
+      /* 盾牌圖層用到才載：還沒載到時 paperdollImage 回的是假圖，不能掛 load（玩家回報 2026-12-22：
+         載入慢時這裡丟錯，選角畫面資訊欄、頁碼沒更新）。改成隔 0.5 秒重畫，最多 20 次 */
+      if (im._stub) {
+        if ((canvas._stubRetry = (canvas._stubRetry || 0) + 1) <= 20) setTimeout(retry, 500);
+        return;
+      }
+      im.addEventListener('load', retry, { once: true });
     });
   }
   return true;
@@ -7621,20 +7636,30 @@ function renderSkillsTab() {
    元素更換已由 T9 還原成主動技（放技能欄），不在這裡。 */
 const SAGE_ELEMENTS = [['fire', '火'], ['water', '水'], ['wind', '風'], ['earth', '地']];
 function sageConverterHtml() {
-  const hasConverter = !!state.elementConverter;
-  if (!hasConverter) return '';
-  const opt = (cur, val, label) => `<option value="${val}"${cur === val ? ' selected' : ''}>${label}</option>`;
-  let html = '<div class="ab-section"><h4 class="ab-section-title">🔮 賢者的元素操作</h4>';
-  if (hasConverter) {
-    const cur = state.converterElement || '';
-    html += `<div class="ab-config-row">
-      <label class="ab-config-label">肯貝特武器附魔</label>
+  /* 肯貝特開放全職業（使用者 2026-12-22）：賢者系扣靈礦石／1000z、可以製作；其他職業扣肯貝特道具 */
+  const sage = !!state.elementConverter;
+  const cur = state.converterElement || '';
+  // 非賢者：手上（含倉庫）沒有肯貝特、也沒設定時不佔版面
+  if (!sage && !cur && !SAGE_ELEMENTS.some(([k]) => converterQty(k) > 0)) return '';
+  const opt = (val, label) => `<option value="${val}"${cur === val ? ' selected' : ''}>${label}</option>`;
+  const label = (k, n) => sage ? `${n}屬性（消耗${ITEMS[SAGE_CONVERTER_ORE[k]].name}，不足則付 1000z）`
+    : `${n}屬性（消耗${n}肯貝特，持有 ${converterQty(k)}）`;
+  let html = `<div class="ab-section"><h4 class="ab-section-title">🔮 肯貝特武器附魔</h4>
+    <div class="ab-config-row">
+      <label class="ab-config-label">自動維持</label>
       <select class="ab-select" onchange="setSageConverter(this.value)">
-        ${opt(cur, '', '不使用')}
-        ${SAGE_ELEMENTS.map(([k, n]) => opt(cur, k, `${n}屬性（消耗對應靈礦石，不足則付 1000z）`)).join('')}
+        ${opt('', '不使用')}${SAGE_ELEMENTS.map(([k, n]) => opt(k, label(k, n))).join('')}
       </select>
     </div>
-    <div class="ab-info-text">選定後會自動維持 20 分鐘的武器屬性。自己放屬性附加時不會被搶走。</div>`;
+    <div class="ab-info-text">選定後會自動維持 ${CONVERTER_SEC / 60} 分鐘的武器屬性（只影響普通攻擊）。自己放屬性附加時不會被搶走。${sage ? '' : `肯貝特先找背包再找倉庫；道具商人有賣（${(CONVERTER_PRICE / 10000)} 萬z），也可以請帳號裡的賢者做好放進倉庫。`}</div>`;
+  if (sage) {
+    html += `<div class="ab-config-row">
+      <label class="ab-config-label">製作肯貝特</label>
+      <select class="ab-select" id="conv-craft-el">${SAGE_ELEMENTS.map(([k, n]) => `<option value="${k}">${n}肯貝特（持有 ${converterQty(k)}）</option>`).join('')}</select>
+      <input type="number" class="shop-buy-qty" id="conv-craft-qty" value="10" min="1" max="9999" style="width:60px">
+      <button class="btn-small" onclick="craftConverter(document.getElementById('conv-craft-el').value,+document.getElementById('conv-craft-qty').value);renderAutoBattleTab();renderTopBar()">製作</button>
+    </div>
+    <div class="ab-info-text">每個用 1 顆對應的靈礦石（先找背包再找倉庫，沒有就付 ${CONVERTER_CRAFT_GOLD}z），一定成功。做好的放進倉庫，帳號裡其他角色就能用，也能拿去交易所賣。</div>`;
   }
   return html + '</div>';
 }
@@ -8666,13 +8691,18 @@ function cardFxHtml(c) {
   return `<span class="card-fx-list">${lines.map(l => `<span>• ${shopEsc(l)}</span>`).join('')}</span>`;
 }
 /* 已插上的卡片。名字下面接跟背包同一套效果字 */
-function socketedCardsHtml(cardIds) {
+function socketedCardsHtml(cardIds, icon) {
+  icon = icon || '🃏';
   return (cardIds || []).map(id => {
     const c = CARDS[id];
-    if (!c) return `<div class="socket-card"><div class="socket-card-name">🃏 ${id}</div></div>`;
+    if (!c) return `<div class="socket-card"><div class="socket-card-name">${icon} ${id}</div></div>`;
     const fx = cardFxHtml(c);
-    return `<div class="socket-card"><div class="socket-card-name">🃏 ${c.name}</div>${fx ? `<div class="socket-card-fx">${fx}</div>` : ''}</div>`;
+    return `<div class="socket-card"><div class="socket-card-name">${icon} ${c.name}</div>${fx ? `<div class="socket-card-fx">${fx}</div>` : ''}</div>`;
   }).join('');
+}
+/* 裝備說明要帶的附魔（玩家回報 2026-12-22：附了什麼看不到）。inst 是個體裝備 */
+function enchTipOpts(inst) {
+  return inst ? { enchants: inst.enchants || [], enchSlots: inst.enchSlots || 0 } : {};
 }
 function formatCardBonus(k, v, all) {
   if (CARD_BONUS_LABELS[k]) return `${CARD_BONUS_LABELS[k]} ${signed(v, CARD_PCT_KEYS.includes(k))}`;
@@ -8904,6 +8934,12 @@ function itemTooltipHtml(itemId, opts) {
     html += `<div class="tt-slots">插槽 ${cards.length}/${maxSlots}</div>`;
     if (cards.length && typeof socketedCardsHtml === 'function') html += socketedCardsHtml(cards);
   }
+  const ench = (opts.enchants || []).filter(id => id);
+  const enchSlots = Math.max(opts.enchSlots || 0, ench.length);
+  if (enchSlots > 0) {
+    html += `<div class="tt-slots">附魔 ${ench.length}/${enchSlots}</div>`;
+    if (ench.length) html += socketedCardsHtml(ench, '💠');
+  }
   if (opts.compare) html += renderCompareBadge(itemId, refLevel, opts.instanceId, false, opts.cards);
   if (opts.hint) html += `<div class="tt-hint">${shopEsc(opts.hint)}</div>`;
   return html;
@@ -8968,6 +9004,7 @@ function showBagTooltip(event, itemId, instanceId) {
     maxSlots: item.slots || 0,
     compare: item.type === 'weapon' || item.type === 'armor' || item.type === 'shadow',
     instanceId: typeof instanceId === 'string' && state.instances && state.instances[instanceId] ? instanceId : null,
+    ...enchTipOpts(inst),
   };
   if (card) {
     opts.descHtml = `<div class="tt-desc">${cardFxHtml(card)}</div>`
@@ -9373,7 +9410,7 @@ function openShadowSlotPanel(event, slot) {
   equipSlotTipPinned = true;
   bagTipPinned = false;
   const inst = getEquipInstance(slot);
-  tt.innerHTML = itemTooltipHtml(id, { refine: inst ? inst.refine || 0 : 0, cards: getEquippedCards(slot) }) + `<div class="tt-actions">
+  tt.innerHTML = itemTooltipHtml(id, { refine: inst ? inst.refine || 0 : 0, cards: getEquippedCards(slot), ...enchTipOpts(inst) }) + `<div class="tt-actions">
     <button type="button" class="btn-small" onclick="closeEquipSlotPanel();unequipItem('${slot}');renderEquipTab();renderTopBar()">卸下</button></div>`;
   const slotEl = event && event.target && event.target.closest ? event.target.closest('.rowin-row') : null;
   placeEquipTooltip(tt, slotEl || (event && event.currentTarget));
@@ -9445,7 +9482,7 @@ function showSharedItem(it, anchor) {
   if (!tt || !it || !ITEMS[it.item]) return;
   equipSlotTipPinned = true;
   bagTipPinned = false;
-  tt.innerHTML = itemTooltipHtml(it.item, { refine: it.refine || 0, cards: it.cards || [], maxSlots: ITEMS[it.item].slots || 0 })
+  tt.innerHTML = itemTooltipHtml(it.item, { refine: it.refine || 0, cards: it.cards || [], maxSlots: ITEMS[it.item].slots || 0, ...enchTipOpts(it) })
     + `<div class="tt-note">玩家分享（雲端存檔裡的真實資料）</div>`
     + `<div class="tt-actions"><button type="button" class="btn-small" onclick="closeEquipSlotPanel()">關閉</button></div>`;
   placeEquipTooltip(tt, anchor);
@@ -9470,6 +9507,7 @@ function openEquipSlotPanel(event, slotKey) {
     refine: refLevel,
     cards: slotCards,
     maxSlots: maxSlots,
+    ...enchTipOpts(getEquipInstance(slotKey)),
   }) + equipSlotActionsHtml(slotKey);
   const slotEl = event && event.target && event.target.closest
     ? event.target.closest('.equipwin-slot')
@@ -9743,7 +9781,7 @@ function bagUsable(itemId) {
       !!(def.heal || def.restoreSp || def.healPct || def.restoreSpPct || def.boxOpen || def.aspdPct || def.hairPick || def.reviveAlly || def.warpToSave))
     /* useItem() 認得、但不是 consumable 或沒有上面那些欄位的（玩家回報：12 精煉方塊按不到）：
        吉芬 12 精煉方塊、素質料理、屬性抵抗藥水 */
-    || itemId === 'geffen_refine_cube' || !!def.foodStat || !!def.eleResist
+    || itemId === 'geffen_refine_cube' || !!def.foodStat || !!def.eleResist || !!def.converterEle
     || !!(typeof TAME_TO_PET !== 'undefined' && TAME_TO_PET[itemId])
     || !!(typeof EXP_DROP_CANDY !== 'undefined' && EXP_DROP_CANDY[itemId]);
 }
@@ -9966,6 +10004,7 @@ function showEquipTooltip(event, slotKey) {
     refine: refLevel,
     cards: slotCards,
     maxSlots: maxSlots,
+    ...enchTipOpts(getEquipInstance(slotKey)),
     hint: '點一下看操作'
   });
   const slotEl = event.target.closest('.equipwin-slot');
@@ -13670,7 +13709,8 @@ function enchantNpcPanelHtml(n, back) {
     const holes = [];
     for (let i = 0; i < opened; i++) {
       const cur = enchants[i];
-      holes.push(`<div class="gmt-price">第 ${i + 1} 孔：${cur ? '💠 ' + shopEsc(CARDS[cur] ? CARDS[cur].name : cur) : '（空）'}
+      const fx = cur && CARDS[cur] ? cardFxLines(CARDS[cur]).join('、') : '';
+      holes.push(`<div class="gmt-price">第 ${i + 1} 孔：${cur ? '💠 ' + shopEsc(CARDS[cur] ? CARDS[cur].name : cur) : '（空）'}${fx && !sameFx(fx, (CARDS[cur] || {}).name) ? ` <small class="ench-fx">${shopEsc(fx)}</small>` : ''}
         <button class="btn-small" onclick="enchantRandom('${k}',${i});openTownNpc('enchanter')">隨機 💰${ENCHANT_RANDOM_TOKENS}</button>
         ${opts ? `<select id="ench-${k}-${i}">${opts}</select><button class="btn-small" onclick="enchantInstall('${k}',${i},document.getElementById('ench-${k}-${i}').value);openTownNpc('enchanter')">裝上 ${ENCHANT_INSTALL_COST / 10000} 萬z</button>` : ''}</div>`);
     }
@@ -13682,7 +13722,45 @@ function enchantNpcPanelHtml(n, back) {
   }).join('');
   return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">💠 ${shopEsc(n.name)}</h3></div>
     <div class="town-npc-say">每件裝備最多 ${ENCHANT_MAX_SLOTS} 個附魔孔，不佔卡片孔。有附魔石就直接裝；沒有就隨機附魔。孔上已經有的會被換掉。隨機附魔要道館代幣。　持有 ${(state.gold || 0).toLocaleString()}z・💰 ${getItemQty(DOJO_TOKEN)}</div>
-    <div class="town-npc-list">${rows || '<div class="empty-hint">身上沒有裝備。</div>'}</div></div>`;
+    <div class="town-npc-list">${rows || '<div class="empty-hint">身上沒有裝備。</div>'}</div>
+    ${enchantPoolHtml()}</div>`;
+}
+/* 隨機附魔的清單（玩家回報 2026-12-22：沒地方看附魔效果）。
+   202 種太長（使用者 2026-12-22）：分四類分頁，同系列併成一列（點開看各級效果與機率） */
+const ENCHANT_TIER_NAME = ['', '普通', '稀有', '罕見', '極稀有'];
+const sameFx = (a, b) => String(a || '').replace(/\s/g, '') === String(b || '').replace(/\s/g, '');
+const ENCHANT_POOL_CATS = [
+  ['stat', '素質', ['str', 'agi', 'vit', 'int', 'dex', 'luk', 'ess_str', 'ess_agi', 'ess_vit', 'ess_int', 'ess_dex', 'ess_luk']],
+  ['atk', '攻擊', ['phys', 'matkp', 'size_l', 'size_m', 'size_s', 'fighting', 'spell', 'sharp', 'archer', 'fatal', 'crit', 'cri', 'hit']],
+  ['speed', '速度', ['aspd', 'acd', 'skd', 'chant', 'save']],
+  ['def', '防禦與其他', null],   // 其餘全部
+];
+let enchPoolOpen = false, enchPoolCat = 'stat';
+function setEnchPoolCat(k) { enchPoolOpen = true; enchPoolCat = k; openTownNpc('enchanter'); }
+function enchantPoolHtml() {
+  const ids = Object.keys(ENCHANTS);
+  const total = ids.reduce((t, k) => t + ENCHANTS[k].weight, 0);
+  const pctText = w => { const p = w / total * 100; return (p < 0.1 ? p.toFixed(2) : p.toFixed(1)) + '%'; };
+  const listed = new Set(ENCHANT_POOL_CATS.flatMap(c => c[2] || []));
+  const fams = {};
+  ids.forEach(k => { const f = ENCHANTS[k].fam; (fams[f] = fams[f] || []).push(k); });
+  const cat = ENCHANT_POOL_CATS.find(c => c[0] === enchPoolCat) || ENCHANT_POOL_CATS[0];
+  const famIds = cat[2] ? cat[2].filter(f => fams[f]) : Object.keys(fams).filter(f => !listed.has(f));
+  const rows = famIds.map(f => {
+    const mem = fams[f].slice().sort((a, b) => ENCHANTS[a].tier - ENCHANTS[b].tier);
+    const w = mem.reduce((t, k) => t + ENCHANTS[k].weight, 0);
+    const lines = mem.map(k => {
+      const e = ENCHANTS[k];
+      const fx = CARDS[k] ? cardFxLines(CARDS[k]).join('、') : '';
+      return `<div class="ench-row"><b>${shopEsc(e.name)}</b><span>${fx && !sameFx(fx, e.name) ? shopEsc(fx) : ''}</span><em>${ENCHANT_TIER_NAME[e.tier]}</em><small>${pctText(e.weight)}</small></div>`;
+    }).join('');
+    const range = mem.length > 1 ? `${shopEsc(ENCHANTS[mem[0]].name)} ～ ${shopEsc(ENCHANTS[mem[mem.length - 1]].name)}` : shopEsc(ENCHANTS[mem[0]].name);
+    return `<details class="ench-fam"><summary><b>${shopEsc(ENCHANT_FAMILY_NAME[f] || f)}</b><span>${range}</span><small>${pctText(w)}</small></summary>${lines}</details>`;
+  }).join('');
+  const tabs = ENCHANT_POOL_CATS.map(c => `<button class="btn-small ${c[0] === cat[0] ? 'active' : ''}" onclick="setEnchPoolCat('${c[0]}')">${c[1]}</button>`).join('');
+  return `<details class="ench-pool"${enchPoolOpen ? ' open' : ''} ontoggle="enchPoolOpen=this.open"><summary>📜 隨機附魔可能出現的效果（${ids.length} 種）</summary>
+    <div class="town-npc-say">每次隨機附魔從全部效果抽一種，百分比是抽中的機率。點一列看各級效果。背包裡有附魔石的話，可以直接指定裝上。</div>
+    <div class="pet-filter">${tabs}</div>${rows}</details>`;
 }
 /* 道館館主（使用者 2026-12-13：四種難度改分頁、資訊重排、加 MVP 清單，挑戰鈕放最下面）。
    硬幣符號在部分裝置的字型畫不出來，代幣一律用道具圖示 */
