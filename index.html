@@ -516,6 +516,10 @@
 <script src="js/faq.js"></script>
 <script src="js/market.js"></script>
 <script>
+  /* 效能記錄器：只有網址帶 ?perf=1 才載入；要在 initApp 之前同步載入，計時器才會拿到量測版的函式 */
+  if (/[?&]perf=1(&|$)/.test(location.search)) document.write('<script src="js/perf_probe.js"><\/script>');
+</script>
+<script>
   window.addEventListener('load', () => { try { initApp(); } finally { BootLoad.hide(); } });
   window.addEventListener('beforeunload', () => { if (typeof state !== 'undefined' && state && loopRunning()) saveGame(); });   // 背景分頁已經存過，離線時間不能重算
 </script>
