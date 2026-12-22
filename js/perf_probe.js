@@ -86,6 +86,40 @@
   }
   ['layoutBattlefield', 'mobAnimTick', 'gameTick'].forEach(wrap);
 
+  /* ---- 細拆計時（使用者 2026-12-22）：排版、動畫、主迴圈、畫面更新底下的子函式，各記次數、總耗時、最大值。
+     都是「含內層」的時間（例如 withAlly 包含隊友整段出手），只累加不存逐筆，錄製中成本很低 ---- */
+  const SUB_GROUPS = {
+    layout: ['bfPrefetch', 'bfRefitCells', 'syncCastBar', 'bfScrollBackground', 'syncFieldDeco', 'syncMiniMap', 'syncGroundUnits',
+      'syncBossHud', 'syncGmtHud', 'syncGvgHud', 'syncDojoHud', 'layoutAllySprites', 'syncFalcons', 'syncPet', 'syncTransformSprite',
+      'syncPlayerBattleAnim', 'pinComboTotal', 'faceBattlePlayer', 'layoutHuntBoss', 'vfoeDollDraw', 'mobAnimPlay'],
+    anim: ['mobAnimTickSprites', 'drawPaperdoll', 'drawPlayerSheet', 'drawAllyDolls'],
+    tick: ['onTickUI', 'playerCombatStep', 'playerAttack', 'castSkill', 'alliesTick', 'alliesCastTick', 'withAlly', 'tickMonsterMovement',
+      'monsterAttackSingle', 'spawnMonster', 'tickBuffs', 'tickAllyBuffs', 'tickGroundUnits', 'tickCasting', 'tickCooldowns', 'tickAllyCooldowns',
+      'tryAutoCastSupportSkills', 'combatDotTick', 'combatSlowTick', 'checkAchievements', 'liveRateTick', 'tickActorBattle', 'tickActorStandoff',
+      'tickAllyFormation', 'tickAllyRegen', 'passiveRegen', 'autoUsePotion', 'autoUseSpPotion', 'tryAutoSell', 'tryAutoVending', 'tickRoam',
+      'saveGameThrottled', 'recomputeDerived'],
+    ui: ['renderTopBar', 'updateMonsterHp', 'renderMonster', 'updateAllyPanelLive', 'updateAutoSkillLive', 'updateBuffCountdown', 'renderLogNow',
+      'refreshMapYieldBox', 'refreshMapTravelBox', 'renderCharacterTab', 'updatePlayerSprite', 'renderAllySprites', 'updateSkillAura',
+      'updateTransformSprite', 'renderQuestsTab', 'renderPetsTab', 'renderStandoffCountdown', 'syncManualHud'],
+    shared: ['logMsg', 'pushCombatLog', 'showDamageFloat', 'showDamageFloatAt', 'showPlayerFloat', 'triggerMonsterHit', 'playFxAnim', 'playFxParticle']
+  };
+  const subs = {};   // 名稱 → { g: 群組, n, t, max }
+  for (const g in SUB_GROUPS) {
+    for (const name of SUB_GROUPS[g]) {
+      const orig = window[name];
+      if (typeof orig !== 'function' || subs[name]) continue;
+      const a = subs[name] = { g, n: 0, t: 0, max: 0 };
+      window[name] = function () {
+        if (!rec.on) return orig.apply(this, arguments);
+        const t0 = performance.now();
+        try { return orig.apply(this, arguments); } finally {
+          const d = performance.now() - t0;
+          a.n++; a.t += d; if (d > a.max) a.max = d;
+        }
+      };
+    }
+  }
+
   /* ---- 開關 ---- */
   let filterStyle = null;
   function applyFilter() {
@@ -167,6 +201,7 @@
   function reset() {
     rec.hiddenSec = 0; nFrames = 0; lastFrameAt = 0; nSec = 0; mapIds.length = 0; loaf.n = 0;
     for (const k in calls) { calls[k].n = 0; calls[k].total = 0; }
+    for (const k in subs) { subs[k].n = 0; subs[k].t = 0; subs[k].max = 0; }
   }
   function start(name, durSec, onEnd) {
     if (rec.on) return;
@@ -232,6 +267,15 @@
       s.total = r1(c.total); s.perSecond = r1(c.total / (durMs / 1000));
       fn[k] = s;
     }
+    // 細拆：每組照每秒耗時排序，沒呼叫過的不列
+    const sub = {};
+    const secs = durMs / 1000;
+    for (const name in subs) {
+      const a = subs[name];
+      if (!a.n) continue;
+      (sub[a.g] || (sub[a.g] = [])).push({ fn: name, calls: a.n, msPerSec: r1(a.t / secs), mean: Math.round(a.t / a.n * 100) / 100, max: r1(a.max) });
+    }
+    for (const g in sub) sub[g].sort((x, y) => y.msPerSec - x.msPerSec);
     let lo = null;
     if (hasLoaf) {
       let sd = 0, sb = 0, sf = 0, ss = 0;
@@ -247,7 +291,7 @@
     const avg = a => (a.length ? r1(a.reduce((x, y) => x + y, 0) / a.length) : 0);
     const st = typeof state !== 'undefined' && state ? state : {};
     return {
-      tool: 'ro-idle perf_probe 2',
+      tool: 'ro-idle perf_probe 3',
       testName: rec.name,
       runId: auto.on ? auto.runId : null,
       testHp: lock.on,
@@ -264,6 +308,7 @@
       support: { longAnimationFrame: hasLoaf, jsMemory: !!performance.memory },
       frames: { count: nFrames, p50: fs.p50, p95: fs.p95, p99: fs.p99, max: fs.max, mean: fs.mean, over33, over50, over50PerMin: r1(over50 / (durMs / 60000)) },
       functions: fn,
+      subFunctions: sub,
       longAnimationFrames: lo,
       scene: { mobsAvg: avg(mobs), mobsMax: mobs.length ? Math.max(...mobs) : 0, fxAvg: avg(fx), fxMax: fx.length ? Math.max(...fx) : 0, domFxAvg: avg(domFx), domFxMax: domFx.length ? Math.max(...domFx) : 0, maps: mapIds.slice(), heapStartMB: heaps[0] ?? null, heapEndMB: heaps[heaps.length - 1] ?? null, heapMaxMB: heaps.length ? Math.max(...heaps) : null },
       startup: navTiming(),
