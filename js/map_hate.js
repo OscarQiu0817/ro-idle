@@ -1,15 +1,15 @@
 /* ---------------- 地圖仇恨（強化敵人，使用者 2026-12-23）----------------
    在同一張圖一直打，怪物會為了復仇一起變強：每打倒 MAP_HATE_KILLS 隻升 1 級，最高 MAP_HATE_MAX 級，線性成長。
-   每級血 +4%、攻擊 +2%、掉落與卡片 +4%；經驗不加。首領、護衛、挑戰、道館、攻城、趕路途中都不算。
+   每級血 +3%、攻擊 +1.5%、掉落與卡片 +3%（滿級 ×4／×2.5／×4）；經驗不加。首領、護衛、挑戰、道館、攻城、趕路途中都不算。
 
      state.mapHate[地圖 id] = { k: 累積擊殺, on: 1 累積中 }   沒有這筆＝0 級、維持（新地圖預設，跟以前一樣）
 
    強度在生怪當下決定，記在 mon.hate（攻擊、掉落都看它），所以切換開關不影響已經在場上的怪。
    離線：擊殺速度是線上實測的，每次擊殺一併記下 mon.hate（liveRate 的 hateN），結算用同一段的平均等級；離線期間不累積。 */
-const MAP_HATE_KILLS = 200;
-const MAP_HATE_MAX = 50;
-const MAP_HATE_HP = 0.04, MAP_HATE_ATK = 0.02, MAP_HATE_DROP = 0.04;
-const MAP_HATE_DOWN = 5;   // 倒下時所有地圖各退幾級
+const MAP_HATE_KILLS = 50;   // 50 隻、100 級（使用者 2026-12-23 上線當天調；原本 200 隻、50 級、掉落 ×3）
+const MAP_HATE_MAX = 100;
+const MAP_HATE_HP = 0.03, MAP_HATE_ATK = 0.015, MAP_HATE_DROP = 0.03;   // 掉落調高要一起看 scripts/gen_cloud_rules.js 的 DROP_MULT_MAX
+const MAP_HATE_DOWN = 10;   // 倒下時所有地圖各退幾級
 
 const mapHateRec = (mapId, who = state) => (who && who.mapHate && who.mapHate[mapId]) || null;
 function mapHateLevel(mapId, who = state) {
