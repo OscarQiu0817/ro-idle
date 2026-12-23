@@ -3089,7 +3089,7 @@ function monsterBaseAtk(monDef, roll, mon) {
   const maxRoll = mon && monBuff(mon, 'maxRoll') > 0;
   const v = roll === 'mid' ? 1 : (maxRoll ? 1.2 : 0.8 + rng() * 0.4);
   const base = (monDef.atk || 0) * v + (monDef.mobStr || 0) + (monDef.level || 0);
-  return base * (1 + (mon ? monBuff(mon, 'atkPct') : 0) / 100) * monDebuffAtk(mon) * mapHateAtkMult(mon) * dojoSlaveAtkMult(mon);
+  return base * (1 + (mon ? monBuff(mon, 'atkPct') : 0) / 100) * monDebuffAtk(mon) * mapHateAtkMult(mon) * bossGuardAtkMult(mon);
 }
 
 /* 怪物魔攻（rAthena Renewal status_base_matk：INT＋等級＋Attack2×0.7~1.3，資料在 MOB_MOVE）。
@@ -3099,7 +3099,7 @@ function monsterBaseMatk(monDef, mon) {
   const v = mon && monBuff(mon, 'maxRoll') > 0 ? 1.3 : 0.7 + rng() * 0.6;
   const base = (mv.int != null ? mv.int : (monDef.mobInt || 0)) + (monDef.level || 0) + (mv.matk || 0) * v;
   const up = mon && mon.matkUp && gameNow() < (mon.matkUpEnd || 0) ? 1 + mon.matkUp / 100 : 1;   // 精神撼動
-  return base * up * mapHateAtkMult(mon) * dojoSlaveAtkMult(mon);
+  return base * up * mapHateAtkMult(mon) * bossGuardAtkMult(mon);
 }
 /* 怪物身上的物攻減益（#60 野蠻凶砍）。
 
@@ -8096,7 +8096,8 @@ function summonBossSlaves(bossDef, bossMon, entry) {
   const tbl = bossSlaveTable(bossMon);
   const e = entry || (tbl && tbl.spawn);
   if (!e || !e.mobs || !e.mobs.length) return 0;
-  const cap = bossDef.dojo ? dojoSlaveCap() : BOSS_SLAVE_CAP;
+  const guard = bossRule(bossMon) === 'official';
+  const cap = guard ? bossGuardCap(!!bossDef.dojo) : BOSS_SLAVE_CAP;
   const room = cap - bossSlaveCount(bossMon);
   const n = Math.min(e.n, room);
   const start = Math.floor(rng() * e.mobs.length);
@@ -8109,10 +8110,10 @@ function summonBossSlaves(bossDef, bossMon, entry) {
     if (!sdef) continue;
     state.monsterIdCounter = (state.monsterIdCounter || 0) + 1;
     const spot = rollMonsterSpot();
-    const hp = bossDef.dojo ? Math.min(sdef.hp, Math.ceil(bossMon.maxHp * DOJO_SLAVE_HP_MAX)) : sdef.hp;
+    const hp = guard ? Math.min(sdef.hp, Math.ceil(bossMon.maxHp * BOSS_GUARD_HP_MAX)) : sdef.hp;
     const m = { defId: sid, hp, maxHp: hp, id: state.monsterIdCounter, spawnedAt: gameNow(), bx: spot.bx, by: spot.by, sx: spot.sx, sy: spot.sy, d: spot.d, a: spot.a, slaveOf: bossMon.id };
-    if (noLoot || bossDef.dojo) m.noLoot = true;   // 道館的小兵一律不給獎勵
-    if (bossDef.dojo) m.dojoSlave = true;
+    if (noLoot || guard || bossDef.dojo) m.noLoot = true;
+    if (guard) m.guard = bossDef.dojo ? 'dojo' : 'field';
     state.monsters.push(m);
     applyDontForgetMe(m);
     codexRecordSeen(sid);
@@ -8124,12 +8125,12 @@ function summonBossSlaves(bossDef, bossMon, entry) {
   logMsg(`👥 ${bossDef.name} 召喚了護衛：${Object.entries(cnt).map(([k, v]) => v > 1 ? `${k}×${v}` : k).join('、')}！`);
   return names.length;
 }
-/* 道館小兵的強度（2026-12-23 用 tools/sim_dojo.js 量過）：照原值單人幾乎打不過；
-   生體實驗室的王還會叫出幾百萬血的首領，所以血量夾在王的 5%，也不各自放紅圈（tickBossFight） */
-const DOJO_SLAVE_ATK = 0.5, DOJO_SLAVE_HP_MAX = 0.05, DOJO_SLAVE_PER_MEMBER = 2;
-// 場上最多：每位隊員 2 隻；單人不帶小兵（有 1 隻小兵就會擋住輸出，獵人勝場從 8 掉到 2）
-function dojoSlaveCap() { const n = (state.allies || []).length; return n ? Math.min(BOSS_SLAVE_CAP, DOJO_SLAVE_PER_MEMBER * (1 + n)) : 0; }
-function dojoSlaveAtkMult(mon) { return mon && mon.dojoSlave ? DOJO_SLAVE_ATK : 1; }
+/* official 規則的小兵（2026-12-23 用 tools/sim_field.js、sim_dojo.js 量過）：會一直補，所以不給獎勵（不然能賴在挑戰裡刷）；
+   生體實驗室的王會叫出幾百萬血的首領，血量夾在王的 5%，也不各自放紅圈（tickBossFight） */
+const BOSS_GUARD_HP_MAX = 0.05, BOSS_GUARD_PER_MEMBER = 2, DOJO_GUARD_ATK = 0.5;
+function bossGuardAtkMult(mon) { return mon && mon.guard === 'dojo' ? DOJO_GUARD_ATK : 1; }   // 道館的小兵攻擊減半
+// 場上最多：每位隊員 2 隻。野外單人 2 隻的勝場跟舊機制一樣；道館單人有 1 隻就會明顯變難，所以不帶
+function bossGuardCap(dojo) { return dojo && !(state.allies || []).length ? 0 : Math.min(BOSS_SLAVE_CAP, BOSS_GUARD_PER_MEMBER * (1 + (state.allies || []).length)); }
 const BOSS_RECALL_CD_MAX = 20000, BOSS_CALL_CD_MS = 30000;
 /* 拉回小兵（官方 NPC_CALLSLAVE，冷卻 30 秒）：離王超過 3 格的小兵拉到王身邊 */
 function callBossSlaves(bossMon, now) {

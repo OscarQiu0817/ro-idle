@@ -184,8 +184,8 @@ const BOSS_OFFICIAL_SKILLS = {
    classic   舊機制：所有招共用一條輪替，4.5～6 秒一招，單體技也畫紅圈
    official  照官方：每招各自冷卻、機率、血量條件；單體技直接打（看迴避、防禦、抗性），
              只有範圍技畫紅圈；小兵一少就補、定時拉回王身邊；減益招也會放
-   野外要不要換成 official，改 field 這一格就好。虛擬對手（職業 AI）一律 classic。 */
-const BOSS_RULES = { dojo: 'official', field: 'classic' };
+   道館、野外都用 official（使用者 2026-12-23）；要退回舊機制改這一格就好。虛擬對手（職業 AI）一律 classic。 */
+const BOSS_RULES = { dojo: 'official', field: 'official' };
 function bossSrcId(defId) { return String(defId).replace(/^dojo_/, ''); }   // 道館複製體 → 本尊
 function bossRule(mon) {
   const def = mon && MONSTERS[mon.defId];

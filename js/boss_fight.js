@@ -394,7 +394,7 @@ function tickBossFight(dt, now) {
   // 王放下一招
   state.monsters.forEach(mon => {
     const def = MONSTERS[mon.defId];
-    if (!def || !def.isBoss || mon.dojoSlave || mon.hp <= 0 || mon._bossCast) return;
+    if (!def || !def.isBoss || mon.guard || mon.hp <= 0 || mon._bossCast) return;
     if (mon.stunnedUntil && now < mon.stunnedUntil) return;
     if (bossRule(mon) === 'official' && bossSkillRows(mon.defId).length) { tickBossOfficial(mon, now); return; }   // 沒有官方技能表的王照舊輪替
     if (!mon._bossNextAt) { mon._bossNextAt = now + BOSS_FIRST_CAST_MS; mon._bossIdx = 0; return; }
@@ -462,6 +462,7 @@ function startBossChallenge(defId) {
   state.monsters.push(mon);
   state.monster = mon;
   codexRecordSeen(defId);
+  if (bossRule(mon) === 'official') mon.eventPri = true;   // 自動選目標先打王，不然輸出都被一直補的小兵吃掉
   summonBossSlaves(def, mon);
   const kind = def.isMvp ? 'mvp' : 'mini';
   state.bossChallenge = { defId, monId: mon.id, startAt: now, limitMs: BOSS_CHALLENGE_LIMIT_MS[kind], first: !bossUnlocked(defId), mapId: state.mapId };
