@@ -5965,6 +5965,7 @@ function syncHubPlayers(scene, at) {
 /* 主城真人的寵物（使用者 2026-12-23）：跟在主人身後，主人走遠了才跟上。
    只認寵物表裡有的圖編號（資料是別人傳上來的）；動畫圖集還沒載入就先不畫 */
 const HUB_PET_BACK = 1.1;   // 離主人幾格
+const HUB_PET_STOP_MS = 300, HUB_PET_WALK_SLOW = 1.6;   // 主城走得慢，走路動畫也放慢
 let _petImgIds = null;
 function hubPetAnimKey(look) {
   if (!look || !look.pet || !MOB_ANIM) return '';
@@ -5992,14 +5993,16 @@ function syncHubPet(scene, at, w, dt, now) {
     p.x += dx / gap * s; p.y += dy / gap * s;
     if (Math.abs(dx) > 0.05) p.right = dx > 0;
   }
-  const act = moving && d.actions.walk ? 'walk' : mobLoopAct(d);
+  // 追上主人的那幾格不算停：停滿 HUB_PET_STOP_MS 才換回站立，否則走、站來回切會抖
+  if (moving) p.movedAt = now;
+  const act = now - (p.movedAt || -1e9) < HUB_PET_STOP_MS && d.actions.walk ? 'walk' : mobLoopAct(d);
   if (act !== p.act) { p.act = act; p.t0 = now; }
   const ddx = p.x - (state.worldX || 0), ddy = p.y - (state.worldY || 0);
   const pt = at(Math.hypot(ddx, ddy), Math.atan2(ddy, ddx));
   const el = w.petEl;
   el.style.display = pt.off ? 'none' : '';
   if (pt.off) return;
-  const { k, w: fw } = petDrawFrame(el, d, key, act, now - p.t0);
+  const { k, w: fw } = petDrawFrame(el, d, key, act, (now - p.t0) / (act === 'walk' ? HUB_PET_WALK_SLOW : 1));
   const ax = d.anchor[0] * k, ay = d.anchor[1] * k, left = p.right ? fw - ax : ax;
   el.firstChild.style.transform = p.right ? 'scaleX(-1)' : '';   // 圖集朝左，往右就翻面
   el.style.left = pt.x + '%';
@@ -11723,8 +11726,8 @@ function showRefinePanel(slotKey) {
   const refWhy = typeof townServiceBlockReason === 'function' ? townServiceBlockReason('refine') : null;
   if (refWhy) { offerGoRefine(slotKey, refWhy); return; }
   hideEquipTooltip();
-  if (_rf.slot !== slotKey) { _rf.bless = false; _rf.phase = 'ready'; }
   if (_rf.phase === 'proc') return;
+  if (_rf.slot !== slotKey) { _rf.bless = false; _rf.phase = 'ready'; _rf.broken = null; _rf.riskOk = null; }
   _rf.slot = slotKey;
   if (_rf.phase !== 'success' && _rf.phase !== 'fail') _rf.phase = 'ready';
   rfPreload();
@@ -11747,10 +11750,14 @@ function goRefineNpc(slotKey) {
 function closeRefineWin() {
   if (_rf.phase === 'proc') return;
   rfStop();
-  _rf.phase = 'ready'; _rf.shown = null;
+  _rf.phase = 'ready'; _rf.shown = null; _rf.broken = null; _rf.riskOk = null;
   const el = document.getElementById('refine-win');
   if (el) el.remove();
   if (typeof renderEquipTab === 'function' && activeTab === 'equip') renderEquipTab();
+}
+function rfRisky(ctx, matKey, blessOn) {
+  const rate = getRefinementSuccessRate(ctx.level, ctx.weaponLv, matKey) + (state.refineBonusPct || 0);
+  return rate < 100 && rfBreakPct(ctx, matKey, blessOn) > 0;
 }
 function setRefineBless() {
   if (_rf.phase !== 'ready') return;
@@ -11761,6 +11768,25 @@ function setRefineBless() {
   _rf.bless = !_rf.bless;
   renderRefineWin();
 }
+// 這次失敗會爆掉的機率（%）；有鐵匠的祝福就是 0
+function rfBreakPct(ctx, matKey, blessOn) { return blessOn ? 0 : getRefinementBreakPct(ctx.level, ctx.safe, matKey); }
+function rfPenaltyText(ctx, matKey, blessOn) {
+  if (blessOn) return '失敗不爆裝、不降級';
+  if (getRefinementFailPenalty(matKey) === 'minus1') return '失敗降 1 級，不爆裝';
+  const p = rfBreakPct(ctx, matKey, false);
+  return p >= 100 ? '失敗會爆裝' : p > 0 ? `失敗 ${p}% 爆裝，其餘降 3 級` : '失敗不降級';
+}
+/* 會爆裝時先問一次；同一件裝備在這次開視窗期間只問一次 */
+function rfAskRisk(slotKey, run) {
+  const ref = state.equip[slotKey];
+  if (_rf.riskOk === ref) return false;
+  const cards = getEquippedCards(slotKey).filter(id => CARDS[id]).map(id => CARDS[id].name);
+  showInfoModal('💥 精煉可能爆裝', ['失敗時裝備會直接消失，拿不回來。',
+    ...(cards.length ? [`插著的卡片也會一起消失：${cards.join('、')}`] : []),
+    '+7～+13 可以放鐵匠的祝福，失敗不會爆裝也不降級。'],
+    { label: '我知道，繼續精煉', run: `_rf.riskOk=state.equip['${slotKey}'];${run}` });
+  return true;
+}
 function rfPickMat(key) {
   if (_rf.phase !== 'ready') return;
   _refineMatChoice[_rf.slot] = key;
@@ -11768,13 +11794,15 @@ function rfPickMat(key) {
 }
 function rfBackToReady() {
   if (_rf.phase === 'proc') return;
+  if (_rf.broken) { closeRefineWin(); return; }
   _rf.phase = 'ready';
   renderRefineWin();
 }
 
 function renderRefineWin() {
   const slotKey = _rf.slot;
-  const ctx = refineContext(slotKey);
+  const broken = _rf.broken;   // 剛爆掉的那件：裝備已經沒了，用爆掉前的資料畫結果
+  const ctx = broken || refineContext(slotKey);
   let win = document.getElementById('refine-win');
   if (!ctx) { if (win) win.remove(); rfStop(); return; }
   const logKey = slotKey + ':' + ctx.itemId;
@@ -11786,7 +11814,7 @@ function renderRefineWin() {
   const rate = ctx.maxed || !sel ? 0
     : Math.min(100, getRefinementSuccessRate(ctx.level, ctx.weaponLv, sel.key) + (state.refineBonusPct || 0));
   const canPay = state.gold >= ctx.cost;
-  const canRefine = !ctx.maxed && !!sel && canPay;
+  const canRefine = !broken && !ctx.maxed && !!sel && canPay;
   const ph = _rf.phase;
   const ready = ph === 'ready';
   const s = rfScale();
@@ -11809,7 +11837,7 @@ function renderRefineWin() {
     if (sel) overlay += `<div class="rf-hex" style="left:70px">${icon(sel.mat.id, 'rf-hex-ic')}</div>`;
     if (bless.on) overlay += `<div class="rf-hex" style="left:149px" onclick="setRefineBless()">${icon('blacksmith_blessing', 'rf-hex-ic')}</div>`;
   }
-  if (ph !== 'proc') overlay += `<div class="rf-item">${icon(ctx.itemId, 'rf-item-ic')}</div>`;
+  if (ph !== 'proc' && !broken) overlay += `<div class="rf-item">${icon(ctx.itemId, 'rf-item-ic')}</div>`;
 
   let btns = '';
   if (ready) {
@@ -11833,11 +11861,11 @@ function renderRefineWin() {
   }).join('');
 
   let hint = '';
-  if (ctx.maxed) hint = `已達最大精煉 +${REFINEMENT_MAX}。`;
+  if (broken) hint = `💥 +${ctx.level} ${ctx.item.name} 爆掉了。`;
+  else if (ctx.maxed) hint = `已達最大精煉 +${REFINEMENT_MAX}。`;
   else if (!sel) hint = `身上沒有可用的材料。${ctx.lvTag}要用：${ctx.mats.map(m => m.mat.name).join('、') || '（無）'}`;
   else if (!canPay) hint = `鋅幣不足，需要 ${ctx.cost.toLocaleString()} z。`;
-  const penalty = !sel ? '' : bless.on ? '失敗不降級'
-    : (ctx.level >= ctx.safe ? '失敗降 3 級或損壞' : '失敗不降級');
+  const penalty = sel ? rfPenaltyText(ctx, sel.key, bless.on) : '';
 
   const html = `<div class="rf-box">
       <div class="rf-head"><b>🔨 精煉</b><button class="btn-small" onclick="closeRefineWin()">✕</button></div>
@@ -11850,13 +11878,13 @@ function renderRefineWin() {
         </div>
       </div>
       <div class="rf-info">
-        <span>${ctx.maxed ? `+${ctx.level}` : `+${ctx.level} → <b>+${ctx.level + 1}</b>`}</span>
+        <span>${broken || ctx.maxed ? `+${ctx.level}` : `+${ctx.level} → <b>+${ctx.level + 1}</b>`}</span>
         <span>${ctx.lvTag}・安全 +${ctx.safe}</span>
-        ${sel ? `<span>${sel.mat.name}・成功率 ${rate}%・${penalty}</span>` : ''}
+        ${sel && !broken ? `<span>${sel.mat.name}・成功率 ${rate}%</span><span${rate < 100 && rfBreakPct(ctx, sel.key, bless.on) ? ' class="rf-danger"' : ''}>${rate < 100 ? penalty : '必定成功'}</span>` : ''}
         <span>持有 ${state.gold.toLocaleString()} z</span>
         ${hint ? `<span class="refine-hint">${hint}</span>` : ''}
       </div>
-      ${!ctx.maxed && ctx.mats.length ? `<div class="rf-bulk"><select id="refine-bulk-target" class="refine-bulk-select">
+      ${!broken && !ctx.maxed && ctx.mats.length ? `<div class="rf-bulk"><select id="refine-bulk-target" class="refine-bulk-select">
           ${Array.from({length: REFINEMENT_MAX - ctx.level}, (_, i) => ctx.level + i + 1).map(lv => `<option value="${lv}">強化到 +${lv}</option>`).join('')}
           <option value="break">強化到爆掉／材料用完</option>
         </select>
@@ -11906,18 +11934,20 @@ function rfStart() {
   const sel = currentRefineMat(slotKey, ctx);
   if (!sel || state.gold < ctx.cost) { renderRefineWin(); return; }
   const bless = rfBlessInfo(ctx);
+  if (rfRisky(ctx, sel.key, bless.on) && rfAskRisk(slotKey, 'rfStart()')) return;
   const before = ctx.level, goldBefore = state.gold;
   const sfx = window.playEventSfx;
   window.playEventSfx = null;   // 成功音效等動畫揭曉再放
   let ok;
   try { ok = refineItem(slotKey, sel.key, bless.on); } finally { window.playEventSfx = sfx; }
-  const after = getRefinementLevel(slotKey);
+  const after = getRefinementLevel(slotKey), broke = !getEquipBaseItemId(slotKey);
   if (state.gold === goldBefore) { renderRefineWin(); return; }   // 沒有真的精煉（材料／祝福不足等）
-  _refineLog.unshift(`${ok ? '🔨 成功' : '💥 失敗'}　${ctx.item.name} +${before} → +${after}（${sel.mat.name}${bless.on ? '＋祝福' : ''}）`);
+  _refineLog.unshift(`${ok ? '🔨 成功' : '💥 失敗'}　${ctx.item.name} +${before} → ${broke ? '爆掉了' : '+' + after}（${sel.mat.name}${bless.on ? '＋祝福' : ''}）`);
   _refineLog = _refineLog.slice(0, 8);
   if (typeof renderTopBar === 'function') renderTopBar();
 
   _rf.phase = 'proc';
+  _rf.broken = broke ? ctx : null;
   const name = document.querySelector('#refine-win .rf-name');
   document.querySelectorAll('#refine-win .rf-mat, #refine-win .rf-hex, #refine-win .rf-item, #refine-win .rf-btn').forEach(e => e.remove());
   document.querySelectorAll('#refine-win .rf-chips button, #refine-win .rf-bulk button, #refine-win .rf-head button').forEach(b => { b.disabled = true; });
@@ -11939,6 +11969,10 @@ function doRefineBulk(slotKey) {
   if (_refineBulkRunning) return;
   const selEl = document.getElementById('refine-bulk-target');
   const target = selEl ? selEl.value : 'break';
+  // 途中會走到爆裝的等級就先問。勾了祝福的話，祝福用不了時會自己停，不會裸衝
+  const first = refineContext(slotKey), wantBless = !!first && rfBlessInfo(first).on;
+  if (first && !wantBless && (target === 'break' || parseInt(target, 10) > first.safe)
+    && rfAskRisk(slotKey, `doRefineBulk('${slotKey}')`)) return;
   _refineBulkRunning = true;
   const step = () => {
     const ctx = refineContext(slotKey);
@@ -11964,19 +11998,25 @@ function doRefineBulk(slotKey) {
       showRefinePanel(slotKey); renderTopBar();
       return;
     }
+    if (wantBless && !rfBlessInfo(ctx).on && rfRisky(ctx, sel.key, false)) {
+      logMsg(`🔨 一鍵強化停止：+${lv} 沒有足夠的鐵匠的祝福可用。`);
+      _refineBulkRunning = false;
+      showRefinePanel(slotKey); renderTopBar();
+      return;
+    }
     const before = lv;
     const success = refineItem(slotKey, sel.key, rfBlessInfo(ctx).on);
+    const broke = !getEquipBaseItemId(slotKey);
     const after = getRefinementLevel(slotKey);
     _refineLog.unshift(success
       ? `🔨 成功　${ctx.item.name} +${before} → +${after}（${sel.mat.name}）`
-      : `💥 失敗　${ctx.item.name} +${before} → +${after}（${sel.mat.name}）`);
+      : `💥 失敗　${ctx.item.name} +${before} → ${broke ? '爆掉了' : '+' + after}（${sel.mat.name}）`);
     _refineLog = _refineLog.slice(0, 8);
     if (success && typeof playEventSfx === 'function') playEventSfx('refine');
-    // 爆掉判定：等級比這次成功應有的還低（降3級或損壞歸零）→ 停
-    if (after < before && after <= ctx.safe) {
-      logMsg(`💥 ${ctx.item.name} 精煉失敗受損（+${after}），一鍵強化停止。`);
+    if (broke) {
       _refineBulkRunning = false;
-      showRefinePanel(slotKey); renderTopBar();
+      if (document.getElementById('refine-win')) { _rf.broken = ctx; _rf.phase = 'fail'; _rf.reveal = true; renderRefineWin(); }
+      renderTopBar();
       return;
     }
     showRefinePanel(slotKey);

@@ -25344,14 +25344,15 @@ function mapMusicUrl(mapId) {
    武器 ATK 加成：依武器等級不同（參考原作版）
    防具 DEF 加成：不分等級（參考原作版）
    費用：統一 5,000z
-   失敗懲罰：安全等級以上降3級或損壞（高密度礦石只 -1；鐵匠的祝福能保住）
+   失敗懲罰（rAthena refine.yml）：安全等級以上到 +10 一律爆掉；+10 再往上 20% 爆掉、其餘降 3 級。
+   高密度礦石只 -1；鐵匠的祝福能保住
 ------------------------------------------------- */
 const REFINEMENT_MAX = 20;            // 官方上限（一般礦石到 +10，再上去要靠同一批材料續衝）
 const REFINEMENT_COST = 5000;         // +1~+10 的費用
 const REFINEMENT_COST_HIGH = 100000;  // +11 以上的費用（官方 100,000z）
 
 /* 精煉材料
-   一般礦：失敗會依安全等級降級或損壞
+   一般礦：失敗照 getRefinementBreakPct 爆掉或降級
    （强化武器金属-级数一/二 已改為單純可販賣的素材，不再是精煉材料） */
 const REFINEMENT_MATERIALS = {
   /* 武器 Lv1／Lv2 照官方用強化武器金屬（使用者 2026-11-23：原本自製的「精煉石」拿掉） */
@@ -25377,14 +25378,15 @@ const ORE_SYNTHESIS = {
   elunium:  { from: 'elunium_stone',  need: 5, to: 'elunium' }
 };
 
-/* 成功率（官方）。+10 以前依武器等級；+11 以後官方分成兩段：
+/* 成功率（rAthena refine.yml）。鍵是「精煉到第幾級」，不是目前等級——
+   以前拿目前等級去查，整張表慢一級，跟安全等級對不上。+10 以前依武器等級；+11 以後官方分成兩段：
    Lv1~3 武器 11~15 為 20%、16~20 為 10%；Lv4 武器與防具 11~15 為 10%、16~20 為 5% */
 const REFINEMENT_SUCCESS_RATES = {
-  weapon_lv1: { 0:100,1:100,2:100,3:100,4:100,5:100,6:100,7:100,8:60,9:40,10:19 },
-  weapon_lv2: { 0:100,1:100,2:100,3:100,4:100,5:100,6:100,7:60,8:40,9:20,10:19 },
-  weapon_lv3: { 0:100,1:100,2:100,3:100,4:100,5:100,6:60,7:40,8:20,9:20,10:19 },
-  weapon_lv4: { 0:100,1:100,2:100,3:100,4:100,5:60,6:40,7:20,8:20,9:20,10:19 },
-  armor:     { 0:100,1:100,2:100,3:100,4:100,5:60,6:40,7:20,8:20,9:20,10:19 }
+  weapon_lv1: { 1:100,2:100,3:100,4:100,5:100,6:100,7:100,8:60,9:40,10:19 },
+  weapon_lv2: { 1:100,2:100,3:100,4:100,5:100,6:100,7:60,8:40,9:20,10:19 },
+  weapon_lv3: { 1:100,2:100,3:100,4:100,5:100,6:60,7:50,8:20,9:20,10:19 },
+  weapon_lv4: { 1:100,2:100,3:100,4:100,5:60,6:40,7:40,8:20,9:20,10:9 },
+  armor:      { 1:100,2:100,3:100,4:100,5:60,6:40,7:40,8:20,9:20,10:9 }
 };
 /* 以太（Enriched）成功率：rAthena 同一格一般→以太的對照（60→90、50→80、40→70、20→40、19→30、9→20） */
 const REFINEMENT_ENRICHED_RATE = { 60:90, 50:80, 40:70, 20:40, 19:30, 9:20 };
@@ -25430,7 +25432,7 @@ function getRefinementSuccessRate(currentLevel, weaponLv, materialType) {
     return m && m.enriched ? Math.round(base * 1.5) : base;   // 官方沒有 +11 以上的以太，本作照 ×1.5 延伸
   }
   const rateTable = weaponLv ? REFINEMENT_SUCCESS_RATES[`weapon_lv${weaponLv}`] : REFINEMENT_SUCCESS_RATES.armor;
-  const base = rateTable ? (rateTable[currentLevel] || 0) : 0;
+  const base = rateTable ? (rateTable[currentLevel + 1] || 0) : 0;
   const mat = REFINEMENT_MATERIALS[materialType];
   return mat && mat.enriched ? (REFINEMENT_ENRICHED_RATE[base] || base) : base;
 }
@@ -25462,6 +25464,12 @@ function getRefinementSafeLevel(weaponLv, isArmor) {
 function getRefinementFailPenalty(materialType) {
   const mat = REFINEMENT_MATERIALS[materialType];
   return mat ? mat.failPenalty : 'break';
+}
+// 失敗時裝備爆掉的機率（%）：安全等級內 0；到 +10 為止 100；+10 再往上 20（沒爆就降 3 級）
+const REFINEMENT_BREAK_ABOVE10 = 20;
+function getRefinementBreakPct(currentLevel, safeLevel, materialType) {
+  if (getRefinementFailPenalty(materialType) === 'minus1' || currentLevel < safeLevel) return 0;
+  return currentLevel >= 10 ? REFINEMENT_BREAK_ABOVE10 : 100;
 }
 
 /* 鐵匠的祝福（T28）：失敗時不降級、不損壞，成敗都會消耗。

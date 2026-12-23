@@ -16162,6 +16162,14 @@ function synthesizeOreAll(key) {
 }
 
 /* ---------------- 裝備精煉 ---------------- */
+// 身上那件直接消失（精煉爆掉），不回背包
+function breakEquippedItem(slotKey) {
+  const ref = state.equip[slotKey];
+  if (!ref) return;
+  state.equip[slotKey] = null;
+  if (state.instances) delete state.instances[ref];
+  if (slotKey === 'weapon') state.buffs = state.buffs.filter(b => b.type !== 'eleweapon');   // 跟卸下武器一樣解除附魔
+}
 // 注意：操作對象是「裝備欄位」，精煉結果掛在那一件裝備的個體紀錄上，跟背包裡同名的其他份無關
 function refineItem(slotKey, materialType, useBless) {
   const itemId = getEquipBaseItemId(slotKey);
@@ -16247,16 +16255,16 @@ function refineItem(slotKey, materialType, useBless) {
       // 高密度礦石：只 -1，不損壞
       inst.refine = currentLevel - 1;
       logMsg(`💥 精煉失敗！${item.name} 降至 +${currentLevel - 1}，${mat.name}保住了裝備。`);
+    } else if (rng() * 100 < getRefinementBreakPct(currentLevel, safeLevel, materialType)) {
+      // 爆裝：裝備連同插著的卡片、附魔一起消失
+      const cards = (inst.cards || []).filter(id => CARDS[id]).map(id => CARDS[id].name);
+      breakEquippedItem(slotKey);
+      logMsg(`💥 精煉失敗！+${currentLevel} ${item.name} 爆掉了！${cards.length ? `插著的 ${cards.join('、')} 也一起消失。` : ''}`);
+      if (typeof broadcastRefineBreak === 'function') broadcastRefineBreak(state.name || '冒險者', item.name, currentLevel);
     } else if (currentLevel >= safeLevel) {
-      // 安全等級以上：降3級或損壞
-      if (currentLevel > 3) {
-        inst.refine = Math.max(0, currentLevel - 3);
-        logMsg(`💥 精煉失敗！${item.name} 降至 +${Math.max(0, currentLevel - 3)}…`);
-      } else {
-        // +3 以下直接損壞
-        inst.refine = 0;
-        logMsg(`💥 精煉失敗！${item.name} 損壞了！`);
-      }
+      // +10 以上沒爆：降 3 級
+      inst.refine = Math.max(0, currentLevel - 3);
+      logMsg(`💥 精煉失敗！${item.name} 降至 +${inst.refine}…`);
     } else {
       // 安全等級以下：不降級
       logMsg(`💥 精煉失敗！${item.name} 維持 +${currentLevel}。`);

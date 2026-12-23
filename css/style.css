@@ -3044,6 +3044,8 @@ body.manual-log-off .combat-log { display: none; }
 #broadcast-bar.on { opacity: 1; pointer-events: auto; cursor: pointer; }
 #broadcast-bar .bc-text { position: absolute; top: 2px; left: 100%; white-space: nowrap; font-size: 13px; font-weight: bold; color: #ffef5a; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; animation: bc-scroll linear forwards; }
 #broadcast-bar.gvg .bc-text { color: #ffb15a; }
+#broadcast-bar.break .bc-text { color: #ff8a7a; }
+.rf-info .rf-danger { color: #d62f1f; font-weight: bold; }
 @keyframes bc-scroll { from { transform: translateX(0); } to { transform: translateX(calc(-100% - 100vw)); } }
 /* 攻城戰單機版面板 */
 .gvg-castle { border: 1px solid var(--line, #555); border-radius: 6px; padding: 8px; margin: 6px 0; font-size: 12px; line-height: 1.6; }
