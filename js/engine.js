@@ -472,6 +472,7 @@ function createCharacter(name, statAlloc, gender, look) {
     autoPotion: { enabled: true, primary: '', fallback: 'red_potion', hpThreshold: 50 },
     autoSpPotion: { enabled: false, primary: '', fallback: 'blue_potion', spThreshold: 30 },
     autoAspdPotion: { enabled: false, items: [] },
+    autoCandy: { enabled: false, items: [] },   // 掉寶糖／經驗書自動吃
     autoBuyAspdPotion: false,
     dpsTracker: { since: gameNow(), damage: 0, exp: 0, jobExp: 0, gold: 0, kills: 0 },
     autoBuyPotion: true,
@@ -3088,7 +3089,7 @@ function monsterBaseAtk(monDef, roll, mon) {
   const maxRoll = mon && monBuff(mon, 'maxRoll') > 0;
   const v = roll === 'mid' ? 1 : (maxRoll ? 1.2 : 0.8 + rng() * 0.4);
   const base = (monDef.atk || 0) * v + (monDef.mobStr || 0) + (monDef.level || 0);
-  return base * (1 + (mon ? monBuff(mon, 'atkPct') : 0) / 100) * monDebuffAtk(mon) * mapHateAtkMult(mon);
+  return base * (1 + (mon ? monBuff(mon, 'atkPct') : 0) / 100) * monDebuffAtk(mon) * mapHateAtkMult(mon) * dojoSlaveAtkMult(mon);
 }
 
 /* 怪物魔攻（rAthena Renewal status_base_matk：INT＋等級＋Attack2×0.7~1.3，資料在 MOB_MOVE）。
@@ -3098,7 +3099,7 @@ function monsterBaseMatk(monDef, mon) {
   const v = mon && monBuff(mon, 'maxRoll') > 0 ? 1.3 : 0.7 + rng() * 0.6;
   const base = (mv.int != null ? mv.int : (monDef.mobInt || 0)) + (monDef.level || 0) + (mv.matk || 0) * v;
   const up = mon && mon.matkUp && gameNow() < (mon.matkUpEnd || 0) ? 1 + mon.matkUp / 100 : 1;   // 精神撼動
-  return base * up * mapHateAtkMult(mon);
+  return base * up * mapHateAtkMult(mon) * dojoSlaveAtkMult(mon);
 }
 /* 怪物身上的物攻減益（#60 野蠻凶砍）。
 
@@ -4420,7 +4421,10 @@ function monsterSkillFor(mon, monDef) {
   let list = (typeof MONSTER_SKILLS !== 'undefined') && MONSTER_SKILLS[mon.defId];
   // 打王戰鬥（T51）：首領只用紅圈技能（js/boss_fight.js），
   // 例外是標了 normal 的單體技（金錢攻擊）：照一般技能放，看迴避（使用者 2026-11-26）
-  if (monDef && monDef.isBoss && typeof tickBossFight === 'function') {
+  if (monDef && monDef.isBoss && typeof bossRule === 'function' && bossRule(mon) === 'official') {
+    // 照官方：範圍技以外的全部照一般技能放；殘影是追擊用的，已經貼身就不放
+    list = bossSkillRows(mon.defId).filter(e => !bossIsZoneSkill(e.s) && !(e.s === 'MO_BODYRELOCATION' && monTargetDist(mon) <= 2));
+  } else if (monDef && monDef.isBoss && typeof tickBossFight === 'function') {
     list = (list || []).filter(e => typeof BOSS_OFFICIAL_SKILLS !== 'undefined' && BOSS_OFFICIAL_SKILLS[e.s] && BOSS_OFFICIAL_SKILLS[e.s].normal);
   }
   if (!list || !list.length) return null;
@@ -6407,6 +6411,7 @@ function gameTick() {
     autoUsePotion();
     autoUseSpPotion();
     autoUseAspdPotion();
+    autoUseCandy();
     // 成就一律在這裡集中判定，不在戰鬥流程裡埋觸發點（詳見 achievements.js 開頭說明）
     checkAchievements();
     tickHuntBoard();
@@ -6737,6 +6742,38 @@ function toggleAutoAspdPotion(itemId, on) {
 function setAutoAspdPotionEnabled(v) {
   if (!state.autoAspdPotion) state.autoAspdPotion = { enabled: true, items: [] };
   state.autoAspdPotion.enabled = !!v; saveGame();
+}
+
+/* 掉寶糖／經驗書自動吃（使用者 2026-12-23）：勾選的那幾種，效果結束就從背包補下一顆，打怪時才吃。
+   只吃背包裡有的，**不自動購買**（商城點數不能自己花掉）。離線見 offlineCandyPlan，挑法共用這支。
+   active(種類) 該效果是否還在；qty(id) 手上幾顆。倍率高的先吃，再來是時間長的。
+   經驗滿等、職業滿等時那種效果沒用，只有那種效果的就不吃；雙效的要兩種都結束才吃，免得蓋掉還沒用完的。 */
+function nextAutoCandy(active, qty, usable) {
+  const cfg = state.autoCandy;
+  if (!cfg || !cfg.enabled) return null;
+  const kinds = id => { const c = EXP_DROP_CANDY[id]; return c.also ? [c.kind, c.also.kind] : [c.kind]; };
+  const useful = k => (k === 'expboost' ? state.baseLevel < baseLevelCapOf() : k === 'jobexpboost' ? !jobMaxed() : true) && (!usable || usable(k));
+  return (cfg.items || []).filter(id => {
+    const c = EXP_DROP_CANDY[id];
+    return c && qty(id) > 0 && !(c.maxBase && state.baseLevel > c.maxBase) && kinds(id).some(useful) && !kinds(id).some(active);
+  }).sort((a, b) => EXP_DROP_CANDY[b].mult - EXP_DROP_CANDY[a].mult || EXP_DROP_CANDY[b].durMin - EXP_DROP_CANDY[a].durMin)[0] || null;
+}
+function autoUseCandy() {
+  if (!state.autoCandy || !state.autoCandy.enabled || state.travel || state.dojo || state.encounterMode === 'off') return;
+  if (!huntPoolOf(currentMap()).length || !(state.monsters || []).some(m => m.hp > 0)) return;
+  for (let i = 0; i < 3; i++) {   // 掉寶、經驗、職業經驗各一
+    const id = nextAutoCandy(k => state.buffs.some(b => b.type === k), getItemQty);
+    if (!id || !useItem(id)) return;
+  }
+}
+function setAutoCandyEnabled(v) {
+  if (!state.autoCandy) state.autoCandy = { enabled: false, items: [] };
+  state.autoCandy.enabled = !!v; saveGame();
+}
+function toggleAutoCandy(itemId, on) {
+  if (!state.autoCandy) state.autoCandy = { enabled: false, items: [] };
+  state.autoCandy.items = state.autoCandy.items.filter(x => x !== itemId).concat(on ? [itemId] : []);
+  saveGame();
 }
 
 function setAutoSpPotionEnabled(v) { state.autoSpPotion.enabled = !!v; saveGame(); }
@@ -8054,11 +8091,13 @@ const BOSS_SLAVE_CAP = 10;
 function bossSlaveCount(bossMon) {
   return (state.monsters || []).filter(m => m.slaveOf === bossMon.id && m.hp > 0).length;
 }
+const bossSlaveTable = mon => (typeof BOSS_SLAVES !== 'undefined' && BOSS_SLAVES[bossSrcId(mon.defId)]) || null;
 function summonBossSlaves(bossDef, bossMon, entry) {
-  const tbl = (typeof BOSS_SLAVES !== 'undefined') ? BOSS_SLAVES[bossMon.defId] : null;
+  const tbl = bossSlaveTable(bossMon);
   const e = entry || (tbl && tbl.spawn);
   if (!e || !e.mobs || !e.mobs.length) return 0;
-  const room = BOSS_SLAVE_CAP - bossSlaveCount(bossMon);
+  const cap = bossDef.dojo ? dojoSlaveCap() : BOSS_SLAVE_CAP;
+  const room = cap - bossSlaveCount(bossMon);
   const n = Math.min(e.n, room);
   const start = Math.floor(rng() * e.mobs.length);
   const names = [];
@@ -8070,9 +8109,10 @@ function summonBossSlaves(bossDef, bossMon, entry) {
     if (!sdef) continue;
     state.monsterIdCounter = (state.monsterIdCounter || 0) + 1;
     const spot = rollMonsterSpot();
-    const hp = sdef.hp;
+    const hp = bossDef.dojo ? Math.min(sdef.hp, Math.ceil(bossMon.maxHp * DOJO_SLAVE_HP_MAX)) : sdef.hp;
     const m = { defId: sid, hp, maxHp: hp, id: state.monsterIdCounter, spawnedAt: gameNow(), bx: spot.bx, by: spot.by, sx: spot.sx, sy: spot.sy, d: spot.d, a: spot.a, slaveOf: bossMon.id };
-    if (noLoot) m.noLoot = true;
+    if (noLoot || bossDef.dojo) m.noLoot = true;   // 道館的小兵一律不給獎勵
+    if (bossDef.dojo) m.dojoSlave = true;
     state.monsters.push(m);
     applyDontForgetMe(m);
     codexRecordSeen(sid);
@@ -8084,16 +8124,39 @@ function summonBossSlaves(bossDef, bossMon, entry) {
   logMsg(`👥 ${bossDef.name} 召喚了護衛：${Object.entries(cnt).map(([k, v]) => v > 1 ? `${k}×${v}` : k).join('、')}！`);
   return names.length;
 }
+/* 道館小兵的強度（2026-12-23 用 tools/sim_dojo.js 量過）：照原值單人幾乎打不過；
+   生體實驗室的王還會叫出幾百萬血的首領，所以血量夾在王的 5%，也不各自放紅圈（tickBossFight） */
+const DOJO_SLAVE_ATK = 0.5, DOJO_SLAVE_HP_MAX = 0.05, DOJO_SLAVE_PER_MEMBER = 2;
+// 場上最多：每位隊員 2 隻；單人不帶小兵（有 1 隻小兵就會擋住輸出，獵人勝場從 8 掉到 2）
+function dojoSlaveCap() { const n = (state.allies || []).length; return n ? Math.min(BOSS_SLAVE_CAP, DOJO_SLAVE_PER_MEMBER * (1 + n)) : 0; }
+function dojoSlaveAtkMult(mon) { return mon && mon.dojoSlave ? DOJO_SLAVE_ATK : 1; }
+const BOSS_RECALL_CD_MAX = 20000, BOSS_CALL_CD_MS = 30000;
+/* 拉回小兵（官方 NPC_CALLSLAVE，冷卻 30 秒）：離王超過 3 格的小兵拉到王身邊 */
+function callBossSlaves(bossMon, now) {
+  if (now - (bossMon._callAt || bossMon.spawnedAt || 0) < BOSS_CALL_CD_MS) return;
+  const B = polarXY(bossMon);
+  const far = state.monsters.filter(m => m.slaveOf === bossMon.id && m.hp > 0 && Number.isFinite(m.d)
+    && Math.hypot(polarXY(m).x - B.x, polarXY(m).y - B.y) > 3);
+  if (!far.length) return;
+  bossMon._callAt = now;
+  far.forEach(m => { const a = rng() * Math.PI * 2; Object.assign(m, xyPolar(B.x + Math.cos(a) * 1.5, B.y + Math.sin(a) * 1.5)); });
+  logMsg(`📣 ${MONSTERS[bossMon.defId].name} 把 ${far.length} 隻護衛叫回身邊！`);
+}
 /* 戰鬥中再召喚（官方 attack/chase 狀態的 slavele／myhpltmaxrate）。每秒判定一次，各條各自冷卻 */
 function tickBossSlaveRecall(bossMon, now) {
-  const tbl = (typeof BOSS_SLAVES !== 'undefined') ? BOSS_SLAVES[bossMon.defId] : null;
-  if (!tbl || !tbl.recall.length || !(bossMon.hp > 0)) return;
+  const tbl = bossSlaveTable(bossMon);
+  if (!tbl || !(bossMon.hp > 0)) return;
   if (now - (bossMon._recallCheck || 0) < 1000) return;
   bossMon._recallCheck = now;
   if (!bossMon._recallAt) bossMon._recallAt = {};
+  /* official：出場時沒有冷卻（rAthena mob_spawn 把 skilldelay 設 0），小兵一少就補；
+     官方 60 秒以上的冷卻在這裡等不到，最多 BOSS_RECALL_CD_MAX。classic：從出場開始等滿冷卻 */
+  const official = bossRule(bossMon) === 'official';
+  if (official && tbl.call) callBossSlaves(bossMon, now);
   const def = MONSTERS[bossMon.defId];
   tbl.recall.forEach((e, i) => {
-    if (now - (bossMon._recallAt[i] || bossMon.spawnedAt || 0) < e.delay) return;
+    if (official ? now - (bossMon._recallAt[i] || 0) < Math.min(e.delay, BOSS_RECALL_CD_MAX)
+      : now - (bossMon._recallAt[i] || bossMon.spawnedAt || 0) < e.delay) return;
     const ok = e.cond === 'slavele' ? bossSlaveCount(bossMon) <= e.val
       : e.cond === 'hplt' ? bossMon.hp * 100 < bossMon.maxHp * e.val : false;
     if (!ok || rng() * 10000 >= e.rate) return;
@@ -14872,10 +14935,10 @@ const NPC_SHOPS = {
   pet: {
     name: '寵物商人',
     icon: '🐾',
-    /* 原本沒怪掉、也沒人賣的捕捉道具，加上各寵物飼料、孵蛋器、BOSS 寵物料理。
+    /* 捕捉道具全部都賣（使用者 2026-12-23；怪會掉的也上架，掉落照舊），加上各寵物飼料、孵蛋器、BOSS 寵物料理。
        愛心、紅寶石、蜂蜜不上架。售價用各道具自己的 buyPrice。 */
     items: ['horror_of_tribe', 'no_recipient', 'heart_of_her', 'sweet_candy_striper', 'knife_goblin_ring', 'flail_goblin_ring', 'hammer_goblin_ring', 'holy_marble', 'red_burning_stone', 'skull_of_vagabond', 'magical_lithography', 'splendid_mirror', 'fit_pipe', 'staff_of_leader', 'item_12373', 'item_12370', 'hell_contract', 'kuloren', 'oilpalm_coconut', 'luxury_whisky_bottle', 'very_red_juice', 'fan_of_wind', 'very_soft_plant', 'shiny_wing_gown', 'flaming_ice', 'tikbalang_belt', 'juicy_fruit', 'unripe_apple2', 'sap_jelly', 'elixir_bandage', 'little_dall_needle', 'apple_juice', 'yellow_herb', 'green_herb', 'carrot_juice', 'red_herb', 'pet_food', 'iron_ore', 'banana_juice', 'shoot', 'white_potion', 'scell', 'bun_', 'green_apple', 'whole_barbecue', 'meat_veg_skewer', 'spirit_liquor', 'mystic_stone', 'apple_pudding', 'damp_darkness', 'big_cell', 'vital_flower_', 'vital_flower', 'fresh_plant', 'grilled_rice_cake', 'plant_neutrient', 'sunset_on_the_rock', 'pumpkin_pie_', 'flavored_alcohol', 'fish_with_blue_back', 'traditional_cookie', 'flame_gemstone', 'item_528', 'fruit_sundae', 'suspicious_bottle', 'cheap_lubricant', 'mementos', 'wad_of_cotton', 'airship_part', 'violet_dyestuffs', 'pet_incubator', 'high_class_pet_food', 'mightysoul_essence'],
-    getItems() { return this.items.filter(id => ITEMS[id]); }
+    getItems() { return [...new Set(Object.keys(TAME_TO_PET).concat(this.items))].filter(id => ITEMS[id]); }
   }
 };
 
@@ -17799,6 +17862,7 @@ function loadGame() {
     if (!state.autoSpPotion) state.autoSpPotion = { enabled: false, primary: '', fallback: 'blue_potion', spThreshold: 30 };
     if (typeof state.autoSpPotion.spThreshold !== 'number') state.autoSpPotion.spThreshold = 30;
     if (typeof state.autoBuySpPotion !== 'boolean') state.autoBuySpPotion = false;
+    if (!state.autoCandy || !Array.isArray(state.autoCandy.items)) state.autoCandy = { enabled: false, items: [] };
     if (!state.autoAspdPotion) state.autoAspdPotion = { enabled: false, items: [] };
     if (!Array.isArray(state.autoAspdPotion.items)) state.autoAspdPotion.items = [];
     if (typeof state.autoBuyAspdPotion !== 'boolean') state.autoBuyAspdPotion = false;
@@ -18100,10 +18164,57 @@ function pourOfflineGapExp(pool, totalWeight, normalKills, bossList, dmgBy, excl
    時間軸以較舊的時鐘為 0；buff 從 0 開始倒數 msRemaining。
    經驗、道具兩條時鐘各自從自己的起點算重疊比例，倍率取時間加權平均。 */
 const OFFLINE_CANDY_KINDS = ['expboost', 'jobexpboost', 'dropboost', 'gold'];   // gold：掉錢增加（盤查 O1）
-function offlineCandyOpen(wallMs, win) {
-  const kept = [];
+/* 離線自動吃糖：沿時間軸接著吃，直到背包吃完或那段收益結束。
+   回傳 { used: {id: 顆數}, kinds: {種類: { avg 時間加權倍率, mult, until, skillId }} }，只列有吃到糖的種類。 */
+function offlineCandyPlan(wallMs, win) {
+  if (!state.autoCandy || !state.autoCandy.enabled) return null;
+  const winOf = k => { const w = k === 'dropboost' ? win.loot : win.exp, from = Math.max(0, wallMs - w.raw); return { from, to: from + w.ms }; };
+  const segs = {}, used = {};   // segs[種類]＝依序接上的 {from, until, mult, skillId}
   (state.buffs || []).forEach(b => {
-    if (!b || OFFLINE_CANDY_KINDS.indexOf(b.type) < 0 || typeof b.mult !== 'number') return;
+    if (b && EXP_KINDS_AUTO.includes(b.type) && b.msRemaining > 0) segs[b.type] = [{ from: 0, until: b.msRemaining, mult: b.mult, skillId: b.skillId }];
+  });
+  const until = k => { const s = segs[k]; return s ? s[s.length - 1].until : 0; };
+  const times = EXP_KINDS_AUTO.map(k => winOf(k).from);
+  while (times.length) {
+    times.sort((a, b) => a - b);
+    const at = times.shift();
+    for (;;) {
+      const id = nextAutoCandy(k => until(k) > at, x => getItemQty(x) - (used[x] || 0),
+        k => { const w = winOf(k); return at >= w.from && at < w.to; });
+      if (!id) break;
+      const c = EXP_DROP_CANDY[id], end = at + c.durMin * 60000;
+      used[id] = (used[id] || 0) + 1;
+      [[c.kind, c.mult, ''], c.also && [c.also.kind, c.also.mult, '_also']].filter(Boolean).forEach(([k, mult, sfx]) =>
+        (segs[k] = segs[k] || []).push({ from: at, until: end, mult, skillId: 'candy_' + id + sfx }));
+      times.push(end);
+    }
+    // 原本就有的效果結束時也要再看一次
+    EXP_KINDS_AUTO.forEach(k => { const u = until(k); if (u > at && !times.includes(u)) times.push(u); });
+  }
+  if (!Object.keys(used).length) return null;
+  const kinds = {};
+  Object.keys(segs).forEach(k => {
+    if (!segs[k].some(s => s.from > 0 || used[String(s.skillId).replace(/^candy_|_also$/g, '')])) return;
+    const w = winOf(k), len = w.to - w.from, last = segs[k][segs[k].length - 1];
+    const extra = segs[k].reduce((t, s) => t + (s.mult - 1) * Math.max(0, Math.min(w.to, s.until) - Math.max(w.from, s.from)), 0);
+    kinds[k] = { avg: len > 0 ? 1 + extra / len : 1, mult: last.mult, until: last.until, skillId: last.skillId };
+  });
+  return { used, kinds };
+}
+const EXP_KINDS_AUTO = ['dropboost', 'expboost', 'jobexpboost'];
+function offlineCandyOpen(wallMs, win, plan) {
+  const kept = [];
+  if (plan) {
+    Object.keys(plan.used).forEach(id => removeItem(id, plan.used[id]));
+    Object.keys(plan.kinds).forEach(k => {
+      const p = plan.kinds[k];
+      state.buffs = state.buffs.filter(b => b.type !== k);
+      state.buffs.push({ type: k, mult: p.avg, msRemaining: p.until, skillId: p.skillId, _planned: true });
+      kept.push({ type: k, mult: p.mult });
+    });
+  }
+  (state.buffs || []).forEach(b => {
+    if (!b || b._planned || OFFLINE_CANDY_KINDS.indexOf(b.type) < 0 || typeof b.mult !== 'number') return;
     const w = b.type === 'dropboost' ? win.loot : win.exp;
     const startOff = Math.max(0, wallMs - w.raw);
     const overlap = Math.min(w.ms, Math.max(0, (b.msRemaining || 0) - startOff));
@@ -18114,7 +18225,7 @@ function offlineCandyOpen(wallMs, win) {
   return kept;
 }
 function offlineCandyClose(kept, combatMs) {
-  kept.forEach(k => { const b = (state.buffs || []).find(x => x.type === k.type); if (b) b.mult = k.mult; });
+  kept.forEach(k => { const b = (state.buffs || []).find(x => x.type === k.type); if (b) { b.mult = k.mult; delete b._planned; } });
   if (!(combatMs > 0) || !Array.isArray(state.buffs)) return;
   // 其他增益（技能、道具）也扣掉離線打怪的時間，玩家與隊友都是（盤查 O1：以前原封不動）
   const drain = list => list.filter(b => {
@@ -18464,7 +18575,9 @@ function computeOfflineProgress(minMs, opts) {
   /* 經驗書／掉寶糖：倍率換成這段的時間加權值，發完再還原並扣時間 */
   const wallMs = Math.max(expRaw, lootRaw);
   const combatMs = potion && potion.downed ? potion.survSec * 1000 : wallMs;   // 倒地後在城裡，不扣
-  const candyKept = offlineCandyOpen(wallMs, { exp: { raw: expRaw, ms: expSec * 1000 }, loot: { raw: lootRaw, ms: lootSec * 1000 } });
+  const candyWin = { exp: { raw: expRaw, ms: expSec * 1000 }, loot: { raw: lootRaw, ms: lootSec * 1000 } };
+  const candyPlan = expOnly ? null : offlineCandyPlan(wallMs, candyWin);   // 提前替別人發經驗時不動他的背包
+  const candyKept = offlineCandyOpen(wallMs, candyWin, candyPlan);
   const poured = pourOfflineGapExp(pool, totalWeight, expTotalKills, expBossList, dmgBy, excludeSlots);
   const ownerQuoted = poured.owner;
   let expGained = ownerQuoted.base;
@@ -18710,6 +18823,7 @@ function computeOfflineProgress(minMs, opts) {
     survSec: potion ? potion.survSec : elapsedSec,
     potionUse: potion ? Object.keys(potion.used).map(id => ({ id, name: (ITEMS[id] || {}).name || id, used: potion.used[id], bought: potion.bought[id] || 0 })) : [],
     potionSpent: potion ? potion.spent : 0,
+    candyUse: candyPlan ? Object.keys(candyPlan.used).map(id => ({ id, name: ITEMS[id].name, used: candyPlan.used[id] })) : [],
     // 頭目那份分開回報：玩家最想知道的就是「這一晚有沒有打到頭目」（#137）
     bossKills: Math.round(lootBossKills),
     bossList: lootBossList.filter(b => b.kills >= 0.5)

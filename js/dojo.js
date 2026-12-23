@@ -206,7 +206,12 @@ function dojoSpawnFloor() {
     const def = MONSTERS[id];
     state.monsterIdCounter = (state.monsterIdCounter || 0) + 1;
     state.monsters.push({ defId: id, hp: def.hp, maxHp: def.hp, id: state.monsterIdCounter, spawnedAt: now, d: 6 + (i % 3), a: -0.6 + (i % 5) * 0.3 });
-    dojoStatFoe(state.monsters[state.monsters.length - 1], d.floor);
+    const boss = state.monsters[state.monsters.length - 1];
+    dojoStatFoe(boss, d.floor);
+    if (bossRule(boss) === 'official') {
+      boss.eventPri = true;   // 自動選目標先打王，不然輸出都被一直補的小兵吃掉
+      summonBossSlaves(def, boss);
+    }
   });
   state.monster = state.monsters[0];
   logMsg(`🥋 道館第 ${d.floor}／${DOJO_FLOORS} 關：${ids.map(x => MONSTERS[x].name).join('、')}！`);
@@ -266,7 +271,7 @@ function dojoDraw(tierId) {
   return pool[0];
 }
 function dojoClearMonsters() {
-  state.monsters = (state.monsters || []).filter(m => !(MONSTERS[m.defId] && MONSTERS[m.defId].dojo));
+  state.monsters = (state.monsters || []).filter(m => !m.slaveOf && !(MONSTERS[m.defId] && MONSTERS[m.defId].dojo));
   state.monster = state.monsters[0] || null;
   state.bossCasts = [];
 }
@@ -330,7 +335,10 @@ function tickDojo(now) {
   if (d.phase === 'reward') { dojoClaimFloor(); return; }   // 舊版停在等領獎：直接發
   if (d.phase !== 'fight') return;
   const left = (state.monsters || []).filter(m => MONSTERS[m.defId] && MONSTERS[m.defId].dojo && m.hp > 0);
-  if (left.length) return;
+  if (left.length) {
+    left.forEach(m => { if (bossRule(m) === 'official') tickBossSlaveRecall(m, now); });
+    return;
+  }
   d.cleared = d.floor;
   d.phase = 'reward';
   logMsg(`✅ 第 ${d.floor} 關通過！`);

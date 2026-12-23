@@ -13,6 +13,7 @@
 const BOSS_CAST_GAP_MS = [4500, 6000];   // 放完一招到下一招的間隔（隨機）
 const BOSS_FIRST_CAST_MS = 2500;         // 王出現後第一招
 const BOSS_SELF_GAP_MS = 1500;           // 自身行為（回血、增益）不畫紅圈，放完很快接下一招
+const BOSS_OFFICIAL_GAP_MS = 1500;       // official 規則：放完一個範圍技，至少隔這麼久才放下一個（中間照樣普攻、放單體技）
 const BOSS_SELF_HEAL_BELOW = 0.7;        // 血量低於 70% 才補
 const DODGE_REACT_BASE_MS = 600, DODGE_REACT_MIN_MS = 250;
 const DODGE_SAFE_MARGIN = 0.6;           // 安全點要離紅圈邊緣多遠
@@ -24,6 +25,23 @@ function dodgeReactMs(who) {
   const st = (who && who.stats) || {};
   const avg = ((st.agi || 0) + (st.dex || 0)) / 2;
   return Math.max(DODGE_REACT_MIN_MS, DODGE_REACT_BASE_MS - Math.floor(avg / 10) * 20);
+}
+
+/* official 規則的範圍技：每秒看一次，照官方順序逐招檢查冷卻、條件、機率。
+   單體技、增益、減益不在這裡，走 monsterSkillFor（怪物出手時判定） */
+function tickBossOfficial(mon, now) {
+  if (!mon._bossNextAt) { mon._bossNextAt = now + 1000; return; }
+  if (now < mon._bossNextAt) return;
+  mon._bossNextAt = now + 1000;
+  mon.skCd = mon.skCd || {};
+  for (const e of bossSkillRows(mon.defId)) {
+    if (!bossIsZoneSkill(e.s) || now < (mon.skCd[e.s] || 0) || !monsterSkillCondMet(e, mon) || rng() * 100 >= e.rate) continue;
+    const sk = bossZoneSkill(e);
+    bossCast(mon, sk, now);
+    mon.skCd[e.s] = now + sk.wind + e.cd * 1000;   // 冷卻從放完算起
+    mon._bossNextAt = now + sk.wind + BOSS_OFFICIAL_GAP_MS;
+    return;
+  }
 }
 
 function bossFightActive() {
@@ -376,8 +394,9 @@ function tickBossFight(dt, now) {
   // 王放下一招
   state.monsters.forEach(mon => {
     const def = MONSTERS[mon.defId];
-    if (!def || !def.isBoss || mon.hp <= 0 || mon._bossCast) return;
+    if (!def || !def.isBoss || mon.dojoSlave || mon.hp <= 0 || mon._bossCast) return;
     if (mon.stunnedUntil && now < mon.stunnedUntil) return;
+    if (bossRule(mon) === 'official' && bossSkillRows(mon.defId).length) { tickBossOfficial(mon, now); return; }   // 沒有官方技能表的王照舊輪替
     if (!mon._bossNextAt) { mon._bossNextAt = now + BOSS_FIRST_CAST_MS; mon._bossIdx = 0; return; }
     if (now < mon._bossNextAt) return;
     const set = bossSkillSet(mon);

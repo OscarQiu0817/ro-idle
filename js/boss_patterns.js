@@ -180,6 +180,43 @@ const BOSS_OFFICIAL_SKILLS = {
   SM_PROVOKE: null, AL_DECAGI: null, PR_LEXAETERNA: null, SA_DISPELL: null,
   NPC_MENTALBREAKER: null, NPC_ENERGYDRAIN: null, WZ_QUAGMIRE: null,
 };
+/* ---- 首領規則分兩套（使用者 2026-12-23）----
+   classic   舊機制：所有招共用一條輪替，4.5～6 秒一招，單體技也畫紅圈
+   official  照官方：每招各自冷卻、機率、血量條件；單體技直接打（看迴避、防禦、抗性），
+             只有範圍技畫紅圈；小兵一少就補、定時拉回王身邊；減益招也會放
+   野外要不要換成 official，改 field 這一格就好。虛擬對手（職業 AI）一律 classic。 */
+const BOSS_RULES = { dojo: 'official', field: 'classic' };
+function bossSrcId(defId) { return String(defId).replace(/^dojo_/, ''); }   // 道館複製體 → 本尊
+function bossRule(mon) {
+  const def = mon && MONSTERS[mon.defId];
+  if (!def || !def.isBoss) return 'classic';
+  if (def.dojo) return BOSS_RULES.dojo;
+  return def.isVirtual ? 'classic' : BOSS_RULES.field;
+}
+// 官方是單體的招：official 規則不畫紅圈，照一般怪物技能放
+const BOSS_SINGLE_SKILLS = new Set(['WZ_EARTHSPIKE', 'NPC_RANDOMATTACK', 'WZ_WATERBALL', 'MG_FROSTDIVER', 'MG_STONECURSE', 'PR_LEXDIVINA',
+  'NPC_DARKTHUNDER', 'MG_LIGHTNINGBOLT', 'MG_SOULSTRIKE', 'NPC_DARKSTRIKE', 'NPC_MAGICALATTACK', 'PF_SPIDERWEB', 'LK_SPIRALPIERCE', 'WZ_JUPITEL',
+  'CR_SHIELDCHARGE', 'AS_SONICBLOW', 'KN_PIERCE', 'AC_CHARGEARROW', 'CR_HOLYCROSS', 'NPC_PIERCINGATT', 'AC_DOUBLE', 'NPC_CRITICALWOUND', 'NPC_BLEEDING',
+  'NPC_FIREATTACK', 'NPC_WATERATTACK', 'NPC_WINDATTACK', 'NPC_GROUNDATTACK', 'NPC_DARKNESSATTACK', 'NPC_HOLYATTACK', 'NPC_TELEKINESISATTACK', 'NPC_UNDEADATTACK',
+  'NPC_CRITICALSLASH', 'SM_BASH', 'NPC_GUIDEDATTACK', 'NPC_COMBOATTACK', 'NPC_STUNATTACK', 'NPC_SILENCEATTACK', 'NPC_CURSEATTACK', 'NPC_BLINDATTACK',
+  'NPC_PETRIFYATTACK', 'NPC_POISONATTACK', 'TF_POISON', 'NPC_BLOODDRAIN', 'NPC_VAMPIRE_GIFT']);
+function bossIsZoneSkill(s) { const m = BOSS_OFFICIAL_SKILLS[s]; return !!(m && m.use) && !BOSS_SINGLE_SKILLS.has(s); }
+function bossSkillRows(defId) { return (typeof MONSTER_SKILLS !== 'undefined' && MONSTER_SKILLS[bossSrcId(defId)]) || []; }
+// 一筆官方範圍技 → 紅圈招式物件
+function bossZoneSkill(e) {
+  const map = BOSS_OFFICIAL_SKILLS[e.s];
+  const fx = map.fx || e.s.toLowerCase();
+  const o = Object.assign({}, BOSS_SKILL_LIB[map.use], map, { src: e.s, name: (typeof MOB_SKILL_NAMES !== 'undefined' && MOB_SKILL_NAMES[e.s]) || e.s,
+    fx: typeof SKILL_FX_PLAN === 'undefined' || SKILL_FX_PLAN[fx] ? fx : null });
+  if (e.magic && !map.kind) o.kind = 'magic';
+  return o;
+}
+/* 介紹視窗用：這隻王會的招式名（rule 決定列輪替還是整張技能表） */
+function bossMoveNames(defId, rule) {
+  const rows = bossSkillRows(defId);
+  const names = rule === 'official' && rows.length ? rows.map(e => MOB_SKILL_NAMES[e.s]) : bossPatternFor(defId).map(p => p.name);
+  return [...new Set(names.filter(Boolean))];
+}
 const BOSS_ROTATION_MAX = { mvp: [3, 5, 2], mini: [2, 4, 1] };   // [攻擊招最少, 攻擊招最多, 自身行為最多]
 
 /* 照官方技能產生輪替；一招都對不上回傳 null */

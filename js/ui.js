@@ -7003,6 +7003,19 @@ function abSkillSectionsHtml() {
   };
 }
 
+// 自動吃糖的勾選列：背包有的，加上已勾選但吃完的
+function autoCandyRowsHtml() {
+  const on = (state.autoCandy || {}).items || [];
+  const rows = Object.keys(EXP_DROP_CANDY).filter(id => ITEMS[id] && (getItemQty(id) > 0 || on.includes(id)));
+  if (!rows.length) return '<div class="ab-config-hint">背包裡沒有掉寶糖或經驗書。</div>';
+  const label = { dropboost: '掉寶', expboost: '經驗', jobexpboost: '職業經驗' };
+  return rows.map(id => {
+    const c = EXP_DROP_CANDY[id];
+    const eff = [c].concat(c.also || []).map(x => `${label[x.kind]} ×${x.mult}`).join('、');
+    return `<label class="auto-toggle aspd-potion-row"><input type="checkbox" ${on.includes(id) ? 'checked' : ''}
+      onchange="toggleAutoCandy('${id}',this.checked);"> ${ITEMS[id].name}　<span class="ab-config-hint">${eff}・${c.durMin} 分鐘　持有 ${getItemQty(id)}</span></label>`;
+  }).join('');
+}
 function renderAutoBattleTab() {
   const el = document.getElementById('tab-autobattle');
   if (!el) return;
@@ -7173,6 +7186,14 @@ function renderAutoBattleTab() {
         </label>`;
       }).join('')}
       <div class="ab-config-hint" style="margin-top:4px">效果較高的優先使用。限制依道具敘述：覺醒需 40 級且服事／祭司不可，菠色克需 85 級且限法師系／劍士系／商人系。</div>
+    </div>
+    <div class="ab-section">
+      <h4 class="ab-section-title">🍬 掉寶糖、經驗書</h4>
+      <div class="potion-toggles">
+        <label class="auto-toggle"><input type="checkbox" ${(state.autoCandy || {}).enabled ? 'checked' : ''} onchange="setAutoCandyEnabled(this.checked);"> 效果結束後自動吃下一顆（離線也算）</label>
+      </div>
+      ${autoCandyRowsHtml()}
+      <div class="ab-config-hint" style="margin-top:4px">只在打怪時吃，只吃背包裡有的，不會自動購買。倍率高的先吃。</div>
     </div>
     <!-- 箭矢自動購買（使用者 2026-11-06：跟藥水放一起，不用再去裝備欄找） -->
     <div class="ab-section">
@@ -11332,6 +11353,8 @@ function showOfflineModal(off) {
     ? `<p class="offline-duration yield-warn">💀 打了 ${formatDuration((off.survSec || 0) * 1000)}後紅水用完又買不起，倒地；收益只算到這裡，全隊已回 ${shopEsc((currentMap() || {}).name || '城鎮')}。</p>` : '';
   const potionHtml = (off.potionUse || []).length
     ? `<p class="offline-duration">🧪 喝掉：${off.potionUse.map(u => `${shopEsc(u.name)} ×${u.used}${u.bought ? `（買 ${u.bought}）` : ''}`).join('、')}${off.potionSpent ? `，花 ${off.potionSpent.toLocaleString()}z` : ''}</p>` : '';
+  const candyHtml = (off.candyUse || []).length
+    ? `<p class="offline-duration">🍬 吃掉：${off.candyUse.map(u => `${shopEsc(u.name)} ×${u.used}`).join('、')}</p>` : '';
   const bossHtml = (off.bossList || []).length
     ? `<p class="offline-duration">👑 擊敗頭目：${off.bossList.map(b => `${b.name} ×${b.kills}`).join('、')}</p>` : '';
 
@@ -11341,6 +11364,7 @@ function showOfflineModal(off) {
     ${rateHtml}
     ${downHtml}
     ${potionHtml}
+    ${candyHtml}
     ${partyHtml}
     ${bossHtml}
     ${levelUpHtml}
@@ -13925,8 +13949,7 @@ function openDojoIntro() {
   if (!def) return;
   closeDojoIntro();
   const d = state.dojo;
-  const pat = (typeof bossPatternFor === 'function' && bossPatternFor(id)) || [];
-  const moves = [...new Set(pat.map(p => p.name).filter(Boolean))];
+  const moves = bossMoveNames(id, BOSS_RULES.dojo);
   const res = def.elementResistance || {};
   const weak = Object.keys(res).filter(k => res[k] > 100).sort((a, b) => res[b] - res[a]).map(k => `${ELEMENT_NAMES[k] || k} ${res[k]}%`).join('、');
   const row = (k, v) => `<div class="dojo-intro-row"><span>${k}</span><b>${v}</b></div>`;
