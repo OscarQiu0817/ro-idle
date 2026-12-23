@@ -200,8 +200,8 @@ function bossResolve(c) {
   if (!inside.length && c.dmg > 0) logMsg(`✨ 全員閃過了「${c.name}」！`);
   if (mon._bossCast === c.uid) mon._bossCast = null;
 }
-/* 紅圈傷害減免（第 4 期）：以前是最大 HP 的固定比例，什麼都減不了，硬扛沒有意義。
-   只看被打中那個人自己的面板，跟站姿無關（使用者 2026-11-12：站姿只決定閃不閃）
+/* 紅圈傷害減免（第 4 期）：以前是最大 HP 的固定比例，什麼都減不了。
+   只看被打中那個人自己的面板。打王站姿（閃避／硬扛）2026-12-23 拿掉，一律自動閃避
      物理：硬防比例減傷（官方 (4000+硬防)/(4000+10×硬防)）×（1 − VIT×0.3%，最多 −30%）；可被自動防禦擋下
      魔法：硬魔防同一條 ×（1 − INT×0.3%，最多 −30%）
      之後再過護盾（霸邪之陣、暗之障壁…）與能量外套 */
@@ -231,16 +231,6 @@ function bossMitigate(m, dmg, c, def) {
 }
 // 在這位隊員身上算（buffMult 讀的是 state）
 function withHolder(m, fn) { return m === allyOwnerState() ? fn() : withAlly(m, fn); }
-/* 站姿：'dodge' 自動閃避（預設）／'tank' 硬扛（不閃、不停手） */
-function bossStance(m) { return (m && m.bossStance) === 'tank' ? 'tank' : 'dodge'; }
-function setBossStance(who, stance) {
-  const m = who === 'p' ? allyOwnerState() : allyList().find(a => a && a._slot === String(who));
-  if (!m) return false;
-  m.bossStance = stance === 'tank' ? 'tank' : 'dodge';
-  if (m.bossStance === 'tank') m._dodgeTo = null;
-  saveGame();
-  return true;
-}
 /* 打王手動操控（第 4 期）已由手操取代（使用者 2026-11-25：有手操了，打王手動模式拿掉）。
    下面兩支輸入函式留著：手操（manual_play.js）共用同一組方向／點地面輸入。 */
 function bossManualActive() { return false; }
@@ -308,7 +298,7 @@ function bossSafeSpot(p) {
 }
 function bossDodgeTick(m, dt, now) {
   const isOwner = m === allyOwnerState();
-  if (bossStance(m) === 'tank' || (isOwner && typeof manualActive === 'function' && manualActive())) { m._dodgeTo = null; return; }
+  if (isOwner && typeof manualActive === 'function' && manualActive()) { m._dodgeTo = null; return; }
   const p = bossMemberXY(m);
   // 分攤圈：自動閃避的人往圈裡站（全場技閃不掉，不用動）
   const shareC = (state.bossCasts || []).find(c => c.share && !castHas(c, p, -0.3));

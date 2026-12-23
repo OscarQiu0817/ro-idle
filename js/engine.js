@@ -3088,7 +3088,7 @@ function monsterBaseAtk(monDef, roll, mon) {
   const maxRoll = mon && monBuff(mon, 'maxRoll') > 0;
   const v = roll === 'mid' ? 1 : (maxRoll ? 1.2 : 0.8 + rng() * 0.4);
   const base = (monDef.atk || 0) * v + (monDef.mobStr || 0) + (monDef.level || 0);
-  return base * (1 + (mon ? monBuff(mon, 'atkPct') : 0) / 100) * monDebuffAtk(mon);
+  return base * (1 + (mon ? monBuff(mon, 'atkPct') : 0) / 100) * monDebuffAtk(mon) * mapHateAtkMult(mon);
 }
 
 /* 怪物魔攻（rAthena Renewal status_base_matk：INT＋等級＋Attack2×0.7~1.3，資料在 MOB_MOVE）。
@@ -3098,7 +3098,7 @@ function monsterBaseMatk(monDef, mon) {
   const v = mon && monBuff(mon, 'maxRoll') > 0 ? 1.3 : 0.7 + rng() * 0.6;
   const base = (mv.int != null ? mv.int : (monDef.mobInt || 0)) + (monDef.level || 0) + (mv.matk || 0) * v;
   const up = mon && mon.matkUp && gameNow() < (mon.matkUpEnd || 0) ? 1 + mon.matkUp / 100 : 1;   // 精神撼動
-  return base * up;
+  return base * up * mapHateAtkMult(mon);
 }
 /* 怪物身上的物攻減益（#60 野蠻凶砍）。
 
@@ -3213,7 +3213,7 @@ const LIVE_RATE_WINDOW_SEC = 600;
 const LIVE_RATE_MIN_SEC = 60;
 const OFFLINE_SHORT_DATA_MULT = 0.1;
 const LIVE_BUCKET_SEC = 10;
-const liveEmptyBucket = () => ({ sec: 0, kills: 0, exp: 0, jobExp: 0, gold: 0, trapKills: 0, use: {} });
+const liveEmptyBucket = () => ({ sec: 0, kills: 0, exp: 0, jobExp: 0, gold: 0, trapKills: 0, hateN: 0, use: {} });   // hateN：每次擊殺當下的地圖仇恨等級加總（js/map_hate.js）
 /* 隊伍組成（使用者 2026-12-21）：實測速度跟「誰在同一張圖一起打」綁在一起。
    以前退隊不會清實測，三人刷一分鐘再退掉兩個，單人就照三人速度、而且不用分經驗結算 12 小時；
    隊友存檔抄到的隊伍速度也一樣，三個角色各自拿一份。組成不同的實測一律不採用。 */
@@ -3255,11 +3255,12 @@ function liveRateTick(dtSec) {
   }
 }
 // 記在玩家身上（隊友補刀時 state 是隊友，所以由呼叫端傳 owner 進來）
-function liveRateAdd(who, exp, jobExp, gold, trap) {
+function liveRateAdd(who, exp, jobExp, gold, trap, hate) {
   if (_offlineSampling) return;   // 離線結算的 3 秒試打不算實測，否則每結算一次速度就灌水一次
   const r = who.liveRate;
   if (!r || r.mapId !== who.mapId) return;
   r.cur.kills++; r.cur.exp += exp; r.cur.jobExp += jobExp; r.cur.gold += gold;
+  if (hate) r.cur.hateN = (r.cur.hateN || 0) + hate;
   if (trap) r.cur.trapKills = (r.cur.trapKills || 0) + 1;   // 陷阱打死的比例：離線套陷阱探查用（盤查 O3）
 }
 /* 自動販賣、露天商店的收入也算實測鋅幣（使用者 2026-12-21）：本作打怪不掉錢，
@@ -3300,9 +3301,9 @@ function offlineKillRate(who = state, party) {
   const own = liveRateStats(who);
   const rows = [];
   const ownParty = who.liveRate && who.liveRate.party;
-  if (own && own.sec >= LIVE_RATE_MIN_SEC && (party == null || ownParty == null || ownParty === party)) rows.push({ kills: own.kills, sec: own.sec, at: (who.liveRate && who.liveRate.at) || 0, party: ownParty });
+  if (own && own.sec >= LIVE_RATE_MIN_SEC && (party == null || ownParty == null || ownParty === party)) rows.push({ kills: own.kills, sec: own.sec, hateN: own.hateN, at: (who.liveRate && who.liveRate.at) || 0, party: ownParty });
   const p = who.partyLiveRate;
-  if (p && p.mapId === who.mapId && p.sec >= LIVE_RATE_MIN_SEC && (party == null || p.party === party || partyStillTogether(p, who))) rows.push({ kills: p.kills, sec: p.sec, at: p.at || 0, party: p.party });
+  if (p && p.mapId === who.mapId && p.sec >= LIVE_RATE_MIN_SEC && (party == null || p.party === party || partyStillTogether(p, who))) rows.push({ kills: p.kills, sec: p.sec, hateN: p.hateN || 0, at: p.at || 0, party: p.party });
   rows.sort((a, b) => b.at - a.at);
   return rows[0] || null;
 }
@@ -4099,6 +4100,12 @@ function playerAilBreakOnDamage(dmg) {
     delete state.playerAil[t];
     logMsg(t === 'freeze' ? '🧊 冰塊被打碎了！' : t === 'stone' ? '🗿 石化被打碎了！' : `${PLAYER_AILMENTS[t].icon} 你被打醒了！`);
   });
+}
+// 清掉身上全部負面效果（異常狀態＋臨時減益）
+function clearPlayerBadStatus() {
+  state.playerAil = {};
+  state.pdebuff = {};
+  delete state.playerAilTick;
 }
 /* 玩家身上的持續傷害（中毒／出血），每秒跳一次。
    打不死玩家——扣到剩 1 點就停，這種「站著不動被毒死」在放置遊戲裡體驗太差。 */
@@ -7842,6 +7849,7 @@ function mobFieldSpawnMon(F, e) {
   const dx = e.x - (state.worldX || 0), dy = e.y - (state.worldY || 0);
   const m = { defId: e.defId, hp, maxHp: hp, id: state.monsterIdCounter, spawnedAt: gameNow(), bx: spot.bx, by: spot.by, sx: spot.sx, sy: spot.sy,
     d: Math.max(0.5, Math.hypot(dx, dy)), a: Math.atan2(dy, dx), fk: e.k, fkMap: F.mapId };
+  applyMapHate(m);
   state.monsters.push(m);
   applyDontForgetMe(m);
   codexRecordSeen(e.defId);
@@ -9854,7 +9862,8 @@ function killMonster(def, monObj) {
     const t = owner.dpsTracker;
     t.kills++; t.exp += gotExp; t.jobExp += gotJobExp; t.gold += goldGain;
   }
-  liveRateAdd(owner, gotExp, gotJobExp, goldGain, !!(monObj && monObj._trapKill));
+  liveRateAdd(owner, gotExp, gotJobExp, goldGain, !!(monObj && monObj._trapKill), (monObj && monObj.hate) || 0);
+  mapHateKill(owner, monObj);
   // 吸魂術（#63）：擊殺就回固定 SP，不分種族也不分擊殺方式
   if (state.spOnKillFlat) {
     state.sp = Math.min(state.maxSp, state.sp + state.spOnKillFlat);
@@ -9887,7 +9896,8 @@ function killMonster(def, monObj) {
      而 >1 的機率會讓「稀有度」在偷竊那類加權計算裡失真。 */
   const dropMult = (1 + getCardBonus('dropPct') / 100) * candyMult('dropboost')   // 裝備掉寶率（快樂氣球+10%）+ 掉寶糖
     * (1 + (owner.passiveDropPct || 0) / 100)                                              // 馴鷹術
-    * (monObj && monObj._trapKill ? 1 + (owner.trapLootPct || 0) / 100 : 1);              // 陷阱探查
+    * (monObj && monObj._trapKill ? 1 + (owner.trapLootPct || 0) / 100 : 1)               // 陷阱探查
+    * mapHateDropMult(monObj && monObj.hate);                                             // 地圖仇恨
   /* MVP 道具（使用者 2026-12-12：原作會另外寫「取得 MVP 道具」）。本作 MVP 只有一份掉落表，
      沒有另外的 MVP 獎勵，所以把 MVP 自己掉的東西（含卡片）都當 MVP 道具標出來：掉寶欄加 👑，戰鬥欄多一行彙總 */
   const mvpGot = def.isMvp ? [] : null;
@@ -10032,6 +10042,7 @@ function onPlayerDown() {
   if (state.dojo && typeof dojoOnPlayerDown === 'function' && dojoOnPlayerDown()) return;   // 道館：隊友還站著就繼續
   // 單挑、魔法大賽：先用「倒下了」收尾，不然下面送回城會被當成「離開了地圖」（盤查 V1）
   if (state.vDuel && typeof endVirtualDuel === 'function') endVirtualDuel(false, '倒下了');
+  else mapHateOnDown();
   state.deaths = (state.deaths || 0) + 1;
   logMsg(`⚠️ 你被擊倒了！正在返回安全地帶療傷……`);
   state.monster = null;
@@ -10363,7 +10374,7 @@ function withOwner(fn) {
 const ALLY_SNAPSHOT_DROP = ['inventory', 'warehouse', 'codex', 'achievements', 'log',
   'monsters', 'monster', 'dpsTracker', 'allies', 'autoSellItems', 'vendingItems', 'partySlots', 'gvgLocal',
   // 戰鬥用不到、每份 0.4～4 千字（使用者 2026-12-16 存檔瘦身）：地圖族群（戰場共用主角的）、速率實測與離線紀錄（記在主角）、背包鎖定、素質明細暫存
-  'mobField', 'liveRate', 'offlineLog', 'lockedItems', '_statBreakdown', 'expPrepaid'];
+  'mobField', 'liveRate', 'offlineLog', 'lockedItems', '_statBreakdown', 'expPrepaid', 'mapHate'];
 /* 攻城資料（gvgLocal）只該在角色自己身上：城主快照、隊友快照裡帶著它，下次佔城又把整份包進新快照，
    一層包一層（每佔一次約 ×6），存檔衝到上百萬字、雲端擋下（使用者 2026-12-16 存檔太大無法分享）。
    讀檔與上傳前把巢狀的那些拿掉；頂層的保留 */
@@ -10484,7 +10495,7 @@ function writeAllyProgress(ally, got) {
        蓋成最新，後登入的隊友掉落少一半（使用者 2026-12-20） */
     const party = livePartySig();
     const st = offlineKillRate(o, party), had = raw.partyLiveRate;
-    if (st && !(had && had.mapId === o.mapId && had.party === party && had.at >= st.at)) raw.partyLiveRate = { mapId: o.mapId, sec: st.sec, kills: st.kills, at: st.at, party, leader: String(currentSlot) };
+    if (st && !(had && had.mapId === o.mapId && had.party === party && had.at >= st.at)) raw.partyLiveRate = { mapId: o.mapId, sec: st.sec, kills: st.kills, hateN: st.hateN || 0, at: st.at, party, leader: String(currentSlot) };
   }
   writeSaveSlot(ally._slot, raw);
 }
@@ -10706,7 +10717,6 @@ function keepAllyCombat(fresh, prev, keepSettings = true) {
   fresh._atkAccum = prev._atkAccum || 0;
   fresh._lastAttackAt = prev._lastAttackAt || 0;
   if (prev._fid) fresh._fid = prev._fid;   // 站位認人用
-  if (prev.bossStance) fresh.bossStance = prev.bossStance;   // 打王站姿是隊伍面板的設定，同步也保留
   if (keepSettings) {
     if (prev.autoSkill != null) fresh.autoSkill = prev.autoSkill;
     if (prev.autoAttack != null) fresh.autoAttack = prev.autoAttack;
@@ -14175,7 +14185,7 @@ function tryAutoCastSkill(skipSupport) {
      selfHpPct  自己 HP ≤ 幾 % 才放（保命技）
      eleAdv     技能屬性對目標有利（倍率 > 100%）才放
      skipAil    目標已經中了這招會附帶的異常就不放（2026-12-18）
-   輔助技能（2026-12-18）用同一套：state.autoSupportCond[技能 id] = { target, tgtHpOp, tgtHpPct, selfHpPct, minMobs, spThreshold }。
+   輔助技能（2026-12-18）用同一套：state.autoSupportCond[技能 id] = { target, tgtHpOp, tgtHpPct, selfHpPct, minMobs, spThreshold（SP ≥）, selfSpMax（SP ≤） }。
    都是選填，沒設就不限制；同一格的條件全部成立才放。 */
 function autoTargetIsBoss(mon) {
   const d = mon && MONSTERS[mon.defId];
@@ -14208,6 +14218,7 @@ function autoSupportCondOk(sk) {
   const c = state.autoSupportCond && state.autoSupportCond[sk.id];
   if (!c) return true;
   if (c.spThreshold > 0 && state.sp / Math.max(1, state.maxSp) * 100 < c.spThreshold) return false;
+  if (c.selfSpMax > 0 && state.sp / Math.max(1, state.maxSp) * 100 > c.selfSpMax) return false;   // HP轉換這類：魔不夠才放
   if (c.minMobs > 0 && (state.monsters ? state.monsters.length : 0) < c.minMobs) return false;
   return autoSlotCondOk(c, sk);
 }
@@ -14331,6 +14342,7 @@ function tryAutoCastSupportSkills() {
       // 要有怪才放得出效果的（減益、場域、範圍傷害）：空場放出去只是白扣 SP 與鋅幣
       if (skillNeedsMonster(sk) && (!state.monsters || state.monsters.length === 0)) continue;
       if (monsterDebuffStillUp(sk)) continue;
+      if (sk.type === 'hp_convert' && state.sp >= state.maxSp) continue;   // 魔滿了還轉只是白扣血
       if (sk.type === 'resurrection' && !downedAllyToRevive()) continue;
       // 解狀態類：隊上沒人中它解得掉的異常就不放
       if (sk.type === 'cure' && !partyAilPending(sk.cureTypes || Object.keys(PLAYER_AILMENTS))) continue;
@@ -15572,6 +15584,7 @@ function useItem(itemId) {
     if (itemId === 'geffen_refine_cube' && typeof useGmtRefineCube === 'function') return useGmtRefineCube();
     if (def.warpToSave) return useButterflyWing(itemId);   // 蝴蝶翅膀：回儲存點
     if (def.converterEle) return useConverter(itemId);   // 肯貝特
+    if (def.clearMapHate) return useHateTicket(itemId);   // 贖罪券（js/map_hate.js）
     /* 天地樹葉子（#83）：扶起倒地的隊友。沒有人倒地就不消耗——
        這條要放在最前面，因為它沒有 heal/restoreSp 那些欄位，
        走到下面會被當成「沒有可以使用的效果」擋掉。 */
@@ -17205,17 +17218,15 @@ function tryAutoSell() {
 }
 
 /* ---------------- 露天商店：選定道具後自動定時以倍率販售 ---------------- */
+/* 看「職業鏈學得到、而且學了」，不看職業 id（#149）：鐵匠、鍊金等後續職業 jobId 不是 merchant，
+   超級初心者是借商人的技能，職業鏈上根本沒有 merchant（玩家回報 2026-12-23） */
+function canVend() { return !!(state.learnedSkills && state.learnedSkills.mc_vending && findSkillById('mc_vending')); }
 function setVendingItems(itemIds) {
   state.vendingConfig = { items: (itemIds || []).slice(0, 3) };
   saveGame();
 }
 function tryAutoVending() {
-  /* **走職業鏈，不能只認 `merchant`**（#149）。轉職到鐵匠／神匠／鍊金／創造者
-     之後 jobId 就變了，同一個角色會突然「不是商人」，露天商店整個消失——
-     玩家回報「找不到露天商店的入口」時人在神匠。
-     這跟 isBlacksmithLine() 當初踩到的是同一個坑。 */
-  if (!jobLineHas(state.jobId, 'merchant')) return;
-  if (!state.learnedSkills || !state.learnedSkills['mc_vending']) return;
+  if (!canVend()) return;
   if (!state.vendingConfig || !state.vendingConfig.items || state.vendingConfig.items.length === 0) return;
   const readyAt = state.vendingReadyAt || 0;
   if (gameNow() < readyAt) return;
@@ -18115,6 +18126,12 @@ function offlineCandyClose(kept, combatMs) {
   allyList().forEach(a => { if (a && Array.isArray(a.buffs)) a.buffs = drain(a.buffs); });
   recomputeDerived(false);
 }
+/* 離開期間魔力照自然回復補（玩家回報 2026-12-23：切去玩別隻，回來魔還是乾的）。
+   以前離線結算不碰 SP，剩 5 點離開 4 小時回來還是 5 點 */
+function offlineSpRegen(ms) {
+  if (!(ms > 0) || !(state.hp > 0) || state.sp >= state.maxSp || playerNoRegen()) return;
+  state.sp = Math.min(state.maxSp, state.sp + regenPerSecond().sp * Math.floor(ms / 1000));
+}
 function computeOfflineProgress(minMs, opts) {
   if (!state) return null;
   opts = opts || {};
@@ -18130,6 +18147,7 @@ function computeOfflineProgress(minMs, opts) {
   const expElapsed = Math.min(expRaw, OFFLINE_CAP_MS);
   const lootElapsed = Math.min(lootRaw, OFFLINE_CAP_MS);
   const elapsedMs = Math.max(expElapsed, lootElapsed);
+  offlineSpRegen(expOnly ? 0 : elapsedMs);
   if (elapsedMs < gate) {
     if (!expOnly) stampPlayedClocks();
     return null;
@@ -18483,6 +18501,7 @@ function computeOfflineProgress(minMs, opts) {
   const dropMult = (1 + getCardBonus('dropPct') / 100) * candyMult('dropboost')   // 裝備掉寶率（快樂氣球+10%）+ 掉寶糖
     * (1 + (state.passiveDropPct || 0) / 100)   // 馴鷹術
     * (1 + (state.trapLootPct || 0) / 100 * trapShare);
+  const hateDrop = mapHateDropMult(live && live.kills > 0 ? (live.hateN || 0) / live.kills : 0);   // 地圖仇恨：跟擊殺速度同一段實測的平均等級；首領不吃
   const dropAgg = {};
   const addExp2 = (id, n) => { if (n > 0 && ITEMS[id]) dropAgg[id] = (dropAgg[id] || 0) + n; };
   /* 加權掉落表的期望分佈：偷竊與貪婪都是「照掉落率加權抽一件」（pickWeightedDrop），
@@ -18505,11 +18524,11 @@ function computeOfflineProgress(minMs, opts) {
     if (def.race) raceShare[def.race] = (raceShare[def.race] || 0) + spawnShare;
     (def.drops || []).forEach(d => {
       // 掉落倍率跟線上同樣夾在 1 以下
-      addExp2(d.item, Math.min(1, d.chance * dropMult) * spawnShare);
+      addExp2(d.item, Math.min(1, d.chance * dropMult * hateDrop) * spawnShare);
     });
     // 一般怪的卡片：線上走 MONSTER_CARD_DROPS，離線以前整條漏掉
     const cd = (typeof MONSTER_CARD_DROPS !== 'undefined') ? MONSTER_CARD_DROPS[m.id] : null;
-    if (cd && cd.card) addExp2(cd.card, Math.min(1, cd.chance * dropMult) * spawnShare);
+    if (cd && cd.card) addExp2(cd.card, Math.min(1, cd.chance * dropMult * hateDrop) * spawnShare);
     // 偷竊／貪婪：各自機率發動一次，發動後照掉落率加權抽一件
     if (stealRate || greedRate) {
       const share = {};

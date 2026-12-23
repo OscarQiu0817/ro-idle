@@ -2732,6 +2732,11 @@ img.shop-item-icon { object-fit: contain; image-rendering: pixelated; }
 .fb-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
 .fb-meta { font-size: 11px; opacity: .6; overflow-wrap: anywhere; }
 .fb-reply { min-height: 56px; margin-top: 6px; }
+.fb-pub { margin-top: 8px; padding: 8px; border: 1px dashed var(--line); border-radius: 8px; }
+.map-hate-now { font-size: 12px; margin: 6px 0; }
+.map-hate-bar { height: 6px; border-radius: 3px; background: var(--bg-panel-2); overflow: hidden; }
+.map-hate-bar i { display: block; height: 100%; background: #d9534f; }
+.map-hate-btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .feedback-count { font-size: 12px; opacity: .7; text-align: right; }
 
 /* 遇怪列表可收合 */
@@ -2780,16 +2785,12 @@ details.map-preview-box:not([open]) > summary.map-preview-title::after { content
 .bf-hunt { position: absolute; left: 50%; top: 12%; transform: translateX(-50%); padding: 6px 14px 9px; border-radius: 8px; background: rgba(0,0,0,.6); color: #ffe7a0; font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; }
 .bf-hunt i { position: absolute; left: 0; bottom: 0; height: 3px; background: #f0c040; }
 
-/* 打王站姿列（T51 第 4 期） */
-.boss-stance-list { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
-.boss-stance-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.boss-stance-name { min-width: 5em; font-weight: 600; }
-
-/* 打王即時切換：戰鬥畫面左下角（T51 第 4 期） */
-.bf-boss-hud { order: 3; flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px; }
+/* 地圖仇恨：戰鬥畫面正中間最下方（js/map_hate.js），點了切換累積／維持 */
+.bf-hate-hud { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); z-index: 31; padding: 3px 10px 5px; border-radius: 12px; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.6); color: #ddd; font-size: 12px; line-height: 1.3; white-space: nowrap; overflow: hidden; cursor: pointer; }
+.bf-hate-hud.on { border-color: #ff7a5c; color: #ffd9c9; }
+.bf-hate-hud i { position: absolute; left: 0; bottom: 0; height: 2px; background: #888; }
+.bf-hate-hud.on i { background: #ff5a3c; }
 .bf-hud-btn { font-size: 12px; line-height: 1.2; padding: 4px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.6); color: #fff; cursor: pointer; white-space: nowrap; }
-.bf-hud-btn.tank { border-color: #f0c040; color: #ffe7a0; }
-.bf-hud-btn.manual.on { background: rgba(200,140,0,.75); border-color: #f0c040; }
 
 /* T52 獵鷹（戰鬥畫面） */
 .bf-falcon { position: absolute; z-index: 12; pointer-events: none; image-rendering: pixelated; }
@@ -2838,7 +2839,7 @@ details.map-preview-box:not([open]) > summary.map-preview-title::after { content
 }
 
 /* ---------- 手操模式（使用者 2026-11-17）：分頁收成抽屜、戰鬥畫面放大、右下攻擊＋技能、左下搖桿 ---------- */
-/* 左上堆疊列：手操列 → 活動 → 站姿鈕，放不下換行；右邊 30% 留給狀態圖示 */
+/* 左上堆疊列：手操列 → 活動，放不下換行；右邊 30% 留給狀態圖示 */
 .bf-top-stack { position: absolute; left: 6px; top: 6px; max-width: calc(70% - 12px); z-index: 31; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; pointer-events: none; }
 .bf-top-stack > * { pointer-events: auto; }
 .bf-manual-bar { order: 0; display: flex; flex-wrap: wrap; gap: 4px; }
@@ -2950,6 +2951,7 @@ body.manual-log-off .combat-log { display: none; }
   body.manual-play .combat-log { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); z-index: 25; width: min(40%, 380px); height: 64px;
     background: rgba(0,0,0,.32); border: none; border-radius: 8px; pointer-events: none; font-size: 11px; opacity: .85; }
   body.manual-play .combat-log .log-tabs, body.manual-play .combat-log .log-paused-bar { display: none; }
+  body.manual-play:not(.manual-log-off) .bf-hate-hud { bottom: 74px; }
   body.manual-play .combat-log .log-pane { display: none; }
   body.manual-play .combat-log .log-pane[data-lane="main"] { display: flex; }
   body.manual-play .combat-log .log-pane-body { overflow: hidden; }

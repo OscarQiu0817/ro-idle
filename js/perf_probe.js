@@ -90,7 +90,7 @@
      都是「含內層」的時間（例如 withAlly 包含隊友整段出手），只累加不存逐筆，錄製中成本很低 ---- */
   const SUB_GROUPS = {
     layout: ['bfPrefetch', 'bfRefitCells', 'syncCastBar', 'bfScrollBackground', 'syncFieldDeco', 'syncMiniMap', 'syncGroundUnits',
-      'syncBossHud', 'syncGmtHud', 'syncGvgHud', 'syncDojoHud', 'layoutAllySprites', 'syncFalcons', 'syncPet', 'syncTransformSprite',
+      'syncMapHateHud', 'syncGmtHud', 'syncGvgHud', 'syncDojoHud', 'layoutAllySprites', 'syncFalcons', 'syncPet', 'syncTransformSprite',
       'syncPlayerBattleAnim', 'pinComboTotal', 'faceBattlePlayer', 'layoutHuntBoss', 'vfoeDollDraw', 'mobAnimPlay'],
     anim: ['mobAnimTickSprites', 'drawPaperdoll', 'drawPlayerSheet', 'drawAllyDolls'],
     tick: ['onTickUI', 'playerCombatStep', 'playerAttack', 'castSkill', 'alliesTick', 'alliesCastTick', 'withAlly', 'tickMonsterMovement',

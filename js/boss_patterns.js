@@ -2,7 +2,7 @@
    BOSS_SKILL_LIB：招式範本。shape 決定紅圈形狀（js/boss_fight.js 的 bossZonesFor），
      wind＝預警 ms、dmg＝最大 HP 的比例、kind＝phys（吃 DEF／VIT）或 magic（吃 MDEF／INT）。
    特殊形狀：
-     nova   全場，閃不掉：只能扛（站姿「硬扛」、防禦、護盾）或補血
+     nova   全場，閃不掉：只能扛（防禦、護盾）或補血
      share  分攤圈：落在目標腳下，圈裡每多一人每人少吃一份（自動閃避的人會往圈裡站）
    快速預警（wind < 1000）的招，反應慢（AGI／DEX 低）的人會來不及躲。
    BOSS_PATTERNS：手寫輪替（虛擬對手、道館執行時填入），每項 { use: 範本, ...覆寫 }。

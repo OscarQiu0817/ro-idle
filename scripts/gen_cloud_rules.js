@@ -21,7 +21,7 @@ const g = H.boot();
 const ev = s => vm.runInContext(s, g);
 
 const KILLS_PER_HOUR = 7500;    // 實測單體 2,500／時 × 3（範圍技、隊伍）
-const DROP_MULT_MAX = 10;       // 瘋狂打寶 ×5 × 泡泡糖 ×2（卡片、馴鷹等小加成由寬容倍數吸收）
+const DROP_MULT_MAX = 10;       // 地圖仇恨 ×3 × 泡泡糖 ×2 × 週末 ×1.5＝9（卡片、馴鷹等小加成由寬容倍數吸收）
 const RARE_CHANCE = 0.001;      // 最高掉率低於這個＝稀有
 const LEVEL_REACH = 30;         // 角色等級 + 30 以內的地圖
 const MAX_LEVEL = 175;

@@ -160,5 +160,5 @@ async function gvgSharedClaim(now) {
 function gvgSharedTick(now) {
   gvgSharedClaim(now);
   const g = state.gvg;
-  if (g && g.shared && !g.captured && now >= g.until) gvgExit('挑戰時間到了，攻城失敗。');
+  if (g && g.shared && !g.captured && now >= g.until) gvgExit('挑戰時間到了，攻城失敗。', true);
 }

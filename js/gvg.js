@@ -586,12 +586,15 @@ function gvgBegin(d, snap, extra, text) {
 function gvgDefendersEnd(win, info) {
   if (!state.gvg) return;
   if (win) { gvgSpawnEmperium(); return; }
-  gvgExit(`攻城失敗（${info && info.why ? info.why : '敗北'}）`);
+  gvgExit(`攻城失敗（${info && info.why ? info.why : '敗北'}）`, true);
 }
 let gvgLastStats = null;   // 上一場攻城的戰鬥統計（測試、統計表讀）
-function gvgExit(why) {
+function gvgExit(why, lost) {
   const g = state.gvg;
   if (!g) return;
+  /* 打輸＝死亡後才被送出城，負面狀態不能帶出來（使用者 2026-12-23）；打贏時，中途倒下的人也一樣 */
+  if (lost || !(state.hp > 0)) clearPlayerBadStatus();
+  allyList().forEach(a => { if (a && (lost || a._downed)) withAlly(a, clearPlayerBadStatus); });
   state.gvg = null;
   if (g.shared && !g.captured) gvgSharedFail(g.lockId);
   if (state.vDuel) endVirtualDuel(false, '離開城堡');
@@ -655,13 +658,13 @@ function tickGvg(now) {
 function gvgOnPlayerDown() {
   state.hp = 0;
   if (allyAliveList().length) { logMsg('💀 你倒下了！隊友繼續作戰（攻城中沒有復活）。'); return true; }
-  gvgExit('攻城失敗（全隊倒下）。');
+  gvgExit('攻城失敗（全隊倒下）。', true);
   return true;
 }
 /* 玩家倒下後的每拍：隊友、怪物、敵方隊伍照跑 */
 function gvgDownedTick() {
   const now = gameNow();
-  if (!allyAliveList().length) return gvgExit('攻城失敗（全隊倒下）。');
+  if (!allyAliveList().length) return gvgExit('攻城失敗（全隊倒下）。', true);
   // 毒、出血、地面技能、隊友異常照跳；怪物攻速吃增減益（盤查 G6）
   if (now - (state._lastSlowTick || 0) >= 1000) { state._lastSlowTick = now; tickAllyRegen(); combatDotTick(); alliesTick(); }
   tickSongDrainAll();

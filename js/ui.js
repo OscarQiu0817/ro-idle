@@ -938,6 +938,7 @@ function onTickUI() {
     refreshMapYieldBox();
     refreshMapTravelBox();
     refreshBossChallengeBox();
+    refreshMapHateBox();
     updatePlayerSprite();   // 換武器要即時換騎乘圖；key 沒變時這個函式會直接 return
     updateTransformSprite();
     syncForgeTabBtn();        // 轉職／學會鍛造技能後，分頁列上的「🔨 鍛造」要自己出現
@@ -1343,9 +1344,6 @@ function renderAllyPanel() {
     }).join('');
     html += formationHtml();
   }
-  // 打王站姿（T51 第 4 期；使用者 2026-11-12 指定放在隊伍面板）
-  html += `<div class="ally-sec">👑 打王站姿</div><div class="ab-info-text">自動閃避：看到紅圈就躲（閃掉就不受傷）。硬扛：不躲、不停手。被打中時，傷害照各自的防禦／VIT（物理）、魔防／INT（魔法）、自動防禦與護盾計算，跟站姿無關。全場技閃不掉；分攤圈站越多人每人越少。</div>${bossStanceRowsHtml()}`;
-
   /* 「其他存檔的角色」在戰鬥地圖預設收起——那邊本來就雇不了，
      展開只是佔掉面板高度（使用者 2026-08-15 指定）。 */
   const free = cands.filter(c => !c.hired);
@@ -4315,7 +4313,7 @@ function layoutBattlefieldInner() {
   bfScrollBackground();   // 先算補間落差，場地物件要用
   if (typeof syncFieldDeco === 'function') syncFieldDeco(bfWorldView, bfPlayer);
   syncGroundUnits();
-  syncBossHud();
+  syncMapHateHud();
   syncGmtHud();
   syncGvgHud();
   syncDojoHud();
@@ -6740,6 +6738,7 @@ function renderMapTab() {
       <div class="map-preview-hint">怪物強度不設限，越級挑戰有風險，也可能有意外的收穫——探索本身就是樂趣！</div>
     </details>`}
     ${!isCity ? renderMapYieldBox(currentMapObj) : ''}
+    ${!isCity ? mapHateBox(currentMapObj) : ''}
     ${!isCity ? bossModeBox(currentMapObj) : ''}
 `;   // 轉生改到朱諾找女武神（T29，openTownNpc 的 job 面板）
 }
@@ -7147,11 +7146,6 @@ function renderAutoBattleTab() {
     </div>
 
     </details>
-    <!-- 打王站姿（T51 第 4 期）；手動操控 2026-11-25 拿掉，改用手操 -->
-    <div class="ab-section">
-      <h4 class="ab-section-title">👑 打王</h4>
-      <div class="ab-info-text">各隊員要閃避還是硬扛，在「隊伍」面板設定。想自己走位閃招，開手操。</div>
-    </div>
 
   `;
   updateAutoSkillLive();
@@ -7233,6 +7227,7 @@ function supportCondHtml(sk) {
   const c = (state.autoSupportCond && state.autoSupportCond[sk.id]) || {};
   const parts = autoCondParts(c, 1);
   if (c.spThreshold > 0) parts.push(`SP≥${c.spThreshold}%`);
+  if (c.selfSpMax > 0) parts.push(`SP≤${c.selfSpMax}%`);
   const sum = parts.length ? `<div class="support-cond-sum">條件：${parts.join('・')}</div>` : '';
   if (abCondOpen !== sk.id) return sum;
   const opt = (v, t, cur) => `<option value="${v}" ${String(cur || '') === String(v) ? 'selected' : ''}>${t}</option>`;
@@ -7246,7 +7241,7 @@ function supportCondHtml(sk) {
         ${opt('', '不限', c.target)}${opt('boss', '只對首領', c.target)}${opt('normal', '只對一般怪', c.target)}</select></label>
       <label>目標 HP<select class="ab-select ab-select-sm" onchange="abSetSupportCond('${sk.id}', 'tgtHpOp', this.value)">
         ${opt('', '不限', c.tgtHpOp)}${opt('le', '以下', c.tgtHpOp)}${opt('ge', '以上', c.tgtHpOp)}</select>${c.tgtHpOp ? pct('tgtHpPct', c.tgtHpOp === 'le' ? '≤' : '≥') : ''}</label>
-      ${heal ? '' : `<label>自己 HP${pct('selfHpPct', '≤')}</label><label>自己 SP${pct('spThreshold', '≥')}</label>`}
+      ${heal ? '' : `<label>自己 HP${pct('selfHpPct', '≤')}</label><label>自己 SP 至少${pct('spThreshold', '≥')}</label><label>自己 SP 低於${pct('selfSpMax', '≤')}</label>`}
       <div class="ab-info-text">條件全部成立才自動施放；「▶ 施放」不受限制。</div>
     </div>`;
 }
@@ -9815,7 +9810,7 @@ function bagUsable(itemId) {
       !!(def.heal || def.restoreSp || def.healPct || def.restoreSpPct || def.boxOpen || def.aspdPct || def.hairPick || def.reviveAlly || def.warpToSave))
     /* useItem() 認得、但不是 consumable 或沒有上面那些欄位的（玩家回報：12 精煉方塊按不到）：
        吉芬 12 精煉方塊、素質料理、屬性抵抗藥水 */
-    || itemId === 'geffen_refine_cube' || !!def.foodStat || !!def.eleResist || !!def.converterEle
+    || itemId === 'geffen_refine_cube' || !!def.foodStat || !!def.eleResist || !!def.converterEle || !!def.clearMapHate
     || !!(typeof TAME_TO_PET !== 'undefined' && TAME_TO_PET[itemId])
     || !!(typeof EXP_DROP_CANDY !== 'undefined' && EXP_DROP_CANDY[itemId]);
 }
@@ -9976,9 +9971,7 @@ function renderInventoryTab() {
 
     // 露天商店（僅商人職業且已學會露天商店技能時顯示）
     let vendingHtml = '';
-    // 職業鏈判定（#149）：轉去鐵匠／神匠／鍊金／創造者之後 jobId 就不是 merchant 了，
-    // 只認 'merchant' 的話這個入口會整個消失——玩家回報「找不到露天商店」時人在神匠
-    if (jobLineHas(state.jobId, 'merchant') && state.learnedSkills && state.learnedSkills['mc_vending']) {
+    if (canVend()) {
       const cfg = state.vendingConfig || { items: [] };
       const itemNames = cfg.items.length
         ? cfg.items.map(id => ITEMS[id] ? ITEMS[id].name : id).join('、')
@@ -13003,16 +12996,7 @@ Object.keys(NOTICE_ACTIONS).forEach(name => {
 });
 
 
-/* ---------------- 打王：站姿列與手動操控輸入（T51 第 4 期） ---------------- */
-function bossStanceRowsHtml() {
-  const row = (who, name, m) => {
-    const st = bossStance(m);
-    const btn = (v, label) => `<button class="btn-chip ${st === v ? 'active' : ''}" onclick="setBossStance('${who}','${v}');renderAllyPanel()">${label}</button>`;
-    return `<div class="boss-stance-row"><span class="boss-stance-name">${name}</span>${btn('dodge', '🏃 自動閃避')}${btn('tank', '🛡️ 硬扛')}</div>`;
-  };
-  const allies = (state.allies || []).filter(Boolean);
-  return `<div class="boss-stance-list">${row('p', state.name || '你', state)}${allies.map(a => row(a._slot, a._allyName || '隊友', a)).join('')}</div>`;
-}
+/* ---------------- 手操的走位輸入（原本是打王手動操控，T51 第 4 期） ---------------- */
 (function bossManualInput() {
   const KEYS = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
   const held = new Set();
@@ -13041,7 +13025,7 @@ function bossStanceRowsHtml() {
   document.addEventListener('click', e => {
     const scene = e.target && e.target.closest && e.target.closest('#battle-scene');
     // 城裡點到 NPC、看板、攤位、導覽鈕照它們自己的功能，不當成點地面
-    if (!scene || e.target.closest('#bf-boss-hud, #manual-pad, .bf-manual-bar, .bf-npc, .bf-sign, .bf-vend-sign, #bf-town-nav') || typeof manualMoveActive !== 'function' || !manualMoveActive()) return;
+    if (!scene || e.target.closest('#bf-hate-hud, #manual-pad, .bf-manual-bar, .bf-npc, .bf-sign, .bf-vend-sign, #bf-town-nav') || typeof manualMoveActive !== 'function' || !manualMoveActive()) return;
     // 手操點到怪：改打那隻
     const slot = manualActive() && manualSlotAt(e.clientX, e.clientY);
     if (slot) { manualAttack(+slot.id.replace('monster-slot-', '')); return; }
@@ -13157,7 +13141,7 @@ function manualBindSkillBtn(b) {
   });
   b.addEventListener('pointercancel', () => { drag = null; manualAimDraw(null); });
 }
-/* 戰鬥畫面左上的堆疊列（使用者 2026-11-18）：手操列、活動（道館／大賽／攻城）、站姿鈕依序排，
+/* 戰鬥畫面左上的堆疊列（使用者 2026-11-18）：手操列、活動（道館／大賽／攻城）依序排，
    放不下就換行，不再各自絕對定位疊在一起。右邊留給狀態圖示 */
 function bfTopStack(scene) {
   let el = document.getElementById('bf-top-stack');
@@ -13294,30 +13278,6 @@ function syncManualHud() {
   document.getElementById('manual-atk').classList.toggle('on', !!state._manualChase && !!manualTarget());
   document.getElementById('bf-manual-log').classList.toggle('on', !state.manualLogOff);
 }
-
-/* 打王即時切換（戰鬥畫面左下角，使用者 2026-11-13）：只在打王時出現。
-   每位隊員一顆站姿鈕（🏃 閃避 ⇄ 🛡️ 硬扛），加一顆手動操控開關。內容沒變就不重畫 */
-function syncBossHud() {
-  const scene = document.getElementById('battle-scene');
-  if (!scene) return;
-  let hud = document.getElementById('bf-boss-hud');
-  const show = !!state && typeof bossFightActive === 'function' && bossFightActive() && !state.travel;
-  if (!show) { if (hud) hud.remove(); return; }
-  if (!hud) {
-    hud = document.createElement('div');
-    hud.id = 'bf-boss-hud';
-    hud.className = 'bf-boss-hud';
-    bfTopStack(scene).appendChild(hud);
-  }
-  const btn = (who, name, m) => {
-    const tank = bossStance(m) === 'tank';
-    return `<button class="bf-hud-btn ${tank ? 'tank' : ''}" onclick="event.stopPropagation();setBossStance('${who}','${tank ? 'dodge' : 'tank'}');syncBossHud()" title="點一下切換閃避／硬扛">${tank ? '🛡️' : '🏃'} ${name}</button>`;
-  };
-  const allies = (state.allies || []).filter(a => a && !a._downed && allyOnThisMap(a));
-  const html = btn('p', state.name || '你', state) + allies.map(a => btn(a._slot, a._allyName || '隊友', a)).join('');
-  if (hud._html !== html) { hud.innerHTML = html; hud._html = html; }
-}
-
 
 /* T52 獵鷹外觀（使用者 2026-11-13）：學了馴鷹術的人（玩家、隊友）身邊有一隻獵鷹在肩上拍翅；
    閃電衝擊（含普攻觸發）與獵鷹突擊時飛到目標身上、播攻擊動作再飛回。
