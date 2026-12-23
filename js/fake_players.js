@@ -290,12 +290,19 @@ function fakeShout() {
 const HUB_PLAYERS_TTL_MS = 5 * 60 * 1000;
 const _hubPlayers = { at: 0, list: [], busy: false };
 function hubServerBase() { return typeof CLOUD_BASE !== 'undefined' ? CLOUD_BASE : null; }
+/* 出戰的寵物：只送圖編號與有沒有戴飾品，不送玩家取的名字（使用者 2026-12-23） */
+function hubPetLook() {
+  const ps = state.pets, def = ps && ps.active && MONSTERS[ps.active];
+  const rec = def && ps.list.find(x => x.id === ps.active);
+  return rec && def.imgId ? { pet: def.imgId, petAcc: !!rec.acc } : { pet: 0, petAcc: false };
+}
 async function hubSendLook() {
   const chat = typeof window !== 'undefined' ? window._worldChat : null;
   const chatToken = chat && chat.sessionToken;
   const base = hubServerBase();
   if (!chatToken || !base || !state || typeof paperdollLookOf !== 'function') return;
-  const look = state.hubHide ? null : paperdollLookOf(state);
+  const base0 = state.hubHide ? null : paperdollLookOf(state);
+  const look = base0 && Object.assign({}, base0, hubPetLook());
   if (look === undefined || (look === null && !state.hubHide)) return;
   try {
     await fetch(base + '/hub/look', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chatToken, look }) });

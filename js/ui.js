@@ -3629,7 +3629,8 @@ function mobLoopAct(d) {
 function mobAnimEnsureRows(d) {
   if (d._rows) return;
   let n = 0;
-  Object.keys(d.actions).forEach(k => { n += d.actions[k].frames; });
+  // 取最後一格，不能加總：飾品版寵物的攻擊／受擊共用待機那幾格，加總會多算一列、圖被拉高切掉
+  Object.keys(d.actions).forEach(k => { n = Math.max(n, d.actions[k].start + d.actions[k].frames); });
   d._total = n;
   d._rows = Math.ceil(n / d.cols);
 }
@@ -5917,7 +5918,7 @@ function syncHubPlayers(scene, at) {
   const list = on ? hubPlayers() : [];
   const key = list.map(p => p.name).join('|');
   if (!on || !_hubWalkers || _hubWalkers.key !== key || !_hubWalkers.items.every(w => w.el.isConnected)) {
-    if (_hubWalkers) _hubWalkers.items.forEach(w => w.el.remove());
+    if (_hubWalkers) _hubWalkers.items.forEach(w => { w.el.remove(); if (w.petEl) w.petEl.remove(); });
     _hubWalkers = null;
     if (!on || !list.length) return;
     const r = Math.random;
@@ -5958,7 +5959,53 @@ function syncHubPlayers(scene, at) {
     const act = (cv._parts && faceActFor(cv._parts, walking ? 'walk' : 'idle', w.face.dir)) || (walking ? 'walk_s' : 'idle');
     const n = cv._parts ? (paperdollFrameCount(cv._parts[0], act) || paperdollFrameCount(cv._parts[0], 'idle') || 1) : 1;
     drawFakeDoll(cv, w.look, act, walking ? Math.floor(now / 75) % n : 0, facingFlip(act, w.face.right));
+    syncHubPet(scene, at, w, dt, now);
   });
+}
+/* 主城真人的寵物（使用者 2026-12-23）：跟在主人身後，主人走遠了才跟上。
+   只認寵物表裡有的圖編號（資料是別人傳上來的）；動畫圖集還沒載入就先不畫 */
+const HUB_PET_BACK = 1.1;   // 離主人幾格
+let _petImgIds = null;
+function hubPetAnimKey(look) {
+  if (!look || !look.pet || !MOB_ANIM) return '';
+  if (!_petImgIds) _petImgIds = new Set(Object.keys(PETS_BY_ID).map(id => MONSTERS[id] && MONSTERS[id].imgId).filter(Boolean));
+  if (!_petImgIds.has(look.pet)) return '';
+  return look.petAcc && MOB_ANIM[look.pet + '_acc'] ? look.pet + '_acc' : MOB_ANIM[look.pet] ? String(look.pet) : '';
+}
+function syncHubPet(scene, at, w, dt, now) {
+  const key = hubPetAnimKey(w.look);
+  const d = key && MOB_ANIM[key];
+  if (!d || !d.actions) return;
+  if (!w.petEl) {
+    mobAnimEnsureRows(d);
+    const el = document.createElement('div');
+    el.className = 'bf-pet bf-hub-pet';
+    el.innerHTML = '<div class="bf-pet-img"></div>';
+    scene.insertBefore(el, w.el);   // 排在主人後面
+    w.petEl = el;
+    w.pet = { x: w.x - w.dir * HUB_PET_BACK, y: w.y + 0.2, right: w.dir > 0, act: '', t0: now };
+  }
+  const p = w.pet, dx = w.x - p.x, dy = w.y + 0.2 - p.y, gap = Math.hypot(dx, dy);
+  const moving = gap > HUB_PET_BACK + 0.05;
+  if (moving) {
+    const s = Math.min(gap - HUB_PET_BACK, PASSER_WALK_CPS * 1.15 * dt);
+    p.x += dx / gap * s; p.y += dy / gap * s;
+    if (Math.abs(dx) > 0.05) p.right = dx > 0;
+  }
+  const act = moving && d.actions.walk ? 'walk' : mobLoopAct(d);
+  if (act !== p.act) { p.act = act; p.t0 = now; }
+  const ddx = p.x - (state.worldX || 0), ddy = p.y - (state.worldY || 0);
+  const pt = at(Math.hypot(ddx, ddy), Math.atan2(ddy, ddx));
+  const el = w.petEl;
+  el.style.display = pt.off ? 'none' : '';
+  if (pt.off) return;
+  const { k, w: fw } = petDrawFrame(el, d, key, act, now - p.t0);
+  const ax = d.anchor[0] * k, ay = d.anchor[1] * k, left = p.right ? fw - ax : ax;
+  el.firstChild.style.transform = p.right ? 'scaleX(-1)' : '';   // 圖集朝左，往右就翻面
+  el.style.left = pt.x + '%';
+  el.style.top = pt.y + '%';
+  el.style.transformOrigin = `${left.toFixed(1)}px ${ay.toFixed(1)}px`;   // 腳底不動，照鏡頭縮放
+  el.style.margin = `${(-ay).toFixed(1)}px 0 0 ${(-left).toFixed(1)}px`;
 }
 /* T63 野外路過的假人（純畫面效果，不碰 state）：
    野外每隔一陣子從畫面一側走進來、走到另一側離開；約 4 成會在半路停下來打一隻自己的怪（那張圖的怪），
@@ -13384,6 +13431,21 @@ function playArrowShot(tgt, ms) {
 const PET_BACK = 9, PET_DOWN = 3;   // 身後幾 %、往下幾 %（場景座標）
 const PET_MAX_H = 60;               // 大隻的寵物（七彩大嘴鳥…）封頂高度（px）
 const bfPet = { pos: null, last: 0, act: '', t0: 0, faceR: true };
+/* 畫寵物的一格（自己的寵物、主城真人的寵物共用）；同一格不重畫。回傳縮放與寬 */
+function petDrawFrame(el, d, animKey, act, t) {
+  const a = d.actions[act];
+  const delay = (a.delay || 100) * (act === 'walk' ? 2.4 : 1);   // 跟戰場上的怪同一個走路節奏
+  const f = a.start + Math.floor(t / delay) % a.frames;
+  const k = Math.min(MOB_PX_SCALE, PET_MAX_H / d.fit[1]);
+  const w = d.cell[0] * k, h = d.cell[1] * k;
+  const key = animKey + ':' + k.toFixed(3) + ':' + f;
+  if (el._k !== key) {
+    el._k = key;
+    el.style.width = w.toFixed(1) + 'px'; el.style.height = h.toFixed(1) + 'px';
+    el.firstChild.style.background = `url(${MOB_ANIM_DIR}${animKey}.png?v=${d.v}) ${(-(f % d.cols) * w).toFixed(1)}px ${(-Math.floor(f / d.cols) * h).toFixed(1)}px / ${(d.cols * w).toFixed(1)}px ${(d._rows * h).toFixed(1)}px no-repeat`;
+  }
+  return { k, w };
+}
 function syncPet(faceRight, playerWalking) {
   const area = document.querySelector('#battle-scene .player-area');
   if (!area || !state) return;
@@ -13421,18 +13483,8 @@ function syncPet(faceRight, playerWalking) {
   const act = (playerWalking || st.moved) && d.actions.walk ? 'walk' : mobLoopAct(d);
   if (act !== bfPet.act) { bfPet.act = act; bfPet.t0 = now; }
   bfPet.faceR = st.moved && Math.abs(dx) > 0.01 ? dx > 0 : faceRight;
-  const a = d.actions[act];
-  const delay = (a.delay || 100) * (act === 'walk' ? 2.4 : 1);   // 跟戰場上的怪同一個走路節奏
-  const f = a.start + Math.floor((now - bfPet.t0) / delay) % a.frames;
-  const k = Math.min(MOB_PX_SCALE, PET_MAX_H / d.fit[1]);
-  const w = d.cell[0] * k, h = d.cell[1] * k;
-  const key = animKey + ':' + k.toFixed(3) + ':' + f;
+  const { k, w } = petDrawFrame(el, d, animKey, act, now - bfPet.t0);
   const img = el.firstChild;
-  if (el._k !== key) {
-    el._k = key;
-    el.style.width = w.toFixed(1) + 'px'; el.style.height = h.toFixed(1) + 'px';
-    img.style.background = `url(${MOB_ANIM_DIR}${animKey}.png?v=${d.v}) ${(-(f % d.cols) * w).toFixed(1)}px ${(-Math.floor(f / d.cols) * h).toFixed(1)}px / ${(d.cols * w).toFixed(1)}px ${(d._rows * h).toFixed(1)}px no-repeat`;
-  }
   const local = sceneToLocal(area, bfPet.pos.x, bfPet.pos.y);
   if (!local) return;
   const ax = d.anchor[0] * k, ay = d.anchor[1] * k;
