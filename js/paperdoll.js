@@ -330,7 +330,7 @@ function paperdollLookOf(who) {
   const look = who.riding && pd.clip['body/' + job + '_mount/' + g] ? job + '_mount' : job;   // 隊友租了大嘴鳥
   const robe = typeof costumeRobePart === 'function' ? costumeRobePart(who, look, g) : null;
   const shieldView = paperdollShieldView(equipRefItem(who, 'shield'));
-  return { job: look, gender: g, hairStyle: who.hairStyle, hairColor: who.hairColor, hatViews, weaponCat, shieldView, robe };
+  return { job: look, gender: g, hairStyle: who.hairStyle, hairColor: who.hairColor, hatViews, weaponCat, shieldView, robe, cart: typeof cartStyleOf === 'function' ? cartStyleOf(who) : 0 };
 }
 function paperdollAlign(part, body, fr) {
   // 通用武器檔沒有錨點，圖層座標已經跟身體同一個原點。

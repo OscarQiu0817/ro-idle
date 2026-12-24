@@ -204,7 +204,7 @@ const HUB_LAYOUT = {
   // 同一區的 NPC 排一列、間隔 2 格：站在最左那位也看得到最右那位（畫面一屏約 ±7 格）
   npcs: [
     { id: 'kafra', name: '卡普拉職員', bubble: '傳送服務', role: 'kafra', district: 'gate', x: 1.8, y: -0.5, spr: '4_f_kafra6' },
-    { id: 'peco', name: '大嘴鳥・獵鷹飼育員', bubble: '大嘴鳥・獵鷹租借', role: 'peco', district: 'gate', x: 4, y: 1, spr: '4_m_knight_silver' },
+    { id: 'peco', name: '租借服務員', bubble: '租借服務', role: 'peco', district: 'gate', x: 4, y: 1, spr: '4_m_knight_silver' },
     { id: 'guide', name: '冒險指南員', bubble: '練功指南', role: 'guide', district: 'gate', x: -4, y: 1, spr: '1_m_jobguider' },   // 練功指南（js/job_guide.js，使用者 2026-12-05）
     // 活動、卡普拉同一條水平線，遊戲介紹在上方中間，排成三角形（使用者 2026-12-20）
     { id: 'event', name: '活動 NPC', bubble: '活動', role: 'event', district: 'gate', x: -1.8, y: -0.5, spr: '4_f_jpn2' },
@@ -245,7 +245,7 @@ function rentPeco() {
 function dismountPeco() {
   if (!state.riding) return;
   state.riding = false;
-  logMsg('🐤 把大嘴鳥還給飼育員了。');
+  logMsg('🐤 把大嘴鳥還給租借服務員了。');
   saveGame();
 }
 /* 獵鷹也用租的（使用者 2026-11-21）：學過馴鷹術的獵人、神射手；身邊有獵鷹才顯示（狙擊之王的獵鷹外觀不同） */
@@ -270,7 +270,7 @@ function rentFalcon() {
 function returnFalcon() {
   if (!state.falconRent) return;
   state.falconRent = false;
-  logMsg('🦅 把獵鷹還給飼育員了。');
+  logMsg('🦅 把獵鷹還給租借服務員了。');
   saveGame();
 }
 function isHubTown(mapId) { return (mapId || (state && state.mapId)) === HUB_TOWN; }

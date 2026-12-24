@@ -49,7 +49,7 @@ function secondLifeLeaveParty() {
 }
 
 /* 跟著舊職業走的設定與暫存。能從技能、裝備算出來的 recomputeDerived 會重算，不列 */
-const SECOND_LIFE_CLEAR = ['riding', 'falconRent', 'jobQuizPassed', 'plagiarismSkillId', 'sageAutoSpellId', 'converterElement',
+const SECOND_LIFE_CLEAR = ['riding', 'falconRent', 'cart', 'cartStyle', 'jobQuizPassed', 'plagiarismSkillId', 'sageAutoSpellId', 'converterElement',
   'lastSongSkillId', 'runeOre', 'energyCoatEnabled', 'autoSupportOrder', 'casting', 'acdUntil', 'acdFrom', 'spiritRefillAt',
   'wlOrbs', 'rage', 'bladeStop', 'bladeStopEnd', 'suraComboUntil', 'rollingUntil', 'expPrepaid', 'partyLiveRate', 'liveRate', '_statBreakdown'];
 const SECOND_LIFE_KEEP_TIMERS = ['autoSellReadyAt'];

@@ -1157,6 +1157,7 @@ function syncAllyDoll(i, ally, fig) {
   else if (fieldSide && paperdollFrameCount(parts[0], 'ready_s')) doll.rest = 'ready_s';
   else if (fieldSide && paperdollFrameCount(parts[0], 'idle_s')) doll.rest = 'idle_s';
   else doll.rest = faceActFor(parts, 'idle', bfFace.dir) || 'idle';   // 跟玩家一樣停在最後的方向
+  cartAttach(canvas, cartStyleOf(ally), walking || !fieldSide ? bfFace : { dir: 'E', right: bfAllyFaceRight }, walking, gameNow(), 16);
   if (doll.once && (gameNow() - doll.t0) < doll.once) return;
   doll.once = 0;
   doll.atkFrom = 0;
@@ -4328,6 +4329,7 @@ function layoutBattlefieldInner() {
   syncPet(faceRight, walking);
   syncTransformSprite(faceRight);
   syncPlayerBattleAnim(walking || (stepped.moved && !town));
+  cartAttach(document.getElementById('player-paper'), cartStyleOf(state), bfFace, walking, now, 0);
   pinComboTotal();
   faceBattlePlayer(faceRight);
   if (!mons.length && state.bossHunt) layoutHuntBoss();
@@ -5904,6 +5906,7 @@ function syncFakeVendors(layer, place) {
     el.classList.toggle('target', state.townTarget === n.id || fakeVendorSel === n.id);
     const cv = el.querySelector('canvas');
     if (cv && !cv._done) drawFakeDoll(cv, el._look, 'idle', 0, false);
+    if (cv && el._look && el._look.cart) cartAttach(cv, el._look.cart, { dir: 'SE', right: false }, false, 0, 0);   // 攤位旁邊的手推車
   });
   signs.querySelectorAll('.bf-vend-sign').forEach(el => {
     const n = list.find(x => x.id === el.dataset.fake);
@@ -5980,6 +5983,7 @@ function syncHubPlayers(scene, at) {
     const act = (cv._parts && faceActFor(cv._parts, walking ? 'walk' : 'idle', w.face.dir)) || (walking ? 'walk_s' : 'idle');
     const n = cv._parts ? (paperdollFrameCount(cv._parts[0], act) || paperdollFrameCount(cv._parts[0], 'idle') || 1) : 1;
     drawFakeDoll(cv, w.look, act, walking ? Math.floor(now / 75) % n : 0, facingFlip(act, w.face.right));
+    if (w.look && w.look.cart) cartAttach(cv, w.look.cart, w.face, walking, now, 0);
     syncHubPet(scene, at, w, dt, now);
   });
 }
@@ -6008,9 +6012,10 @@ function syncHubPet(scene, at, w, dt, now) {
     w.pet = { x: w.x - w.dir * HUB_PET_BACK, y: w.y + 0.2, right: w.dir > 0, act: '', t0: now };
   }
   const p = w.pet, dx = w.x - p.x, dy = w.y + 0.2 - p.y, gap = Math.hypot(dx, dy);
-  const moving = gap > HUB_PET_BACK + 0.05;
+  const back = HUB_PET_BACK + (w.look.cart ? 0.9 : 0);   // 有手推車就跟在車後面
+  const moving = gap > back + 0.05;
   if (moving) {
-    const s = Math.min(gap - HUB_PET_BACK, PASSER_WALK_CPS * 1.15 * dt);
+    const s = Math.min(gap - back, PASSER_WALK_CPS * 1.15 * dt);
     p.x += dx / gap * s; p.y += dy / gap * s;
     if (Math.abs(dx) > 0.05) p.right = dx > 0;
   }
@@ -6239,17 +6244,21 @@ function syncFieldHunters(scene, at) {
     if (anyShown) gp.offSince = 0; else if (!gp.offSince) gp.offSince = now;
   }
 }
-/* 大嘴鳥飼育員（使用者 2026-11-21）：學過騎乘術的騎士系、十字軍系可以租大嘴鳥，騎上去整套騎乘動畫 */
+/* 租借服務員（使用者 2026-12-24：大嘴鳥、獵鷹、手推車合成一個 NPC，照職業顯示能租的）。
+   大嘴鳥（使用者 2026-11-21）：學過騎乘術的騎士系、十字軍系可以租大嘴鳥，騎上去整套騎乘動畫 */
 function pecoNpcPanelHtml(n, back) {
   const falconJob = FALCON_JOBS.includes(state.jobId);
   let body;
-  if (falconJob) {
+  if (vendJob(state.jobId)) body = cartRentHtml();
+  else if (falconJob) {
     const why = falconRentReason();
     body = state.falconRent
       ? `<div class="town-npc-say">獵鷹在你肩上很安分呢。要還的話跟我說。</div>
          <button class="btn-small" onclick="returnFalcon();renderAll();openTownNpc('peco')">🦅 歸還獵鷹</button>`
       : `<div class="town-npc-say">${why ? shopEsc(why) : `帶一隻獵鷹嗎？${FALCON_RENT_COST.toLocaleString()}z，帶到你自己還為止。`}</div>
          <button class="btn-small" ${why ? 'disabled' : ''} onclick="rentUi('falcon')">🦅 租借獵鷹（${FALCON_RENT_COST.toLocaleString()}z）</button>`;
+  } else if (!PECO_JOBS.includes(state.jobId)) {
+    body = '<div class="town-npc-say">你的職業目前沒有可以租的東西。</div>';
   } else {
     const why = pecoRentReason();
     body = state.riding
@@ -6259,7 +6268,7 @@ function pecoNpcPanelHtml(n, back) {
          <button class="btn-small" ${why ? 'disabled' : ''} onclick="rentUi('peco')">🐤 租借大嘴鳥（${PECO_RENT_COST.toLocaleString()}z）</button>`;
   }
   return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🐤 ${shopEsc(n.name)}</h3></div>${body}
-    <div class="town-npc-hint">大嘴鳥租給學過騎乘術的騎士、十字軍（含進階）；獵鷹租給學過馴鷹術的獵人、神射手。只換外觀，技能效果照舊。</div></div>`;
+    <div class="town-npc-hint">🐤 大嘴鳥：學過騎乘術的騎士、十字軍（含進階）<br>🦅 獵鷹：學過馴鷹術的獵人、神射手<br>🛒 手推車：學過手推車使用的商人系、超級初學者<br>手推車只換外觀，沒租也能用手推車技能和擺攤。</div></div>`;
 }
 /* 遊戲 Q&A（使用者 2026-12-20 遊戲介紹員；2026-12-21 改名並加 Q&A 頁）。
    「遊戲介紹」頁：基礎玩法＋跟正式版不一樣的地方，數字從設定值讀，改規則時不用回來改。
@@ -9475,8 +9484,9 @@ function equipWinRow(side, o) {
 }
 function equipWinFrame(tabsHtml, left, right, footHtml) {
   // 騎乘／獵鷹：角色旁邊一顆 off（比照 RO），按了下鳥或放走獵鷹
-  const off = state.riding ? `<button class="rowin-off" title="下大嘴鳥" onclick="uiConfirm('下大嘴鳥？要再騎得回主城飼育員那裡重新租。').then(ok=>{if(ok){dismountPeco();renderAll()}})">off</button>`
-    : state.falconRent ? `<button class="rowin-off" title="放走獵鷹" onclick="uiConfirm('放走獵鷹？要再帶得回主城飼育員那裡重新租。').then(ok=>{if(ok){returnFalcon();renderAll()}})">off</button>` : '';
+  const off = state.riding ? `<button class="rowin-off" title="下大嘴鳥" onclick="uiConfirm('下大嘴鳥？要再騎得回主城租借服務員那裡重新租。').then(ok=>{if(ok){dismountPeco();renderAll()}})">off</button>`
+    : state.falconRent ? `<button class="rowin-off" title="放走獵鷹" onclick="uiConfirm('放走獵鷹？要再帶得回主城租借服務員那裡重新租。').then(ok=>{if(ok){returnFalcon();renderAll()}})">off</button>`
+    : cartStyleOf(state) ? '<button class="rowin-off" title="手推車：換外觀、歸還" onclick="openCartModal()">🛒</button>' : '';
   const showCos = typeof COSTUME_SLOTS !== 'undefined'
     ? `<label class="rowin-check"><input type="checkbox" ${state.showCostume === false ? '' : 'checked'} onchange="state.showCostume=this.checked;saveGame();renderEquipTab()"> 顯示服飾外觀</label>` : '';
   // 主城真人假人：連上世界頻道時，這個角色會出現在別人的主城（js/fake_players.js）
@@ -13290,7 +13300,7 @@ function syncFalcons(faceRight) {
   (state.allies || []).forEach((a, i) => { if (a && !a._downed && allyOnThisMap(a) && bfAllyPos[i]) members.push({ k: 'a' + i, m: a, pos: bfAllyPos[i] }); });
   const keep = new Set();
   members.forEach(({ k, m, pos }) => {
-    if (!((m.learnedSkills || {}).ht_falcon > 0) || !m.falconRent) return;   // 獵鷹用租的（大嘴鳥・獵鷹飼育員）
+    if (!((m.learnedSkills || {}).ht_falcon > 0) || !m.falconRent) return;   // 獵鷹用租的（租借服務員）
     const fkey = m.jobId === 'sniper' ? 'falcon2' : 'falcon';   // 狙擊之王的獵鷹外觀不同（매2）
     keep.add(k);
     let el = document.getElementById('bf-falcon-' + k);
@@ -13414,7 +13424,8 @@ function syncPet(faceRight, playerWalking) {
   const dt = bfPet.last ? Math.min(0.12, (now - bfPet.last) / 1000) : 0;
   bfPet.last = now;
   const side = faceRight ? 1 : -1;
-  const goal = { x: bfClamp(bfPlayer.x - side * PET_BACK, 3, 97), y: bfClamp(bfPlayer.y + PET_DOWN, 8, 97) };
+  const back = PET_BACK + (cartStyleOf(state) ? 34 * bfZoomLevel().z / (bfClient(document.getElementById('battle-scene')).w || 400) * 100 : 0);   // 有手推車就跟在車後面
+  const goal = { x: bfClamp(bfPlayer.x - side * back, 3, 97), y: bfClamp(bfPlayer.y + PET_DOWN, 8, 97) };
   if (!bfPet.pos || Math.hypot(goal.x - bfPet.pos.x, goal.y - bfPet.pos.y) > 40) bfPet.pos = goal;
   const st = dt ? bfStep(bfPet.pos, goal, dt) : { x: bfPet.pos.x, y: bfPet.pos.y, moved: false };
   const dx = st.x - bfPet.pos.x;

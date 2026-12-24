@@ -107,7 +107,7 @@ const JOB_TREE = {
     nextLocked: [],
     bonusLevels: { str:[10,22,40,44,49], agi:[33], vit:[2,18,30,47], int:[26], dex:[6,14,38,42,50], luk:[36,46] },
     skills: [
-      'mc_vending', 'mc_identify', 'mc_loud', 'mc_cartrevolution',
+      'mc_vending', 'mc_identify', 'mc_loud', 'mc_cartrevolution', 'mc_changecart',
       'mc_discount', 'mc_overcharge', 'mc_pushcart', 'mc_mammonite',
       'mc_inccarry',
     ],

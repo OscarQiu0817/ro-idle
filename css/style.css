@@ -3412,4 +3412,12 @@ img#player-transform { transform: translateX(-50%); image-rendering: pixelated; 
 .stall-spots button { padding: 6px 0; border: 1px solid rgba(255,255,255,.2); border-radius: 4px; background: rgba(255,255,255,.05); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
 .stall-spots button.on { border-color: var(--gold-soft); background: var(--gold-soft); color: #1a1408; font-weight: 700; }
 .stall-spots button:disabled { opacity: .3; text-decoration: line-through; cursor: default; }
+/* 手推車（js/cart.js） */
+.bf-cart { position: absolute; pointer-events: none; image-rendering: pixelated; filter: drop-shadow(0 2px 2px rgba(0,0,0,.45)); transition: left .15s, bottom .15s; }
+.cart-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; margin: 8px 0; }
+.cart-pick { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; min-height: 112px; padding: 6px 2px; border: 1px solid rgba(255,255,255,.2); border-radius: 6px; background: rgba(255,255,255,.05); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.cart-pick i { flex: none; image-rendering: pixelated; margin: auto; }
+.cart-pick span { font-size: 11px; opacity: .75; }
+.cart-pick.on { border-color: var(--gold-soft); box-shadow: 0 0 0 1px var(--gold-soft) inset; }
+.cart-pick:disabled { cursor: default; opacity: .45; }
 .bf-npc[data-npc="stallkeeper"] em { display: none; }   /* 名字會壓到下一排招牌，頭上泡泡已經有寫 */

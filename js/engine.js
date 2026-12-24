@@ -11845,7 +11845,7 @@ function repairQuestSkills() {
       if (!state.learnedSkills[sk.id] || state.learnedSkills[sk.id] < 1) {
         state.learnedSkills[sk.id] = 1;
         fixed++;
-        logMsg(`🔧 偵測到任務技能「${sk.name}」被舊版重置刪除，已補回 1 級。`);
+        logMsg(`🔧 補上任務技能「${sk.name}」1 級。`);
       }
     });
   });
