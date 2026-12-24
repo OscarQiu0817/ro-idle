@@ -33,8 +33,8 @@ if (typeof MAPS !== 'undefined' && !MAPS.some(m => m.id === GMT_ARENA)) {
   MAPS.push({ id: GMT_ARENA, imgId: 0, name: '吉芬魔法大賽競技場', monsters: [], bg: 'map-city', lv: '', arena: true });
 }
 
-function gmtToday() {
-  const d = new Date();
+function gmtToday() { return gmtDayOf(new Date()); }
+function gmtDayOf(d) {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 function gmtDaySeed(day) {

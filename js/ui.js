@@ -910,7 +910,11 @@ function enterGame() {
   playMapMusic();
   showScreen('screen-game');
   if (document.hidden) stopLoop();   // 等雲端時就切走了：當離線，切回來再接
-  waitFieldReady();
+  const gifts = claimAccountGifts();
+  waitFieldReady().then(async () => {
+    while (gifts.length && document.getElementById('patch-notes')) await new Promise(r => setTimeout(r, 300));   // 更新內容關掉才跳，不然被蓋住
+    gifts.forEach(x => showItemGain(x.items.map(([id, qty]) => ({ id, qty })), x.why, true));
+  });
   if (unseenPatchNotes().some(n => n.big)) openPatchNotes();
 }
 
@@ -5688,7 +5692,7 @@ function cashShopTabs() {
       hint: `持有 <b>🧩 ${n.toLocaleString()}</b> 片${ITEMS[GACHA_SHARD].name}。打倒魔物偶爾掉落（掛機、離線都算），MVP 1%；${GACHA_SHARD_COST} 片換一顆轉蛋（商城轉蛋分類全部都能換）。` });
   }
   if (typeof MVP_SHOP !== 'undefined') tabs.push({ key: 'mvp', icon: '🏅', name: 'MVP 點數', shop: MVP_SHOP, pts: mvpPoints(), buy: 'mvpShopBuy',
-    hint: `持有 <b>🏅 ${mvpPoints().toLocaleString()}</b> ${MVP_POINT_NAME}。打倒 MVP 得 1 點，每天最多 ${MVP_POINT_DAILY_CAP} 點（今天已得 ${mvpPointsToday()}）。` });
+    hint: `持有 <b>🏅 ${mvpPoints().toLocaleString()}</b> ${MVP_POINT_NAME}。打倒 MVP 得 1 點，全帳號每天合計最多 ${MVP_POINT_DAILY_CAP} 點（今天已得 ${mvpPointsToday()}）。` });
   return tabs;
 }
 function renderCashShopModal() {
@@ -7474,7 +7478,7 @@ function bossChallengeBox(map, mini, mvp) {
     <div class="boss-ch-title">👑 首領挑戰</div>
     ${head}
     ${mini.concat(mvp).map(row).join('')}
-    <div class="boss-ch-hint">按「挑戰」當場清掉小怪、只剩王（MVP 帶小弟），王會放紅圈技能、隊伍自動閃避；限時內打贏就解鎖。首次打贏給經驗與掉落，之後再挑戰只刷新紀錄。<br>解鎖並勾「出現」的王，平常打怪時會出現：地圖上每有一隻怪重生擲一次，${[['mvp', 'MVP', mvp], ['mini', '迷你王', mini]].filter(x => x[2].length).map(([k, n]) => { const p = bossSpawnChancePct(map.id, k); return `${n} ${+p.toFixed(2)}%（約每 ${Math.round(100 / p)} 隻一次）`; }).join('、')}，同一級勾了幾隻就平分；場上已經有王時不擲。不再實際打，而是停下來「討伐」，花掉最佳紀錄的時間後拿經驗與掉落，離線也照這個算。紀錄越快，討伐越短。</div>
+    <div class="boss-ch-hint">按「挑戰」當場清掉小怪、只剩王（MVP 帶小弟），王會放紅圈技能、隊伍自動閃避；限時內打贏就解鎖。首次打贏給經驗與掉落，之後再挑戰只刷新紀錄。<br>解鎖並勾「出現」的王，平常打怪時會出現：地圖上每有一隻怪重生擲一次，${[['mvp', 'MVP', mvp], ['mini', '迷你王', mini]].filter(x => x[2].length).map(([k, n]) => { const p = bossSpawnChancePct(map.id, k); return `${n} ${+p.toFixed(2)}%（約每 ${Math.round(100 / p)} 隻一次）`; }).join('、')}，同一級勾了幾隻就平分；場上已經有王時不擲。不再實際打，而是停下來「討伐」，花掉最佳紀錄的時間後拿經驗與掉落。<b>離線遇到首領的次數約是線上的 ${Math.round(OFFLINE_BOSS_MULT * 100)}%</b>。紀錄越快，討伐越短。</div>
   </div>`;
 }
 /* 挑戰中每拍更新倒數與王的血量：只改這兩段文字（整塊重畫會把「放棄」按鈕換掉，點不到）；
@@ -8282,7 +8286,7 @@ function bossTimeHtml(id, def) {
   const body = (!rec || !(rec.bestMs > 0))
     ? `<span class="codex-bt-none" title="離線掛機只會遇到你實際擊敗過的頭目">尚未擊敗（離線不會遇到）</span>`
     : `最佳 <b>${formatKillTime(rec.bestMs)}</b>　最近 ${formatKillTime(rec.lastMs)}`;
-  return `<div class="codex-boss-time" title="最佳＝歷史最快；離線結算用的是「最近一次」，換裝變強後線上再打一隻就會更新">⏱️ ${body}</div>`;
+  return `<div class="codex-boss-time" title="最佳＝歷史最快；離線結算用的是最佳紀錄">⏱️ ${body}</div>`;
 }
 
 
@@ -13903,7 +13907,7 @@ function dojoNpcPanelHtml(n, back) {
         <div><span>等級</span><b>Lv${t.minLv} 以上</b></div>
         <div><span>入場費</span><b>${DOJO_ENTRY_FEE / 10000} 萬z</b>　<small class="dim">持有 ${Math.floor((state.gold || 0) / 10000).toLocaleString()} 萬z</small></div>
         <div><span>關卡</span><b>從 ${pool.length} 隻 MVP 隨機抽 ${DOJO_FLOORS} 隻</b></div>
-        <div><span>獎勵</span><b>每關抽 1 次，全破加抽 ${t.bonusDraws} 次＋${dojoTokenIcon()} ${t.clearTokens} 枚</b></div>
+        <div><span>獎勵</span><b>每關抽 1 次，全破加抽 ${t.bonusDraws} 次＋${dojoTokenIcon()} ${t.clearTokens} 枚${(t.clearItems || []).map(([id, n]) => `＋${shopEsc(ITEMS[id].name)} ×${n}`).join('')}</b></div>
         ${(state.dojoBest || {})[t.id] ? '<div><span>紀錄</span><b class="gvg-st-alive">✔ 全破過</b></div>' : ''}
       </div>
       <h4 class="dojo-h">🎁 每次抽獎</h4><div class="dojo-chips">${prizes}</div>
@@ -14014,7 +14018,7 @@ function openDojoIntro() {
 /* 獲得道具提示（使用者 2026-12-24，照 RO 的獲得視窗）：轉蛋、卡冊、箱子開出東西時在畫面上方跳出，
    幾秒後自己消失，點一下提早關。gains：[{ id, qty, rare }]；一次開很多種時大獎排前面、只列前幾種 */
 const GAIN_ROWS_MAX = 8, GAIN_BOX_MAX = 4;
-function showItemGain(gains, from) {
+function showItemGain(gains, from, gift) {   // gift：登入補發，寫明原因、留久一點
   if (!gains || !gains.length) return;
   let box = document.getElementById('item-gains');
   if (!box) { box = document.createElement('div'); box.id = 'item-gains'; document.body.appendChild(box); }
@@ -14022,7 +14026,7 @@ function showItemGain(gains, from) {
   const rest = list.length - GAIN_ROWS_MAX;
   const el = document.createElement('div');
   el.className = 'item-gain';
-  el.innerHTML = (list.length > 1 ? `<div class="item-gain-from">${shopEsc(from)} 開出 ${list.length} 種</div>` : '')
+  el.innerHTML = (gift ? `<div class="item-gain-from">🎁 ${shopEsc(from)}</div>` : list.length > 1 ? `<div class="item-gain-from">${shopEsc(from)} 開出 ${list.length} 種</div>` : '')
     + list.slice(0, GAIN_ROWS_MAX).map(g => `<div class="item-gain-row${g.rare ? ' rare' : ''}">
       <img src="${itemImgSrc(g.id)}" alt="" onerror="this.onerror=null;this.src='${placeholderImgSrc('item')}'"><span>${shopEsc(getItemDisplayName(g.id))} 獲得 ${g.qty.toLocaleString()} 個</span></div>`).join('')
     + (rest > 0 ? `<div class="item-gain-from">…還有 ${rest} 種，請到背包查看</div>` : '');
@@ -14030,7 +14034,7 @@ function showItemGain(gains, from) {
   el.onclick = bye;
   box.appendChild(el);
   while (box.children.length > GAIN_BOX_MAX) box.firstChild.remove();
-  setTimeout(bye, list.length > 1 ? 7000 : 3500);
+  setTimeout(bye, gift ? 15000 : list.length > 1 ? 7000 : 3500);
 }
 /* 道館彈窗：每關獎勵、全破結算；幾秒後自己消失，點一下提早關 */
 function showDojoToast(title, body) {

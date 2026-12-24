@@ -45,7 +45,7 @@ const ATTENDANCE_REWARDS = [
 ];
 
 /* ---------------- 全帳號點數錢包（使用者 2026-12-21） ----------------
-   商城點數、MVP 點數全帳號一份：{ cash, mvp }。MVP 點數的每日上限照舊各角色自己算（state.mvpPointsDay）。
+   商城點數、MVP 點數全帳號一份：{ cash, mvp }。MVP 點數的每日上限也是全帳號合計（mvpDays，見 addMvpPoints）。
    跟圖鑑同一套：改了先記 dirty，隨 saveGame 一起寫（js/engine.js），角色進度跟點數才不會一邊存到一邊沒存到。
    舊存檔的 state.cashPoints／mvpPoints：錢包還不存在＝第一次，全部角色一起併進來；之後只併匯入的舊檔（walletMergeOldSlots）。 */
 const WALLET_KEY = 'ro_idle_wallet';
@@ -275,34 +275,86 @@ BOX_POOLS.enchant = { build: () => Object.keys(ENCHANTS).filter(k => ITEMS[k]), 
 CASH_SHOP.find(c => c.cat === '轉蛋').items.push(['gacha_enchant', 10]);
 
 /* ---------------- MVP 點數（T10，使用者 2026-11-14） ----------------
-   跟商城點數分開：打倒 MVP 得 1 點（線上、離線、討伐結算都算），每天上限 50 點。
+   跟商城點數分開：打倒 MVP 得 1 點（線上、離線、討伐結算都算），每天上限全帳號合計 150 點（使用者 2026-12-24，原本各角色 50）。
    用途偏日常消耗品：素質料理、精煉材料、鐵匠的祝福。商城點數主要拿去抽獎。 */
 const MVP_POINT_NAME = 'MVP 點數';
-const MVP_POINT_DAILY_CAP = 50;
+const MVP_POINT_DAILY_CAP = 150;
+const MVP_DAYS_KEEP = 14;
 const STAT_KEYS6 = ['str', 'agi', 'vit', 'int', 'dex', 'luk'];
 const MVP_SHOP = [
   { cat: '素質料理 +5（20 分鐘）', items: STAT_KEYS6.map(k => [k + '_dish05', 5]) },
   { cat: '素質料理 +10（20 分鐘）', items: STAT_KEYS6.map(k => [k + '_dish10', 10]) },
   { cat: '精煉', items: [['enriched_oridecon', 5], ['enriched_elunium', 5], ['bradium', 3], ['carnium', 3],
-    ['hd_bradium', 10], ['hd_carnium', 10], ['blacksmith_blessing', 50]] },
+    ['hd_bradium', 10], ['hd_carnium', 10], ['blacksmith_blessing', 30]] },   // 祝福 50 → 30（使用者 2026-12-24）
 ];
 function mvpPoints() { return wallet().mvp; }
 function mvpPointsToday() {
-  const d = state && state.mvpPointsDay;
-  return d && d.day === gmtToday() ? d.got : 0;
+  return (wallet().mvpDays || {})[gmtToday()] || 0;
 }
-/* 加點受每日上限；owner 省略＝玩家（隊友打死的也算玩家的） */
-function addMvpPoints(n, owner) {
-  const st = owner || state;
-  if (!st || !(n > 0)) return 0;
-  const day = gmtToday();
-  if (!st.mvpPointsDay || st.mvpPointsDay.day !== day) st.mvpPointsDay = { day, got: 0 };
-  const add = Math.min(n, MVP_POINT_DAILY_CAP - st.mvpPointsDay.got);
+/* 加點受每日上限。每天拿了幾點記在錢包 mvpDays { 'YYYY-MM-DD': n }；day 省略＝今天 */
+function addMvpPoints(n, day) {
+  if (!(n > 0)) return 0;
+  const today = gmtToday();
+  day = day || today;
+  const w = wallet();
+  if (!w.mvpDays || typeof w.mvpDays !== 'object') w.mvpDays = {};
+  const add = Math.min(n, MVP_POINT_DAILY_CAP - (w.mvpDays[day] || 0));
   if (add <= 0) return 0;
-  st.mvpPointsDay.got += add;
+  w.mvpDays[day] = (w.mvpDays[day] || 0) + add;
+  Object.keys(w.mvpDays).sort().slice(0, -MVP_DAYS_KEEP).forEach(k => { delete w.mvpDays[k]; });
   walletAdd('mvp', add);
-  logMsg(`🏅 ${MVP_POINT_NAME} +${add}（今天 ${st.mvpPointsDay.got}／${MVP_POINT_DAILY_CAP}）`);
+  logMsg(`🏅 ${MVP_POINT_NAME} +${add}（${day === today ? '今天' : day.slice(5)} ${w.mvpDays[day]}／${MVP_POINT_DAILY_CAP}）`);
   return add;
+}
+/* 離線結算：照時間比例分到每一天，各吃各天剩下的額度（使用者 2026-12-24；以前全算在打開的那天，超過就消失） */
+function addMvpPointsSpan(n, fromMs, toMs) {
+  if (!(n > 0)) return 0;
+  if (!(toMs > fromMs)) return addMvpPoints(n);
+  let got = 0, given = 0;
+  for (let t = fromMs; t < toMs;) {
+    const d = new Date(t);
+    const end = Math.min(toMs, new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime());
+    const upto = Math.round(n * (end - fromMs) / (toMs - fromMs));
+    got += addMvpPoints(upto - given, gmtDayOf(d));
+    given = upto;
+    t = end;
+  }
+  return got;
+}
+/* ---------------- 補發（使用者 2026-12-24）----------------
+   登入時發給當下的角色，全帳號一次（錢包 gifts）。before：這個時間以前建過角色的帳號才有，免得一直開新帳號領。
+   要再補償就加一筆，id 不能重複 */
+const ACCOUNT_GIFTS = [
+  { id: 'bless_price_2026_12', before: Date.parse('2026-12-24T12:21:00+08:00'), items: [['blacksmith_blessing', 10]], why: '鐵匠的祝福降價補償' },
+];
+function accountFirstCreatedAt() {
+  let first = state ? state.createdAt || 0 : Infinity;
+  for (let i = 0; i < LEGACY_SLOTS; i++) {
+    try {
+      const raw = JSON.parse(localStorage.getItem(getSlotKey(i)) || 'null');
+      if (raw) first = Math.min(first, raw.createdAt || 0);
+    } catch (e) { /* 壞掉的格子略過 */ }
+  }
+  return first;
+}
+// 回傳這次發了哪些（給畫面跳提示）
+function claimAccountGifts() {
+  if (!state || (typeof tabSessionBlocked === 'function' && tabSessionBlocked())) return [];
+  const w = wallet();
+  const due = ACCOUNT_GIFTS.filter(x => !(w.gifts || {})[x.id]);
+  if (!due.length) return [];
+  const first = accountFirstCreatedAt();
+  const out = due.filter(x => first < x.before);
+  if (!out.length) return [];
+  w.gifts = w.gifts || {};
+  out.forEach(x => {
+    x.items.forEach(([id, n]) => addItem(id, n));
+    w.gifts[x.id] = 1;
+    logMsg(`🎁 ${x.why}：獲得 ${x.items.map(([id, n]) => `${ITEMS[id].name} ×${n}`).join('、')}。`, 'loot');
+  });
+  walletTouch();
+  saveGame();
+  return out;
 }
 function mvpShopPrice(itemId) {
   for (const c of MVP_SHOP) for (const [id, p] of c.items) if (id === itemId) return p;

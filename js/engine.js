@@ -3213,6 +3213,7 @@ function mitigatePlayerIncoming(rawDmg, hardDef, softDef) {
 const LIVE_RATE_WINDOW_SEC = 600;
 const LIVE_RATE_MIN_SEC = 60;
 const OFFLINE_SHORT_DATA_MULT = 0.1;
+const OFFLINE_BOSS_MULT = 0.25;   // 離線遇到首領的次數＝線上的幾成（使用者 2026-12-24）
 const LIVE_BUCKET_SEC = 10;
 const liveEmptyBucket = () => ({ sec: 0, kills: 0, exp: 0, jobExp: 0, gold: 0, trapKills: 0, hateN: 0, use: {} });   // hateN：每次擊殺當下的地圖仇恨等級加總（js/map_hate.js）
 /* 隊伍組成（使用者 2026-12-21）：實測速度跟「誰在同一張圖一起打」綁在一起。
@@ -9916,7 +9917,7 @@ function killMonster(def, monObj) {
   /* 打贏 MVP 的音效（#146）。只認正牌 MVP，迷你王不放——
      迷你王在 #147 之後是獨立的一類，出現頻率高得多，每隻都放會變成背景音。 */
   if (def.isMvp && !acting && typeof playEventSfx === 'function') playEventSfx('mvp');
-  if (def.isMvp && typeof addMvpPoints === 'function') addMvpPoints(1, owner);
+  if (def.isMvp && typeof addMvpPoints === 'function') addMvpPoints(1);
   if (typeof questCount === 'function') {
     questCount('kill', 1); if (def.isMvp) questCount('mvp', 1);   // 全帳號一份，隊友打的也算在這裡
   }
@@ -18503,57 +18504,6 @@ function computeOfflineProgress(minMs, opts) {
   state.equip.ammo = _snap.equipAmmo;
   logMsg = _origLog;
   _dpsPaused = false;
-  /* ---- 頭目（#137，2026-08-22 改為方案A：逐隻模擬線上循環）----
-
-     線上的規則（spawnMonster）：每次補怪（≤3 秒一次）擲 MVP_SPAWN_CHANCE_PCT，
-     中了就生一隻名單裡的頭目，場上有同類頭目時不重生。頭目死後下一批再擲——
-     所以頭目的期望速率是 1/(殺耗時+15s)，跟「殲滅速度」直接掛鉤。
-
-     舊版離線把 20% 解讀成「頭目佔總時間的上限」，又再 ÷ 名單長度，
-     結果只有線上的 1/2~1/63（殺越慢落差越大），玩家回報「離線 MVP 差很多」就是這條。
-
-     新版照線上同一個循環逐隻模擬：
-       · 每 BOSS_ROLL_SEC 秒擲一次 20%，中了就從名單抽一隻（等機率）
-       · 查該頭目的實測耗時（bossKillRecord），沒殺過就跳過換下一輪
-         ——抽到打不動的，那段時間本來就是白耗，跟線上一致
-       · 殺得動的照耗時結算隻數，直到 上限（OFFLINE_CAP_MS）的時間用完
-     效能：24h ≈ 5,760 次擲骰、~1,150 隻，每隻都是 O(1) 查表，總計 < 10ms。 */
-  const bossGained = [];
-  let bossKills = 0;
-  const BOSS_ROLL_SEC = 3;   // 跟線上補怪週期一致（場上有怪時 3 秒/批）
-  if (typeof MVP_MAP_DATA !== 'undefined') {
-    const lists = activeBossLists(map.id);
-    const bossPool = lists.length
-      ? [...new Set([].concat.apply([], lists).map(mobFinalForm))].filter(id => MONSTERS[id])
-      : [];
-    if (bossPool.length) {
-      // 殺得動的頭目先過濾出來：擲中了卻沒紀錄的，那一輪時間照樣損失（跟線上抽到打不動的一樣）
-      // 2026-08-31 改為 bestMs（最佳紀錄）避免一次 28 分異常值拖垮離線
-      const killable = bossPool.filter(id => {
-        const rec = bossKillRecord(id);
-        return rec && rec.n > 0 && (rec.bestMs || rec.lastMs) >= BOSS_KILL_MIN_MS;
-      });
-      const rolls = Math.floor(elapsedSec / BOSS_ROLL_SEC);
-      for (let i = 0; i < rolls; i++) {
-        // 跟線上一樣：MVP／迷你王各擲各的，都中就選一份
-        const hitLists = lists.filter(l => rng() * 100 < l.pct);
-        if (!hitLists.length) continue;
-        const hl = hitLists[Math.floor(rng() * hitLists.length)].filter(id => MONSTERS[id]);
-        if (!hl.length) continue;
-        // 等機率抽：抽到殺不動的，這一輪照樣損失
-        const id = hl[Math.floor(rng() * hl.length)];
-        if (!killable.includes(id)) continue;   // 抽到殺不動的 → 白耗一輪
-        const rec = bossKillRecord(id);
-        const killSec = (rec.bestMs || rec.lastMs) / 1000;
-        const n = BOSS_ROLL_SEC / killSec;      // 這一輪 3 秒能殺幾隻（可為小數）
-        if (!(n > 0)) continue;
-        const exist = bossGained.find(b => b.id === id);
-        if (exist) exist.kills += n;
-        else bossGained.push({ id, kills: n });
-        bossKills += n;
-      }
-    }
-  }
   // 頭目佔掉的時間不能同時拿去打雜魚，兩邊的時間預算要加得起來
   /* 近戰殺得比補怪快時，線上會清場再等 spawnDelayMs(true)。
      地圖產出已經這樣算，離線以前是怪一死立刻滿血，秒殺會變成每一刀一場。 */
@@ -18566,6 +18516,33 @@ function computeOfflineProgress(minMs, opts) {
     const secPerKill = 1 / killsPerSec;
     const refillSec = spawnDelayMs(false) / 1000;
     if (secPerKill < refillSec) killsPerSec = 1 / (secPerKill + spawnDelayMs(true) / 1000);
+  }
+  /* ---- 頭目（使用者 2026-12-24：離線＝線上的 OFFLINE_BOSS_MULT）----
+     線上每重生一隻怪擲一次首領（mobFieldRollBoss），重生數≈擊殺數，所以照擊殺速度換算次數再打折。
+     實測速度已含討伐花掉的時間。討伐總時間最多佔離線時間的同一個比例，免得打很慢的王也照隻數給。 */
+  const bossGained = [];
+  let bossKills = 0;
+  if (typeof MVP_MAP_DATA !== 'undefined') {
+    const lists = activeBossLists(map.id);
+    const scale = mobFieldOn(map) ? MOB_FIELD_BOSS_SCALE : 1;
+    const want = lists.length && killsPerSec > 0 && isFinite(killsPerSec) ? killsPerSec * elapsedSec * OFFLINE_BOSS_MULT : 0;
+    const rolls = Math.floor(want) + (rng() < want % 1 ? 1 : 0);
+    let budgetSec = elapsedSec * OFFLINE_BOSS_MULT;
+    for (let i = 0; i < rolls && budgetSec > 0; i++) {
+      const hitLists = lists.filter(l => rng() * 100 < l.pct * scale);   // 跟線上一樣：MVP／迷你王各擲各的，都中就選一份
+      if (!hitLists.length) continue;
+      const hl = hitLists[Math.floor(rng() * hitLists.length)];
+      const id = hl[Math.floor(rng() * hl.length)];
+      const rec = MONSTERS[id] && mobFinalForm(id) === id ? bossKillRecord(id) : null;
+      const ms = rec && rec.n > 0 ? rec.bestMs || rec.lastMs : 0;
+      if (!(ms >= BOSS_KILL_MIN_MS)) continue;   // 沒打贏過的：這次白擲
+      const n = Math.min(1, budgetSec / (ms / 1000));   // 時間只夠打一部分就算一部分
+      budgetSec -= ms / 1000;
+      const exist = bossGained.find(x => x.id === id);
+      if (exist) exist.kills += n;
+      else bossGained.push({ id, kills: n });
+      bossKills += n;
+    }
   }
   /* 頭目模擬照較長的那段跑，再按兩條時鐘的比例拆開。
      經驗用短的那段，道具用長的那段；兩條一樣長時比例是 1，跟以前相同。 */
@@ -18607,10 +18584,11 @@ function computeOfflineProgress(minMs, opts) {
     const bd = MONSTERS[b.id];
     goldGained += Math.round((MOB_ZENY ? 3 + ((bd && bd.level) || 0) * 1.4 : 0) * b.kills * goldMult);
   });
-  // MVP 點數：離線擊殺一樣算，受每日上限
+  // MVP 點數：離線擊殺一樣算，跨日就分到各天的額度
   if (typeof addMvpPoints === 'function') {
     const mvpN = Math.floor(lootBossList.reduce((t, b) => t + (MONSTERS[b.id] && MONSTERS[b.id].isMvp ? b.kills : 0), 0));
-    if (mvpN > 0) addMvpPoints(mvpN);
+    const from = nowMs - lootRaw, fought = potion && potion.downed ? Math.min(lootElapsed, potion.survSec * 1000) : lootElapsed;
+    if (mvpN > 0) addMvpPointsSpan(mvpN, from, from + fought);
     if (typeof questCount === 'function') { questCount('kill', Math.floor(totalKills + bossKills * lootScale)); questCount('mvp', mvpN); }
   }
 

@@ -29,7 +29,7 @@ const DOJO_TIERS = [
     mobs: [1492, 1418, 1312, 1688, 1785, 1734, 1685, 1980, 1885, 1190, 1039, 1272] },
   { id: 'hard', name: '高級', minLv: 99, bonusDraws: 3, clearTokens: 10,
     mobs: [1708, 2068, 2156, 2087, 1871, 1623, 1719, 1751, 1779, 1768, 1658, 2131] },
-  { id: 'hell', name: '地獄', minLv: 99, bonusDraws: 5, clearTokens: 10,   // 20 → 10（使用者 2026-12-16：一趟 100 點太多）
+  { id: 'hell', name: '地獄', minLv: 99, bonusDraws: 5, clearTokens: 10, clearItems: [['blacksmith_blessing', 1]],   // 20 → 10（使用者 2026-12-16：一趟 100 點太多）
     mobs: [2022, 1956, 1874, 1917, 1832, 1651, 1650, 1647, 1646, 1649, 1648] },
 ];
 // 獎品池（權重，T56 使用者 2026-11-14）：分難度，難度越高材料越高階；藥水減量；道館代幣各 5%
@@ -294,6 +294,7 @@ function dojoFinish(clear, why, floorPrize) {
   const n = Math.max(0, (d.cleared || 0) - (d.claimed || 0)) + (clear ? t.bonusDraws : 0);
   for (let i = 0; i < n; i++) { const e = dojoDraw(t.id); add(e.item, e.qty); }
   if (clear && t.clearTokens) add(DOJO_TOKEN, t.clearTokens);   // 全破固定給代幣
+  if (clear) (t.clearItems || []).forEach(([id, n]) => add(id, n));   // 地獄固定送祝福（使用者 2026-12-24）
   Object.entries(got).forEach(([id, n]) => { if (ITEMS[id]) addItem(id, n); });
   const list = Object.entries(got).map(([id, n]) => `${ITEMS[id] ? ITEMS[id].name : id} ×${n}`).join('、') || '沒有獎勵';
   state.dojoLast = { tier: t.id, cleared: d.cleared, clear: !!clear, at: gameNow() };
