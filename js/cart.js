@@ -54,9 +54,9 @@ function setCartStyle(id) {
 
 /* ---- 畫面 ---- */
 const CART_IMG_DIR = 'images/cart/';
-const CART_BACK = { x: 38, y: 36 };   // 離主人多遠（官方圖的原尺寸 px）
+/* 車離主人腳底多遠 [x, y]（官方圖的原尺寸 px，朝右的方向；朝左時 x 反過來）。朝下時拉遠一點，不然被身體擋住 */
+const CART_BACK = { S: [0, -36], SE: [-28, -25], E: [-30, -10], NE: [-21, 9], N: [0, 16] };
 const CART_FRAME_MS = 100;
-const CART_FACE = { S: [0, 1], SE: [.75, .7], E: [1, 0], NE: [.75, -.7], N: [0, -1] };
 /* 圖集第幾列：官方順序 南、西南、西、西北、北、東北、東、東南 */
 function cartRow(face) {
   return { S: 0, N: 4, SE: face.right ? 7 : 1, E: face.right ? 6 : 2, NE: face.right ? 5 : 3 }[face.dir] || 0;
@@ -77,13 +77,13 @@ function cartAttach(canvas, style, face, walking, now, lift) {
     canvas.parentElement.insertBefore(el, canvas);
   }
   el._k = key;
-  const [fx, fy] = CART_FACE[face.dir] || CART_FACE.S, w = d.w * k, h = d.h * k;
-  const dx = -fx * (face.right ? 1 : -1) * CART_BACK.x * k, dy = -fy * CART_BACK.y * k;   // 主人面向的反方向
+  const [bx, by] = CART_BACK[face.dir] || CART_BACK.S, w = d.w * k, h = d.h * k;
+  const dx = bx * (face.right ? 1 : -1) * k, dy = by * k;
   el.style.width = w.toFixed(1) + 'px';
   el.style.height = h.toFixed(1) + 'px';
   el.style.left = `calc(50% + ${(dx - d.ax * k).toFixed(1)}px)`;
   el.style.bottom = ((lift || 0) - dy - (d.h - d.ay) * k).toFixed(1) + 'px';
-  el.style.zIndex = fy < 0 ? 1 : -1;   // 主人朝上走，車在前面
+  el.style.zIndex = by > 0 ? 1 : -1;   // 主人朝上走，車在前面
   el.style.background = `url(${CART_IMG_DIR}${style}.png?v=${d.v}) ${(-col * w).toFixed(1)}px ${(-row * h).toFixed(1)}px / ${(d.n * w).toFixed(1)}px ${(8 * h).toFixed(1)}px no-repeat`;
 }
 /* 選款式的格子：租借服務員、裝備欄的手推車視窗共用 */
