@@ -7754,6 +7754,7 @@ function tickMonsterMetamorph() {
   }
 }
 function tickMonsterMovement(dtMs, now) {
+  const front = frontMember(), frontPos = front === allyOwnerState() ? null : memberPos(front);
   for (let i = state.monsters.length - 1; i >= 0; i--) {   // 原地移除：別處可能拿著同一個陣列
     const m = state.monsters[i];
     if (Number.isFinite(m.d) && m.d > MON_DESPAWN_DIST && m.hp >= m.maxHp) state.monsters.splice(i, 1);
@@ -7776,12 +7777,18 @@ function tickMonsterMovement(dtMs, now) {
     if ((mon.stunnedUntil && now < mon.stunnedUntil) || (mon.flinchUntil && now < mon.flinchUntil)) continue;
     if (mon.rootUntil && now < mon.rootUntil) continue;   // 定位陷阱
     // 走向最前排那個人（站位系統）：走到牠的射程就停
-    const gap = Math.max(0, monTargetDist(mon) - mv.range);
-    const nd = Math.max(0, mon.d - Math.min(gap, dtMs / (mv.walkMs * zoneSlowMult(mon))));
+    const dist = frontPos ? planarDist(mon, frontPos) : mon.d;
+    const step = Math.min(Math.max(0, dist - mv.range), dtMs / (mv.walkMs * zoneSlowMult(mon)));
+    let nd = Math.max(0, mon.d - step), na = mon.a;
+    if (frontPos && dist > 0) {   // 前排是隊友：直線走向他，不是走向主角
+      const x = mon.d * Math.cos(mon.a || 0), y = mon.d * Math.sin(mon.a || 0), k = step / dist;
+      const nx = x + (frontPos.d * Math.cos(frontPos.a) - x) * k, ny = y + (frontPos.d * Math.sin(frontPos.a) - y) * k;
+      nd = Math.hypot(nx, ny); na = Math.atan2(ny, nx);
+    }
     const wall = (state.groundUnits || []).find(w => w.kind === 'wall' && w.hits > 0 && mon.d > w.d && nd <= w.d && wallCovers(w, mon));
     if (wall) { hitByWall(mon, wall); continue; }
     if (iceWallBlocks(mon, nd, mv, now)) continue;
-    mon.d = nd;
+    mon.d = nd; mon.a = na;
   }
 }
 /* ---------------- 地圖怪物族群（使用者 2026-12-12）----------------
@@ -10318,9 +10325,40 @@ function frontMember() {
   }
   return owner;
 }
+/* 目標會自己走到前排身邊（近戰、會動、已經在追人）：前排守在原地等牠，不轉向也不退回來。
+   以前一律跟著目標轉、縮，怪一走近主角，前排就被拉回主角身上，整團擠在主角這裡（使用者 2026-12-24） */
+const FRONT_HOLD_RADIUS = 2.5;   // 前排身邊這幾格內有怪＝正在擋怪
+/* 主角站在原地打不打得到前排身邊的怪。打不到（近戰主角站後排）就不守：
+   主角一往前追，前排也跟著往前，整隊會一直漂走。每拍算一次 */
+let _holdReach = { at: -1, who: null, r: 0 };
+function ownerReach() {
+  const owner = allyOwnerState(), now = gameNow();
+  if (_holdReach.who === owner && (_allyActing || _holdReach.at === now)) return _holdReach.r;   // 換身中座標不同，沿用上次算的
+  _holdReach = { at: now, who: owner, r: _allyActing ? withOwner(playerAttackRange) : playerEngageRange() };
+  return _holdReach.r;
+}
+function comesToFront(t) {
+  const owner = allyOwnerState(), front = frontMember();
+  if (front === owner) return false;
+  const order = formationOrder(), rows = order.indexOf('p') - order.indexOf(formationKeyOf(front));
+  if (rows <= 0 || ownerReach() < rows * FORMATION_GAP + 1) return false;
+  const def = t && MONSTERS[t.defId];
+  if (!def || def.actorProxy || def.passive || t.flee) return false;
+  const mv = monMove(t);
+  return !mv.immobile && mv.range <= 2 && (mv.aggressive || t.hp < t.maxHp) && !(t.rootUntil && gameNow() < t.rootUntil);
+}
+function frontHolding(owner, t) {
+  if (owner._formAng == null || !comesToFront(t)) return false;
+  const f = (formationOrder().indexOf('p') - formationOrder().indexOf(formationKeyOf(frontMember()))) * FORMATION_GAP;
+  const P = { d: f, a: owner._formAng };
+  return owner.monsters.some(m => m.hp > 0 && Number.isFinite(m.d) && planarDist(m, P) <= FRONT_HOLD_RADIUS);
+}
 function formationFacing() {
   const owner = allyOwnerState();
   const t = owner.monsters && owner.monsters[0];
+  // 換身中怪的座標是以隊友為原點，不能拿來記方向
+  if (_allyActing) return comesToFront(t) && owner._formAng != null ? owner._formAng : t && t.d > 0.01 ? t.a || 0 : owner._formAng || 0;
+  if (t && Number.isFinite(t.d) && frontHolding(owner, t)) return owner._formAng;
   if (t && Number.isFinite(t.d) && t.d > 0.01) owner._formAng = t.a || 0;
   return owner._formAng != null ? owner._formAng : 0;
 }
@@ -10331,10 +10369,26 @@ function memberForward(m) {
   const order = formationOrder();
   let f = (order.indexOf('p') - order.indexOf(formationKeyOf(m))) * FORMATION_GAP + (m._adv || 0);
   const t = owner.monsters && owner.monsters[0];
-  if (t && Number.isFinite(t.d)) f = Math.min(f, t.d - 1);
+  if (t && Number.isFinite(t.d) && !(m === frontMember() && f > 0 && comesToFront(t))) f = Math.min(f, t.d - 1);
   return f;
 }
+/* 前排守著、怪圍在他四周時，其他隊員從自己那排直接朝目標走（不是沿正前方走，不然打不到站在前排側邊的怪）。
+   回傳自己那排的位置到目標的距離；不適用回 null */
+function chaseFromRow(m) {
+  const owner = allyOwnerState(), t = owner.monsters && owner.monsters[0];
+  if (m === owner || m === frontMember() || !t || !Number.isFinite(t.d) || !comesToFront(t)) return null;
+  const order = formationOrder(), f = (order.indexOf('p') - order.indexOf(formationKeyOf(m))) * FORMATION_GAP, a = formationFacing();
+  const bx = f * Math.cos(a), by = f * Math.sin(a);
+  const dx = t.d * Math.cos(t.a || 0) - bx, dy = t.d * Math.sin(t.a || 0) - by;
+  return { bx, by, dx, dy, dist: Math.hypot(dx, dy) };
+}
 function memberPos(m) {
+  const c = chaseFromRow(m);
+  if (c) {
+    const k = c.dist > 0 ? Math.max(0, Math.min(m._adv || 0, c.dist - 1)) / c.dist : 0, o = m._dodgeOff || { x: 0, y: 0 };
+    const x = c.bx + c.dx * k + o.x, y = c.by + c.dy * k + o.y;
+    return { d: Math.hypot(x, y), a: Math.atan2(y, x) };
+  }
   const f = memberForward(m), a = formationFacing();
   let p = f >= 0 ? { d: f, a } : { d: -f, a: a + Math.PI };
   /* 後排近戰隊友走上來打玩家面前的怪：直線上能站的位置剛好是玩家那格，會跟玩家疊在一起（使用者 2026-11-26）。
@@ -10381,7 +10435,8 @@ function tickAllyFormation(dtMs) {
     if (t && Number.isFinite(t.d) && a._adv > 0) {
       const order = formationOrder();
       const base = (order.indexOf('p') - order.indexOf(allyFid(a))) * FORMATION_GAP;
-      a._adv = Math.max(0, Math.min(a._adv, t.d - 1 - base));
+      const c = chaseFromRow(a);
+      a._adv = Math.max(0, Math.min(a._adv, c ? c.dist - 1 : t.d - 1 - base));
     }
     let need = -Infinity;
     // 趕路中停下來打擋路的怪，隊友也要往前走（以前趕路一律不走，近戰隊友打不到，使用者 2026-11-26）
