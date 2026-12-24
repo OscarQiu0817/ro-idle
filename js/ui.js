@@ -11680,8 +11680,8 @@ function currentRefineMat(slotKey, ctx) {
    上排 4 格藍＝一般材料、粉＝鐵匠的祝福；中間放裝備；底下按鈕顯示費用。 */
 const RF_W = 262, RF_H = 301, RF_FRAME_MS = 70;
 const RF_STRIPS = ['wait', 'ready_a', 'ready_b', 'proc_a', 'proc_b', 'proc', 'success', 'fail'];
-const RF_MAT_X = [9, 57, 107, 155];   // 上排藍格左上角 x（y 一律 26）
-const RF_BLESS_X = 207;
+const RF_MAT_X = [10, 59, 108, 157];   // 上排藍格左上角 x（y 一律 38，照 ready 最後一格量）
+const RF_BLESS_X = 206;
 let _rf = { slot: null, phase: 'ready', bless: false, timer: null, reveal: false };
 let _rfPreloaded = false;
 
@@ -11838,7 +11838,7 @@ function renderRefineWin() {
       title="鐵匠的祝福（持有 ${bless.have}）：失敗不降級、不損壞" onclick="setRefineBless()">
       ${bless.on ? `<img class="rf-sel" src="${rfImg('slot_select_red.png')}" alt="">` : ''}
       ${icon('blacksmith_blessing', 'rf-mat-ic')}<span class="rf-qty">${bless.need ? '×' + bless.need : '—'}</span></button>`;
-    if (sel) overlay += `<div class="rf-hex" style="left:70px">${icon(sel.mat.id, 'rf-hex-ic')}</div>`;
+    if (sel) overlay += `<div class="rf-hex" style="left:69px">${icon(sel.mat.id, 'rf-hex-ic')}</div>`;
     if (bless.on) overlay += `<div class="rf-hex" style="left:149px" onclick="setRefineBless()">${icon('blacksmith_blessing', 'rf-hex-ic')}</div>`;
   }
   if (ph !== 'proc' && !broken) overlay += `<div class="rf-item">${icon(ctx.itemId, 'rf-item-ic')}</div>`;

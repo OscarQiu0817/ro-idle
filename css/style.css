@@ -2651,7 +2651,7 @@ img.shop-item-icon { object-fit: contain; image-rendering: pixelated; }
 .rf-stage { position: absolute; left: 0; top: 0; width: 262px; height: 301px; transform-origin: 0 0; image-rendering: auto; }
 .rf-bg { position: absolute; inset: 0; background-repeat: no-repeat; }
 .rf-name { position: absolute; left: 64px; top: 11px; width: 134px; height: 18px; line-height: 18px; text-align: center; font-size: 10px; font-weight: bold; color: #334; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rf-mat { position: absolute; top: 26px; width: 46px; height: 53px; padding: 0; border: 0; background: none; cursor: pointer; }
+.rf-mat { position: absolute; top: 38px; width: 46px; height: 53px; padding: 0; border: 0; background: none; cursor: pointer; }
 .rf-mat.out { opacity: .45; cursor: not-allowed; }
 .rf-sel { position: absolute; left: 0; top: 0; width: 46px; height: 53px; pointer-events: none; }
 .rf-mat-ic { position: absolute; left: 11px; top: 14px; width: 24px; height: 24px; object-fit: contain; pointer-events: none; }
