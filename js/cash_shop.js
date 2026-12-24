@@ -132,7 +132,7 @@ function walletMergeShared() {
 }
 function sharedAttendance() { const w = wallet(); if (!w.att) w.att = { day: 0, n: 0 }; return w.att; }
 
-/* 主線點數每一步全帳號最多領 MQ_POINT_CLAIMS 次（使用者 2026-12-24：有人一直刪角重建、開分身刷新手主線的點數）。
+/* 主線點數每一步全帳號最多領 MQ_POINT_CLAIMS 次（使用者 2026-12-24）。
    錢包 mq＝每一步領過幾次。第一次（錢包還沒有）從現有角色的進度算。雲端用同一份檢查（world-chat save-check.ts）。 */
 const MQ_POINT_CLAIMS = 3;
 function mqPaidCounts() {

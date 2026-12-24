@@ -5,7 +5,7 @@
 const MARKET_FEE = 0.05;
 const market = { tab: 'browse', query: '', listings: [], mine: [], mail: { gold: 0, count: 0 }, msg: '', busy: false, sell: null, sellCat: 'all', sellQ: '' };
 
-/* 商城來源不能交易（使用者 2026-12-24：分身抽轉蛋再用交易所轉給主帳號）：
+/* 商城來源不能交易（使用者 2026-12-24）：
      商城賣的東西本身、轉蛋碎片；轉蛋、卡冊開出來而且沒有其他來源的（怪物會掉、NPC 會賣的照常）。
    裝備插著不能交易的卡片也不行。雲端用同一份名單擋（scripts/gen_cloud_rules.js 旗標 8），改了要重產、伺服器先部署。 */
 const MARKET_LOCK_TEXT = '商城物品無法上架交易所';
