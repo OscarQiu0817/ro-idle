@@ -3378,3 +3378,12 @@ img#player-transform { transform: translateX(-50%); image-rendering: pixelated; 
 .ench-row small { min-width: 3.5em; text-align: right; opacity: .75; }
 .ench-fx { font-weight: 400; color: var(--ink); }
 .shop-price-old { opacity: .55; font-weight: 400; }
+
+/* 道具說明：商城來源不能上架交易所 */
+.tip-market-lock { margin: 6px 0 4px; color: #e8a853; font-size: 13px; }
+/* 交易所掛單：選道具的格子 */
+.market-cats { flex-wrap: wrap; justify-content: flex-start; margin: 8px 0 6px; }
+.market-sell-q { width: 100%; box-sizing: border-box; }
+.market-sell-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; max-height: 34vh; overflow-y: auto; margin: 8px 0; padding-right: 4px; }
+.market-cell { color: inherit; font: inherit; min-width: 0; }
+.market-cell .att-name { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-height: 2.5em; }

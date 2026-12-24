@@ -38,13 +38,15 @@ for (const [mid, m] of Object.entries(MONSTERS)) {
 }
 const isRare = id => !!CARDS[id] || (bestChance[id] != null && bestChance[id] < RARE_CHANCE);
 
-/* ---- 道具摘要：id → [收購價, 旗標, 洞數]  旗標 1＝裝備（個體） 2＝卡片 4＝稀有 ---- */
+/* ---- 道具摘要：id → [收購價, 旗標, 洞數]  旗標 1＝裝備（個體） 2＝卡片 4＝稀有 8＝商城來源、不能上架交易所 ---- */
 const items = {};
+const locked = ev('marketLockedIds()');
 for (const [id, it] of Object.entries(ITEMS)) {
   let f = 0;
   if (it.type === 'weapon' || it.type === 'armor') f |= 1;
   if (CARDS[id]) f |= 2;
   if (isRare(id)) f |= 4;
+  if (locked.has(id)) f |= 8;
   items[id] = [Math.max(0, Math.round(it.sell || 0)), f, it.slots || 0];
 }
 
@@ -108,7 +110,8 @@ const SHARED = { points: ev('GVG_SHARED_HOUR_POINTS') * sharedH, gold: ev('GVG_S
 const attMax = ATT.reduce((a, r) => ({ p: Math.max(a.p, r.points || 0), z: Math.max(a.z, (r.zeny || 0) + valueOfItems(r.items)), r: Math.max(a.r, rarityOfItems(r.items)) }), { p: 0, z: 0, r: 0 });
 const daily = {
   // 整個帳號每天最多（2026-12-21 起簽到、每日／每週任務、點數都全帳號一份）：簽到最好的一天＋每日任務全部＋每週任務全部（當成一天拿完）＋三座城都是自己的
-  points: attMax.p + DQ.reduce((a, x) => a + (x.pts || 0), 0) + WQ.reduce((a, x) => a + (x.pts || 0), 0) + GVG.reduce((a, c) => a + (c.points || 0), 0) + SHARED.points,
+  // 掛機點數算兩天份：離線跨過午夜，一次上傳會帶著兩天的額度
+  points: attMax.p + DQ.reduce((a, x) => a + (x.pts || 0), 0) + WQ.reduce((a, x) => a + (x.pts || 0), 0) + GVG.reduce((a, c) => a + (c.points || 0), 0) + SHARED.points + ev('KILL_POINT_DAILY_CAP') * 2,
   value: attMax.z + GVG.reduce((a, c) => a + (c.gold || 0), 0) + SHARED.gold,
   rare: attMax.r,
 };
@@ -129,7 +132,7 @@ const rules = {
   secondLife: { max: ev('SECOND_LIFE_MAX'), statPoints: ev('SECOND_LIFE_STAT_POINTS'), step: ev('secondLifeStepIndex()') },   // 做過的角色主線至少停在這一步
   creationStatPoints: 48,   // 開角 24 點、每項上限 9，每點等於 2 素質點（1→9 每點成本 2）
   killsPerHour: KILLS_PER_HOUR,
-  caps, mainQuest, daily, oneTime, dojo, jobs, items,
+  caps, mainQuest, mainQuestClaims: ev('MQ_POINT_CLAIMS'), daily, oneTime, dojo, jobs, items,
 };
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify(rules));

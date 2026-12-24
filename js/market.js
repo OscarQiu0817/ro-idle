@@ -3,9 +3,32 @@
    改存檔的動作（掛單、購買、取消、領取）：先暫停遊戲、上傳存檔，雲端改好回傳新存檔，
    把這個角色的鋅幣／背包／個體換成雲端那份，再繼續遊戲（不用重新整理頁面）。 */
 const MARKET_FEE = 0.05;
-const market = { tab: 'browse', query: '', listings: [], mine: [], mail: { gold: 0, count: 0 }, msg: '', busy: false, sell: null };
+const market = { tab: 'browse', query: '', listings: [], mine: [], mail: { gold: 0, count: 0 }, msg: '', busy: false, sell: null, sellCat: 'all', sellQ: '' };
+
+/* 商城來源不能交易（使用者 2026-12-24：分身抽轉蛋再用交易所轉給主帳號）：
+     商城賣的東西本身、轉蛋碎片；轉蛋、卡冊開出來而且沒有其他來源的（怪物會掉、NPC 會賣的照常）。
+   裝備插著不能交易的卡片也不行。雲端用同一份名單擋（scripts/gen_cloud_rules.js 旗標 8），改了要重產、伺服器先部署。 */
+const MARKET_LOCK_TEXT = '商城物品無法上架交易所';
+let _marketLocked = null;
+function marketLockedIds() {
+  if (_marketLocked) return _marketLocked;
+  const lock = new Set([GACHA_SHARD]), shop = CASH_SHOP.flatMap(c => c.items.map(([id]) => id));
+  const cards = new Set();
+  reachableLootMonsters().forEach(k => { if (MONSTER_CARD_DROPS[k]) cards.add(MONSTER_CARD_DROPS[k].card); });
+  const other = id => gearHasOtherSource(id) || cards.has(id);
+  // 箱子本身有其他來源（老舊收集冊怪物會掉）：開出來的也算有其他來源
+  const poolIds = id => { const p = ITEMS[id].boxOpen && boxPool(ITEMS[id].boxOpen); return p ? p.ids : []; };
+  const free = new Set(shop.filter(other).flatMap(poolIds));
+  shop.forEach(id => { lock.add(id); poolIds(id).forEach(x => { if (!other(x) && !free.has(x)) lock.add(x); }); });
+  return (_marketLocked = lock);
+}
+function marketLocked(item, detail) {
+  const L = marketLockedIds();
+  return L.has(item) || ((detail && detail.cards) || []).some(c => L.has(c));
+}
 
 const MARKET_ERRORS = {
+  NOT_TRADABLE: `${MARKET_LOCK_TEXT}。`,
   ACCOUNT_FLAGGED: '帳號沒有通過雲端存檔檢查，不能使用交易所。',
   NOT_FOUND: '找不到這筆（可能已經賣掉或下架）。',
   EQUIPPED: '穿在身上的裝備不能掛單。',
@@ -66,7 +89,7 @@ async function marketBrowse() {
   market.busy = true; renderMarket();
   try {
     const r = await cloudPost('/market/browse', ids ? { items: ids } : {});
-    if (r.status === 200) market.listings = r.data.listings || [];
+    if (r.status === 200) market.listings = (r.data.listings || []).filter(l => !marketLocked(l.item, l.detail));
     else market.msg = marketErr(r.data.error);
   } catch (e) { market.msg = cloudErr(); }
   market.busy = false; renderMarket();
@@ -144,6 +167,7 @@ function marketCollect() {
 function marketSellPick(key) {
   const row = (state.inventory || [])[Number(key)];
   if (!row) return;
+  if (marketLocked(row.item, row.instanceId && state.instances[row.instanceId])) { market.msg = marketErr('NOT_TRADABLE'); renderMarket(); return; }
   market.sell = { item: row.item, instanceId: row.instanceId || null, max: row.qty, qty: row.instanceId ? 1 : row.qty, price: '' };
   renderMarket();
 }
@@ -158,6 +182,34 @@ async function marketSellSubmit() {
   const label = marketItemLabel(s.item, inst, qty);
   if (!await uiConfirm(`掛單：${label}，價格 ${price.toLocaleString()} 鋅幣（賣出後實拿 ${Math.floor(price * (1 - MARKET_FEE)).toLocaleString()}）？\n掛單後道具交給交易所保管，7 天沒賣出可以領回。`)) return;
   marketAct('/market/sell', { item: s.item, instanceId: s.instanceId, qty, price }, '已掛單。').then(r => { if (r) { market.sell = null; marketTab('mine'); } });
+}
+
+/* 掛單選道具（使用者 2026-12-24）：分類＋搜尋＋圖示格子，不能上架的不列 */
+function marketSellRows() {
+  return (state.inventory || []).map((r, i) => ({ r, i, inst: r.instanceId && state.instances ? state.instances[r.instanceId] : null }))
+    .filter(x => ITEMS[x.r.item] && !marketLocked(x.r.item, x.inst));
+}
+function marketSellCatsHtml() {
+  const rows = marketSellRows();
+  const cats = [{ key: 'all', icon: '', name: '全部' }].concat(INV_CATEGORIES);
+  return `<div class="cloud-btns market-cats">${cats.map(c => {
+    const n = c.key === 'all' ? rows.length : rows.filter(x => invCategoryOf(x.r.item) === c.key).length;
+    return n || c.key === 'all' ? `<button class="btn-small ${market.sellCat === c.key ? '' : 'ghost'}" onclick="market.sellCat='${c.key}';renderMarket()">${c.icon} ${c.name} ${n}</button>` : '';
+  }).join('')}</div>`;
+}
+function marketSellGridHtml() {
+  const q = market.sellQ.trim().toLowerCase();
+  const rows = marketSellRows().filter(x => (market.sellCat === 'all' || invCategoryOf(x.r.item) === market.sellCat)
+    && (!q || marketItemLabel(x.r.item, x.inst, 1).toLowerCase().includes(q)));
+  if (!rows.length) return '<div class="empty-hint">沒有符合的道具。</div>';
+  return rows.map(({ r, i, inst }) => `<button type="button" class="att-cell market-cell" onclick="marketSellPick(${i})">
+      <img src="${itemImgSrc(r.item)}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${placeholderImgSrc('item')}'">
+      <div class="att-name">${shopEsc(marketItemLabel(r.item, inst, 1))}</div>
+      <div class="att-day">×${r.qty.toLocaleString()}</div></button>`).join('');
+}
+function marketSellGridUpdate() {
+  const el = document.getElementById('market-sell-grid');
+  if (el) el.innerHTML = marketSellGridHtml();
 }
 
 function renderMarket() {
@@ -203,13 +255,10 @@ function renderMarket() {
     } else if (!state) {
       html += `<div class="empty-hint">進入角色後才能掛單。</div>`;
     } else {
-      const rows = (state.inventory || []).map((r, i) => ({ r, i })).filter(x => ITEMS[x.r.item]);
-      html += `<div class="empty-hint">選一件背包裡的道具（穿在身上的要先卸下）。</div>`
-        + `<div class="market-list">${rows.map(({ r, i }) => {
-          const inst = r.instanceId && state.instances ? state.instances[r.instanceId] : null;
-          return `<div class="market-row"><span class="market-name">${esc(marketItemLabel(r.item, inst, r.qty))}</span><span></span><span></span>
-            <button class="btn-small" onclick="marketSellPick(${i})">選擇</button></div>`;
-        }).join('')}</div>`;
+      html += marketSellCatsHtml()
+        + `<input id="market-sell-q" class="ab-select market-sell-q" placeholder="搜尋背包裡的道具" value="${esc(market.sellQ)}" oninput="market.sellQ=this.value;marketSellGridUpdate()">`
+        + `<div id="market-sell-grid" class="market-sell-grid">${marketSellGridHtml()}</div>`
+        + `<div class="empty-hint">穿在身上的要先卸下。${MARKET_LOCK_TEXT}，所以不會列在這裡（包含轉蛋碎片和只有轉蛋、卡冊才開得到的東西）。</div>`;
     }
   }
   if (market.msg) html += `<div class="cloud-msg">${esc(market.msg)}</div>`;

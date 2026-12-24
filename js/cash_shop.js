@@ -108,6 +108,7 @@ function walletMergeOldSlots() {
    第一次（錢包還沒有）從所有角色併：簽到取天數最多的那個；任務取今天／本週的計數最大值、已領的取聯集，免得換角色重領。 */
 function walletMergeShared() {
   const w = wallet();
+  mqPaidCounts();
   if (w.att && w.pq) return;
   const day = typeof gmtToday === 'function' ? gmtToday() : '', week = typeof questWeekKey === 'function' ? questWeekKey() : '';
   const att = { day: 0, n: 0 }, pq = { day, week, d: {}, w: {}, claimed: {} };
@@ -130,6 +131,24 @@ function walletMergeShared() {
   _walletDirty = true;
 }
 function sharedAttendance() { const w = wallet(); if (!w.att) w.att = { day: 0, n: 0 }; return w.att; }
+
+/* 主線點數每一步全帳號最多領 MQ_POINT_CLAIMS 次（使用者 2026-12-24：有人一直刪角重建、開分身刷新手主線的點數）。
+   錢包 mq＝每一步領過幾次。第一次（錢包還沒有）從現有角色的進度算。雲端用同一份檢查（world-chat save-check.ts）。 */
+const MQ_POINT_CLAIMS = 3;
+function mqPaidCounts() {
+  const w = wallet();
+  if (Array.isArray(w.mq)) return w.mq;
+  w.mq = [];
+  for (let i = 0; i < LEGACY_SLOTS; i++) {
+    let raw = null;
+    try { raw = JSON.parse(localStorage.getItem(getSlotKey(i)) || 'null'); } catch (e) { continue; }
+    const done = (raw && raw.mainQuest && raw.mainQuest.i) || 0;
+    for (let k = 0; k < done; k++) w.mq[k] = Math.min(MQ_POINT_CLAIMS, (w.mq[k] || 0) + 1);
+  }
+  walletTouch();
+  return w.mq;
+}
+function mqPointsLeft(step) { return Math.max(0, MQ_POINT_CLAIMS - (mqPaidCounts()[step] || 0)); }
 
 function cashPoints() { return wallet().cash; }
 function addCashPoints(n) {
@@ -222,7 +241,7 @@ GEAR_GACHA.forEach(([id, name, img, , pick, third]) => {
     desc: `打開後隨機獲得一件${name.replace('轉蛋', '')}（只開沒有怪物掉落、商店也不賣的裝備）。`,
   };
   BOX_POOLS['gear_' + id] = {
-    build: () => Object.keys(ITEMS).filter(k => boxEligible(k) && pick(ITEMS[k]) && gearGachaLevelOk(ITEMS[k], third) && !gearHasOtherSource(k)),
+    build: () => Object.keys(ITEMS).filter(k => pick(ITEMS[k]) && gearGachaLevelOk(ITEMS[k], third) && !gearHasOtherSource(k) && boxEligible(k)),   // 便宜的先篩
   };
 });
 CASH_SHOP.find(c => c.cat === '轉蛋').items.push(...GEAR_GACHA.map(([id, , , p]) => [id, p]));
@@ -307,20 +326,48 @@ function addMvpPoints(n, day) {
   return add;
 }
 /* 離線結算：照時間比例分到每一天，各吃各天剩下的額度（使用者 2026-12-24；以前全算在打開的那天，超過就消失） */
-function addMvpPointsSpan(n, fromMs, toMs) {
+function addMvpPointsSpan(n, fromMs, toMs) { return addSpanByDay(addMvpPoints, n, fromMs, toMs); }
+function addSpanByDay(add, n, fromMs, toMs) {
   if (!(n > 0)) return 0;
-  if (!(toMs > fromMs)) return addMvpPoints(n);
+  if (!(toMs > fromMs)) return add(n);
   let got = 0, given = 0;
   for (let t = fromMs; t < toMs;) {
     const d = new Date(t);
     const end = Math.min(toMs, new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime());
     const upto = Math.round(n * (end - fromMs) / (toMs - fromMs));
-    got += addMvpPoints(upto - given, gmtDayOf(d));
+    got += add(upto - given, gmtDayOf(d));
     given = upto;
     t = end;
   }
   return got;
 }
+/* ---------------- 掛機點數（使用者 2026-12-24）----------------
+   每打倒 KILL_POINT_EVERY 隻給 KILL_POINT_EACH 商城點數，每天最多 KILL_POINT_DAILY_CAP，全帳號合計；線上、離線都算，自動入帳。
+   錢包 killDays { 'YYYY-MM-DD': 當天擊殺數 }。改數字要重產雲端規則（scripts/gen_cloud_rules.js），伺服器先部署。 */
+const KILL_POINT_EVERY = 1000;
+const KILL_POINT_EACH = 10;
+const KILL_POINT_DAILY_CAP = 200;
+const killPointsOf = kills => Math.min(KILL_POINT_DAILY_CAP, Math.floor((kills || 0) / KILL_POINT_EVERY) * KILL_POINT_EACH);
+function killsToday() { return (wallet().killDays || {})[gmtToday()] || 0; }
+function killPointsToday() { return killPointsOf(killsToday()); }
+function addKillPoints(n, day) {
+  if (!(n > 0)) return 0;
+  const today = gmtToday();
+  day = day || today;
+  const w = wallet();
+  if (!w.killDays || typeof w.killDays !== 'object') w.killDays = {};
+  const before = killPointsOf(w.killDays[day]);
+  w.killDays[day] = (w.killDays[day] || 0) + n;
+  Object.keys(w.killDays).sort().slice(0, -MVP_DAYS_KEEP).forEach(k => { delete w.killDays[k]; });
+  walletTouch();
+  const add = killPointsOf(w.killDays[day]) - before;
+  if (add > 0) {
+    addCashPoints(add);
+    logMsg(`💎 掛機點數 +${add} ${CASH_POINT_NAME}（${day === today ? '今天' : day.slice(5)} ${before + add}／${KILL_POINT_DAILY_CAP}）`);
+  }
+  return add;
+}
+function addKillPointsSpan(n, fromMs, toMs) { return addSpanByDay(addKillPoints, n, fromMs, toMs); }
 /* ---------------- 補發（使用者 2026-12-24）----------------
    登入時發給當下的角色，全帳號一次（錢包 gifts）。before：這個時間以前建過角色的帳號才有，免得一直開新帳號領。
    要再補償就加一筆，id 不能重複 */

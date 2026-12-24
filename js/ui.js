@@ -663,6 +663,7 @@ async function resumeAfterUpdate() {
 }
 
 async function deleteSlotConfirm(slot) {
+  if (localStorage.getItem(WALLET_KEY)) { mqPaidCounts(); walletSave(); }   // 刪之前先把主線領過幾次記下來
   const st = deleteSlotState(readSlotSummary(slot));
   if (st === 'reserve') {
     if (!await uiConfirm(`欄位 ${slot + 1} 的角色要等 ${DELETE_WAIT_MS / 3600000} 小時才能刪除。等待中不能進遊戲，隨時可以取消。要開始等待嗎？`)) return;
@@ -5225,11 +5226,11 @@ function mainQuestHtml() {
   const done = have >= need;
   const r = st.reward;
   const bits = [];
-  if (r.points) bits.push(`💎 ${r.points} ${CASH_POINT_NAME}`);
+  if (r.points && mqPointsLeft(i) > 0) bits.push(`💎 ${r.points} ${CASH_POINT_NAME}`);
   if (r.zeny) bits.push(`${r.zeny.toLocaleString()} 鋅幣`);
   (r.items || []).forEach(([id, n]) => { if (ITEMS[id]) bits.push(`${ITEMS[id].name} ×${n}`); });
   const go = !done && st.go ? `<button class="btn-small" onclick="switchTab('${st.go}')">前往</button>` : '';
-  return `<div class="empty-hint">放置遊戲沒有劇情主線，這裡一步一步帶你認識各種玩法，每步都送${CASH_POINT_NAME}。</div>
+  return `<div class="empty-hint">放置遊戲沒有劇情主線，這裡一步一步帶你認識各種玩法，每步都送${CASH_POINT_NAME}（每一步全帳號最多領 ${MQ_POINT_CLAIMS} 次）。</div>
     <h3 class="panel-title">📖 主線任務　<span class="dim">第 ${st.ch} 章 ${no}／${total}</span></h3>
     <div class="acv-list"><div class="acv-row ${done ? 'done' : ''}">
       <div class="acv-icon">📖</div>
@@ -5237,7 +5238,8 @@ function mainQuestHtml() {
         <div class="acv-name">${shopEsc(st.title)}${done ? ' <span class="acv-check">✔</span>' : ''}</div>
         <div class="acv-desc">${shopEsc(st.desc)}</div>
         ${need > 1 ? `<div class="acv-desc">${have} / ${need}</div><div class="acv-bar"><div class="acv-bar-fill" style="width:${Math.min(100, have / need * 100)}%"></div></div>` : ''}
-        <div class="acv-desc">獎勵：${bits.join('、')}</div>
+        <div class="acv-desc">獎勵：${bits.join('、') || '—'}</div>
+        ${r.points && mqPointsLeft(i) <= 0 ? `<div class="acv-desc dim">這一步的${CASH_POINT_NAME}全帳號最多領 ${MQ_POINT_CLAIMS} 次，已經領完。</div>` : ''}
       </div>
       <div class="acv-side">${done ? `<button class="btn-small active" onclick="claimMainQuest();renderQuestsTab();renderTopBar();">領取獎勵</button>` : go}</div>
     </div></div>`;
@@ -5685,7 +5687,7 @@ function setCashSub(c) { cashSub[cashTab] = c; renderCashShopModal(); }
 function cashShopTabs() {
   const tabs = [];
   if (typeof CASH_SHOP !== 'undefined') tabs.push({ key: 'cash', icon: '💎', name: '商城', shop: CASH_SHOP, pts: cashPoints(), buy: 'cashShopBuy',
-    hint: `持有 <b>💎 ${cashPoints().toLocaleString()}</b> ${CASH_POINT_NAME}。主線任務每一步、每日簽到、每日／每週任務、道館代幣都會給點數。點圖示看道具說明。` });
+    hint: `持有 <b>💎 ${cashPoints().toLocaleString()}</b> ${CASH_POINT_NAME}。主線任務每一步、每日簽到、每日／每週任務、道館代幣都會給點數；掛機每打倒 ${KILL_POINT_EVERY.toLocaleString()} 隻給 ${KILL_POINT_EACH} 點，今天 ${killPointsToday()}／${KILL_POINT_DAILY_CAP}。點圖示看道具說明。` });
   if (typeof SHARD_SHOP !== 'undefined') {
     const n = getItemQty(GACHA_SHARD);
     tabs.push({ key: 'shard', icon: '🧩', name: '碎片兌換', shop: SHARD_SHOP, pts: n, buy: 'shardShopBuy',
@@ -7829,7 +7831,22 @@ function periodQuestHtml() {
     }).join('');
     return `<h3 class="panel-title">${title}</h3><div class="acv-list">${rows}</div>`;
   };
-  return block('d', '📅 每日任務') + block('w', '🗓️ 每週任務（週一更新）');
+  return killPointHtml() + block('d', '📅 每日任務') + block('w', '🗓️ 每週任務（週一更新）');
+}
+
+/* 掛機點數：今天的擊殺進度（自動入帳，不用領） */
+function killPointHtml() {
+  const k = killsToday(), full = KILL_POINT_DAILY_CAP / KILL_POINT_EACH * KILL_POINT_EVERY;
+  return `<h3 class="panel-title">💎 掛機點數</h3><div class="acv-list"><div class="acv-row ${k >= full ? 'done' : ''}">
+      <div class="acv-icon">⚔️</div>
+      <div class="acv-body">
+        <div class="acv-name">每打倒 ${KILL_POINT_EVERY.toLocaleString()} 隻魔物得 ${KILL_POINT_EACH} ${CASH_POINT_NAME}${k >= full ? ' <span class="acv-check">✔</span>' : ''}</div>
+        <div class="acv-desc">全帳號合計，離線也算，自動入帳</div>
+        <div class="acv-bar"><div class="acv-bar-fill" style="width:${Math.min(100, k / full * 100)}%"></div></div>
+      </div>
+      <div class="acv-side"><div class="acv-count">${Math.min(k, full).toLocaleString()} / ${full.toLocaleString()}</div>
+        <div class="acv-reward">💎 ${killPointsToday()} / ${KILL_POINT_DAILY_CAP}</div></div>
+    </div></div>`;
 }
 
 function periodQuestGo(kind) {
@@ -8444,7 +8461,7 @@ function renderCodexDetail(id) {
     ${illustration}
     ${bonusBits.length ? `<div class="codex-detail-stats">${card ? `<div class="tt-desc">${cardFxHtml(card)}</div>` : bonusBits.map(s => `<span>${s}</span>`).join('')}</div>` : ''}
     ${!card && statBits.length ? `<div class="codex-detail-stats">${statBits.map(s => `<span>${s}</span>`).join('')}</div>` : ''}
-    ${(card && card.desc) || d.desc ? `<div class="codex-detail-desc">${(card && card.desc) || d.desc}</div>` : ''}
+    ${(card && card.desc) || d.desc ? `<div class="codex-detail-desc">${(card && card.desc) || d.desc}</div>` : ''}${marketLockHtml(d.id)}
     ${unimpl}
     <div class="codex-detail-sec">去哪裡打<span class="codex-sec-hint">照出現率排序，點「前往」直接過去</span></div>
     <div class="codex-spots">${shopRows}${otherRows}${srcRows || (shopRows || otherRows ? '' :
@@ -8989,6 +9006,10 @@ function tooltipDescHtml(desc, original) {
 }
 /* 裝備欄與商店共用這一塊。opts.cards／refine 只有身上那件帶得走；
    opts.compare 是商店在看「換上去差多少」。 */
+/* 商城來源的東西在說明最後加一句（使用者 2026-12-24） */
+function marketLockHtml(itemId) {
+  return typeof marketLocked === 'function' && marketLocked(itemId) ? `<div class="tip-market-lock">🔒 ${MARKET_LOCK_TEXT}</div>` : '';
+}
 function itemTooltipHtml(itemId, opts) {
   opts = opts || {};
   const item = ITEMS[itemId];
@@ -9006,6 +9027,7 @@ function itemTooltipHtml(itemId, opts) {
   const fx = opts.descHtml == null && (item.type === 'weapon' || item.type === 'armor' || item.type === 'shadow') ? describeCardBonus(item) : [];
   if (fx.length) html += `<div class="tt-fx">${fx.map(l => `<div>${shopEsc(l)}</div>`).join('')}</div>`;
   html += opts.descHtml != null ? opts.descHtml : tooltipDescHtml(item.desc, fx.length > 0);
+  html += marketLockHtml(itemId);
   const stats = [];
   const atk = statWithRefine(itemId, 'atk', refLevel);
   const def = statWithRefine(itemId, 'def', refLevel);

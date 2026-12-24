@@ -9921,6 +9921,7 @@ function killMonster(def, monObj) {
   if (typeof questCount === 'function') {
     questCount('kill', 1); if (def.isMvp) questCount('mvp', 1);   // 全帳號一份，隊友打的也算在這裡
   }
+  if (typeof addKillPoints === 'function') addKillPoints(1);
   const goldGain = Math.round(mobZeny(def.level) * buffMult('gold').mult);
   owner.gold += goldGain;
   if (owner.dpsTracker) {
@@ -18589,7 +18590,9 @@ function computeOfflineProgress(minMs, opts) {
     const mvpN = Math.floor(lootBossList.reduce((t, b) => t + (MONSTERS[b.id] && MONSTERS[b.id].isMvp ? b.kills : 0), 0));
     const from = nowMs - lootRaw, fought = potion && potion.downed ? Math.min(lootElapsed, potion.survSec * 1000) : lootElapsed;
     if (mvpN > 0) addMvpPointsSpan(mvpN, from, from + fought);
-    if (typeof questCount === 'function') { questCount('kill', Math.floor(totalKills + bossKills * lootScale)); questCount('mvp', mvpN); }
+    const killN = Math.floor(totalKills + bossKills * lootScale);
+    if (typeof questCount === 'function') { questCount('kill', killN); questCount('mvp', mvpN); }
+    addKillPointsSpan(killN, from, from + fought);
   }
 
   /* 掉落物期望值（依真實怪物密度權重計算每次擊殺的期望掉落機率）。

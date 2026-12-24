@@ -8,7 +8,7 @@
    「做過一次」的步驟（買東西、存倉庫…）靠 questMark 記旗標：下面把幾支 engine 函式包一層，
    成功（回傳 true）時記一筆，不必在 engine 裡到處埋點。旗標從建角就開始記，提早做過的步驟一到就能領。
 
-   獎勵：每步給商城點數（cash_shop.js；一轉、二轉那步較多）＋鋅幣／補品。職業武器商店買得到，不再發。
+   獎勵：每步給商城點數（cash_shop.js；一轉、二轉那步較多；每一步全帳號最多領 MQ_POINT_CLAIMS 次）＋鋅幣／補品。職業武器商店買得到，不再發。
 
    state.mainQuest = { i: 目前第幾步, flags: { buy: 1, … } } */
 
@@ -124,7 +124,13 @@ function claimMainQuest() {
   if (!step || !mainQuestDone(step)) return false;
   const r = step.reward;
   const got = [];
-  if (r.points) { addCashPoints(r.points); got.push(`${r.points} ${CASH_POINT_NAME}`); }
+  const step0 = mainQuestState().i;
+  if (r.points && mqPointsLeft(step0) > 0) {
+    const paid = mqPaidCounts();
+    paid[step0] = (paid[step0] || 0) + 1;
+    addCashPoints(r.points);   // 錢包一起記成有改過
+    got.push(`${r.points} ${CASH_POINT_NAME}`);
+  }
   if (r.zeny) { state.gold += r.zeny; got.push(`${r.zeny.toLocaleString()} 鋅幣`); }
   (r.items || []).forEach(([id, n]) => {
     if (!ITEMS[id]) return;
