@@ -267,7 +267,14 @@ async function openStall(id) {
 /* 主城露天市集（使用者 2026-12-24）：固定號碼的格子，一頁 10 格、彼此不遮擋，擺攤的人自己選號碼。
    位置照手機畫面排：右上角是小地圖、上排中間是市集管理員、中排中間是玩家自己站的地方。
    在市集裡每分鐘更新一次，在主城其他地方 5 分鐘 */
-const HUB_STALL_SPOTS = [[-21, 13.1], [-13, 13.1], [-21, 22], [-17, 22], [-13, 22], [-9, 22], [-21, 30.9], [-17, 30.9], [-13, 30.9], [-9, 30.9]];
+const HUB_STALL_SPOTS = [[-21, -1], [-13, -1], [-21, 0], [-17, 0], [-13, 0], [-9, 0], [-21, 1], [-17, 1], [-13, 1], [-9, 1]];   // [x, 第幾排]
+const HUB_STALL_Y = 22, HUB_STALL_GAP = 8.9;   // 中排的位置（同 HUB_LAYOUT 的露天市集）、排距
+/* 視野「近」一格比較大，排距縮到下排進得了畫面；最少留一個人加招牌的高度，不會互相壓到 */
+function hubStallGap() {
+  if (typeof BF_CELL_Y === 'undefined' || !VIEW_CELLS || !_bfFitH) return HUB_STALL_GAP;
+  const need = (ALLY_CHAR_H * bfZoomLevel().z + 24) / (BF_CELL_Y * _bfFitH / 100);
+  return Math.min(HUB_STALL_GAP, Math.max(need, VIEW_CELLS.down * 0.8));
+}
 const HUB_STALL_LOOK = { job: 'merchant', gender: 'male', hairStyle: 1, hairColor: 0, hatViews: [], weaponCat: 'bare', shieldView: 0, robe: null };
 const hubStallState = { at: 0, busy: null, page: 0, spots: 50, stalls: [] };
 function hubStallPages() { return Math.max(1, Math.ceil(hubStallState.spots / HUB_STALL_SPOTS.length)); }
@@ -284,8 +291,8 @@ function hubStallFetch() {
 }
 /* 這一頁的格子：[{ no, x, y, stall }]，stall 是 null＝空位 */
 function hubStallGrid() {
-  const h = hubStallState, first = h.page * HUB_STALL_SPOTS.length;
-  return HUB_STALL_SPOTS.map(([x, y], i) => ({ no: first + i + 1, x, y, stall: h.stalls.find(s => s.spot === first + i + 1) || null })).filter(g => g.no <= h.spots);
+  const h = hubStallState, first = h.page * HUB_STALL_SPOTS.length, gap = hubStallGap();
+  return HUB_STALL_SPOTS.map(([x, row], i) => ({ no: first + i + 1, x, y: HUB_STALL_Y + row * gap, stall: h.stalls.find(s => s.spot === first + i + 1) || null })).filter(g => g.no <= h.spots);
 }
 function hubStallNpcs() {
   const here = typeof townDistrictHere === 'function' ? townDistrictHere() : null;

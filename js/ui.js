@@ -5844,6 +5844,8 @@ function syncTownNpcs(scene, at) {
     const d = L.districts.find(x => x.id === el.dataset.d);
     if (d) place(el, d.x, d.y + 2.5);
   });
+  const keeper = L.npcs.find(n => n.id === 'stallkeeper');
+  if (keeper) keeper.y = HUB_STALL_Y - hubStallGap();   // 市集管理員跟上排攤位對齊
   layer.querySelectorAll('.bf-npc').forEach(el => {
     const n = L.npcs.find(x => x.id === el.dataset.npc);
     if (!n) return;
