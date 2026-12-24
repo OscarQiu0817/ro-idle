@@ -52,7 +52,7 @@ function secondLifeLeaveParty() {
 const SECOND_LIFE_CLEAR = ['riding', 'falconRent', 'jobQuizPassed', 'plagiarismSkillId', 'sageAutoSpellId', 'converterElement',
   'lastSongSkillId', 'runeOre', 'energyCoatEnabled', 'autoSupportOrder', 'casting', 'acdUntil', 'acdFrom', 'spiritRefillAt',
   'wlOrbs', 'rage', 'bladeStop', 'bladeStopEnd', 'suraComboUntil', 'rollingUntil', 'expPrepaid', 'partyLiveRate', 'liveRate', '_statBreakdown'];
-const SECOND_LIFE_KEEP_TIMERS = ['autoSellReadyAt', 'vendingReadyAt'];
+const SECOND_LIFE_KEEP_TIMERS = ['autoSellReadyAt'];
 
 function doSecondLife() {
   const why = secondLifeBlockReason();

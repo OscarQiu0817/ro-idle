@@ -2313,7 +2313,7 @@ function recomputeDerivedInner(fullHeal) {
           break;
         }
         case 'cartDmgBonus': state.cartDmgBonusMult = val; break;
-        case 'vending': break; // 露天商店本身不影響數值，實際邏輯在 tryAutoVending()
+        case 'vending': break; // 露天商店不影響數值，只決定能擺幾種（vendSlots）
         case 'craftBonus': state.craftBonusPct += val; break;
         case 'weaponCraft': {
           if (sk.craftCategory) state.unlockedCraftCategories.push(sk.craftCategory);
@@ -3265,9 +3265,9 @@ function liveRateAdd(who, exp, jobExp, gold, trap, hate) {
   if (hate) r.cur.hateN = (r.cur.hateN || 0) + hate;
   if (trap) r.cur.trapKills = (r.cur.trapKills || 0) + 1;   // 陷阱打死的比例：離線套陷阱探查用（盤查 O3）
 }
-/* 自動販賣、露天商店的收入也算實測鋅幣（使用者 2026-12-21）：本作打怪不掉錢，
+/* 自動販賣的收入也算實測鋅幣（使用者 2026-12-21）：本作打怪不掉錢，
    以前離線買水只能花下線當下身上的錢，線上靠賣東西撐得住、離線卻錢一花完就斷水（藍水減半、紅水倒地）。
-   只記掛機中自動賣的（tryAutoSell／tryAutoVending）；手動賣、離線結算當下那次自動販賣都不算 */
+   只記掛機中自動賣的（tryAutoSell）；手動賣、離線結算當下那次自動販賣都不算 */
 function liveRateGold(gold) {
   if (_offlineSampling || !(gold > 0)) return;
   const r = state.liveRate;
@@ -6435,8 +6435,6 @@ function gameTick() {
         logMsg(`🛒 手推車翻出了一個 ${ITEMS[itemId].name}！`);
       }
     }
-    // 露天商店被動：定時自動以10倍價格販售已選擇的道具
-    tryAutoVending();
     // 自動販賣：玩家勾選的道具，每30秒自動以原價賣出全部
     tryAutoSell();
     /* 沒選箭種就先挑一種（#129）。**不能只放在 tryAutoBuyArrow() 裡面**：
@@ -17298,40 +17296,16 @@ function tryAutoSell() {
   if (autoSellSelectedItems()) { liveRateGold(state.gold - g0); saveGame(); }
 }
 
-/* ---------------- 露天商店：選定道具後自動定時以倍率販售 ---------------- */
-/* 看「職業鏈學得到、而且學了」，不看職業 id（#149）：鐵匠、鍊金等後續職業 jobId 不是 merchant，
-   超級初心者是借商人的技能，職業鏈上根本沒有 merchant（玩家回報 2026-12-23） */
-function canVend() { return !!(state.learnedSkills && state.learnedSkills.mc_vending && findSkillById('mc_vending')); }
-function setVendingItems(itemIds) {
-  state.vendingConfig = { items: (itemIds || []).slice(0, 3) };
-  saveGame();
+/* ---------------- 露天商店（使用者 2026-12-24 改版）----------------
+   玩家擺攤賣東西給其他玩家（畫面與連線在 js/market.js，攤位存在雲端）。以前每 60 秒自動用 10 倍價賣給系統的功能已移除。
+   商人系或超級初學者、學會露天商店才能擺；能擺幾種＝等級＋2（官方 MAX_VENDING）。雲端用同一份規則檢查（scripts/gen_cloud_rules.js）。 */
+const VEND_BASE_SLOTS = 2;
+function vendJob(jobId) { return jobLineHas(jobId, 'merchant') || jobLineHas(jobId, 'supernovice'); }
+function vendSlots() {
+  const lv = (state && state.learnedSkills && state.learnedSkills.mc_vending) || 0;
+  return lv > 0 && vendJob(state.jobId) ? VEND_BASE_SLOTS + Math.min(SKILLS.mc_vending.maxLv, lv) : 0;
 }
-function tryAutoVending() {
-  if (!canVend()) return;
-  if (!state.vendingConfig || !state.vendingConfig.items || state.vendingConfig.items.length === 0) return;
-  const readyAt = state.vendingReadyAt || 0;
-  if (gameNow() < readyAt) return;
-
-  const sk = findSkillById('mc_vending');
-  const cdSec = sk.internalCooldown || 60;
-  const sellMult = sk.sellMultiplier || 10;
-  state.vendingReadyAt = gameNow() + cdSec * 1000;
-
-  let soldAny = false;
-  state.vendingConfig.items.forEach(itemId => {
-    const def = ITEMS[itemId];
-    const row = state.inventory.find(r => r.item === itemId && !r.instanceId);
-    if (!def || !row || row.qty < 1) return;
-    if (isItemLocked(itemId)) return;   // 鎖定的道具露天商店也不賣
-    removeItem(itemId, 1);
-    const price = Math.round(def.sell * sellMult);
-    state.gold += price;
-    liveRateGold(price);
-    logMsg(`🏪 露天商店賣出了 ${def.name}，獲得 ${price} 鋅幣！`);
-    soldAny = true;
-  });
-  if (soldAny) saveGame();
-}
+function canVend() { return vendSlots() > 0; }
 
 /* 這個職業算不算鐵匠。**不能只認 `blacksmith`**——轉職到神匠（whitesmith）之後
    jobId 就變了，同一個角色會突然不算鐵匠，鍛造出來的武器前綴掉回「鐵匠」。

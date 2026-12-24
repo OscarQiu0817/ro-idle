@@ -5827,7 +5827,7 @@ function syncTownNpcs(scene, at) {
     layer = document.createElement('div');
     layer.id = 'bf-npcs';
     layer._map = state.mapId;
-    layer.innerHTML = L.districts.map(d => `<div class="bf-sign" data-d="${d.id}">${shopEsc(d.name)}</div>`).join('')
+    layer.innerHTML = L.districts.filter(d => !d.noSign).map(d => `<div class="bf-sign" data-d="${d.id}">${shopEsc(d.name)}</div>`).join('')
       + L.npcs.map(n => `<div class="bf-npc" data-npc="${n.id}" onclick="walkToTownNpc('${n.id}')" title="${shopEsc(n.name)}">`
         + `${n.bubble ? `<span class="bf-npc-bubble">${shopEsc(n.bubble)}</span>` : ''}<img src="images/npc/${n.spr}.png" alt="" onload="townNpcImgLoad(this)"><em>${shopEsc(n.name)}</em></div>`).join('');
     scene.appendChild(layer);
@@ -5851,21 +5851,34 @@ function syncTownNpcs(scene, at) {
     el.classList.toggle('target', state.townTarget === n.id);
   });
   syncFakeVendors(layer, place);
+  syncStallSpots(layer, place);
   syncTownNav(scene, L);
 }
-/* T63 主城交易區的假人攤位：紙娃娃＋頭上招牌（錢袋＝賣、收購圖示＝收）。每 2 小時換一批 */
+/* 露天市集的空位：點了直接用這個號碼開攤（有人擺的號碼寫在招牌上） */
+function syncStallSpots(layer, place) {
+  const grid = isHubTown() && typeof hubStallGrid === 'function' ? hubStallGrid().filter(g => !g.stall) : [];
+  const key = grid.map(g => g.no).join();
+  let box = layer.querySelector('.bf-stall-spots');
+  if (!box) { box = document.createElement('div'); box.className = 'bf-stall-spots'; layer.prepend(box); }
+  if (box._key !== key) {
+    box._key = key;
+    box.innerHTML = grid.map(g => `<div class="bf-stall-spot" onclick="openMyStall(${g.no})"><b>${g.no} 號</b>空位</div>`).join('');
+  }
+  grid.forEach((g, i) => place(box.children[i], g.x, g.y));
+}
+/* 主城攤位：露天市集的玩家攤位、T63 交易區的假人攤位。紙娃娃＋頭上招牌（錢袋＝賣、收購圖示＝收）。每 2 小時換一批 */
 function syncFakeVendors(layer, place) {
-  const list = isHubTown() && typeof fakeHubNpcs === 'function' ? fakeHubNpcs() : [];
+  const list = !isHubTown() ? [] : (typeof fakeHubNpcs === 'function' ? fakeHubNpcs() : []).concat(typeof hubStallNpcs === 'function' ? hubStallNpcs() : []);
   let box = layer.querySelector('.bf-fakes');
   let signs = layer.querySelector('.bf-vend-signs');
-  const key = list.map(n => n.id + n.name).join('|');
+  const key = list.map(n => n.id + n.name + (n.fake.title || '')).join('|');
   if (!box || box._key !== key) {
     if (box) box.remove();
     if (signs) signs.remove();
     box = document.createElement('div');
     box.className = 'bf-fakes';
     box._key = key;
-    box.innerHTML = list.map(n => `<div class="bf-npc bf-fake" data-fake="${n.id}" onclick="openFakeVendor('${n.id}')" title="${shopEsc(n.name)}">
+    box.innerHTML = list.map(n => `<div class="bf-npc bf-fake${n.role === 'stall' ? ' stall' : ''}" data-fake="${n.id}" onclick="openFakeVendor('${n.id}')" title="${shopEsc(n.name)}">
         <div class="bf-fake-body" style="height:${ALLY_CHAR_H}px"><canvas></canvas></div><em>${shopEsc(n.name)}</em></div>`).join('');
     layer.appendChild(box);
     // RO 的招牌不會被角色擋住：獨立一層疊在所有角色上面
@@ -5874,7 +5887,7 @@ function syncFakeVendors(layer, place) {
     signs.innerHTML = list.map(n => {
       const v = n.fake;
       const icon = v.kind === 'sell' ? 'shop' : 'buyingshop';
-      return `<div class="bf-vend-sign ${v.kind}" data-fake="${n.id}" style="--lift:${ALLY_CHAR_H + 4}px" onclick="openFakeVendor('${n.id}')"><img src="images/ui/vending/${icon}.png" alt="">${shopEsc(fakeShopLabel(v))}</div>`;
+      return `<div class="bf-vend-sign ${v.kind}${n.role === 'stall' ? ' stall' : ''}" data-fake="${n.id}" style="--lift:${ALLY_CHAR_H + 4}px" onclick="openFakeVendor('${n.id}')"><img src="images/ui/vending/${icon}.png" alt="">${v.no ? `<b>${v.no}</b>` : ''}<span>${shopEsc(fakeShopLabel(v))}</span></div>`;
     }).join('');
     layer.appendChild(signs);
     box.querySelectorAll('.bf-fake').forEach(el => {
@@ -6282,7 +6295,8 @@ function introGuideHtml() {
     ${sec('🏰 練功以外', [
     '<b>副本區</b>：攻城戰、道館挑戰、吉芬魔法大賽',
     ...(GVG_SHARED_OPEN ? ['<b>共有城</b>：登入雲端帳號後，跟全服玩家搶同一座城，照佔領時間領獎'] : []),
-    `<b>交易所</b>：跟其他玩家買賣道具，成交收 ${MARKET_FEE * 100}% 手續費；要登入雲端帳號`,
+    `<b>交易所</b>：搜尋並購買所有玩家攤位上的道具；要登入雲端帳號`,
+    `<b>露天市集</b>：商人系或超級初學者學會「露天商店」就能擺攤賣東西，最多擺 3 天，成交收 ${MARKET_FEE * 100}% 手續費`,
     '<b>雲端存檔</b>：在標題畫面登入，手機和電腦共用同一份進度',
   ])}`;
 }
@@ -6563,7 +6577,8 @@ function syncTownNav(scene, L) {
   const here = townDistrictHere();
   const gate = L.districts[0];
   const walking = state.townTarget && state.townTarget.indexOf('district:') === 0 ? state.townTarget.slice(9) : '';
-  const key = state.mapId + '|' + (here && here.id) + '|' + walking;
+  const pages = here && here.id === 'stalls' && typeof hubStallPages === 'function' ? hubStallPages() : 1;
+  const key = state.mapId + '|' + (here && here.id) + '|' + walking + '|' + (pages > 1 ? hubStallState.page : '');
   if (nav._key === key) return;
   nav._key = key;
   const targets = here && here.id === gate.id ? L.districts.slice(1) : [gate];
@@ -6578,7 +6593,7 @@ function syncTownNav(scene, L) {
     const arrow = { up: '▲', down: '▼', left: '◀', right: '▶' }[side];
     return `<div class="bf-nav-grp ${side}">${list.sort((a, b) => a.k - b.k).map(({ d }) =>
       `<button class="bf-nav-btn${walking === d.id ? ' active' : ''}" onclick="walkToTownDistrict('${d.id}')">${arrow} ${shopEsc(d.name)}</button>`).join('')}</div>`;
-  }).join('');
+  }).join('') + (pages > 1 ? `<div class="bf-nav-grp down"><button class="bf-nav-btn" onclick="hubStallGo(-1)">◀</button><span class="bf-nav-btn">${hubStallState.page * HUB_STALL_SPOTS.length + 1}～${Math.min(hubStallState.spots, (hubStallState.page + 1) * HUB_STALL_SPOTS.length)} 號</span><button class="bf-nav-btn" onclick="hubStallGo(1)">▶</button></div>` : '');
 }
 /* 商店頁上方的切換列：同一區的其他 NPC，點了走過去（買完不用捲回上面找） */
 function townShopSwitchHtml(shopId) {
@@ -6683,7 +6698,9 @@ function openTownNpc(id) {
   const n = typeof townNpc === 'function' ? townNpc(id) : null;
   if (!n) return;
   if (n.role === 'shop') { switchTab('map'); openNpcShop(n.shop); scrollTabIntoView('tab-map'); return; }
-  if (n.role === 'market') { openMarketModal(); return; }
+  if (n.role === 'market') { openMarketModal('browse'); return; }
+  if (n.role === 'stallkeeper') { openMyStall(); return; }
+  if (n.role === 'stall') { openStall(n.stallId); return; }
   if (n.role === 'soon') { showToast(`${n.name}：${n.soon || '還沒開放。'}`); return; }
   switchTab('map');
   const el = document.getElementById('tab-map');
@@ -6741,12 +6758,12 @@ function townNpcPanelHtml() {
   if (!L) return `<div class="town-npcs"><div class="empty-hint">🏪 商店、精煉、附魔都在冒險者主城，各大城的卡普拉可以免費「前往主城」。</div></div>`;
   const here = townDistrictHere();
   const icon = n => n.role === 'shop' ? ((NPC_SHOPS[n.shop] || {}).icon || '🏪')
-    : n.role === 'kafra' ? '💁' : n.role === 'vendor' ? '🛒' : n.role === 'buyer' ? '💰' : n.role === 'refine' ? '🔨' : n.role === 'job' ? '🎓' : n.role === 'soon' ? '🔒' : n.role === 'gmt' ? '🏟️' : n.role === 'gvg' ? '🏰' : n.role === 'dojo' ? '🥋' : n.role === 'enchant' ? '💠' : n.role === 'peco' ? '🐤' : n.role === 'event' ? '🎉' : n.role === 'intro' ? '❓' : n.role === 'minigame' ? '🎪' : n.role === 'costume_recycle' ? '♻️' : '🧑';
+    : n.role === 'kafra' ? '💁' : n.role === 'vendor' || n.role === 'stall' ? '🛒' : n.role === 'stallkeeper' ? '🏪' : n.role === 'buyer' ? '💰' : n.role === 'refine' ? '🔨' : n.role === 'job' ? '🎓' : n.role === 'soon' ? '🔒' : n.role === 'gmt' ? '🏟️' : n.role === 'gvg' ? '🏰' : n.role === 'dojo' ? '🥋' : n.role === 'enchant' ? '💠' : n.role === 'peco' ? '🐤' : n.role === 'event' ? '🎉' : n.role === 'intro' ? '❓' : n.role === 'minigame' ? '🎪' : n.role === 'costume_recycle' ? '♻️' : '🧑';
   /* NPC 列表（使用者 2026-12-05）：拿掉各區的 📍 按鈕，改成跟遇怪列表一樣可收合；區名只當分組標題 */
   return `<details class="map-preview-box town-npcs" ${townNpcListOpen ? 'open' : ''} ontoggle="setTownNpcListOpen(this.open)">
     <summary class="map-preview-title">🧑 NPC 列表　<span class="town-here">目前在：${here ? shopEsc(here.name) : '—'}</span></summary>
     ${L.districts.map(d => {
-      const list = townNpcList(L).filter(n => n.district === d.id);
+      const list = townNpcList(L).filter(n => n.district === d.id && n.role !== 'stall');   // 玩家攤位看市集畫面或「逛攤位」
       if (!list.length) return '';
       return `<div class="town-district${here && here.id === d.id ? ' here' : ''}">
         <span class="town-district-label">${shopEsc(d.name)}</span>
@@ -10066,20 +10083,12 @@ function renderInventoryTab() {
       ${subChips}
       <div class="inv-list">${items || `<div class="empty-hint">${emptyMsg}</div>`}</div>`;
 
-    // 露天商店（僅商人職業且已學會露天商店技能時顯示）
-    let vendingHtml = '';
-    if (canVend()) {
-      const cfg = state.vendingConfig || { items: [] };
-      const itemNames = cfg.items.length
-        ? cfg.items.map(id => ITEMS[id] ? ITEMS[id].name : id).join('、')
-        : '尚未選擇';
-      const readyIn = Math.max(0, Math.ceil(((state.vendingReadyAt || 0) - gameNow()) / 1000));
-      vendingHtml = `<div class="vending-panel">
+    // 露天商店（學會露天商店才顯示）
+    const vendingHtml = canVend() ? `<div class="vending-panel">
         <h3 class="panel-title">🏪 露天商店</h3>
-        <div class="vending-info">已選擇：${itemNames}${readyIn > 0 ? `（下次販售倒數 ${readyIn}s）` : ''}</div>
-        <button class="btn-small" onclick="showVendingWindow()">設定販售道具</button>
-      </div>`;
-    }
+        <div class="empty-hint">擺攤賣東西給其他玩家，最多 ${vendSlots()} 種、擺 3 天。</div>
+        <button class="btn-small" onclick="openMyStall()">我的攤位</button>
+      </div>` : '';
 
     /* 鍛造的入口搬到分頁列上那顆「🔨 鍛造」（#103），這裡不再放一份。
        舊版還把入口鎖在 `state.jobId === 'blacksmith'`——轉成神匠之後 jobId 就變了，
@@ -12052,168 +12061,6 @@ function doRefineBulk(slotKey) {
   step();
 }
 
-/* ---------------- 露天商店 UI ---------------- */
-/* ---------------- 露天商店 UI（#148）----------------
-
-   舊版是把 `#tab-inventory` 的內容整個換掉：開著就看不到背包，要按「← 返回」
-   才回得去，而且每點一次道具整頁重畫、捲動歸零。跟鍛造與倉庫當初的問題一樣。
-
-   改成跟自動販賣同一套**非阻斷浮動視窗**：左邊背包、右邊要賣的（最多 3 樣），
-   點一下就搬過去，立刻生效不必再按確認。CSS 直接共用 `.wh-*`，
-   捲動位置與「剛移過去的排最上面」也共用 keepListScroll / sortRowsWithRecent。 */
-const VENDING_MAX = 3;
-let vdCategory = 'all';
-let vdSearch = '';
-function setVdCategory(c) { vdCategory = c; renderVendingWindow(); }
-function onVdSearch(v, ev) {
-  if (imeComposing(ev)) return;
-  vdSearch = (v || '').trim().toLowerCase();
-  renderVendingWindow();
-  refocusSearch('vd-search');
-}
-function vendingList() {
-  if (!state.vendingConfig) state.vendingConfig = { items: [] };
-  return state.vendingConfig.items;
-}
-function vdAdd(itemId) {
-  const list = vendingList();
-  if (list.includes(itemId)) return;
-  if (isItemLocked(itemId)) { showToast('🔒 已鎖定，無法放上露天商店。'); return; }
-  if (list.length >= VENDING_MAX) { showToast(`最多只能擺 ${VENDING_MAX} 樣`); return; }
-  setVendingItems(list.concat(itemId));
-  markListRecent('right', itemId);
-  renderVendingWindow();
-  renderInventoryTab();
-}
-function vdRemove(itemId) {
-  setVendingItems(vendingList().filter(i => i !== itemId));
-  markListRecent('left', itemId);
-  renderVendingWindow();
-  renderInventoryTab();
-}
-function vdAddAll() {
-  const picked = vendingList();
-  const canAdd = VENDING_MAX - picked.length;
-  if (canAdd <= 0) { showToast(`已滿 ${VENDING_MAX} 樣`); return; }
-  const all = state.inventory.filter(r => !r.instanceId && ITEMS[r.item] && (ITEMS[r.item].sell || 0) > 0);
-  let left = all.filter(r => !picked.includes(r.item) && !isItemLocked(r.item));
-  if (vdCategory !== 'all') left = left.filter(r => invCategoryOf(r.item) === vdCategory);
-  if (vdSearch) left = left.filter(r => (ITEMS[r.item].name || '').toLowerCase().includes(vdSearch));
-  left = sortRowsWithRecent(left, 'left');
-  const toAdd = left.slice(0, canAdd).map(r => r.item);
-  if (!toAdd.length) { showToast('沒有可上架的道具'); return; }
-  setVendingItems(picked.concat(toAdd));
-  toAdd.forEach(id => markListRecent('right', id));
-  renderVendingWindow();
-  renderInventoryTab();
-  showToast(`已上架 ${toAdd.length} 樣`);
-}
-
-function showVendingWindow() {
-  let win = document.getElementById('vending-window');
-  if (!win) {
-    win = document.createElement('div');
-    win.id = 'vending-window';
-    win.className = 'wh-window';
-    win.innerHTML = `<div id="vending-frame" class="wh-frame">
-        <header id="vending-drag" class="wh-header">
-          <div><h3>🏪 露天商店</h3><span class="wh-sub">左邊背包，點一下移右邊＝擺上架（最多 ${VENDING_MAX} 樣）</span></div>
-          <div class="wh-header-btns">
-            <button class="btn-small ghost" onclick="closeVendingWindow()">✕ 關閉</button>
-          </div>
-        </header>
-        <div id="vending-body" class="wh-body"></div>
-      </div>`;
-    document.body.appendChild(win);
-    makeDraggable(document.getElementById('vending-drag'), document.getElementById('vending-frame'));
-  }
-  win.classList.remove('hidden');
-  renderVendingWindow();
-}
-function closeVendingWindow() {
-  const win = document.getElementById('vending-window');
-  if (win) win.classList.add('hidden');
-}
-function renderVendingWindow() {
-  keepListScroll('vending-body', renderVendingWindowInner);
-}
-function renderVendingWindowInner() {
-  const body = document.getElementById('vending-body');
-  if (!body || !state) return;
-  const sk = findSkillById('mc_vending');
-  const sellMult = (sk && sk.sellMultiplier) || 10;
-  const cdSec = (sk && sk.internalCooldown) || 60;
-  const picked = vendingList();
-  const readyIn = Math.max(0, Math.ceil(((state.vendingReadyAt || 0) - gameNow()) / 1000));
-
-  /* 左邊：背包裡賣得掉、而且還沒上架的。
-     個體裝備（精煉過／插過卡）一律不列——那一件被賣掉等於連卡帶精煉一起消失。 */
-  const all = state.inventory.filter(r => !r.instanceId && ITEMS[r.item] && (ITEMS[r.item].sell || 0) > 0);
-  const left = all.filter(r => !picked.includes(r.item));
-  /* 右邊是「上架紀錄」：背包暫時沒貨也照樣列著，之後打到就會被賣。
-     跟自動販賣同一個道理。 */
-  const right = picked
-    .map(id => ({ item: id, qty: (state.inventory.find(r => r.item === id && !r.instanceId) || {}).qty || 0 }))
-    .filter(r => ITEMS[r.item]);
-
-  const inCat = list => vdCategory === 'all' ? list : list.filter(r => invCategoryOf(r.item) === vdCategory);
-  const apply = (list, side) => {
-    let out = inCat(list);
-    if (vdSearch) out = out.filter(r => (ITEMS[r.item].name || '').toLowerCase().includes(vdSearch));
-    return sortRowsWithRecent(out, side);
-  };
-  const listHtml = (rows, side) => rows.length
-    ? rows.map(r => {
-        const d = ITEMS[r.item];
-        const locked = side === 'left' && isItemLocked(r.item);
-        const full = side === 'left' && picked.length >= VENDING_MAX;
-        const action = side === 'left' ? `vdAdd('${r.item}')` : `vdRemove('${r.item}')`;
-        const price = Math.round((d.sell || 0) * sellMult);
-        const hint = side === 'left' ? (locked ? '（已鎖定）' : full ? '（已滿）' : '＋') : '✕';
-        return `<div class="wh-row" onclick="${action}" title="${side === 'left'
-          ? `點一下＝上架，每 ${cdSec} 秒以 ${sellMult} 倍價（${price}z）賣出 1 個`
-          : '點一下＝下架'}">
-          <img src="${itemImgSrc(r.item)}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(d))}'">
-          <span class="wh-row-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showBagInfo(event,'${r.item}','')">ⓘ</button>${locked ? '🔒 ' : ''}${getItemDisplayName(r.item)}</span>
-          <span class="wh-row-qty">×${r.qty}　<span style="color:var(--gold-soft)">${price}z</span>　<span style="color:var(--ink-dim)">${hint}</span></span>
-        </div>`;
-      }).join('')
-    : `<div class="empty-hint">${side === 'left' ? '背包裡沒有賣得掉的道具。' : '還沒擺任何東西上架。'}</div>`;
-
-  const catCount = {};
-  INV_CATEGORIES.forEach(c => { catCount[c.key] = 0; });
-  all.forEach(r => { catCount[invCategoryOf(r.item)]++; });
-
-  body.innerHTML = `
-    <div class="wh-hint">每 <b>${cdSec}</b> 秒自動以 <b>${sellMult} 倍</b>原價各賣出 1 個，最多擺 <b>${VENDING_MAX}</b> 樣。
-      ${readyIn > 0 ? `下次販售倒數 <b>${readyIn}s</b>。` : ''}<br>
-      已鎖定的道具不會上架；精煉過或插過卡的裝備不列入（賣掉等於連卡帶精煉一起消失）。</div>
-
-    <div class="inv-cats">
-      <button class="btn-small ${vdCategory === 'all' ? 'active' : ''}" onclick="setVdCategory('all')">全部 <span class="inv-cat-n">${all.length}</span></button>
-      ${INV_CATEGORIES.filter(c => catCount[c.key] > 0).map(c =>
-        `<button class="btn-small ${vdCategory === c.key ? 'active' : ''}" onclick="setVdCategory('${c.key}')">${c.icon} ${c.name} <span class="inv-cat-n">${catCount[c.key]}</span></button>`
-      ).join('')}
-    </div>
-
-    <div class="wh-toolbar">
-      <input id="vd-search" class="codex-search" type="text" placeholder="🔍 搜尋名稱…"
-        value="${vdSearch.replace(/"/g, '&quot;')}" oninput="onVdSearch(this.value, event)">
-    </div>
-
-    <div class="wh-cols">
-      <div class="wh-col">
-        <div class="wh-col-head">背包（點一下上架 ▶）　${left.length} ${apply(left,'left').length && picked.length < VENDING_MAX ? `<button class="btn-small ghost" style="float:right" onclick="vdAddAll()">一鍵上架</button>` : ''}</div>
-        <div class="wh-list">${listHtml(apply(left, 'left'), 'left')}</div>
-      </div>
-      <div class="wh-col">
-        <div class="wh-col-head">上架中（點一下下架 ✕）　${right.length}/${VENDING_MAX}</div>
-        <div class="wh-list">${listHtml(apply(right, 'right'), 'right')}</div>
-      </div>
-    </div>
-  `;
-}
-
 /* ---------------- 鐵匠鍛造 UI（#103）----------------
 
    使用者 2026-08-16：「鐵匠的鍛造頁面 新增在裝備分頁右邊 點開跳出不影響掛機的視窗」。
@@ -13162,7 +13009,7 @@ Object.keys(NOTICE_ACTIONS).forEach(name => {
   document.addEventListener('click', e => {
     const scene = e.target && e.target.closest && e.target.closest('#battle-scene');
     // 城裡點到 NPC、看板、攤位、導覽鈕照它們自己的功能，不當成點地面
-    if (!scene || e.target.closest('#bf-hate-hud, #manual-pad, .bf-manual-bar, .bf-npc, .bf-sign, .bf-vend-sign, #bf-town-nav') || typeof manualMoveActive !== 'function' || !manualMoveActive()) return;
+    if (!scene || e.target.closest('#bf-hate-hud, #manual-pad, .bf-manual-bar, .bf-npc, .bf-sign, .bf-vend-sign, .bf-stall-spot, #bf-town-nav') || typeof manualMoveActive !== 'function' || !manualMoveActive()) return;
     // 手操點到怪：改打那隻
     const slot = manualActive() && manualSlotAt(e.clientX, e.clientY);
     if (slot) { manualAttack(+slot.id.replace('monster-slot-', '')); return; }

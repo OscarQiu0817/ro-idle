@@ -121,6 +121,9 @@ const dojo = { token: ev('DOJO_TOKEN'), pointsPerToken: DOJO.reduce((a, e) => Ma
   // 一趟最快約 20 秒，全破代幣＋抽到的 2 枚：兩次上傳之間打完就換掉的代幣，用這個上限放行
   tokensPerHour: (Math.max(...ev('DOJO_TIERS').map(t => t.clearTokens || 0)) + 2) * 180 };
 
+// 露天商店：哪些職業能擺攤、能擺幾種（js/engine.js canVend／vendSlots）
+const vend = { skill: 'mc_vending', jobs: Object.keys(g.JOB_TREE).filter(ev('vendJob')), baseSlots: ev('VEND_BASE_SLOTS'), maxLv: ev('SKILLS').mc_vending.maxLv };
+
 const rules = {
   version: 1,
   generatedAt: new Date().toISOString().slice(0, 10),
@@ -132,7 +135,7 @@ const rules = {
   secondLife: { max: ev('SECOND_LIFE_MAX'), statPoints: ev('SECOND_LIFE_STAT_POINTS'), step: ev('secondLifeStepIndex()') },   // 做過的角色主線至少停在這一步
   creationStatPoints: 48,   // 開角 24 點、每項上限 9，每點等於 2 素質點（1→9 每點成本 2）
   killsPerHour: KILLS_PER_HOUR,
-  caps, mainQuest, mainQuestClaims: ev('MQ_POINT_CLAIMS'), daily, oneTime, dojo, jobs, items,
+  caps, mainQuest, mainQuestClaims: ev('MQ_POINT_CLAIMS'), daily, oneTime, dojo, vend, jobs, items,
 };
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify(rules));

@@ -199,6 +199,7 @@ const HUB_LAYOUT = {
     { id: 'dungeon', name: '副本區', x: -15, y: 0 },
     { id: 'trade', name: '交易區', x: 0, y: 14 },
     { id: 'fun', name: '遊樂區', x: 15, y: -14 },
+    { id: 'stalls', name: '露天市集', x: -15, y: 22, noSign: true },   // 玩家擺攤（js/market.js hubStallNpcs，使用者 2026-12-24）
   ],
   // 同一區的 NPC 排一列、間隔 2 格：站在最左那位也看得到最右那位（畫面一屏約 ±7 格）
   npcs: [
@@ -218,6 +219,7 @@ const HUB_LAYOUT = {
     { id: 'gvg', name: '攻城戰管理員', bubble: '攻城戰', role: 'gvg', district: 'dungeon', x: -16.5, y: -2, spr: '1_m_knightmaster' },
     { id: 'gmt', name: '吉芬魔法大賽報名處', bubble: '魔法大賽報名', role: 'gmt', district: 'dungeon', x: -13.5, y: -1, spr: '2_f_magicmaster' },
     { id: 'exchange', name: '交易所', bubble: '交易所', role: 'market', district: 'trade', x: 0, y: 13, spr: '1_f_merchant_02' },
+    { id: 'stallkeeper', name: '市集管理員', bubble: '擺攤・找攤位', role: 'stallkeeper', district: 'stalls', x: -17, y: 13.1, spr: '4_m_human_01' },
     { id: 'minigame', name: '小遊戲管理員', bubble: '小遊戲', role: 'minigame', district: 'fun', x: 15, y: -15, spr: '4w_f_01' },
   ],
 };
@@ -413,11 +415,12 @@ function townLayout(mapId) {
   if (!id || typeof WORLD === 'undefined' || !WORLD.towns.some(t => t.id === id)) return null;
   return buildTownLayout(id);
 }
-// 這座城的全部 NPC：主城再加上交易區的假人攤位（T63，每 2 小時換一批，所以不放進快取的 layout）
+// 這座城的全部 NPC：主城再加上交易區的假人攤位（T63，每 2 小時換一批）與露天市集的玩家攤位，會變所以不放進快取的 layout
 function townNpcList(L) {
   L = L || townLayout();
   if (!L) return [];
-  return isHubTown() && typeof fakeHubNpcs === 'function' ? L.npcs.concat(fakeHubNpcs()) : L.npcs;
+  if (!isHubTown()) return L.npcs;
+  return L.npcs.concat(typeof fakeHubNpcs === 'function' ? fakeHubNpcs() : [], typeof hubStallNpcs === 'function' ? hubStallNpcs() : []);
 }
 function townNpc(id) {
   return townNpcList().find(n => n.id === id) || null;

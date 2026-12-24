@@ -3387,3 +3387,29 @@ img#player-transform { transform: translateX(-50%); image-rendering: pixelated; 
 .market-sell-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; max-height: 34vh; overflow-y: auto; margin: 8px 0; padding-right: 4px; }
 .market-cell { color: inherit; font: inherit; min-width: 0; }
 .market-cell .att-name { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-height: 2.5em; }
+
+/* 露天商店：攤位商品列、攤位卡片（js/market.js） */
+.stall-row { display: flex; align-items: center; gap: 8px; padding: 6px; border-bottom: 1px solid rgba(255,255,255,.08); text-align: left; }
+.stall-row > img { width: 28px; height: 28px; object-fit: contain; flex: none; }
+.stall-row > .btn-small { flex: none; }
+.stall-main { flex: 1; min-width: 0; }
+.stall-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 2px; font-size: 12px; color: var(--ink-dim); }
+.stall-num { width: 64px; padding: 4px 6px; box-sizing: border-box; flex: none; }
+.stall-num.wide { width: 104px; }
+.stall-head { margin: 10px 0 4px; font-weight: 700; text-align: left; }
+.stall-open-btn { width: 100%; margin: 8px 0; }
+.stall-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 8px 10px; border: 1px solid rgba(255,255,255,.14); border-radius: 6px; background: rgba(255,255,255,.04); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.stall-log > div { display: flex; justify-content: space-between; gap: 8px; padding: 2px 6px; font-size: 12px; }
+.market-link { padding: 0; border: 0; background: none; color: #bfe6ff; font: inherit; cursor: pointer; }
+.bf-vend-sign span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bf-vend-sign.stall { max-width: 96px; }
+.bf-fake.stall em { display: none; }   /* 名字點進去看，招牌上有格子號碼 */
+.bf-stall-spots { position: absolute; inset: 0; pointer-events: none; }
+.bf-stall-spot { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; justify-content: center; width: 58px; height: 46px; border: 1px dashed rgba(255,255,255,.55); border-radius: 6px; background: rgba(0,0,0,.28); font-size: 11px; line-height: 15px; color: #cfd6e4; text-shadow: 0 1px 2px #000; pointer-events: auto; cursor: pointer; }
+.bf-stall-spot b { color: #ffe08a; font-size: 13px; }
+.bf-vend-sign.stall b { flex: none; padding: 0 3px; border-radius: 2px; background: #8a6a3a; color: #fff; }
+.stall-spots { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+.stall-spots button { padding: 6px 0; border: 1px solid rgba(255,255,255,.2); border-radius: 4px; background: rgba(255,255,255,.05); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.stall-spots button.on { border-color: var(--gold-soft); background: var(--gold-soft); color: #1a1408; font-weight: 700; }
+.stall-spots button:disabled { opacity: .3; text-decoration: line-through; cursor: default; }
+.bf-npc[data-npc="stallkeeper"] em { display: none; }   /* 名字會壓到下一排招牌，頭上泡泡已經有寫 */

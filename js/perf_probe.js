@@ -96,7 +96,7 @@
     tick: ['onTickUI', 'playerCombatStep', 'playerAttack', 'castSkill', 'alliesTick', 'alliesCastTick', 'withAlly', 'tickMonsterMovement',
       'monsterAttackSingle', 'spawnMonster', 'tickBuffs', 'tickAllyBuffs', 'tickGroundUnits', 'tickCasting', 'tickCooldowns', 'tickAllyCooldowns',
       'tryAutoCastSupportSkills', 'combatDotTick', 'combatSlowTick', 'checkAchievements', 'liveRateTick', 'tickActorBattle', 'tickActorStandoff',
-      'tickAllyFormation', 'tickAllyRegen', 'passiveRegen', 'autoUsePotion', 'autoUseSpPotion', 'tryAutoSell', 'tryAutoVending', 'tickRoam',
+      'tickAllyFormation', 'tickAllyRegen', 'passiveRegen', 'autoUsePotion', 'autoUseSpPotion', 'tryAutoSell', 'tickRoam',
       'saveGameThrottled', 'recomputeDerived'],
     ui: ['renderTopBar', 'updateMonsterHp', 'renderMonster', 'updateAllyPanelLive', 'updateAutoSkillLive', 'updateBuffCountdown', 'renderLogNow',
       'refreshMapYieldBox', 'refreshMapTravelBox', 'renderCharacterTab', 'updatePlayerSprite', 'renderAllySprites', 'updateSkillAura',
