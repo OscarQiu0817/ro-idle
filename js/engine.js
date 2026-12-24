@@ -507,7 +507,7 @@ function createCharacter(name, statAlloc, gender, look) {
   addItem('knife', 1);
   addItem('cotton_shirt', 1);
   logMsg(`歡迎，${state.name}！你的冒險即將展開。`);
-  logMsg('新手包：獲得紅色藥水 x100、短劍 x1、棉襯衫 x1！');
+  logMsg('新手包：獲得紅色藥水 x100、短劍 x1、棉襯衫 x1！', 'loot');
   grantAutoSkills(false);   // 急救術一開始就滿級
   spawnMonster();
   saveGame();
@@ -3797,7 +3797,7 @@ function tryCardKillDrops(monDef) {
     if (e.zeny) {
       state.gold += e.zeny;
       if (state.dpsTracker) state.dpsTracker.gold += e.zeny;
-      logMsg(`🎁 卡片效果！額外獲得了 ${e.zeny}z！`);
+      logMsg(`🎁 卡片效果！額外獲得了 ${e.zeny}z！`, 'loot');
       return;
     }
     const pool = e.pool ? itemPool(e.pool) : e.items;
@@ -3805,7 +3805,7 @@ function tryCardKillDrops(monDef) {
     const id = pool[Math.floor(rng() * pool.length)];
     if (!ITEMS[id]) return;
     addItem(id, 1);
-    logMsg(`🎁 卡片效果！額外獲得了 ${ITEMS[id].name}！`);
+    logMsg(`🎁 卡片效果！額外獲得了 ${ITEMS[id].name}！`, 'loot');
   });
 }
 
@@ -15164,7 +15164,7 @@ function tickAttendance() {
   const idx = at.n % ATTENDANCE_REWARDS.length;
   at.n++;
   const got = grantAttendance(idx);   // 表與發獎在 cash_shop.js
-  logMsg(`📅 每日簽到（第 ${idx + 1} 天）：獲得 ${got.join('、')}！`);
+  logMsg(`📅 每日簽到（第 ${idx + 1} 天）：獲得 ${got.join('、')}！`, 'loot');
   saveGame();
 }
 
@@ -15541,8 +15541,8 @@ function openAllBoxesAsync(itemId, onDone) {
     }
     if (running) return;               // 保險絲：上一批還沒跑完不疊下一批
     running = true;
-    // 批次內靜音：中間的彙總訊息丟掉，只留最後一筆
-    logMsg = () => {};
+    // 批次內靜音，只放行寫到掉寶分頁的（開出幾種、大獎）
+    logMsg = (text, lane) => { if (lane === 'loot') savedLog(text, lane); };
     let opened = 0;
     try { opened = openAllBoxes(itemId); }
     catch (e) { console.error('開箱失敗', e); }
@@ -15559,6 +15559,11 @@ function openAllBoxesAsync(itemId, onDone) {
   logMsg(`📦 開始開啟 ${def.name}（最多 ${total} 個，每 ${BOX_OPEN_CHUNK} 個一批）……`);
   setTimeout(step, BOX_OPEN_CHUNK_DELAY_MS);
   return true;
+}
+// 開箱子的「大獎」：MVP／迷你王卡片、售價 25000 以上
+function isRareGain(id) {
+  const kind = CARDS[id] ? bossCardKind(id) : null;
+  return kind === 'mvp' || kind === 'miniBoss' || (ITEMS[id].sell || 0) >= 25000;
 }
 function openAllBoxes(itemId) {
   const def = ITEMS[itemId];
@@ -15591,9 +15596,10 @@ function openAllBoxes(itemId) {
     worth += (ITEMS[id].sell || 0) * q;
   });
 
-  logMsg(`📦 一次開啟 ${opened} 個${def.name}，開出 ${Object.keys(got).length} 種道具（總售價 ${worth.toLocaleString()}z）。`);
-  rare.slice(0, 10).forEach(txt => logMsg(txt));
-  if (rare.length > 10) logMsg(`　…另外還有 ${rare.length - 10} 件稀有道具。`);
+  logMsg(`📦 一次開啟 ${opened} 個${def.name}，開出 ${Object.keys(got).length} 種道具（總售價 ${worth.toLocaleString()}z）。`, 'loot');
+  rare.slice(0, 10).forEach(txt => logMsg(txt, 'loot'));
+  if (rare.length > 10) logMsg(`　…另外還有 ${rare.length - 10} 件稀有道具。`, 'loot');
+  if (typeof showItemGain === 'function') showItemGain(Object.entries(got).map(([id, qty]) => ({ id, qty, rare: isRareGain(id) })), `${def.name} ×${opened}`);
   if (row.qty > opened) logMsg(`　（一次最多開 ${BOX_OPEN_ALL_MAX} 個，還剩 ${row.qty - opened} 個。）`);
   saveGame();
   return opened;
@@ -15695,11 +15701,12 @@ function useItem(itemId) {
       const g = ITEMS[got];
       // 卡片跟高價道具各自有自己的「中大獎」提示
       const kind = CARDS[got] ? bossCardKind(got) : null;
-      const rare = kind === 'mvp' || kind === 'miniBoss' || (g.sell || 0) >= 25000;
+      const rare = isRareGain(got);
       const tag = kind === 'mvp' ? '👑👑 MVP 卡片！' : kind === 'miniBoss' ? '👑 迷你王卡片！'
         : rare ? '🎊🎊 大獎！' : '📦';
       const price = (!CARDS[got] && g.sell >= 250) ? `（售價 ${g.sell.toLocaleString()}z）` : '';
-      logMsg(`${tag} 打開 ${def.name}，獲得了 ${g.name}${roll.qty > 1 ? ' ×' + roll.qty : ''}${price}！`);
+      logMsg(`${tag} 打開 ${def.name}，獲得了 ${g.name}${roll.qty > 1 ? ' ×' + roll.qty : ''}${price}！`, 'loot');
+      if (typeof showItemGain === 'function') showItemGain([{ id: got, qty: roll.qty, rare }], def.name);
       saveGame();
       return true;
     }
@@ -17450,8 +17457,8 @@ function craftMaterial(kind, times) {
   }
   const name = ITEMS[recipe.result].name;
   if (made) addItem(recipe.result, made);
-  if (done > 1) logMsg(`🔨 製作 ${done} 次，獲得了 ${name} ×${made}！`);
-  else if (made) logMsg(`🔨 鍛造成功！獲得了 ${name}${made > 1 ? ` ×${made}` : ''}！`);
+  if (done > 1) logMsg(`🔨 製作 ${done} 次，獲得了 ${name} ×${made}！`, 'loot');
+  else if (made) logMsg(`🔨 鍛造成功！獲得了 ${name}${made > 1 ? ` ×${made}` : ''}！`, 'loot');
   else logMsg('🔨 鍛造失敗了……材料已經消耗。');
   saveGame();
   return made > 0;
@@ -17583,7 +17590,7 @@ function craftWeapon(itemId) {
   const success = rng() * 100 < getCraftingSuccessChance();
   if (success) {
     addItem(itemId, 1);
-    logMsg(`🔨 鍛造成功！獲得了 ${ITEMS[itemId].name}！`);
+    logMsg(`🔨 鍛造成功！獲得了 ${ITEMS[itemId].name}！`, 'loot');
   } else {
     logMsg('🔨 鍛造失敗了……材料已經消耗。');
   }

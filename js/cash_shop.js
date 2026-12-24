@@ -248,7 +248,7 @@ function rollGachaShard(def) {
   const r = gachaShardRate(def);
   if (r > 0 && (r >= 1 || rng() < r)) {
     addItem(GACHA_SHARD, 1);
-    logMsg(`🧩 掉落了${ITEMS[GACHA_SHARD].name}！（持有 ${getItemQty(GACHA_SHARD)}）`);
+    logMsg(`🧩 掉落了${ITEMS[GACHA_SHARD].name}！（持有 ${getItemQty(GACHA_SHARD)}）`, 'loot');
   }
 }
 /* 使用者 2026-12-06：商城「轉蛋」分類裡的全部都能用碎片換（附魔、服飾、影子轉蛋在後面的檔案才加進去，所以每次現讀） */
@@ -261,7 +261,7 @@ function buyShardItem(itemId, qty) {
   if (n <= 0) { logMsg(`⚠️ ${ITEMS[GACHA_SHARD].name}不足，要 ${GACHA_SHARD_COST} 片。`); return false; }
   removeItem(GACHA_SHARD, GACHA_SHARD_COST * n);
   addItem(itemId, n);
-  logMsg(`🧩 用 ${GACHA_SHARD_COST * n} 片${ITEMS[GACHA_SHARD].name}換到 ${def.name} ×${n}。`);
+  logMsg(`🧩 用 ${GACHA_SHARD_COST * n} 片${ITEMS[GACHA_SHARD].name}換到 ${def.name} ×${n}。`, 'loot');
   saveGame();
   return true;
 }

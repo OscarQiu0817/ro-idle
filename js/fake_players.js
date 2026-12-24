@@ -197,7 +197,7 @@ function fakeBuyerSell(id, qty) {
   else { state.gold = (state.gold || 0) + v.price * n; got = `${(v.price * n).toLocaleString()}z`; }
   const h = state.fakeHub;
   h.used[id] = (h.used[id] || 0) + n;
-  logMsg(`🤝 把 ${ITEMS[v.item].name} ×${n} 賣給「${v.name}」，換到 ${got}。`);
+  logMsg(`🤝 把 ${ITEMS[v.item].name} ×${n} 賣給「${v.name}」，換到 ${got}。`, 'loot');
   saveGame();
   return null;
 }

@@ -217,7 +217,7 @@ function liveFestReward(ev) {
   const box = livePick(['old_blue_box', 'old_violet_box', 'old_card_album'].filter(id => ITEMS[id]));
   if (box && rng() < 0.5) { addItem(box, 1); got.push(ITEMS[box].name); }
   if (ITEMS.gacha_shard && rng() < 0.3) { addItem('gacha_shard', 1); got.push(ITEMS.gacha_shard.name); }
-  logMsg(`🎁 打倒了${ev.name}！獲得 ${got.join('、')}。`);
+  logMsg(`🎁 打倒了${ev.name}！獲得 ${got.join('、')}。`, 'loot');
 }
 
 /* ---- 求救任務 ---- */

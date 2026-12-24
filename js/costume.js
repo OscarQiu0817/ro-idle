@@ -156,7 +156,7 @@ function recycleCostumes(picks) {
   Object.entries(picks).forEach(([id, n]) => { if (Math.floor(n) > 0) removeItem(id, Math.floor(n)); });
   gs.forEach(g => {
     addItem(g, per[g] / COSTUME_RECYCLE_N);
-    if (typeof logMsg === 'function') logMsg(`♻️ 交了 ${per[g]} 件服飾，換到 ${ITEMS[g].name} ×${per[g] / COSTUME_RECYCLE_N}。`);
+    if (typeof logMsg === 'function') logMsg(`♻️ 交了 ${per[g]} 件服飾，換到 ${ITEMS[g].name} ×${per[g] / COSTUME_RECYCLE_N}。`, 'loot');
   });
   if (typeof saveGame === 'function') saveGame();
   return null;

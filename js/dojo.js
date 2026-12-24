@@ -299,7 +299,7 @@ function dojoFinish(clear, why, floorPrize) {
   state.dojoLast = { tier: t.id, cleared: d.cleared, clear: !!clear, at: gameNow() };
   if (clear) state.dojoBest = Object.assign({}, state.dojoBest, { [t.id]: true });
   dojoStatEnd(false, why || '中斷', t.name);   // 打到一半結束才有（打完的那關已經在過關時跳過）
-  logMsg(clear ? `🏆 道館（${t.name}）全破！獲得：${list}。` : `🥋 道館（${t.name}）結束（${why || '中斷'}）：過了 ${d.cleared} 關，獲得：${list}。`);
+  logMsg(clear ? `🏆 道館（${t.name}）全破！獲得：${list}。` : `🥋 道館（${t.name}）結束（${why || '中斷'}）：過了 ${d.cleared} 關，獲得：${list}。`, 'loot');
   if (clear) dojoNotify(`🏆 道館（${t.name}）全破！`, `🎁 ${[floorPrize, Object.keys(got).length ? list : ''].filter(Boolean).join('、')}`);
   else if (why !== '放棄') dojoNotify(`🥋 道館結束（${why || '中斷'}）`, `過了 ${d.cleared} 關${Object.keys(got).length ? '・🎁 ' + list : ''}`);
   if (state.mapId === DOJO_MAP) { changeMap(DOJO_TOWN, { party: true }); if (typeof playMapMusic === 'function') playMapMusic(); }
@@ -321,7 +321,7 @@ function dojoBuy(idx, n) {
   removeItem(DOJO_TOKEN, e.price * k);
   if (e.points) addCashPoints(e.points * k);
   if (e.item) addItem(e.item, (e.qty || 1) * k);
-  logMsg(`💰 用 ${e.price * k} 枚道館代幣換到了 ${e.points ? e.points * k + ' 商城點數' : ITEMS[e.item].name + ' ×' + (e.qty || 1) * k}。`);
+  logMsg(`💰 用 ${e.price * k} 枚道館代幣換到了 ${e.points ? e.points * k + ' 商城點數' : ITEMS[e.item].name + ' ×' + (e.qty || 1) * k}。`, 'loot');
   saveGame();
   return true;
 }

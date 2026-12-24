@@ -229,7 +229,7 @@ function gmtBuy(itemId) {
   if (getItemQty(GMT_COIN) < e.price) { logMsg(`⚠️ ${ITEMS[GMT_COIN].name}不足，需要 ${e.price} 枚。`); return false; }
   removeItem(GMT_COIN, e.price);
   addItem(itemId, 1);
-  logMsg(`💰 用 ${e.price} 枚${ITEMS[GMT_COIN].name}換到了 ${ITEMS[itemId].name}。`);
+  logMsg(`💰 用 ${e.price} 枚${ITEMS[GMT_COIN].name}換到了 ${ITEMS[itemId].name}。`, 'loot');
   saveGame();
   return true;
 }

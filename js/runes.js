@@ -183,7 +183,7 @@ function craftRune(stoneId, oreId, times) {
     }
   }
   const name = (ITEMS[r.stone] || {}).name || r.stone;
-  logMsg(`💎 製作${name} ${res.tries} 次，成功 ${res.ok} 次，得到 ${res.made} 個。`);
+  logMsg(`💎 製作${name} ${res.tries} 次，成功 ${res.ok} 次，得到 ${res.made} 個。`, 'loot');
   saveGame();
   return res;
 }

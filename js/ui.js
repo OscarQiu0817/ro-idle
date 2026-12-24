@@ -14011,6 +14011,27 @@ function openDojoIntro() {
       <button class="btn-small active" onclick="closeDojoIntro();dojoNextFloor();syncDojoHud()">⚔️ 挑戰</button></div></div>`;
   document.body.appendChild(m);
 }
+/* 獲得道具提示（使用者 2026-12-24，照 RO 的獲得視窗）：轉蛋、卡冊、箱子開出東西時在畫面上方跳出，
+   幾秒後自己消失，點一下提早關。gains：[{ id, qty, rare }]；一次開很多種時大獎排前面、只列前幾種 */
+const GAIN_ROWS_MAX = 8, GAIN_BOX_MAX = 4;
+function showItemGain(gains, from) {
+  if (!gains || !gains.length) return;
+  let box = document.getElementById('item-gains');
+  if (!box) { box = document.createElement('div'); box.id = 'item-gains'; document.body.appendChild(box); }
+  const list = gains.slice().sort((a, b) => (b.rare ? 1 : 0) - (a.rare ? 1 : 0) || (ITEMS[b.id].sell || 0) - (ITEMS[a.id].sell || 0));
+  const rest = list.length - GAIN_ROWS_MAX;
+  const el = document.createElement('div');
+  el.className = 'item-gain';
+  el.innerHTML = (list.length > 1 ? `<div class="item-gain-from">${shopEsc(from)} 開出 ${list.length} 種</div>` : '')
+    + list.slice(0, GAIN_ROWS_MAX).map(g => `<div class="item-gain-row${g.rare ? ' rare' : ''}">
+      <img src="${itemImgSrc(g.id)}" alt="" onerror="this.onerror=null;this.src='${placeholderImgSrc('item')}'"><span>${shopEsc(getItemDisplayName(g.id))} 獲得 ${g.qty.toLocaleString()} 個</span></div>`).join('')
+    + (rest > 0 ? `<div class="item-gain-from">…還有 ${rest} 種，請到背包查看</div>` : '');
+  const bye = () => { el.classList.add('out'); setTimeout(() => el.remove(), 250); };
+  el.onclick = bye;
+  box.appendChild(el);
+  while (box.children.length > GAIN_BOX_MAX) box.firstChild.remove();
+  setTimeout(bye, list.length > 1 ? 7000 : 3500);
+}
 /* 道館彈窗：每關獎勵、全破結算；幾秒後自己消失，點一下提早關 */
 function showDojoToast(title, body) {
   let box = document.getElementById('dojo-toasts');

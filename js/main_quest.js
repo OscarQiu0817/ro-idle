@@ -134,7 +134,7 @@ function claimMainQuest() {
   mainQuestState().i++;
   const next = mainQuestStep();
   if (next && next.begin) next.begin();   // 從接到這一步才開始算的，記下起點
-  logMsg(`📖 主線任務「${step.title}」完成！獲得 ${got.join('、') || '—'}。`);
+  logMsg(`📖 主線任務「${step.title}」完成！獲得 ${got.join('、') || '—'}。`, 'loot');
   return true;
 }
 function questMark(flag) {
