@@ -2143,6 +2143,8 @@ img.shop-item-icon { object-fit: contain; image-rendering: pixelated; }
   width: 7px; height: 7px; border-radius: 50%; background: var(--gold);
   box-shadow: 0 0 6px var(--gold); animation: acv-pulse 1.4s ease-in-out infinite;
 }
+/* 任務有獎勵可領：紅點 */
+.tab-btn.has-claim::after { content: ''; position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: #e5484d; }
 @keyframes acv-pulse { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .tab-btn.has-new::after { animation: none; } }
 
@@ -2187,6 +2189,10 @@ img.shop-item-icon { object-fit: contain; image-rendering: pixelated; }
 .acv-bar-fill { height: 100%; background: linear-gradient(90deg, #8a6d1f, var(--gold-soft)); transition: width .3s ease; }
 .acv-row.done .acv-bar-fill { background: var(--gold); }
 .acv-side { text-align: right; flex-shrink: 0; }
+/* 任務：可領獎＝金框發亮＋實心金按鈕；已領完＝整列變暗 */
+.acv-row.ready { border: 1px solid var(--gold); border-left-width: 5px; background: linear-gradient(90deg, rgba(212,175,55,.24), rgba(212,175,55,.08)); box-shadow: 0 0 8px rgba(212,175,55,.35); }
+.acv-row.ready .btn-small.active { background: var(--gold); color: var(--bg-deep); font-weight: 700; }
+.acv-row.claimed { opacity: .5; }
 .acv-count { font-size: 11px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .acv-reward { font-size: 10px; color: var(--gold-soft); margin-top: 3px; white-space: nowrap; }
 

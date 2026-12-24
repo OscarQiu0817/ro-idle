@@ -2007,6 +2007,7 @@ function renderTopBar() {
   if (cashEl) cashEl.textContent = `💎 ${cashPoints().toLocaleString()}`;
   paintHudBar('hud-hp-bar', 'hud-hp-text', 'hud-hp-pct', state.hp, state.maxHp);
   paintHudBar('hud-sp-bar', 'hud-sp-text', 'hud-sp-pct', state.sp, state.maxSp);
+  syncQuestTabDot();
 
   const jobBtn = document.getElementById('btn-jobchange-alert');
   const canAny = job.next.some(canJobChange);
@@ -5234,7 +5235,7 @@ function mainQuestHtml() {
   const go = !done && st.go ? `<button class="btn-small" onclick="switchTab('${st.go}')">前往</button>` : '';
   return `<div class="empty-hint">放置遊戲沒有劇情主線，這裡一步一步帶你認識各種玩法，每步都送${CASH_POINT_NAME}（每一步全帳號最多領 ${MQ_POINT_CLAIMS} 次）。</div>
     <h3 class="panel-title">📖 主線任務　<span class="dim">第 ${st.ch} 章 ${no}／${total}</span></h3>
-    <div class="acv-list"><div class="acv-row ${done ? 'done' : ''}">
+    <div class="acv-list"><div class="acv-row ${done ? 'done ready' : ''}">
       <div class="acv-icon">📖</div>
       <div class="acv-body">
         <div class="acv-name">${shopEsc(st.title)}${done ? ' <span class="acv-check">✔</span>' : ''}</div>
@@ -5720,6 +5721,22 @@ function renderCashShopModal() {
   const np = el.querySelector('.cash-pane');
   if (np) np.scrollTop = keepTop;
 }
+/* 各子分頁有幾個獎勵還沒領（子分頁數字與「📜 任務」分頁紅點共用） */
+function questReadyCounts() {
+  const hb = state.huntBoard;
+  const st = typeof mainQuestStep === 'function' ? mainQuestStep() : null;
+  return {
+    daily: typeof periodQuestClaimable === 'function' ? periodQuestClaimable() : 0,
+    hunt: ((hb && hb.q) || []).filter(e => { const p = huntProgress(e) || []; return p.length && p.every(x => x.have >= x.need); }).length,
+    tutorial: st && mainQuestDone(st) ? 1 : 0,
+  };
+}
+function syncQuestTabDot() {
+  const btn = document.querySelector('.tab-btn[data-tab="quests"]');
+  if (!btn) return;
+  const r = questReadyCounts();
+  btn.classList.toggle('has-claim', r.daily + r.hunt + r.tutorial > 0);
+}
 let questSub = 'daily';
 function setQuestSub(k) { questSub = k; renderQuestsTab(); }
 function renderQuestsTab() {
@@ -5727,9 +5744,10 @@ function renderQuestsTab() {
   if (!el || !state) return;
   const hb = ensureHuntBoard();
   /* 任務分頁拆成子分頁（使用者 2026-11-20）：主線任務（2026-12-19 加第四章後改名）／每日・每週／討伐佈告欄／成就（原支線） */
-  const subs = [['daily', '📅 每日・每週', typeof periodQuestClaimable === 'function' ? periodQuestClaimable() : 0],
-    ['hunt', '📜 討伐', hb.q.filter(e => { const p = huntProgress(e) || []; return p.length && p.every(x => x.have >= x.need); }).length],
-    ['tutorial', '📖 主線任務', typeof mainQuestStep === 'function' && mainQuestStep() && mainQuestStep().check()[0] >= mainQuestStep().check()[1] ? 1 : 0],
+  const ready = questReadyCounts();
+  const subs = [['daily', '📅 每日・每週', ready.daily],
+    ['hunt', '📜 討伐', ready.hunt],
+    ['tutorial', '📖 主線任務', ready.tutorial],
     ['achv', '🏆 成就', 0]];
   if (!subs.some(x => x[0] === questSub)) questSub = 'daily';
   const subBar = `<div class="inv-subs quest-subs">${subs.map(([k, label, n]) =>
@@ -5756,7 +5774,7 @@ function renderQuestsTab() {
       return `<div class="acv-desc">${d.icon || '👾'} ${shopEsc(d.name || p.mon)}　${p.have} / ${p.need} ${go}</div>
         <div class="acv-bar"><div class="acv-bar-fill" style="width:${pc}%"></div></div>`;
     }).join('');
-    html += `<div class="acv-row ${doneAll ? 'done' : ''}">
+    html += `<div class="acv-row ${doneAll ? 'done ready' : ''}">
       <div class="acv-icon">📜</div>
       <div class="acv-body">
         <div class="acv-name">${shopEsc(q.n)}${doneAll ? ' <span class="acv-check">✔</span>' : ''}　<span class="acv-desc">建議 Lv.${q.lv}</span></div>
@@ -7846,14 +7864,14 @@ function periodQuestHtml() {
   const block = (type, title) => {
     const rows = periodQuestList(type).map(x => {
       const ready = !x.claimed && x.have >= x.goal;
-      return `<div class="acv-row ${x.claimed ? 'done' : ''}">
+      return `<div class="acv-row ${x.claimed ? 'claimed' : ready ? 'done ready' : ''}">
         <div class="acv-icon">${type === 'd' ? '📅' : '🗓️'}</div>
         <div class="acv-body">
           <div class="acv-name">${shopEsc(x.name)}${x.claimed ? ' <span class="acv-check">✔</span>' : ''}</div>
           <div class="acv-bar"><div class="acv-bar-fill" style="width:${Math.min(100, x.have / x.goal * 100)}%"></div></div>
         </div>
         <div class="acv-side"><div class="acv-count">${x.have.toLocaleString()} / ${x.goal.toLocaleString()}</div>
-          ${ready ? `<button class="btn-small active" onclick="claimPeriodQuest('${type}','${x.id}');renderQuestsTab();renderTopBar();">領 💎 ${x.pts}</button>` : `<div class="acv-reward">💎 ${x.pts}</div>`}
+          ${ready ? `<button class="btn-small active" onclick="claimPeriodQuest('${type}','${x.id}');renderQuestsTab();renderTopBar();">領取 💎 ${x.pts}</button>` : `<div class="acv-reward">${x.claimed ? '已領取' : '💎 ' + x.pts}</div>`}
           ${!ready && !x.claimed && typeof PERIOD_QUEST_GO !== 'undefined' && PERIOD_QUEST_GO[x.kind] ? `<button class="btn-small" onclick="periodQuestGo('${x.kind}')">${PERIOD_QUEST_GO[x.kind].label}</button>` : ''}</div>
       </div>`;
     }).join('');
@@ -7865,7 +7883,7 @@ function periodQuestHtml() {
 /* 掛機點數：今天的擊殺進度（自動入帳，不用領） */
 function killPointHtml() {
   const k = killsToday(), full = KILL_POINT_DAILY_CAP / KILL_POINT_EACH * KILL_POINT_EVERY;
-  return `<h3 class="panel-title">💎 掛機點數</h3><div class="acv-list"><div class="acv-row ${k >= full ? 'done' : ''}">
+  return `<h3 class="panel-title">💎 掛機點數</h3><div class="acv-list"><div class="acv-row ${k >= full ? 'claimed' : ''}">
       <div class="acv-icon">⚔️</div>
       <div class="acv-body">
         <div class="acv-name">每打倒 ${KILL_POINT_EVERY.toLocaleString()} 隻魔物得 ${KILL_POINT_EACH} ${CASH_POINT_NAME}${k >= full ? ' <span class="acv-check">✔</span>' : ''}</div>
