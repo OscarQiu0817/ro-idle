@@ -25421,8 +25421,14 @@ function getRefineWeaponLv(item) {
   return Math.min(4, Math.max(1, item.weaponLv || 1));
 }
 
-// 取得精煉成功率（+10 以下依武器等級查表，+11 以上走官方的兩段式）
+/* 取得精煉成功率（+10 以下依武器等級查表，+11 以上走官方的兩段式）。
+   全部再加 REFINEMENT_RATE_BONUS 個百分點（使用者 2026-12-24），最高 100 */
+const REFINEMENT_RATE_BONUS = 10;
 function getRefinementSuccessRate(currentLevel, weaponLv, materialType) {
+  const rate = refinementTableRate(currentLevel, weaponLv, materialType);
+  return rate > 0 ? Math.min(100, rate + REFINEMENT_RATE_BONUS) : 0;
+}
+function refinementTableRate(currentLevel, weaponLv, materialType) {
   if (currentLevel >= 10) {
     // Lv1~3 武器算「低段」，Lv4 武器與防具算「高段」（成功率更低）
     const isHigh = !weaponLv || weaponLv >= 4;
