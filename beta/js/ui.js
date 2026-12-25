@@ -1443,7 +1443,7 @@ function renderAllyPanel() {
         ${allyJobLvHtml(jd.name || a.jobId, a.baseLevel)}
         <span class="ally-kill-exp"></span>
         <div class="ally-row-actions">
-        ${isCompanion(a) ? '' : `<button class="btn-small ally-revive" onclick="allyAction(reviveAllyBySlot,'${a._slot}')">🍃 扶起</button>
+        ${isCompanion(a) ? (MATES[a._npc].chat ? `<button class="btn-small" onclick="mateTalk('${a._npc}')">💬 聊天</button>` : '') : `<button class="btn-small ally-revive" onclick="allyAction(reviveAllyBySlot,'${a._slot}')">🍃 扶起</button>
         <button class="btn-small" onclick="allyAction(refreshAlly,'${a._slot}')">同步</button>`}
         <button class="btn-small danger" onclick="allyAction(dismissAlly,'${a._slot}')">退隊</button>
         </div>
