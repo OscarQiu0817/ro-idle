@@ -245,6 +245,7 @@
       <div class="hud-menu-slot">
         <button id="btn-menu" class="hud-act btn-menu" onclick="toggleHudMenu(event)" title="音量、掛機收益、關於本作">☰</button>
         <div id="hud-menu" class="hud-menu hidden" onclick="event.stopPropagation()">
+          <button id="btn-menu-update" class="hud-menu-row update-row hidden" onclick="menuUpdateGame(this)">🔄 有新版本，點此更新</button>
           <div class="volume-controls">
             <label class="volume-label">🎵 <input type="range" id="vol-bgm" min="0" max="100" value="50" oninput="setBgmVolume(this.value)"><span id="vol-bgm-text">50%</span></label>
             <label class="volume-label">🔊 <input type="range" id="vol-sfx" min="0" max="100" value="50" oninput="setSfxVolume(this.value)"><span id="vol-sfx-text">50%</span></label>

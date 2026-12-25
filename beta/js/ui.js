@@ -420,11 +420,13 @@ function selectSlot(slot) {
 
 /* 版本提示（使用者 2026-12-17）：js/version.js 的 GAME_BUILD 是目前跑的版本，
    進選角畫面時跳過快取抓一次網站上的同一個檔比對，網站較新就把更新按鈕變醒目。
-   只查一次。按鈕下方固定顯示目前版本（使用者 2026-12-18）：最新加「（最新）」，離線、抓不到就只寫版本 */
-let _updateChecked = false;
+   遊戲中每 5 分鐘、切回分頁時也查，有新版就在右上角選單亮紅點、選單第一列出現更新按鈕，更新後才消失（使用者 2026-12-25）。
+   按鈕下方固定顯示目前版本（使用者 2026-12-18）：最新加「（最新）」，離線、抓不到就只寫版本 */
+const UPDATE_POLL_MS = 5 * 60 * 1000, UPDATE_CHECK_GAP_MS = 60 * 1000;
+let _updateCheckedAt = 0, _newBuild = '';   // _newBuild：網站上比較新的版本
 async function checkGameUpdate() {
-  if (_updateChecked || typeof GAME_BUILD === 'undefined') return;
-  _updateChecked = true;
+  if (typeof GAME_BUILD === 'undefined' || _newBuild || Date.now() - _updateCheckedAt < UPDATE_CHECK_GAP_MS) return;
+  _updateCheckedAt = Date.now();
   const hint = document.getElementById('update-game-hint');
   if (hint) { hint.textContent = `版本 ${GAME_BUILD}`; hint.classList.remove('hidden'); }
   try {
@@ -436,7 +438,21 @@ async function checkGameUpdate() {
     const btn = document.getElementById('update-game-btn');
     if (btn) { btn.classList.add('update-ready'); btn.textContent = '🔄 有新版本，點此更新'; }
     if (hint) hint.textContent = `目前 ${GAME_BUILD}，最新 ${m[1]}`;
+    _newBuild = m[1];
+    document.getElementById('btn-menu').classList.add('has-update');
+    document.getElementById('btn-menu-update').classList.remove('hidden');
   } catch (e) { /* 抓不到就不提示 */ }
+}
+(function () {
+  if (typeof window === 'undefined' || typeof document === 'undefined' || location.protocol === 'file:') return;
+  setInterval(checkGameUpdate, UPDATE_POLL_MS);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkGameUpdate(); });
+})();
+// 選單裡的更新：打到一半先問，更新後回到原本的角色
+async function menuUpdateGame(btn) {
+  const what = updateBlockingActivity();
+  if (what && !await uiConfirm(`${what}還沒結束，現在更新會中斷。要現在更新嗎？`)) return;
+  forceUpdateGame(btn);
 }
 
 /* 更新大綱（使用者 2026-12-18，資料在 js/patch_notes.js）：沒看過的裡面有大改版，進遊戲時自動跳出；
@@ -544,7 +560,7 @@ function updateBlockingActivity() {
   if (!state || !document.getElementById('screen-game').classList.contains('active')) return null;
   if (state.gvg) return '攻城戰';
   if (state.gmt) return '魔法大賽';
-  if (state.dojo) return '道館';
+  if (state.dojo || sqInDojo()) return '道館';
   if (state.bossChallenge) return '首領挑戰';
   if (state.bossHunt) return '首領討伐';
   if (state.vDuel) return '對戰';
