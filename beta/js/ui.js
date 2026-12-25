@@ -666,7 +666,7 @@ async function deleteSlotConfirm(slot) {
   if (localStorage.getItem(WALLET_KEY)) { mqPaidCounts(); walletSave(); }   // 刪之前先把主線領過幾次記下來
   const st = deleteSlotState(readSlotSummary(slot));
   if (st === 'reserve') {
-    if (!await uiConfirm(`欄位 ${slot + 1} 的角色要等 ${DELETE_WAIT_MS / 3600000} 小時才能刪除。等待中不能進遊戲，隨時可以取消。要開始等待嗎？`)) return;
+    if (!await uiConfirm(`欄位 ${slot + 1} 的角色要等 ${DELETE_WAIT_MS / 60000} 分鐘才能刪除。等待中不能進遊戲，隨時可以取消。要開始等待嗎？`)) return;
     setSlotDeleteAt(slot, true);
   } else if (st !== 'now') {
     showToast(`⏳ 還要等 ${deleteLeftText(st)}才能刪除`);

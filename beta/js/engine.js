@@ -19047,9 +19047,9 @@ function pushOfflineLog(off) {
 function hasSave() {
   return !!localStorage.getItem(getSlotKey(currentSlot));
 }
-/* 刪除角色要等 12 小時（使用者 2026-12-20：反覆建角可以狂刷商城點數）。
+/* 刪除角色要等 30 分鐘（原本 12 小時；使用者 2026-12-25：主線點數已限全帳號 3 次、商城道具不能交易）。
    預約時間記在存檔裡（deleteAt），等待中不能進遊戲，取消就恢復；壞檔與還沒拿過獎勵的 Lv1 角色可以直接刪。 */
-const DELETE_WAIT_MS = 12 * 60 * 60 * 1000;
+const DELETE_WAIT_MS = 30 * 60 * 1000, DELETE_WAIT_OLD_MS = 12 * 60 * 60 * 1000;
 function deleteNeedsWait(s) {
   if (!s || s.broken) return false;
   return (s.baseLevel || 1) > 1 || (s.cashPoints || 0) > 0 || ((s.mainQuest || {}).i || 0) > 0 || ((s.attendance || {}).n || 0) > 0;
@@ -19058,14 +19058,15 @@ function deleteNeedsWait(s) {
 function deleteSlotState(s) {
   if (!deleteNeedsWait(s)) return 'now';
   if (!s.deleteAt) return 'reserve';
-  const left = Math.min(s.deleteAt - gameNow(), DELETE_WAIT_MS);
+  const end = s.deleteAt - (s.delete30 ? 0 : DELETE_WAIT_OLD_MS - DELETE_WAIT_MS);   // 改版前預約的：從開始等的時候算 30 分鐘
+  const left = Math.min(end - gameNow(), DELETE_WAIT_MS);
   return left > 0 ? left : 'now';
 }
 function setSlotDeleteAt(slot, on) {
   let s;
   try { s = JSON.parse(localStorage.getItem(getSlotKey(slot))); } catch (e) { return false; }
   if (!s) return false;
-  if (on) s.deleteAt = gameNow() + DELETE_WAIT_MS; else delete s.deleteAt;
+  if (on) { s.deleteAt = gameNow() + DELETE_WAIT_MS; s.delete30 = 1; } else { delete s.deleteAt; delete s.delete30; }
   localStorage.setItem(getSlotKey(slot), JSON.stringify(s));
   return true;
 }
@@ -19101,7 +19102,7 @@ function importSaveToSlot(slot, obj) {
   if (missing.length) {
     return { ok: false, msg: `存檔結構不完整（缺少或格式錯誤：${missing.join('、')}）。` };
   }
-  if (importWouldDelete(slot, obj)) return { ok: false, msg: '這格是別的角色，要先刪除（等 12 小時）或換一格匯入。' };
+  if (importWouldDelete(slot, obj)) return { ok: false, msg: '這格是別的角色，要先刪除（等 30 分鐘）或換一格匯入。' };
   const prevSlot = currentSlot;
   const prevRaw = localStorage.getItem(getSlotKey(slot));
   localStorage.setItem(getSlotKey(slot), JSON.stringify(obj));
