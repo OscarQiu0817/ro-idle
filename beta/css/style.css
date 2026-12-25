@@ -3491,16 +3491,18 @@ body:has(#ship-dlg) #ship-bar { display: none; }
 .chara-face { position: relative; display: flex; align-items: center; justify-content: center; box-sizing: border-box; aspect-ratio: 1; overflow: hidden; border-radius: 8px; background: rgba(255,255,255,.05); font-size: 24px; }
 .chara-face img { position: absolute; max-width: none; height: auto; }
 .chara-pick .chara-face { width: 92%; max-width: 96px; margin: 0 auto 5px; }
-.chara-card { display: flex; gap: 12px; box-sizing: border-box; height: 460px; padding: 12px; border: 1px solid rgba(212,175,55,.35); border-radius: 8px; background: rgba(0,0,0,.18); }   /* 固定高度：換人時頁面才不會跳 */
-.chara-art { flex: 0 0 42%; max-width: 280px; min-width: 0; }
+.chara-card { display: flex; gap: 12px; box-sizing: border-box; height: calc(var(--fig) + 70px); padding: 12px; border: 1px solid rgba(212,175,55,.35); border-radius: 8px; background: rgba(0,0,0,.18); }   /* 固定高度：換人時頁面才不會跳 */
+.chara-box { container-type: inline-size; }
+.chara-box > * { --fig: min(400px, 68cqw); }   /* 立繪高度跟著欄位寬度走：披風最寬的也放得下 */
+.chara-art { flex: 0 0 46%; max-width: 280px; min-width: 0; }
 /* 每個人一樣高；披風寬的兩側淡出，不縮小整張圖 */
-.chara-fig { position: relative; height: 390px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); }
+.chara-fig { position: relative; height: var(--fig); overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent); mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent); }
 .chara-fig img { position: absolute; left: 50%; top: 0; width: auto; max-width: none; height: 100%; transform: translateX(-50%); }
-.chara-art[data-id="hilda"] img { transform: translateX(-56%); }   /* 手上的火要留在畫面裡 */
+.chara-art[data-id="hilda"] img { transform: translateX(-51%); }   /* 手上的火要留在畫面裡 */
 .chara-mood { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; font-size: 13px; }
 .chara-mood span { white-space: nowrap; }
 .chara-mood button { min-width: 34px; min-height: 36px; padding: 4px; }
-@media (max-width: 768px) { .chara-card { height: 390px; } .chara-art { flex-basis: 43%; } .chara-fig { height: 290px; } .chara-mood { gap: 5px; } }
+@media (max-width: 768px) { .chara-mood { gap: 5px; } }
 .chara-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 14px; line-height: 1.65; }
 .chara-text b { display: block; color: var(--gold-soft); font-size: 17px; }
 .chara-text q { display: block; margin: 8px 0; padding-left: 10px; border-left: 3px solid rgba(212,175,55,.5); color: var(--gold-soft); quotes: '「' '」'; }

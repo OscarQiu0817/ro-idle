@@ -5359,7 +5359,7 @@ function charaListHtml() {
     return `<span class="chara-face"><img src="images/npc/illust/${SHIP_WHO[x.id].art}.webp" alt="" style="width:${100 / n}%;left:${-100 * l / n}%;top:${-100 * t / n}%"></span>`;
   };
   const m = MATES[c.id], home = c.home || m.home;
-  return `<details class="story-list" ${charaListOpen ? 'open' : ''} ontoggle="charaListOpen = this.open">
+  return `<details class="story-list chara-box" ${charaListOpen ? 'open' : ''} ontoggle="charaListOpen = this.open">
     <summary>👤 角色介紹　<span class="dim">${known.length}／${CHARA_NOTES.length}</span></summary>
     <div class="chara-pick">${CHARA_NOTES.map(x => {
     const ok = known.includes(x);
