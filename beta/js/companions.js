@@ -268,7 +268,7 @@ function mateActsLeft(id) {
   return `看完${MATES[id].name}的同伴篇${left.map(a => `「${a.title}」`).join('')}${need ? `（條件：${need}）` : ''}`;
 }
 function mateActHint(id, n) {
-  return (n > mateActsSeen(id) ? ['看完前一幕'] : []).concat(actNeeds(MATE_ACTS[id][n])).join('、');
+  return (n > mateActsSeen(id) ? ['看完前一段'] : []).concat(actNeeds(MATE_ACTS[id][n])).join('、');
 }
 
 /* ---------------- 對話回顧 ----------------
@@ -292,7 +292,7 @@ const MATE_TALK = (() => {
     });
     (m.gear || []).filter(g => g[2]).forEach(g => add(id, 'gear' + g[0], id, g[2], `換新裝備（${g[0]} 等）`, `同行時升到 ${g[0]} 等`, () => lvPast(g[0]), () => gone() || state.baseLevel >= g[0]));
     (m.chat || []).forEach((c, k) => add(id, 'chat' + k, c[2] || id, c[1], `閒聊 ${k + 1}`,
-      id === 'lucia' || c[0] > 3 ? `主線全部完成後，找${ta}聊天` : `看完第 ${c[0]} 幕後，找${ta}聊天`, () => mateChatOpen(id, c)));
+      id === 'lucia' ? `主線全部完成後，找${ta}聊天` : c[0] > 3 ? `主線和${ta}的故事都看完後，找${ta}聊天` : c[0] === 1 ? `見過面後，再找${ta}聊天` : `看完「${MATE_ACTS[id][c[0] - 1].title}」後，找${ta}聊天`, () => mateChatOpen(id, c)));
   });
   // 艾琳只說目前階段的那一句：主線走到下一個階段，前一句就聽不到了
   [[IRENE_STAY, 'stay', '留在普隆德拉', '找她'], [IRENE_CHAT, 'chat', '近況', '再找她聊天']].forEach(([list, key, title, go]) => list.forEach((c, k) =>
@@ -525,11 +525,11 @@ function charaKnown(c) { return c.notes.some(n => charaNoteOpen(c.id, n[0])); }
 function charaNoteHint(id, c) {
   const bits = [];
   if (c.met) bits.push('認識艾琳');
-  if (c.act) bits.push(`看完${MATES[id].name}的第 ${c.act} 幕「${MATE_ACTS[id][c.act - 1].title}」${mateActReady(id) === c.act - 1 ? '（現在就能去找他）'.replace('他', mateTa(id)) : ''}`);
+  if (c.act) bits.push(`看完${MATES[id].name}的「${MATE_ACTS[id][c.act - 1].title}」${mateActReady(id) === c.act - 1 ? '（現在就能去找他）'.replace('他', mateTa(id)) : ''}`);
   if (c.main && !mqPast(c.main)) bits.push(`完成主線「${c.main}」`);
   else if (c.main && (mainQuestState().unread || []).includes(mqAt(c.main))) bits.push(`在「劇情回顧」看完「${c.main}」`);
   if (c.arc && mateArcDone(c.arc)) return bits.join('、');
   if (c.arc && c.arc !== id) bits.push(`看完${mateMet(c.arc) ? MATES[c.arc].name : '另一位同伴'}的故事`);
-  else if (c.arc) bits.push('看完同伴篇');
+  else if (c.arc) bits.push(`看完${mateTa(id)}的故事`);
   return bits.join('、');
 }
