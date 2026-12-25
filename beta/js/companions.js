@@ -312,7 +312,7 @@ function mateInvite(id) {
   return true;
 }
 // 認識了沒（回顧裡才列出來）
-function mateMet(id) { return id === 'irene' ? !!mainQuestState().met || mateActsSeen(id) > 0 : id === 'lucia' ? mateStoryDone() : mateActsSeen(id) > 0; }
+function mateMet(id) { return id === 'irene' ? !!mainQuestState().met || mateActsSeen(id) > 0 || storySteps().some(k => !(mainQuestState().unread || []).includes(k)) : id === 'lucia' ? mateStoryDone() : mateActsSeen(id) > 0; }
 // 主角自己的隊友排好之後，還有位置才留同伴
 function keepCompanion(list, prev) {
   const c = (prev || []).find(isCompanion);

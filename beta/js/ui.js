@@ -5366,7 +5366,7 @@ function charaListHtml() {
     return `<button type="button" class="${x === c ? 'on' : ''}" onclick="charaPick('${x.id}')">${ok ? face(x) : '<span class="chara-face">？</span>'}${ok ? shopEsc(SHIP_WHO[x.id].name) : '？？？'}</button>`;
   }).join('')}</div>
     ${!open ? `<div class="chara-card"><div class="chara-text"><b>？？？</b><p class="dim">🔒 還沒遇見。條件：${shopEsc(MATE_ACTS[c.id] && c.id !== 'irene' ? mateActHint(c.id, 0) : charaNoteHint(c.id, c.notes[0][0]))}</p></div></div>`
-    : `<div class="chara-card"><div class="chara-art" data-id="${c.id}"><img src="${arts[charaMood]}" alt="">
+    : `<div class="chara-card"><div class="chara-art" data-id="${c.id}"><div class="chara-fig"><img src="${arts[charaMood]}" alt=""></div>
       <div class="chara-mood"><button type="button" class="btn-small" aria-label="上一個表情" onclick="charaTurn(this, -1)">◀</button><span>${charaMood + 1}／${arts.length}</span><button type="button" class="btn-small" aria-label="下一個表情" onclick="charaTurn(this, 1)">▶</button></div></div><div class="chara-text">
       <b>${shopEsc(w.name)}</b><span class="dim">${shopEsc(c.role)}${home ? `・${shopEsc(home)}` : ''}</span>
       <q>${shopEsc(c.quote)}</q>
