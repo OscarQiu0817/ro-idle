@@ -20,6 +20,10 @@ scripts.forEach(f => write(f, f === 'js/version.js' ? `const GAME_BUILD = '${bui
   : read(f).replace(/(['"`])js\/(version|min_build|patch_notes)\.js/g, '$1beta/js/$2.js')));
 styles.forEach(f => write(f, read(f).replace(/url\((['"]?)\.\.\//g, 'url($1../../')));
 
+// 聊天室程式也用測試站自己的一份
+const chats = ['chat/game-world-chat.js', 'chat/client/world-chat.js'];
+chats.forEach(f => write(f, read(f)));
+
 // 在瀏覽器裡跑，要排在所有遊戲程式前面
 function shim() {
   const P = 'beta:', S = Storage.prototype, raw = { get: S.getItem, set: S.setItem, del: S.removeItem };
@@ -59,6 +63,7 @@ const once = (a, b) => { if (html.split(a).length !== 2) throw new Error('index.
 once('<meta charset="UTF-8">', `<meta charset="UTF-8">\n<base href="../">\n<meta name="robots" content="noindex">\n<script>(${shim})();</script>`);
 once('<title>', '<title>【測試站】');
 once('</body>', badge + '\n</body>');
+once("from './chat/game-world-chat.js'", "from './beta/chat/game-world-chat.js'");
 html = html.replace(/(<script src=")js\//g, '$1beta/js/').replace(/(<link rel="stylesheet" href=")css\//g, '$1beta/css/');
 write('index.html', html);
 console.log(`beta/：${scripts.length} 個程式、${styles.length} 個樣式，版本 ${build}`);

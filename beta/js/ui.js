@@ -4964,9 +4964,15 @@ const _logStuck = Object.create(null);
 function _logAtBottom(el) {
   return (el.scrollHeight - el.scrollTop - el.clientHeight) <= LOG_BOTTOM_SLACK;
 }
+const _logSeen = Object.create(null);   // 每欄畫到第幾則
+function logPauseText(n) { return n > 0 ? `↓ ${n > 99 ? '99+' : n} 則新訊息` : '↓ 最新'; }
 function syncLogPauseBar(lane) {
   const bar = document.getElementById('log-paused-' + lane);
-  if (bar) bar.classList.toggle('hidden', _logStuck[lane] !== false);
+  if (!bar) return;
+  const paused = _logStuck[lane] === false;
+  bar.classList.toggle('hidden', !paused);
+  const text = paused ? logPauseText(combatLogSeq[lane] - (_logSeen[lane] || 0)) : '';
+  if (paused && bar.textContent !== text) bar.textContent = text;
 }
 /* 手機戰鬥畫面高度對齊右邊的狀態圖示（使用者 2026-12-12）：約半個螢幕，再往下縮到剛好排滿整數個圖示，
    不留一截放不下下一個的空白。圖示從小地圖下方（112px）排起，每格 36 + 間距 3，底下留 4 */
@@ -5041,7 +5047,7 @@ function renderLogNow() {
     const el = document.getElementById(LOG_PANES[lane]);
     if (!el) return;
     _ensureLogScrollWatch(lane, el);
-    if (_logStuck[lane] === false) return;
+    if (_logStuck[lane] === false) { syncLogPauseBar(lane); return; }
     if (!logPaneShown(lane, el)) { _logStale.add(lane); return; }
     writeLogPane(lane, el);
     written.push(el);
@@ -5059,6 +5065,7 @@ function writeLogPane(lane, el) {
   const rows = (combatLogLanes[lane] || []).slice(-30);
   el.innerHTML = rows.map(m => `<div class="log-line${String(m).startsWith('👑 MVP') ? ' log-mvp' : ''}">${m}</div>`).join('');
   _logStale.delete(lane);
+  _logSeen[lane] = combatLogSeq[lane];
 }
 
 /* 趕路時這張圖打了幾隻（打滿 TRAVEL_FIGHT_MAX 就不再停下來打，直接走向傳點） */
