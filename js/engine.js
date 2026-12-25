@@ -369,6 +369,7 @@ let combatLogBuf = [];
    三個緩衝各留 40 則。`combatLogBuf` 照舊保留全部，既有呼叫端不受影響。 */
 /* 2026-11-22 使用者：再細分經驗值、掉寶兩欄；技能造成的傷害統一進戰鬥欄（技能欄只留詠唱、施放、效果） */
 const combatLogLanes = { main: [], skill: [], exp: [], loot: [], ally: [] };
+const combatLogSeq = { main: 0, skill: 0, exp: 0, loot: 0, ally: 0 };   // 每欄累計寫了幾則（往上看時算新訊息數）
 const LOG_DMG_RE = /\d[\d,]*\s*點[^，。！、\s]{0,6}傷害/;
 let _lastLogLane = 'main';
 /* 技能欄靠**呼叫端明確標記**，不靠猜。
@@ -408,6 +409,7 @@ function pushCombatLog(text, lane) {
   if (combatLogBuf.length > 60) combatLogBuf.shift();
   const buf = combatLogLanes[ln];
   buf.push(text);
+  combatLogSeq[ln]++;
   if (buf.length > 40) buf.shift();
   // 技能傷害改進戰鬥欄後，技能欄仍留一行「施放「X」」，看得到放了什麼
   if (ln === 'main' && !lane && _logLaneOverride === 'skill' && typeof text === 'string') {
@@ -415,6 +417,7 @@ function pushCombatLog(text, lane) {
     if (m && !/^\s*→/.test(text)) {
       const sb = combatLogLanes.skill;
       sb.push((_logCasterName ? _logCasterName + ' ' : '') + '施放' + m[0]);
+      combatLogSeq.skill++;
       if (sb.length > 40) sb.shift();
     }
   }

@@ -123,9 +123,13 @@ function mountWorldChatLog(root, chat) {
   let msgStuck = true;
   let lastMessages = [];
 
+  let seenAt = 0;   // 畫到哪個時間的訊息
+  const shown = () => isOnline() ? lastMessages : localMsgs;
   const syncPauseBar = () => {
     const bar = document.getElementById('log-paused-world');
-    if (bar) bar.classList.toggle('hidden', msgStuck !== false);
+    if (!bar) return;
+    bar.classList.toggle('hidden', msgStuck !== false);
+    if (msgStuck === false && typeof logPauseText === 'function') bar.textContent = logPauseText(shown().filter(m => m.timestamp > seenAt).length);
   };
 
   /* 單機模擬（T63，使用者 2026-11-19）：沒連上聊天室時，這裡顯示假人冒險者的喊話（js/fake_players.js 呼叫 pushLocalChat）。
@@ -138,6 +142,7 @@ function mountWorldChatLog(root, chat) {
     const list = root.querySelector('.world-chat-msg-list');
     const scroller = root.querySelector('.world-chat-msgs');
     if (!list || !scroller) return;
+    seenAt = shown().reduce((a, m) => Math.max(a, m.timestamp), 0);
     const nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= LOG_BOTTOM_SLACK;
     if (isOnline()) list.replaceChildren(...messages.map(renderChatLine));
     else {
@@ -152,7 +157,9 @@ function mountWorldChatLog(root, chat) {
   window.pushLocalChat = (name, text) => {
     localMsgs.push({ timestamp: Date.now(), playerName: name, message: text });
     if (localMsgs.length > 80) localMsgs.shift();
-    if (!isOnline() && msgStuck !== false) paintMessages(lastMessages, true);
+    if (isOnline()) return;
+    if (msgStuck !== false) paintMessages(lastMessages, true);
+    else syncPauseBar();
   };
 
   root.innerHTML = `
@@ -174,6 +181,9 @@ function mountWorldChatLog(root, chat) {
     </form>
   `;
 
+  const pauseBar = document.getElementById('log-paused-world');
+  if (pauseBar) root.querySelector('.world-chat-msgs-wrap').append(pauseBar);   // 放進訊息區，才不會蓋到輸入列
+
   const scroller = root.querySelector('.world-chat-msgs');
   const joinOverlay = root.querySelector('.world-chat-join-overlay');
   const joinBtn = root.querySelector('.world-chat-join');
@@ -188,8 +198,10 @@ function mountWorldChatLog(root, chat) {
 
   scroller.addEventListener('scroll', () => {
     const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= LOG_BOTTOM_SLACK;
+    const back = atBottom && msgStuck === false;
     msgStuck = atBottom;
     syncPauseBar();
+    if (back) paintMessages(lastMessages, true);   // 自己捲回底：補上暫停時的新訊息
   }, { passive: true });
 
   joinBtn.onclick = () => {
@@ -210,12 +222,15 @@ function mountWorldChatLog(root, chat) {
 
   form.onsubmit = (e) => {
     e.preventDefault();
-    if (chat.send(input.value)) input.value = '';
+    if (!chat.send(input.value)) return;
+    input.value = '';
+    if (msgStuck === false) window.resumeWorldChatLog();   // 自己說了話就回到最新
   };
 
   chat.on('messages', (messages) => {
     if (msgStuck === false) {
       lastMessages = messages;
+      syncPauseBar();
       return;
     }
     paintMessages(messages, true);

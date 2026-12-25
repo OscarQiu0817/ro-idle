@@ -643,10 +643,20 @@ async function forceUpdateGame(btn) {
 async function downloadGameFiles() {
   const urls = [location.pathname || './',
     ...[...document.querySelectorAll('script[src]')].map(s => s.getAttribute('src')),
-    ...[...document.querySelectorAll('link[rel="stylesheet"][href]')].map(l => l.getAttribute('href'))];
-  const res = await Promise.all(urls.map(u => fetch(u, { cache: 'reload' }).catch(() => null)));
+    ...[...document.querySelectorAll('link[rel="stylesheet"][href]')].map(l => l.getAttribute('href')),
+    ...new Set(performance.getEntriesByType('resource').map(r => r.name).filter(n => n.startsWith(location.origin) && /\/chat\/[^?]*\.js$/.test(n)))];   // 聊天室是模組，頁面上找不到標籤
+  // 內容要讀完才會放掉連線、寫進快取；不讀的話大檔會占滿連線，其他檔案排不進去（2026-12-25）
+  let ver = '';
+  const res = await Promise.all(urls.map(async u => {
+    try {
+      const r = await fetch(u, { cache: 'reload' });
+      const body = await r.arrayBuffer();
+      if (/js\/version\.js$/.test(u)) ver = new TextDecoder().decode(body);
+      return r;
+    } catch (e) { return null; }
+  }));
   if (res.some((r, i) => !/^https?:/.test(urls[i]) && !(r && r.ok))) return '';   // 外站的字型抓不到沒關係
-  const m = /GAME_BUILD\s*=\s*'([^']+)'/.exec(await res[urls.indexOf('beta/js/version.js')].text());
+  const m = /GAME_BUILD\s*=\s*'([^']+)'/.exec(ver);
   return m ? m[1] : '';
 }
 function reloadGame() {
@@ -6133,7 +6143,11 @@ function syncTownNpcs(scene, at) {
     place(el, n.x, n.y);
     el.classList.toggle('target', state.townTarget === n.id);
   });
-  if (L.noNav) return;
+  if (L.noNav) {   // 沉船客艙：前一個角色在主城留下的區域按鈕要清掉（使用者 2026-12-25）
+    const nav = document.getElementById('bf-town-nav');
+    if (nav) nav.remove();
+    return;
+  }
   syncFakeVendors(layer, place);
   syncStallSpots(layer, place);
   syncTownNav(scene, L);

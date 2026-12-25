@@ -129,7 +129,7 @@ function mountWorldChatLog(root, chat) {
     const bar = document.getElementById('log-paused-world');
     if (!bar) return;
     bar.classList.toggle('hidden', msgStuck !== false);
-    if (msgStuck === false) bar.textContent = logPauseText(shown().filter(m => m.timestamp > seenAt).length);
+    if (msgStuck === false && typeof logPauseText === 'function') bar.textContent = logPauseText(shown().filter(m => m.timestamp > seenAt).length);
   };
 
   /* 單機模擬（T63，使用者 2026-11-19）：沒連上聊天室時，這裡顯示假人冒險者的喊話（js/fake_players.js 呼叫 pushLocalChat）。

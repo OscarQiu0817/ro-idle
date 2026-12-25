@@ -643,10 +643,20 @@ async function forceUpdateGame(btn) {
 async function downloadGameFiles() {
   const urls = [location.pathname || './',
     ...[...document.querySelectorAll('script[src]')].map(s => s.getAttribute('src')),
-    ...[...document.querySelectorAll('link[rel="stylesheet"][href]')].map(l => l.getAttribute('href'))];
-  const res = await Promise.all(urls.map(u => fetch(u, { cache: 'reload' }).catch(() => null)));
+    ...[...document.querySelectorAll('link[rel="stylesheet"][href]')].map(l => l.getAttribute('href')),
+    ...new Set(performance.getEntriesByType('resource').map(r => r.name).filter(n => n.startsWith(location.origin) && /\/chat\/[^?]*\.js$/.test(n)))];   // 聊天室是模組，頁面上找不到標籤
+  // 內容要讀完才會放掉連線、寫進快取；不讀的話大檔會占滿連線，其他檔案排不進去（2026-12-25）
+  let ver = '';
+  const res = await Promise.all(urls.map(async u => {
+    try {
+      const r = await fetch(u, { cache: 'reload' });
+      const body = await r.arrayBuffer();
+      if (/js\/version\.js$/.test(u)) ver = new TextDecoder().decode(body);
+      return r;
+    } catch (e) { return null; }
+  }));
   if (res.some((r, i) => !/^https?:/.test(urls[i]) && !(r && r.ok))) return '';   // 外站的字型抓不到沒關係
-  const m = /GAME_BUILD\s*=\s*'([^']+)'/.exec(await res[urls.indexOf('js/version.js')].text());
+  const m = /GAME_BUILD\s*=\s*'([^']+)'/.exec(ver);
   return m ? m[1] : '';
 }
 function reloadGame() {
@@ -4964,9 +4974,15 @@ const _logStuck = Object.create(null);
 function _logAtBottom(el) {
   return (el.scrollHeight - el.scrollTop - el.clientHeight) <= LOG_BOTTOM_SLACK;
 }
+const _logSeen = Object.create(null);   // 每欄畫到第幾則
+function logPauseText(n) { return n > 0 ? `↓ ${n > 99 ? '99+' : n} 則新訊息` : '↓ 最新'; }
 function syncLogPauseBar(lane) {
   const bar = document.getElementById('log-paused-' + lane);
-  if (bar) bar.classList.toggle('hidden', _logStuck[lane] !== false);
+  if (!bar) return;
+  const paused = _logStuck[lane] === false;
+  bar.classList.toggle('hidden', !paused);
+  const text = paused ? logPauseText(combatLogSeq[lane] - (_logSeen[lane] || 0)) : '';
+  if (paused && bar.textContent !== text) bar.textContent = text;
 }
 /* 手機戰鬥畫面高度對齊右邊的狀態圖示（使用者 2026-12-12）：約半個螢幕，再往下縮到剛好排滿整數個圖示，
    不留一截放不下下一個的空白。圖示從小地圖下方（112px）排起，每格 36 + 間距 3，底下留 4 */
@@ -5041,7 +5057,7 @@ function renderLogNow() {
     const el = document.getElementById(LOG_PANES[lane]);
     if (!el) return;
     _ensureLogScrollWatch(lane, el);
-    if (_logStuck[lane] === false) return;
+    if (_logStuck[lane] === false) { syncLogPauseBar(lane); return; }
     if (!logPaneShown(lane, el)) { _logStale.add(lane); return; }
     writeLogPane(lane, el);
     written.push(el);
@@ -5059,6 +5075,7 @@ function writeLogPane(lane, el) {
   const rows = (combatLogLanes[lane] || []).slice(-30);
   el.innerHTML = rows.map(m => `<div class="log-line${String(m).startsWith('👑 MVP') ? ' log-mvp' : ''}">${m}</div>`).join('');
   _logStale.delete(lane);
+  _logSeen[lane] = combatLogSeq[lane];
 }
 
 /* 趕路時這張圖打了幾隻（打滿 TRAVEL_FIGHT_MAX 就不再停下來打，直接走向傳點） */
@@ -6126,7 +6143,11 @@ function syncTownNpcs(scene, at) {
     place(el, n.x, n.y);
     el.classList.toggle('target', state.townTarget === n.id);
   });
-  if (L.noNav) return;
+  if (L.noNav) {   // 沉船客艙：前一個角色在主城留下的區域按鈕要清掉（使用者 2026-12-25）
+    const nav = document.getElementById('bf-town-nav');
+    if (nav) nav.remove();
+    return;
+  }
   syncFakeVendors(layer, place);
   syncStallSpots(layer, place);
   syncTownNav(scene, L);
