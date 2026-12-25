@@ -160,7 +160,7 @@ async function mateJoinTalk(id) {
 function mateGo(id) {
   if ((companionOf() || {})._npc === id) { mateTalk(id); return; }
   const m = MATES[id];
-  if (goToJobGuildNpc({ town: m.town, id, name: mateMet(id) ? m.name : '那個人' })) { showToast('出發，到了會自己走過去'); switchTab('map'); }
+  if (goToJobGuildNpc({ town: m.town, id, name: mateMet(id) ? m.name : '那個人' })) { showToast('出發，到了會自己走過去'); tabRedraw(); }
 }
 async function sqBegin(k) {
   if (document.getElementById('ship-dlg')) return;
@@ -182,7 +182,6 @@ function sqTalk(who) {
 /* 任務首領：到場先說話，說完牠才出現；按「下次再說」就先不打 */
 async function sqFoeMeet(k) {
   if (document.getElementById('ship-dlg')) return;
-  switchTab('map');
   window.scrollTo(0, 0);   // 手機：捲回戰場
   if (!await storyTalk(sqStage(k).say, true)) return;
   if (sqFoeSpawn(k)) showToast('⚔️ ' + SQ_FOES[sqStage(k).foe].name);

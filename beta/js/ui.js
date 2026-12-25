@@ -891,7 +891,12 @@ async function waitFieldReady() {
 
 function goLeadField() {
   showToast(leadToField());
-  if (activeTab !== 'map') switchTab('map'); else renderMapTab();
+  tabRedraw();
+}
+// 按「帶我去」後留在原本的分頁，只重畫（使用者 2026-12-25：不要跳到地圖頁）
+function tabRedraw() {
+  if (activeTab === 'map') renderMapTab();
+  else if (activeTab === 'quests') renderQuestsTab();
 }
 /* 主線「帶我去」 */
 function mainQuestLead(k) {
@@ -901,7 +906,7 @@ function mainQuestLead(k) {
   const lead = st.lead || '';
   if (lead === 'field' && leadOn()) return goLeadField();
   if (lead.startsWith('hub:')) {
-    if (goToHubNpc(lead.slice(4))) { showToast('出發，到了會自己走過去'); switchTab('map'); }
+    if (goToHubNpc(lead.slice(4))) { showToast('出發，到了會自己走過去'); tabRedraw(); }
     else showToast('現在去不了，請先離開這裡');
     return;
   }
@@ -920,7 +925,7 @@ function sqLead(k) {
     return huntGotoMonsterMap(sg.kill[i].mobs[0]);
   }
   if (sg.foe) {
-    if (sqFoeMon()) return switchTab('map');
+    if (sqFoeMon()) return window.scrollTo(0, 0);   // 手機：捲回戰場
     if (sqFoeHere(k)) return sqFoeMeet(k);
     _sqGo = k;
     return openWorldMap(SQ_FOES[sg.foe].map);
@@ -928,16 +933,16 @@ function sqLead(k) {
   if (sg.talk && MATES[sg.talk]) {
     const m = MATES[sg.talk], c = companionOf();
     if (c && c._npc === sg.talk) { sqTalk(sg.talk); return; }   // 就在身邊
-    if (goToJobGuildNpc({ town: m.town, id: sg.talk, name: m.name })) { showToast('出發，到了會自己走過去'); switchTab('map'); }
+    if (goToJobGuildNpc({ town: m.town, id: sg.talk, name: m.name })) { showToast('出發，到了會自己走過去'); tabRedraw(); }
     return;
   }
   if (SQ_PEOPLE[sg.talk]) {
-    if (goToJobGuildNpc({ town: SQ_TOWN, id: sg.talk, name: SQ_PEOPLE[sg.talk].name })) { showToast('出發，到了會自己走過去'); switchTab('map'); }
+    if (goToJobGuildNpc({ town: SQ_TOWN, id: sg.talk, name: SQ_PEOPLE[sg.talk].name })) { showToast('出發，到了會自己走過去'); tabRedraw(); }
     return;
   }
   const lead = sg.lead || (sg.talk ? 'hub:' + sg.talk : '');
   if (lead.startsWith('hub:')) {
-    if (goToHubNpc(lead.slice(4))) { showToast('出發，到了會自己走過去'); switchTab('map'); }
+    if (goToHubNpc(lead.slice(4))) { showToast('出發，到了會自己走過去'); tabRedraw(); }
     else showToast('現在去不了，請先離開這裡');
   } else if (lead === 'warehouse') openWarehouse();
   else if (lead === 'ally') toggleAllyPanel();
@@ -8156,7 +8161,7 @@ function periodQuestGo(kind) {
   if (g.open === 'hunt') { setQuestSub('hunt'); return; }
   if (goToHubNpc(g.npc)) {
     showToast(isHubTown(state.mapId) ? '走向' + (townNpc(g.npc) || {}).name : '前往主城…');
-    switchTab('map');
+    tabRedraw();
   } else showToast('現在沒辦法前往（看戰鬥訊息）');
 }
 
