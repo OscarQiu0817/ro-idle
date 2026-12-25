@@ -7381,6 +7381,12 @@ function noteTravelKill() {
 function isTravelThreat(mon) {
   return mon && mon.hp > 0 && (monMove(mon).aggressive || mon.hp < mon.maxHp);
 }
+/* 目前目標是不該打的：趕路時的被動怪、「只打勾選的怪」時沒勾的。隊友出手前看（要在主角的 state 下呼叫）。
+   以前隊友只有技能會檢查，普攻不會，弓箭手同伴趕路時會一路射被動怪（使用者 2026-12-26） */
+function targetUnwanted() {
+  const m = state.monsters && state.monsters[0];
+  return !!m && (state.travel ? !isTravelThreat(m) : !isHuntWanted(m));
+}
 // 有沒有要停下來打的：沒在趕路＝場上有怪就打；趕路中＝只看擋路的
 function hasFightTarget() {
   const ms = state.monsters || [];
@@ -7714,7 +7720,7 @@ function ensureNearestTarget() {
   if (!ms || !ms.length) { state._targetId = null; return; }
   const cur = ms[0];
   const locked = cur.id === state._targetId;
-  if (locked && Number.isFinite(cur.d) && cur.d <= partyEngageRange() + DIST_EPS) return;
+  if (locked && Number.isFinite(cur.d) && cur.d <= partyEngageRange() + DIST_EPS && (!state.travel || isTravelThreat(cur))) return;
   let best = null;
   for (const m of ms) if (m.hp > 0 && Number.isFinite(m.d) && (!state.travel || isTravelThreat(m)) && isHuntWanted(m) && (!best || m.d < best.d)) best = m;
   /* 優先目標（使用者 2026-11-05）：場上有勾選的怪就先打牠，即使比較遠——
@@ -10534,7 +10540,7 @@ function tickAllyFormation(dtMs) {
     }
     let need = -Infinity;
     // 趕路中停下來打擋路的怪，隊友也要往前走（以前趕路一律不走，近戰隊友打不到，使用者 2026-11-26）
-    if (t && Number.isFinite(t.d) && (!state.travel || hasFightTarget())) {
+    if (t && Number.isFinite(t.d) && hasFightTarget()) {
       need = withAlly(a, () => {
         const tt = state.monsters[0], rr = playerEngageRange();
         return tt && Number.isFinite(rr) ? tt.d - rr : -Infinity;
@@ -11089,7 +11095,7 @@ function claimMercLedger() {
    交戰距離就把隊友留在技能射程上等，但要到下一秒才真的放——中間既不放技能也走不到普攻距離。
    實測刺客隊友帶無影之牙：2 分鐘 0 次普攻。輔助、喝水仍每秒一次（tryAutoCastSkill(true) 跳過輔助）。 */
 function alliesCastTick(now) {
-  const hasMon = !!(state.monsters && state.monsters.length);
+  const hasMon = !!(state.monsters && state.monsters.length) && !targetUnwanted();
   allyList().forEach(ally => {
     if (!ally || ally._downed || !allyOnThisMap(ally)) return;
     const engaged = hasMon && !(typeof bossDodging === 'function' && bossDodging(ally));
@@ -11170,7 +11176,7 @@ function alliesTick() {
        castSkill 尾端就有一次，沒有那道保險這裡會把玩家的存檔蓋成隊友。 */
     // 站位系統起隊友有自己的位置，射程內就打，不再等玩家站定
     // 打王閃避中：不放攻擊技、不普攻（輔助照放）
-    const engaged = state.monsters.length > 0 && !(typeof bossDodging === 'function' && bossDodging(ally));
+    const engaged = state.monsters.length > 0 && !targetUnwanted() && !(typeof bossDodging === 'function' && bossDodging(ally));
     try {
       withAlly(ally, () => {
         tickCasting(now);   // 主要在 alliesCastTick 每拍結算；這裡再檢查一次沒有副作用

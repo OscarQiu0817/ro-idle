@@ -948,7 +948,7 @@ function sqLead(k) {
   if (!sg) return;
   if (sg.kill) {
     const p = sqProgress(k), i = Math.max(0, p.findIndex(x => x.have < x.need));
-    return huntGotoMonsterMap(sg.kill[i].mobs[0]);
+    return huntGotoMonsterMap(sg.kill[i].mobs[0], (sg.kill[i].at || [])[0] || sg.kill[i].go);
   }
   if (sg.foe) {
     if (sqFoeMon()) return window.scrollTo(0, 0);   // 手機：捲回戰場
@@ -5305,10 +5305,10 @@ function mapPetCatchLine(mapObj) {
   }).join('');
   return `<div class="map-pet-catch"><b>🐾 這張地圖可捕捉</b>${body}</div>`;
 }
-function huntGotoMonsterMap(monId) {
+function huntGotoMonsterMap(monId, at) {   // at：只挑地圖 id 這樣開頭的（支線指定地點）
   const norm = id => String(id || '').replace(/_+$/, '');
   const want = norm(monId);
-  let cands = MAPS.filter(m => !m.arena && (m.monsters || []).some(x => norm(x.id) === want));
+  let cands = MAPS.filter(m => !m.arena && (!at || m.id.startsWith(at)) && (m.monsters || []).some(x => norm(x.id) === want));
   let bossOnly = false;
   if (!cands.length && typeof MVP_MAP_DATA !== 'undefined') {
     cands = MAPS.filter(m => (MVP_MAP_DATA[m.id] || []).some(id => norm(id) === want));

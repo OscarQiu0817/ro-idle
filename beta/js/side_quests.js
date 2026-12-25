@@ -1,7 +1,9 @@
 /* 支線任務（使用者 2026-12-25）：主線拆出來的九步，每個都有自己的劇情，而且要實際去做，
    不能靠身上現成的東西點一下就完成。都從接下之後才開始算。
    stages 一段一段走，說明寫在 desc，種類：
-     kill：打任務專用的魔物（SQ_MOBS），每隻必掉一個任務道具，湊滿 n 個。站在有 mobs 同種魔物的地圖就會一隻一隻出現
+     kill：打任務專用的魔物（SQ_MOBS），每隻必掉一個任務道具，湊滿 n 個。站在有 mobs 同種魔物的地圖就會一隻一隻出現；
+           說明有指定地點的寫 at（地圖 id 開頭，可以好幾個），只在那裡出現，「帶我去」去第一個；
+           哪裡都算、但「帶我去」要避開危險路線的寫 go
      foe：任務專用的首領（SQ_FOES）。到了那張圖先說 say 那段話再出現，倒下或離開牠就走了，可以再挑戰
      team：身邊有隊友（自己的角色或同伴）時打倒 n 隻
      mark：做一次某件事（questMark 的旗標；item 有寫＝買這一種，要買滿 n 個）
@@ -104,7 +106,7 @@ const SIDE_STORY = {
     ],
     stages: [
       { mark: 'hunt', lead: 'hunt', desc: '先學會看佈告欄：接一張討伐令，打完領獎。' },
-      { kill: [{ mobs: ['thief_bug', 'thief_bug_female'], n: 5, item: 'letter' }], desc: '到普隆德拉地下水道，打倒正在搬信的盜蟲，把信拿回來。' },
+      { kill: [{ mobs: ['thief_bug', 'thief_bug_female'], at: ['prt_sewb'], n: 5, item: 'letter' }], desc: '到普隆德拉地下水道，打倒正在搬信的盜蟲，把信拿回來。' },
       { talk: 'granny', take: ['letter'], desc: '把信還給普隆德拉廣場的老奶奶。', say: [
         ['granny', '哎呀，真的有人看到那張紙啊。'],
         ['granny', '是我兒子寄來的。他在船上做事，信裡說下個月就回家。……那是半年前的事了。'],
@@ -121,7 +123,7 @@ const SIDE_STORY = {
       ['granny', '今天早上有個騎士，硬是用他的劍幫我劈完一捆柴。我看他的劍都哭了。'],
     ],
     stages: [
-      { kill: [{ mobs: ['tarou', 'martin', 'giearth'], n: 5, item: 'ore' }], desc: '到妙勒尼廢礦，打倒抱著鐵礦的魔物，收集修斧頭的材料。' },
+      { kill: [{ mobs: ['tarou', 'martin', 'giearth'], at: ['prt_sewb', 'mjo_dun'], n: 5, item: 'ore' }], desc: '到普隆德拉地下水道，打倒抱著鐵礦的白鼠，收集修斧頭的材料。妙勒尼廢礦也有，但路上的魔物很強。' },
       { talk: 'refiner', take: ['old_axe', 'ore'], give: ['new_axe'], desc: '帶著斧頭和鐵礦，去找主城的精煉師。', say: [
         ['refiner', '三十年了，斧柄還是滑的。以前有人天天握著它。'],
         ['refiner', '精煉就是把礦敲進去。前面幾下很穩，愈後面愈容易碎。來，你自己敲。', '敲第一下'],
@@ -143,7 +145,7 @@ const SIDE_STORY = {
       ['theo', '……你要是剛好路過，就幫我看一下。剛好的話。'],
     ],
     stages: [
-      { kill: [{ mobs: ['spore', 'poison_spore'], n: 5, item: 'cap' }], desc: '有些魔菇的傘帽鼓鼓的，好像藏了東西。打倒牠們看看。' },
+      { kill: [{ mobs: ['spore', 'poison_spore'], go: 'prt_sewb', n: 5, item: 'cap' }], desc: '有些魔菇的傘帽鼓鼓的，好像藏了東西。打倒牠們看看。普隆德拉地下水道就有。' },
       { foe: 'old_spore', item: 'old_card', desc: '傘帽裡只有卡片的碎邊。最大的那塊，在斐揚森林 08 的老魔菇手上。', say: [
         ['', '傘帽裡的碎紙片，在地上排成一條線，一路排到最大的那棵樹下。'],
         ['theo', '那朵老的，喜歡撿亮亮的東西。我姊的髮夾也在牠那裡。'],
@@ -225,7 +227,7 @@ const SIDE_STORY = {
       ['hilda', '材料都在海盜地洞裡。你要是遇到水母，幫我跟牠們說聲對不起。'],
     ],
     stages: [
-      { kill: [{ mobs: ['marina', 'plankton'], n: 6, item: 'glow' }, { mobs: ['vadon', 'cornutus', 'kukre'], n: 5, item: 'powder' }],
+      { kill: [{ mobs: ['marina', 'plankton'], at: ['iz_dun'], n: 6, item: 'glow' }, { mobs: ['vadon', 'cornutus', 'kukre'], at: ['iz_dun'], n: 5, item: 'powder' }],
         desc: '到依斯魯得島的海盜地洞，從發光的水母身上收集微光，從殼上沾潮的魔物身上收集貝殼粉。' },
       { talk: 'hilda', take: ['glow', 'powder'], give: ['tide_stone'], desc: '把材料拿給希爾妲，一起做潮光石。', say: [
         ['hilda', '順序不能錯。先放粉，再放光。反過來的話……我的窗戶就是那樣沒的。', '放進貝殼粉'],
@@ -315,7 +317,7 @@ function sqMobsHere() {
   const map = currentMap(), here = new Set(((map && !map.arena && map.monsters) || []).map(m => m.id)), out = [];
   sideQuestSteps().forEach(k => {
     const sg = sqStage(k);
-    if (sg && sg.kill) sg.kill.forEach(p => { if ((sqBag()[p.item] || 0) < p.n) p.mobs.forEach(id => { if (here.has(id)) out.push(id); }); });
+    if (sg && sg.kill) sg.kill.forEach(p => { if ((sqBag()[p.item] || 0) < p.n && (!p.at || p.at.some(a => state.mapId.startsWith(a)))) p.mobs.forEach(id => { if (here.has(id)) out.push(id); }); });
   });
   return out;
 }
