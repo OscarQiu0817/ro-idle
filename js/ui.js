@@ -420,11 +420,13 @@ function selectSlot(slot) {
 
 /* 版本提示（使用者 2026-12-17）：js/version.js 的 GAME_BUILD 是目前跑的版本，
    進選角畫面時跳過快取抓一次網站上的同一個檔比對，網站較新就把更新按鈕變醒目。
-   只查一次。按鈕下方固定顯示目前版本（使用者 2026-12-18）：最新加「（最新）」，離線、抓不到就只寫版本 */
-let _updateChecked = false;
+   遊戲中每 5 分鐘、切回分頁時也查，有新版就在右上角選單亮紅點、選單第一列出現更新按鈕，更新後才消失（使用者 2026-12-25）。
+   按鈕下方固定顯示目前版本（使用者 2026-12-18）：最新加「（最新）」，離線、抓不到就只寫版本 */
+const UPDATE_POLL_MS = 5 * 60 * 1000, UPDATE_CHECK_GAP_MS = 60 * 1000;
+let _updateCheckedAt = 0, _newBuild = '';   // _newBuild：網站上比較新的版本
 async function checkGameUpdate() {
-  if (_updateChecked || typeof GAME_BUILD === 'undefined') return;
-  _updateChecked = true;
+  if (typeof GAME_BUILD === 'undefined' || _newBuild || Date.now() - _updateCheckedAt < UPDATE_CHECK_GAP_MS) return;
+  _updateCheckedAt = Date.now();
   const hint = document.getElementById('update-game-hint');
   if (hint) { hint.textContent = `版本 ${GAME_BUILD}`; hint.classList.remove('hidden'); }
   try {
@@ -436,7 +438,21 @@ async function checkGameUpdate() {
     const btn = document.getElementById('update-game-btn');
     if (btn) { btn.classList.add('update-ready'); btn.textContent = '🔄 有新版本，點此更新'; }
     if (hint) hint.textContent = `目前 ${GAME_BUILD}，最新 ${m[1]}`;
+    _newBuild = m[1];
+    document.getElementById('btn-menu').classList.add('has-update');
+    document.getElementById('btn-menu-update').classList.remove('hidden');
   } catch (e) { /* 抓不到就不提示 */ }
+}
+(function () {
+  if (typeof window === 'undefined' || typeof document === 'undefined' || location.protocol === 'file:') return;
+  setInterval(checkGameUpdate, UPDATE_POLL_MS);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkGameUpdate(); });
+})();
+// 選單裡的更新：打到一半先問，更新後回到原本的角色
+async function menuUpdateGame(btn) {
+  const what = updateBlockingActivity();
+  if (what && !await uiConfirm(`${what}還沒結束，現在更新會中斷。要現在更新嗎？`)) return;
+  forceUpdateGame(btn);
 }
 
 /* 更新大綱（使用者 2026-12-18，資料在 js/patch_notes.js）：沒看過的裡面有大改版，進遊戲時自動跳出；
@@ -544,7 +560,7 @@ function updateBlockingActivity() {
   if (!state || !document.getElementById('screen-game').classList.contains('active')) return null;
   if (state.gvg) return '攻城戰';
   if (state.gmt) return '魔法大賽';
-  if (state.dojo) return '道館';
+  if (state.dojo || sqInDojo()) return '道館';
   if (state.bossChallenge) return '首領挑戰';
   if (state.bossHunt) return '首領討伐';
   if (state.vDuel) return '對戰';
@@ -926,6 +942,12 @@ function sqLead(k) {
   }
   if (sg.foe) {
     if (sqFoeMon()) return window.scrollTo(0, 0);   // 手機：捲回戰場
+    const door = SQ_FOES[sg.foe].door;
+    if (door) {
+      if (goToHubNpc(door)) { showToast('出發，到了會自己走過去'); tabRedraw(); }
+      else showToast('現在去不了，請先離開這裡');
+      return;
+    }
     if (sqFoeHere(k)) return sqFoeMeet(k);
     _sqGo = k;
     return openWorldMap(SQ_FOES[sg.foe].map);
@@ -6956,11 +6978,11 @@ function guideNpcPanelHtml(n, back) {
     <div class="town-npc-hint">職業等級、地圖是照規則估的；素質照流派比例、技能點完前面的才往後點，點數用完就停。卡片照老 RO 小資通用配置，圓盾的卡照推薦地圖最多的種族換。</div></div>`;
 }
 /* 到達 NPC：開對應功能 */
-function openTownNpc(id) {
+function openTownNpc(id, noQuest) {
   const n = typeof townNpc === 'function' ? townNpc(id) : null;
   if (!n) return;
   if (n.role === 'ship') { shipTalk(); return; }
-  if (n.role !== 'mate' && sqTalk(n.id)) return;   // 支線要找的人
+  if (n.role !== 'mate' && !noQuest && sqTalk(n.id)) return;   // 支線要找的人
   if (n.role === 'mate') { mateTalk(n.id); return; }
   if (n.role === 'shop') { switchTab('map'); openNpcShop(n.shop); scrollTabIntoView('tab-map'); return; }
   if (n.role === 'market') { openMarketModal('browse'); return; }
@@ -14052,7 +14074,7 @@ function enchantPoolHtml() {
 /* 道館館主（使用者 2026-12-13：四種難度改分頁、資訊重排、加 MVP 清單，挑戰鈕放最下面）。
    硬幣符號在部分裝置的字型畫不出來，代幣一律用道具圖示 */
 let dojoTierSel = null;
-function setDojoTierSel(id) { dojoTierSel = id; openTownNpc('dojo'); }
+function setDojoTierSel(id) { dojoTierSel = id; openTownNpc('dojo', true); }
 function dojoTokenIcon() { return `<img class="dojo-tok" src="${itemImgSrc(DOJO_TOKEN)}" alt="道館代幣">`; }
 function dojoNpcPanelHtml(n, back) {
   const tok = getItemQty(DOJO_TOKEN);
@@ -14069,8 +14091,8 @@ function dojoNpcPanelHtml(n, back) {
   const mvps = pool.map(m => `<span class="dojo-mvp" title="${shopEsc(m.name)}　Lv${m.level}"><img src="${monsterImgSrc(m.id)}" alt="" onerror="this.style.visibility='hidden'"><span>${shopEsc(m.name)}</span><small>Lv${m.level}</small></span>`).join('');
   const shop = DOJO_SHOP.map((e, i) => `<div class="dojo-shop-row">
       <span>${dojoTokenIcon()} ${e.price} 枚 → ${e.points ? e.points + ' ' + CASH_POINT_NAME : shopEsc(ITEMS[e.item].name)}</span>
-      <button class="btn-small" ${tok < e.price ? 'disabled' : ''} onclick="dojoBuy(${i});openTownNpc('dojo')">兌換</button>
-      <button class="btn-small ghost" ${tok < e.price ? 'disabled' : ''} onclick="dojoBuy(${i},Infinity);openTownNpc('dojo')">全部兌換</button></div>`).join('');
+      <button class="btn-small" ${tok < e.price ? 'disabled' : ''} onclick="dojoBuy(${i});openTownNpc('dojo',true)">兌換</button>
+      <button class="btn-small ghost" ${tok < e.price ? 'disabled' : ''} onclick="dojoBuy(${i},Infinity);openTownNpc('dojo',true)">全部兌換</button></div>`).join('');
   return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🥋 ${shopEsc(n.name)}</h3></div>
     <div class="town-npc-say">每個難度 ${DOJO_FLOORS} 關、每關一隻 MVP，可以帶隊友。全隊倒下或放棄就結束，打完的關獎勵照發。</div>
     <div class="pet-filter dojo-tabs">${tabs}</div>
@@ -14095,8 +14117,15 @@ function syncDojoHud() {
   if (!scene) return;
   let el = document.getElementById('bf-dojo-hud');
   const d = state && state.dojo;
-  if (!d) { if (el) el.remove(); closeDojoIntro(); return; }
+  const spar = !d && !!state && sqInDojo();   // 支線的陪練：只有一顆放棄
+  if (!d) closeDojoIntro();
+  if (!d && !spar) { if (el) el.remove(); return; }
   if (!el) { el = document.createElement('div'); el.id = 'bf-dojo-hud'; el.className = 'bf-gmt-hud'; bfTopStack(scene).appendChild(el); }
+  if (spar) {
+    const h = '<span>🥋 館主的陪練</span><button class="bf-hud-btn" onclick="event.stopPropagation();sqDojoLeave();renderAll()">放棄</button>';
+    if (el._html !== h) { el.innerHTML = h; el._html = h; }
+    return;
+  }
   const t = dojoTier(d.tier);
   const down = !(state.hp > 0) && d.downAt ? `　💀 倒下 ${Math.floor((gameNow() - d.downAt) / 1000)} 秒（${DOJO_REVIVE_WAIT_MS / 1000} 秒後隊友扶你）` : '';
   /* 館主 NPC 拿掉（使用者 2026-11-18）：關卡之間 HUD 上直接一顆「挑戰」，先看王的介紹再開打 */

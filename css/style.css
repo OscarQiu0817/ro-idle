@@ -326,6 +326,9 @@ body:has(> .cloud-banned) #feedback-modal { z-index: 9600; }
   padding: 6px 8px; font-size: 13px; font-weight: 700;
 }
 .hud-menu-row:hover { background: rgba(212,175,55,0.22); color: var(--ink); }
+.hud-menu-row.update-row { background: var(--gold); color: var(--bg-deep); font-weight: bold; }
+.btn-menu { position: relative; }
+.btn-menu.has-update::after { content: ''; position: absolute; top: 3px; right: 3px; width: 10px; height: 10px; border-radius: 50%; background: #e5484d; }
 .hud-menu-row.has-unseen::after { content: ''; display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: #e5484d; }
 #btn-menu.has-unseen { position: relative; }
 #btn-menu.has-unseen::after { content: ''; position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: #e5484d; }

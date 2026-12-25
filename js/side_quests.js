@@ -51,6 +51,10 @@ const SQ_FOES = {
     come: '地上的傘帽一個個讓開，最大的那一朵站了起來。', gone: '老魔菇抱緊卡片，縮回地底。' },
   greyback: { name: '狼王・灰背', like: 'vagabond_wolf', map: 'prt_maze01', lv: 58, hp: 26000, atk: 210, exp: 12000, jobExp: 9000, guards: ['wolf', 'wolf'],
     come: '樹林一下子安靜了。灰背從黑暗裡走出來。', gone: '灰背看了你一眼，慢慢走回森林深處。' },
+  // 道館支線專用（使用者 2026-12-25）：不用入場費，door＝找誰進場
+  sparring: { name: '館主的陪練・皮里恩', like: 'phreeoni', map: 'dojo_arena', door: 'dojo', lv: 55, hp: 24000, atk: 200, exp: 11000, jobExp: 8500, guards: [],
+    stat: { hit: 184, flee: 200, hitReq: 220, fleeReq: 259, def: 90, defSoft: 40, mdef: 15, mdefSoft: 38, atkInterval: 1.2 },
+    come: '皮里恩揮了第一拳。屏障晃了一下，沒有破。', gone: '皮里恩打了個呵欠，坐了回去。' },
 };
 const SQ_SPAWN_GAP = 6000;   // 打倒一隻任務魔物後，隔多久出下一隻
 const SIDE_STORY = {
@@ -201,8 +205,11 @@ const SIDE_STORY = {
       { kill: [{ mobs: ['golem', 'mimic'], n: 6, item: 'core' }], desc: '找出胸口發燙的巨石怪，或是咬著硬石的邪惡箱，收集做屏障的材料。' },
       { talk: 'dojo', take: ['core'], desc: '帶著屏障，去找主城副本區的道館館主。', say: [
         ['dojo', '這就是那個小姑娘的屏障？哼，花花綠綠的。'],
-        ['dojo', '東西好不好，打一場就知道。帶著它進來，打贏一關再說。']] },
-      { mark: 'dojo', lead: 'hub:dojo', desc: '在道館過一關（Lv60 起，可以帶隊友）。每關都是一隻 MVP，打不過就先放棄，準備好再來。' },
+        ['dojo', '東西好不好，打一場就知道。帶著它進來，打贏我的陪練再說。']] },
+      { foe: 'sparring', mark: 'dojo', desc: '再找道館館主說話，進場打贏他的陪練。這一場不收入場費，可以帶隊友，輸了也能再來。', say: [
+        ['dojo', '正式挑戰要收入場費。打賭不用。'],
+        ['dojo', '裡面那隻皮里恩是我的陪練。拳頭很重，脾氣還可以。'],
+        ['dojo', '你就站在屏障後面打。屏障破了你還站著，算她贏。', '進場']] },
       { talk: 'hilda', desc: '去告訴希爾妲結果。', say: [
         ['hilda', '撐了幾拳？……兩拳半！館主說半拳不算？我看他才不算！'],
         ['', '她的眉毛還在。她摸了三次確認。'],
@@ -247,6 +254,7 @@ Object.keys(SQ_MOBS).forEach(src => sqMobDef('quest_' + src, src, { name: SQ_MOB
 Object.keys(SQ_FOES).forEach(f => {
   const d = SQ_FOES[f];
   sqMobDef('quest_' + f, d.like, { name: d.name, qfoe: f, level: d.lv, hp: d.hp, atk: d.atk, exp: d.exp, jobExp: d.jobExp, isBoss: true, isMvp: false });
+  if (d.stat) Object.assign(MONSTERS['quest_' + f], d.stat);
   if (d.like !== 'vagabond_wolf') return;
   // 流浪之狼 Lv93 的命中、迴避、防禦換成 Lv58 該有的
   Object.assign(MONSTERS['quest_' + f], { hit: 285, flee: 185, def: 90, defSoft: 40, mdef: 15, mdefSoft: 38 });
@@ -315,12 +323,36 @@ function sqSpawnTick() {
   const now = gameNow();
   if (_sqMapAt !== state.mapId) { _sqMapAt = state.mapId; _sqNextAt = now + 2000; }
   if (!(state.hp > 0)) sqFoeLeave();
+  if (sqInDojo() && state.hp > 0 && !sqFoeMon()) {   // 陪練打完（或跑掉）：過一下送回城
+    if (!_sqOutAt) _sqOutAt = now + 2500;
+    else if (now >= _sqOutAt) sqDojoLeave();
+    return;
+  }
+  _sqOutAt = 0;
   if (_sqGo >= 0 && sqFoeHere(_sqGo) && !sqFoeMon() && typeof sqFoeMeet === 'function') { const k = _sqGo; _sqGo = -1; sqFoeMeet(k); }
   if (!sqCanSpawn()) return;
   if (sqMobOut()) { _sqNextAt = Math.max(_sqNextAt, now + SQ_SPAWN_GAP); return; }
   if (now < _sqNextAt && _sqNextAt - now <= SQ_SPAWN_GAP) return;
   const ids = sqMobsHere();
   if (ids.length) sqSpawn('quest_' + ids[Math.floor(rng() * ids.length)]);
+}
+/* 道館支線的陪練：借道館的場地，不收費、不算正式的關 */
+let _sqOutAt = 0;
+function sqInDojo() { return state.mapId === DOJO_MAP && !state.dojo; }
+// 現在能跟館主進場的支線（第幾步），沒有就 -1
+function sqDoorAt(who) { const k = sideQuestSteps().find(x => { const sg = sqStage(x); return sg && sg.foe && SQ_FOES[sg.foe].door === who; }); return k == null ? -1 : k; }
+function sqDojoEnter(k) {
+  if (state.dojo || state.gmt || state.gvg || state.vDuel || state.bossChallenge || state.bossHunt || state.travel || !(state.hp > 0)) return false;
+  if (!changeMap(DOJO_MAP, { party: true })) return false;
+  if (typeof playMapMusic === 'function') playMapMusic();
+  return sqFoeSpawn(k);
+}
+function sqDojoLeave() {
+  if (!sqInDojo()) return;
+  _sqOutAt = 0;
+  sqFoeLeave();
+  changeMap(DOJO_TOWN, { party: true });
+  if (typeof playMapMusic === 'function') playMapMusic();
 }
 /* 任務首領：說完話才出現 */
 function sqFoeHere(k) { const sg = sqStage(k); return !!(sg && sg.foe && state.mapId === SQ_FOES[sg.foe].map && sqCanSpawn()); }
@@ -346,7 +378,7 @@ function sqMobKill(def, mon) {
     sideQuestSteps().forEach(k => {
       const sg = sqStage(k);
       if (!sg) return;
-      if (def.qfoe && sg.foe === def.qfoe) { sqRow(k).n = 1; sqGive(sg.item); return; }
+      if (def.qfoe && sg.foe === def.qfoe) { sqRow(k).n = 1; if (sg.item) sqGive(sg.item); return; }
       (sg.kill || []).forEach(p => {
         const n = sqBag()[p.item] || 0;
         if (!p.mobs.includes(def.qsrc) || n >= p.n) return;
