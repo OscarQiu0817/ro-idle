@@ -227,7 +227,7 @@ const SIDE_STORY = {
         ['hilda_serious', '……不對。應該是藍色的。書上明明寫藍色的。'],
         ['', '她盯著那道紅光，看了很久很久。'],
         ['hilda_worry', '第十二次……還是失敗了。這顆給你。附在身上，總比躺在我的抽屜裡好。']] },
-      { talk: 'enchanter', attach: true, take: ['tide_stone'], desc: '帶著潮光石，去找主城的附魔師，附在一件身上的裝備上。', say: [
+      { talk: 'enchanter', attach: true, take: ['tide_stone'], desc: '帶著潮光石，去找主城的附魔師，附在一件身上的裝備上。附上的裝備會免費打開第 1 個附魔孔；已經有孔的裝備沒有效果。', say: [
         ['enchanter', '沒看過這種石頭。做的人，手抖得很厲害吧。'],
         ['enchanter', '可是一次都沒有停下來。……這種石頭，附上去就不會掉了。要附在哪一件？', '選一件裝備']],
         end: [
@@ -397,7 +397,8 @@ function sqTownNpcs(town) {
   return Object.keys(SQ_PEOPLE).filter(id => sqTalkAt(id) >= 0).map(id => ({ id, name: SQ_PEOPLE[id].name, bubble: '…！', role: 'quest', district: 'gate', x: SQ_PEOPLE[id].x, y: SQ_PEOPLE[id].y, spr: SQ_PEOPLE[id].spr }));
 }
 // 可以附潮光石的裝備欄
-function sqAttachSlots() { return EQUIP_SLOTS_ALL.filter(s => getEquipBaseItemId(s)); }
+// 還沒開過附魔孔的排前面
+function sqAttachSlots() { return EQUIP_SLOTS_ALL.filter(s => getEquipBaseItemId(s)).sort((a, b) => !!enchantInfo(a).opened - !!enchantInfo(b).opened); }
 // 附上去：還沒開附魔孔的，順便留下第一個孔
 function sqAttach(slot) {
   if (!getEquipBaseItemId(slot)) return false;
