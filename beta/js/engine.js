@@ -8091,7 +8091,7 @@ function mobFieldSeek(dt) {
   return true;
 }
 function spawnMonster() {
-  if (state.bossChallenge || state.bossHunt || state.vDuel || state.gvg || state.dojo) return;   // 攻城中（js/gvg.js）、道館中（js/dojo.js）、挑戰首領中（只有王與小弟）、討伐中（停下來結算）、虛擬對手對戰中不生怪
+  if (state.bossChallenge || state.bossHunt || state.vDuel || state.gvg || state.dojo || (typeof sqInDojo === 'function' && sqInDojo())) return;   // 攻城中（js/gvg.js）、道館中（js/dojo.js）、挑戰首領中（只有王與小弟）、討伐中（停下來結算）、虛擬對手對戰中不生怪
   const map = currentMap();
   if (state.encounterMode === 'off') {
     state.monsters = [];

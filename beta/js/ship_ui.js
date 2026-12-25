@@ -174,6 +174,8 @@ async function sqBegin(k) {
 }
 /* 走到這個人面前：輪到支線就演那一段。回傳有沒有接手 */
 function sqTalk(who) {
+  const door = sqDoorAt(who);
+  if (door >= 0 && !document.getElementById('ship-dlg')) { sqDoorPlay(door, who); return true; }
   const k = sqTalkAt(who);
   if (k < 0 || document.getElementById('ship-dlg')) return false;
   sqTalkPlay(k);
@@ -186,6 +188,13 @@ async function sqFoeMeet(k) {
   if (!await storyTalk(sqStage(k).say, true)) return;
   if (sqFoeSpawn(k)) showToast('⚔️ ' + SQ_FOES[sqStage(k).foe].name);
   else showToast('先回到那張地圖再挑戰');
+}
+// 找館主進場打陪練；按「下次再說」就照平常打開他的視窗
+async function sqDoorPlay(k, who) {
+  if (!await storyTalk(sqStage(k).say, true)) return openTownNpc(who, true);
+  if (sqDojoEnter(k)) showToast('⚔️ ' + SQ_FOES[sqStage(k).foe].name);
+  else showToast('先結束正在進行的事，再來找館主');
+  renderAll();
 }
 async function sqTalkPlay(k) {
   const sg = sqStage(k), at = sqRow(k).s;

@@ -419,5 +419,5 @@ function dojoOnLoad() {
     state.dojo = null;
     for (let i = 0; t && i < (d.cleared || 0) - (d.claimed || 0); i++) { const e = dojoDraw(t.id); if (ITEMS[e.item]) addItem(e.item, e.qty); }
   }
-  if (state.mapId === DOJO_MAP) state.mapId = DOJO_TOWN;
+  if (state.mapId === DOJO_MAP) { state.mapId = DOJO_TOWN; state.monsters = []; state.monster = null; }
 }
