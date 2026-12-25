@@ -3482,6 +3482,9 @@ body:has(#ship-dlg) #ship-bar { display: none; }
 .story-ch > .story-lock { flex: 1 1 100%; font-size: 12px; opacity: .6; }
 .talk-who { margin: 12px 0 4px; color: var(--gold-soft); font-weight: 700; }
 .talk-row { display: block; box-sizing: border-box; width: 100%; margin: 0 0 5px; padding: 8px 10px; border: 1px solid rgba(255,255,255,.08); border-radius: 6px; background: none; color: var(--ink-dim); font: inherit; font-size: 13px; line-height: 1.5; text-align: left; }
+.talk-row small { display: block; font-size: 12px; opacity: .8; }
+.talk-row b { color: var(--gold-soft); }
+.talk-row.on small { margin-bottom: 3px; }
 .talk-row.on { border-color: rgba(212,175,55,.45); background: rgba(212,175,55,.08); color: var(--ink); cursor: pointer; }
 .mate-call { margin-bottom: 10px; }
 /* 角色介紹 */

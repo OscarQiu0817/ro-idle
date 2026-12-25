@@ -243,24 +243,28 @@ function mateActHint(id, n) {
 const lvPast = lv => state.baseLevel >= lv || (state.rebirthCount || 0) > 0 || ((state.secondLife || 0) > 0);
 const MATE_TALK = (() => {
   const out = [];
-  const add = (id, key, who, text, hint, past) => out.push({ id, key: `${id}:${key}`, who, text, hint, past });
+  // title 標題、hint 條件（亮了也照寫，才對得起來）、past 條件達成過、missed 現在已經聽不到了
+  const add = (id, key, who, text, title, hint, past, missed) => out.push({ id, key: `${id}:${key}`, who, text, title, hint, past, missed });
   Object.keys(MATES).forEach(id => {
-    const m = MATES[id], yes = () => true;
-    if (m.ask) add(id, 'ask', 'irene_shy', m.ask, '40 等以前，到普隆德拉找她', yes);
-    if (m.join) add(id, 'join', id, m.join, `邀${m.name}一起走`, yes);
-    if (m.leave) add(id, 'leave', id, m.leave, `和${m.name}同行時請他退隊`.replace('他', m.look.gender === 'female' ? '她' : '他'), yes);
-    if (m.full) add(id, 'full', id, m.full, `隊伍坐滿時去找${m.name}`, yes);
+    const m = MATES[id], yes = () => true, ta = m.look && m.look.gender === 'male' ? '他' : '她';
+    const gone = () => id === 'irene' && !leadOn();   // 40 等後艾琳不再同行
+    if (m.ask) add(id, 'ask', 'irene_shy', m.ask, '出發之前', '40 等以前，到普隆德拉找她', yes, gone);
+    if (m.join) add(id, 'join', id, m.join, '一起走', `邀${ta}加入隊伍`, yes, gone);
+    if (m.leave) add(id, 'leave', id, m.leave, '先分開', `同行時請${ta}退隊`, yes, gone);
+    if (m.full) add(id, 'full', id, m.full, '沒有空位', `隊伍坐滿時去找${ta}`, yes, gone);
     Object.keys(m.learn || {}).forEach(sk => {
       let lv = 1;
       while (lv < MATE_MAX_LV && !mateSkills(m, lv)[sk]) lv++;
-      add(id, 'learn' + sk, id, m.learn[sk], `和${m.name}同行，升到 ${lv} 等`, () => lvPast(lv));
+      add(id, 'learn' + sk, id, m.learn[sk], `學會${skillDisplayName(SKILLS[sk])}`, `同行時升到 ${lv} 等`, () => lvPast(lv), () => gone() || state.baseLevel >= lv);
     });
-    (m.gear || []).filter(g => g[2]).forEach(g => add(id, 'gear' + g[0], id, g[2], `和${m.name}同行，升到 ${g[0]} 等`, () => lvPast(g[0])));
-    (m.chat || []).forEach((c, k) => add(id, 'chat' + k, c[2] || id, c[1],
-      id === 'lucia' || c[0] > 3 ? `主線全部完成後，找${m.name}聊天` : `看完${m.name}的第 ${c[0]} 幕後，找${m.name}聊天`, () => mateChatOpen(id, c)));
+    (m.gear || []).filter(g => g[2]).forEach(g => add(id, 'gear' + g[0], id, g[2], `換新裝備（${g[0]} 等）`, `同行時升到 ${g[0]} 等`, () => lvPast(g[0]), () => gone() || state.baseLevel >= g[0]));
+    (m.chat || []).forEach((c, k) => add(id, 'chat' + k, c[2] || id, c[1], `閒聊 ${k + 1}`,
+      id === 'lucia' || c[0] > 3 ? `主線全部完成後，找${ta}聊天` : `看完第 ${c[0]} 幕後，找${ta}聊天`, () => mateChatOpen(id, c)));
   });
-  IRENE_STAY.forEach((c, k) => add('irene', 'stay' + k, c[1], c[2], `40 等後到普隆德拉找艾琳${c[0] ? `（完成主線「${c[0]}」）` : ''}`, () => !leadOn() && mqPast(c[0])));
-  IRENE_CHAT.forEach((c, k) => add('irene', 'chat' + k, c[1], c[2], `40 等後到普隆德拉找艾琳${c[0] ? `（完成主線「${c[0]}」）` : ''}`, () => !leadOn() && mqPast(c[0])));
+  // 艾琳只說目前階段的那一句：主線走到下一個階段，前一句就聽不到了
+  [[IRENE_STAY, 'stay', '留在普隆德拉', '找她'], [IRENE_CHAT, 'chat', '近況', '再找她聊天']].forEach(([list, key, title, go]) => list.forEach((c, k) =>
+    add('irene', key + k, c[1], c[2], `${title} ${k + 1}`, `40 等後${c[0] ? `、完成主線「${c[0]}」` : ''}，${go}`,
+      () => !leadOn() && mqPast(c[0]), () => !!list[k + 1] && mqPast(list[k + 1][0]))));
   return out;
 })();
 function mateHear(key) {

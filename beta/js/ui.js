@@ -5379,9 +5379,13 @@ let talkListOpen = false;
 function talkListHtml() {
   const list = MATE_TALK.filter(t => mateMet(t.id));
   if (!list.length) return '';
-  const row = t => mateTalkOpen(t)
-    ? `<button type="button" class="talk-row on" onclick="storyTalk([['${t.who}', MATE_TALK[${MATE_TALK.indexOf(t)}].text]], true)">${shopEsc(t.text)}</button>`
-    : `<div class="talk-row">🔒 ${shopEsc(t.hint)}</div>`;
+  const row = t => {
+    const head = `<b>${shopEsc(t.title)}</b>`, open = mateTalkOpen(t);
+    const miss = !open && t.missed && t.missed();
+    return open
+    ? `<button type="button" class="talk-row on" onclick="storyTalk([['${t.who}', MATE_TALK[${MATE_TALK.indexOf(t)}].text]], true)"><small>${head}　${shopEsc(t.hint)}</small>${shopEsc(t.text)}</button>`
+    : `<div class="talk-row"><small>🔒 ${head}　${miss ? `錯過了，看完${MATES[t.id].name}的同伴篇會補上` : shopEsc(t.hint)}</small></div>`;
+  };
   return `<details class="story-list" ${talkListOpen ? 'open' : ''} ontoggle="talkListOpen = this.open">
     <summary>💬 對話回顧　<span class="dim">${list.filter(mateTalkOpen).length}／${list.length}</span></summary>
     <div class="empty-hint">同伴平常說的話，聽過就會亮。看完一個人的同伴篇，之前錯過的也會補上。</div>
