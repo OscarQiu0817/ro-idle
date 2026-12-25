@@ -50,7 +50,7 @@ function shim() {
   };
 }
 const badge = `<style>
-#beta-bar { position: fixed; left: 50%; top: 0; z-index: 99999; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 2px 10px; border-radius: 0 0 8px 8px; background: #b3261e; color: #fff; font: 12px 'Noto Sans TC', sans-serif; pointer-events: none; white-space: nowrap; }
+#beta-bar { position: fixed; left: 50%; bottom: 0; z-index: 99999; transform: translateX(-50%); opacity: .85; display: flex; align-items: center; gap: 8px; padding: 2px 10px; border-radius: 8px 8px 0 0; background: #b3261e; color: #fff; font: 12px 'Noto Sans TC', sans-serif; pointer-events: none; white-space: nowrap; }
 #beta-bar button { display: none; padding: 6px 10px; border: 0; border-radius: 5px; background: #fff; color: #b3261e; font: inherit; font-weight: 700; pointer-events: auto; cursor: pointer; }
 body:has(#screen-title.active) #beta-bar button { display: block; }
 </style>

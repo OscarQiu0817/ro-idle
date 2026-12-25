@@ -237,7 +237,7 @@ function shipSay(who, text, btn, black, onSkip) {
     ${ask ? '<button type="button" class="btn-small ship-no ship-skip">下次再說</button>' : ''}<button type="button" class="${btn ? 'btn-small wm-go' : 'ship-next'}">${btn ? shopEsc(btn) : '▼'}</button></div></div>`;
   return new Promise(ok => {
     el.onclick = e => {
-      if (e.target.closest('.ship-skip')) { (onSkip || shipAskSkip)(); return; }
+      if (e.target.closest('.ship-skip')) { (onSkip || shipAskSkip)(); if (onSkip) ok(); return; }   // 要讓 storyTalk 收到略過，後面才會記成看過
       if (btn && !e.target.closest('.wm-go')) return;
       el.remove();
       ok();
