@@ -508,6 +508,7 @@ function townMoveClamped(step, ang) {
 /* gameTick 城裡每拍：有方向或點了地面就自己走（取消正要去的 NPC）；回傳 true＝這拍有在走 */
 function tickTownFreeWalk(dt) {
   if (!townFreeWalkActive() || playerImmobile() || state.casting) return false;
+  if (!(dt > 0)) return !!(state._manualDir || state._manualTo);   // 時間沒往前（剛校時）：不能當成走到了
   const step = dt / PLAYER_WALK_MS;
   const dir = state._manualDir;
   if (dir) {

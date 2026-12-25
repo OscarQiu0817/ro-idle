@@ -3494,24 +3494,32 @@ body:has(#ship-dlg) #ship-bar { display: none; }
 .chara-face { position: relative; display: flex; align-items: center; justify-content: center; box-sizing: border-box; aspect-ratio: 1; overflow: hidden; border-radius: 8px; background: rgba(255,255,255,.05); font-size: 24px; }
 .chara-face img { position: absolute; max-width: none; height: auto; }
 .chara-pick .chara-face { width: 92%; max-width: 96px; margin: 0 auto 5px; }
-.chara-card { display: flex; gap: 12px; box-sizing: border-box; height: calc(var(--fig) + 70px); padding: 12px; border: 1px solid rgba(212,175,55,.35); border-radius: 8px; background: rgba(0,0,0,.18); }   /* 固定高度：換人時頁面才不會跳 */
-.chara-box { container-type: inline-size; }
-.chara-box > * { --fig: min(400px, 68cqw); }   /* 立繪高度跟著欄位寬度走：披風最寬的也放得下 */
-.chara-art { flex: 0 0 46%; max-width: 280px; min-width: 0; }
-/* 每個人一樣高；披風寬的兩側淡出，不縮小整張圖 */
-.chara-fig { position: relative; height: var(--fig); overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent); mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent); }
+/* 介紹彈窗：立繪高度跟著視窗走（--fig），換人時大小不變 */
+#chara-modal { padding: 12px; }
+.chara-win { --fig: min(780px, calc(100dvh - 250px)); position: relative; box-sizing: border-box; width: min(1080px, 100%); max-height: 100%; overflow-y: auto; padding: 16px 18px; background: var(--bg-panel); border: 1px solid var(--gold); border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,.55); }
+.chara-close { position: absolute; right: 12px; top: 12px; z-index: 1; min-width: 40px; min-height: 40px; }
+.chara-win .chara-pick { grid-template-columns: repeat(5, 84px); justify-content: center; margin: 0 48px 12px; }
+.chara-win .chara-face { width: 60px; }
+.chara-card { display: flex; gap: 24px; min-height: calc(var(--fig) + 48px); }
+.chara-art { flex: 0 0 56%; min-width: 0; }
+.chara-fig { position: relative; height: var(--fig); overflow: hidden; }
 .chara-fig img { position: absolute; left: 50%; top: 0; width: auto; max-width: none; height: 100%; transform: translateX(-50%); }
-.chara-art[data-id="hilda"] img { transform: translateX(-51%); }   /* 手上的火要留在畫面裡 */
-.chara-mood { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+.chara-mood { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 8px; font-size: 14px; }
 .chara-mood span { white-space: nowrap; }
-.chara-mood button { min-width: 34px; min-height: 36px; padding: 4px; }
-@media (max-width: 768px) { .chara-mood { gap: 5px; } }
-.chara-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 14px; line-height: 1.65; }
-.chara-text b { display: block; color: var(--gold-soft); font-size: 17px; }
-.chara-text q { display: block; margin: 8px 0; padding-left: 10px; border-left: 3px solid rgba(212,175,55,.5); color: var(--gold-soft); quotes: '「' '」'; }
-.chara-notes { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; scrollbar-width: thin; scrollbar-color: rgba(212,175,55,.6) transparent; }   /* 名字、台詞、立繪不動，只捲介紹 */
+.chara-mood button { min-width: 44px; min-height: 40px; }
+.chara-text { flex: 1; min-width: 0; align-self: center; font-size: 16px; line-height: 1.8; }
+.chara-text b { display: block; color: var(--gold-soft); font-size: 24px; }
+.chara-text q { display: block; margin: 12px 0; padding-left: 12px; border-left: 3px solid rgba(212,175,55,.5); color: var(--gold-soft); quotes: '「' '」'; }
+@media (max-width: 768px) {
+  .chara-win { --fig: min(52dvh, 118vw); padding: 12px; }
+  .chara-win .chara-pick { grid-template-columns: repeat(5, 1fr); margin: 0 44px 10px 0; }
+  .chara-win .chara-face { width: 92%; }
+  .chara-card { flex-direction: column; gap: 10px; min-height: 0; }
+  .chara-art { flex: none; }
+  .chara-text { align-self: stretch; font-size: 15px; }
+}
 .chara-text p { margin: 0 0 8px; }
-.chara-text .dim { font-size: 12px; }
+.chara-text .dim { font-size: 14px; }
 /* 翅膀佔掉大半張圖：放大到人跟別人差不多高，翅膀超出畫面沒關係 */
 .ship-art.valkyrie { left: 50%; height: min(54vh, 480px); max-width: none; translate: -50% 0; }
 .ship-art.spr { height: 150px; left: 14px; image-rendering: pixelated; }

@@ -4682,6 +4682,11 @@ function syncPaperdoll(img, parts, moving) {
     _pd.frame = -1;
   }
 }
+/* 雲端校時把遊戲時鐘往回撥（engine.js fixClockBack）：動畫的起點跟著挪，不然會停到時鐘追上 */
+function onGameClockBack(ms) {
+  [_pd, bfWorldIp, ...allyDolls].forEach(o => { if (o.t0) o.t0 -= ms; });
+  bfLast = 0;
+}
 function drawPaperdoll() {
   const canvas = document.getElementById('player-paper');
   const parts = _pd.parts;
@@ -5323,6 +5328,7 @@ function storyListHtml() {
     <div class="story-ch"><span>序章</span>${btn(-1, '沉船')}</div>
     ${chs.map(c => `<div class="story-ch"><span>第 ${c} 章</span>${ks.filter(k => MAIN_QUEST[k].ch === c).map(k => btn(k, MAIN_QUEST[k].title)).join('')}</div>`).join('')}
     ${sides.length ? `<div class="story-ch"><span>支線</span>${sides.map(k => `<button class="btn-small story-btn" onclick="sqStoryPlay(${k})">${shopEsc(MAIN_QUEST[k].title)}</button>`).join('')}</div>` : ''}
+    ${mates.length ? '<div class="talk-who">同伴篇　<span class="dim">每位同伴自己的故事</span></div>' : ''}
     ${mates.map(id => `<div class="story-ch"><span>${MATES[id].name}</span>${MATE_ACTS[id].map((a, n) => act(id, n)).join('')}</div>`).join('')}
   </details>`;
 }
@@ -5336,9 +5342,8 @@ function mateCallHtml() {
       <div class="acv-side"><button class="btn-small active" onclick="mateActPlay('${id}', ${n})">去見他</button></div></div>`.replace(/他(?=一起走|<)/g, MATES[id].look.gender === 'female' ? '她' : '他');
   }).join('');
 }
-// 角色介紹：上面一排頭像選人，下面看介紹；內容跟著劇情一段一段解鎖（CHARA_NOTES，js/companions.js）
-let charaListOpen = false, charaSel = '', charaMood = 0;
-function charaPick(id) { charaSel = id; charaMood = 0; renderQuestsTab(); }
+// 角色介紹：一排頭像，點了開彈窗；內容跟著劇情一段一段解鎖（CHARA_NOTES，js/companions.js）
+let charaListOpen = false, charaMood = 0;
 // 這個人有哪幾張表情（SHIP_WHO 的 irene、irene_shy…）；_full 是畫到腳的版本
 function charaArts(id) {
   return Object.keys(SHIP_WHO).filter(k => k === id || k.startsWith(id + '_')).map(k => `images/npc/illust/${SHIP_WHO[k].art}_full.webp`);
@@ -5349,31 +5354,51 @@ function charaTurn(btn, d) {
   box.querySelector('img').src = arts[charaMood];
   box.querySelector('.chara-mood span').textContent = `${charaMood + 1}／${arts.length}`;
 }
+// 頭像一排：任務分頁和彈窗共用。對準頭部裁切
+function charaPickHtml(sel) {
+  return `<div class="chara-pick">${CHARA_NOTES.map(x => {
+    const ok = charaKnown(x), [l, t, n] = x.face;
+    return `<button type="button" class="${x.id === sel ? 'on' : ''}" onclick="charaShow('${x.id}')"><span class="chara-face">${ok
+      ? `<img src="images/npc/illust/${SHIP_WHO[x.id].art}.webp" alt="" style="width:${100 / n}%;left:${-100 * l / n}%;top:${-100 * t / n}%">` : '？'}</span>${ok ? shopEsc(SHIP_WHO[x.id].name) : '？？？'}</button>`;
+  }).join('')}</div>`;
+}
 function charaListHtml() {
   const known = CHARA_NOTES.filter(charaKnown);
   if (!known.length) return '';
-  const c = CHARA_NOTES.find(x => x.id === charaSel) || known[0], open = known.includes(c), w = SHIP_WHO[c.id], arts = charaArts(c.id);
-  // 切換用的頭像：對準頭部裁切
-  const face = x => {
-    const [l, t, n] = x.face;
-    return `<span class="chara-face"><img src="images/npc/illust/${SHIP_WHO[x.id].art}.webp" alt="" style="width:${100 / n}%;left:${-100 * l / n}%;top:${-100 * t / n}%"></span>`;
-  };
-  const m = MATES[c.id], home = c.home || m.home;
-  return `<details class="story-list chara-box" ${charaListOpen ? 'open' : ''} ontoggle="charaListOpen = this.open">
+  return `<details class="story-list" ${charaListOpen ? 'open' : ''} ontoggle="charaListOpen = this.open">
     <summary>👤 角色介紹　<span class="dim">${known.length}／${CHARA_NOTES.length}</span></summary>
-    <div class="chara-pick">${CHARA_NOTES.map(x => {
-    const ok = known.includes(x);
-    return `<button type="button" class="${x === c ? 'on' : ''}" onclick="charaPick('${x.id}')">${ok ? face(x) : '<span class="chara-face">？</span>'}${ok ? shopEsc(SHIP_WHO[x.id].name) : '？？？'}</button>`;
-  }).join('')}</div>
-    ${!open ? `<div class="chara-card"><div class="chara-text"><b>？？？</b><p class="dim">🔒 還沒遇見。條件：${shopEsc(MATE_ACTS[c.id] && c.id !== 'irene' ? mateActHint(c.id, 0) : charaNoteHint(c.id, c.notes[0][0]))}</p></div></div>`
-    : `<div class="chara-card"><div class="chara-art" data-id="${c.id}"><div class="chara-fig"><img src="${arts[charaMood]}" alt=""></div>
-      <div class="chara-mood"><button type="button" class="btn-small" aria-label="上一個表情" onclick="charaTurn(this, -1)">◀</button><span>${charaMood + 1}／${arts.length}</span><button type="button" class="btn-small" aria-label="下一個表情" onclick="charaTurn(this, 1)">▶</button></div></div><div class="chara-text">
-      <b>${shopEsc(w.name)}</b><span class="dim">${shopEsc(c.role)}${home ? `・${shopEsc(home)}` : ''}</span>
-      <q>${shopEsc(c.quote)}</q>
-      <div class="chara-notes" data-id="${c.id}">${c.notes.map(n => (charaNoteOpen(c.id, n[0]) ? `<p>${shopEsc(n[1])}</p>` : `<p class="dim">🔒 ${shopEsc(charaNoteHint(c.id, n[0]))}</p>`)).join('')}</div>
-    </div></div>`}
+    ${charaPickHtml('')}
+    <div class="empty-hint">點頭像看介紹。</div>
   </details>`;
 }
+// 介紹彈窗：立繪放大，上排頭像可以直接換人（使用者 2026-12-25）
+function charaShow(id) {
+  const c = CHARA_NOTES.find(x => x.id === id), arts = charaArts(id), m = MATES[id], home = c.home || m.home;
+  charaMood = 0;
+  let el = document.getElementById('chara-modal');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'chara-modal';
+    el.className = 'modal-overlay';
+    el.onclick = e => { if (e.target === el || e.target.closest('.chara-close')) charaClose(); };
+    document.body.appendChild(el);
+    document.addEventListener('keydown', charaKey, true);
+  }
+  el.innerHTML = `<div class="chara-win"><button type="button" class="btn-small chara-close" aria-label="關閉">✕</button>${charaPickHtml(id)}
+    ${!charaKnown(c) ? `<div class="chara-card"><div class="chara-text"><b>？？？</b><p class="dim">🔒 還沒遇見。條件：${shopEsc(MATE_ACTS[id] && id !== 'irene' ? mateActHint(id, 0) : charaNoteHint(id, c.notes[0][0]))}</p></div></div>`
+    : `<div class="chara-card"><div class="chara-art" data-id="${id}"><div class="chara-fig"><img src="${arts[0]}" alt=""></div>
+      <div class="chara-mood"><button type="button" class="btn-small" aria-label="上一個表情" onclick="charaTurn(this, -1)">◀</button><span>1／${arts.length}</span><button type="button" class="btn-small" aria-label="下一個表情" onclick="charaTurn(this, 1)">▶</button></div></div>
+      <div class="chara-text"><b>${shopEsc(SHIP_WHO[id].name)}</b><span class="dim">${shopEsc(c.role)}${home ? `・${shopEsc(home)}` : ''}</span>
+      <q>${shopEsc(c.quote)}</q>
+      ${c.notes.map(n => (charaNoteOpen(id, n[0]) ? `<p>${shopEsc(n[1])}</p>` : `<p class="dim">🔒 ${shopEsc(charaNoteHint(id, n[0]))}</p>`)).join('')}</div></div>`}
+  </div>`;
+}
+function charaClose() {
+  const el = document.getElementById('chara-modal');
+  if (el) el.remove();
+  document.removeEventListener('keydown', charaKey, true);
+}
+function charaKey(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); charaClose(); } }
 // 對話回顧：同伴平常說的話。聽過的亮起來，還沒聽過的寫條件
 let talkListOpen = false;
 function talkListHtml() {
@@ -5381,14 +5406,14 @@ function talkListHtml() {
   if (!list.length) return '';
   const row = t => {
     const head = `<b>${shopEsc(t.title)}</b>`, open = mateTalkOpen(t);
-    const miss = !open && t.missed && t.missed();
+    const miss = !open && t.missed && t.missed(), left = miss ? mateActsLeft(t.id) : '';
     return open
     ? `<button type="button" class="talk-row on" onclick="storyTalk([['${t.who}', MATE_TALK[${MATE_TALK.indexOf(t)}].text]], true)"><small>${head}　${shopEsc(t.hint)}</small>${shopEsc(t.text)}</button>`
-    : `<div class="talk-row"><small>🔒 ${head}　${miss ? `錯過了，看完${MATES[t.id].name}的同伴篇會補上` : shopEsc(t.hint)}</small></div>`;
+    : `<div class="talk-row"><small>🔒 ${head}　${left ? `錯過了，${shopEsc(left)}就會補上` : shopEsc(t.hint)}</small></div>`;
   };
   return `<details class="story-list" ${talkListOpen ? 'open' : ''} ontoggle="talkListOpen = this.open">
     <summary>💬 對話回顧　<span class="dim">${list.filter(mateTalkOpen).length}／${list.length}</span></summary>
-    <div class="empty-hint">同伴平常說的話，聽過就會亮。看完一個人的同伴篇，之前錯過的也會補上。</div>
+    <div class="empty-hint">同伴平常說的話，聽過就會亮。把一個人的同伴篇（在上面「劇情回顧」裡）都看完，之前錯過的也會補上。</div>
     ${Object.keys(MATES).filter(mateMet).map(id => {
       const mine = list.filter(t => t.id === id);
       return `<div class="talk-who">${MATES[id].name}　<span class="dim">${mine.filter(mateTalkOpen).length}／${mine.length}</span></div>${mine.map(row).join('')}`;
@@ -5950,10 +5975,7 @@ function renderQuestsTab() {
   const subBar = `<div class="inv-subs quest-subs">${subs.map(([k, label, n]) =>
     `<button class="btn-chip ${k === questSub ? 'active' : ''}" onclick="setQuestSub('${k}')">${label}${n ? ` <span class="quest-sub-n">${n}</span>` : ''}</button>`).join('')}</div>`;
   if (questSub !== 'hunt') {
-    const old = el.querySelector('.chara-notes'), at = old ? old.scrollTop : 0;   // 任務進度一變就會重畫，介紹捲到哪裡要留著
     el.innerHTML = subBar + (questSub === 'daily' ? periodQuestHtml() : questSub === 'tutorial' ? mainQuestHtml() : sideQuestHtml());
-    const now = at && el.querySelector('.chara-notes');
-    if (now && now.dataset.id === old.dataset.id) now.scrollTop = at;
     _huntSig = huntTabSig();
     return;
   }

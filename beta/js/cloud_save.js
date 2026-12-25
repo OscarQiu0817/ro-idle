@@ -78,6 +78,7 @@ function cloudDeviceId() {
 }
 async function cloudPost(path, body, keepalive) {
   const core = !path.startsWith('/feedback') && !path.startsWith('/faq');   // 意見回饋、Q&A 壞掉不算連不上雲端，不能因此暫停遊戲
+  const sentAt = Date.now();
   let res;
   try {
     res = await fetch(CLOUD_BASE + path, {
@@ -87,7 +88,7 @@ async function cloudPost(path, body, keepalive) {
   if (core) cloudNoteReach(res.status < 500);
   let data = null;
   try { data = await res.json(); } catch (e) { /* 沒有內容 */ }
-  if (data && typeof data.serverNow === 'number') cloudNoteClock(data.serverNow);
+  if (data && typeof data.serverNow === 'number') cloudNoteClock(data.serverNow, sentAt);
   return { status: res.status, data: data || {} };
 }
 function cloudNoteReach(ok) {
@@ -139,8 +140,10 @@ async function shareToChat(path, what) {
   }
 }
 /* 雲端時鐘：記下跟本機的差，存起來；下次開遊戲還沒問到雲端前也先用上次的差 */
-function cloudNoteClock(serverNow) {
-  if (typeof setGameClockOffset === 'function') setGameClockOffset(serverNow - Date.now());
+/* 伺服器的時間落在送出與收到之間：目前的時差說得通就不動，不然雲端回得慢，遊戲時鐘會被往回撥好幾秒（使用者 2026-12-25） */
+function cloudNoteClock(serverNow, sentAt) {
+  const now = Date.now(), lo = serverNow - now, hi = serverNow - Math.min(sentAt || now, now);
+  if (gameClockOffset < lo - 250 || gameClockOffset > hi + 250) setGameClockOffset(Math.round((lo + hi) / 2));
   const c = cloudConf();
   if (c) cloudSetConf(c);
 }

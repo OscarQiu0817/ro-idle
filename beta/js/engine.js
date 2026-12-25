@@ -6407,8 +6407,20 @@ function tickSongDrainAll() {
   tickSongDrain();
   allyList().forEach(a => { if (a && !a._downed) withAlly(a, tickSongDrain); });
 }
+/* 雲端校時把時鐘往回撥：這幾個「上次做到哪」會變成未來的時間，角色要等時鐘追上才會動（使用者 2026-12-25）。一起挪回來 */
+function fixClockBack() {
+  const now = gameNow(), back = (state._lastMoveTick || 0) - now;
+  if (back <= 0) return;
+  const pull = (o, ks) => ks.forEach(k => { if (o[k] > now) o[k] = Math.min(now, o[k] - back); });
+  pull(state, ['_lastMoveTick', '_lastSlowTick', '_lastHpMoveTick', 'lastAttackTime', 'lastSpawnTime', '_walkAt']);
+  (state.monsters || []).forEach(m => pull(m, ['lastAttackTime']));
+  allyList().forEach(a => { if (a) pull(a, ['_lastAttackAt', '_swingAt']); });
+  [state, ...allyList()].forEach(o => { if (o && o.casting) { o.casting.startAt -= back; o.casting.endAt -= back; } });
+  if (typeof onGameClockBack === 'function') onGameClockBack(back);
+}
 function gameTick() {
   if (!state || tabSessionBlocked()) return;
+  fixClockBack();
   liveRateTick(TICK_MS / 1000);
   tickCooldowns();
   tickBuffs();
@@ -17965,6 +17977,7 @@ function loadGame() {
     if (!raw) return false;
     state = renameSavedItems(slimSaveSnapshots(JSON.parse(raw)));
     _leftGame = false;
+    state._manualDir = null; state._manualTo = null;   // 按著方向鍵離開的，回來不要自己一直走
     // 管理員圓盾換成一般圓盾後，這個職業穿不了的（例：妖術師）放回背包
     if (raw.includes('"ahura_mazda"') && getEquipBaseItemId('shield') === 'buckler' && equipBlockReason('buckler')) returnEquipToInventory('shield');
     // 已刪除的道具（js/item_prune.js）從背包拿掉，不然畫面查不到定義

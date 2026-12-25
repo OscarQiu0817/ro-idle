@@ -230,6 +230,13 @@ function mateActSee(id, n) {
   q.acts = q.acts || {};
   q.acts[id] = Math.max(q.acts[id] || 0, n + 1);
 }
+// 還沒看的同伴篇：「看完○○的「幕名」（條件）」；都看過就空字串
+function mateActsLeft(id) {
+  const left = (MATE_ACTS[id] || []).slice(mateActsSeen(id));
+  if (!left.length) return '';
+  const need = [...new Set(left.map(a => (a.after ? `主線「${a.after}」` : `支線「${a.step}」`)))].join('、');
+  return `看完${MATES[id].name}的同伴篇${left.map(a => `「${a.title}」`).join('')}（要先完成${need}）`;
+}
 function mateActHint(id, n) {
   const a = MATE_ACTS[id][n], bits = [];
   if (n > mateActsSeen(id)) bits.push('看完前一幕');
@@ -264,7 +271,7 @@ const MATE_TALK = (() => {
   // 艾琳只說目前階段的那一句：主線走到下一個階段，前一句就聽不到了
   [[IRENE_STAY, 'stay', '留在普隆德拉', '找她'], [IRENE_CHAT, 'chat', '近況', '再找她聊天']].forEach(([list, key, title, go]) => list.forEach((c, k) =>
     add('irene', key + k, c[1], c[2], `${title} ${k + 1}`, `40 等後${c[0] ? `、完成主線「${c[0]}」` : ''}，${go}`,
-      () => !leadOn() && mqPast(c[0]), () => !!list[k + 1] && mqPast(list[k + 1][0]))));
+      () => !leadOn() && mqPast(c[0]), () => !leadOn() && !!list[k + 1] && mqPast(list[k + 1][0]))));
   return out;
 })();
 function mateHear(key) {
