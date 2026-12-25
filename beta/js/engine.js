@@ -17816,7 +17816,7 @@ function partyTopLevel() {
 function npcWarpIsNoviceFree() { return !((JOB_TREE[state.jobId] || {}).tier); }
 function npcWarpCost(townId) {
   const t = WORLD.towns.find(x => x.id === townId);
-  return !t || npcWarpIsNoviceFree() ? 0 : t.cost;
+  return !t || npcWarpIsNoviceFree() || (typeof questWaitsIn === 'function' && questWaitsIn(townId)) ? 0 : t.cost;
 }
 function npcWarpBlockReason(townId) {
   const t = WORLD.towns.find(x => x.id === townId);

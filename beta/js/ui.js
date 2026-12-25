@@ -5332,14 +5332,14 @@ function storyListHtml() {
     ${mates.map(id => `<div class="story-ch"><span>${MATES[id].name}</span>${MATE_ACTS[id].map((a, n) => act(id, n)).join('')}</div>`).join('')}
   </details>`;
 }
-// 同伴篇有新的一幕：排在最上面，直接演，不用跑過去
+// 同伴篇有新的一幕：排在最上面。要走過去才演，跟在身邊的直接演
 function mateCallHtml() {
   return mateActsReady().map(id => {
-    const n = mateActReady(id), first = n === 0 && id !== 'irene';
+    const n = mateActReady(id), first = n === 0 && id !== 'irene', here = (companionOf() || {})._npc === id;
     return `<div class="acv-row done mate-call"><div class="acv-icon">💬</div>
-      <div class="acv-body"><div class="acv-name">${first ? '有人在找你' : `${MATES[id].name}有話想跟你說`}</div>
-        <div class="acv-desc">${first ? '在這裡就能見面，之後可以邀他一起走' : `同伴篇「${shopEsc(MATE_ACTS[id][n].title)}」`}</div></div>
-      <div class="acv-side"><button class="btn-small active" onclick="mateActPlay('${id}', ${n})">去見他</button></div></div>`.replace(/他(?=一起走|<)/g, MATES[id].look.gender === 'female' ? '她' : '他');
+      <div class="acv-body"><div class="acv-name">${first ? '聽說……' : `${MATES[id].name}有話想跟你說`}</div>
+        <div class="acv-desc">${first ? shopEsc(MATES[id].clue) : `同伴篇「${shopEsc(MATE_ACTS[id][n].title)}」${here ? '' : `・在${MATES[id].home}`}`}</div></div>
+      <div class="acv-side"><button class="btn-small active" onclick="mateGo('${id}')">${first ? '去看看' : here ? `聽${mateTa(id)}說` : `去找${mateTa(id)}`}</button></div></div>`;
   }).join('');
 }
 // 角色介紹：一排頭像，點了開彈窗；內容跟著劇情一段一段解鎖（CHARA_NOTES，js/companions.js）
@@ -5385,11 +5385,14 @@ function charaShow(id) {
     document.addEventListener('keydown', charaKey, true);
   }
   el.innerHTML = `<div class="chara-win"><button type="button" class="btn-small chara-close" aria-label="關閉">✕</button>${charaPickHtml(id)}
-    ${!charaKnown(c) ? `<div class="chara-card"><div class="chara-text"><b>？？？</b><p class="dim">🔒 還沒遇見。條件：${shopEsc(MATE_ACTS[id] && id !== 'irene' ? mateActHint(id, 0) : charaNoteHint(id, c.notes[0][0]))}</p></div></div>`
+    ${!charaKnown(c) ? `<div class="chara-card none"><b>？？？</b>${m.clue && mateActReady(id) === 0
+      ? `<p>聽說……${shopEsc(m.clue)}</p>`
+      : `<p>🔒 還沒遇見。${m.clue ? `${shopEsc(mateActHint(id, 0))}之後，會聽到這個人的消息` : `條件：${shopEsc(charaNoteHint(id, c.notes[0][0]))}`}</p>`}</div>`
     : `<div class="chara-card"><div class="chara-art" data-id="${id}"><div class="chara-fig"><img src="${arts[0]}" alt=""></div>
       <div class="chara-mood"><button type="button" class="btn-small" aria-label="上一個表情" onclick="charaTurn(this, -1)">◀</button><span>1／${arts.length}</span><button type="button" class="btn-small" aria-label="下一個表情" onclick="charaTurn(this, 1)">▶</button></div></div>
       <div class="chara-text"><b>${shopEsc(SHIP_WHO[id].name)}</b><span class="dim">${shopEsc(c.role)}${home ? `・${shopEsc(home)}` : ''}</span>
       <q>${shopEsc(c.quote)}</q>
+      ${mateTrustText(id) ? `<p class="chara-trust">🤝 ${shopEsc(mateTrustText(id))}</p>` : ''}
       ${c.notes.map(n => (charaNoteOpen(id, n[0]) ? `<p>${shopEsc(n[1])}</p>` : `<p class="dim">🔒 ${shopEsc(charaNoteHint(id, n[0]))}</p>`)).join('')}</div></div>`}
   </div>`;
 }
@@ -5428,6 +5431,8 @@ function questRewardText(i) {
   (r.items || []).forEach(([id, n]) => { if (ITEMS[id]) bits.push(`${ITEMS[id].name} ×${n}`); });
   return bits.join('、') || '—';
 }
+// 做完這個支線，哪位見過面的同伴會更信任你
+function sideTrustOf(k) { return Object.keys(MATE_ACTS).find(id => mateTrustText(id) && MATE_ACTS[id][1].sides.includes(MAIN_QUEST[k].title)); }
 function sideQuestRow(k) {
   const st = MAIN_QUEST[k], sg = sqStage(k), with_ = sg && sg.talk && (companionOf() || {})._npc === sg.talk;
   return `<div class="acv-row ${sqTalkReady(k) ? 'done' : ''}">
@@ -5436,7 +5441,7 @@ function sideQuestRow(k) {
         <div class="acv-name">${shopEsc(st.title)}${sg ? ` <span class="dim">${sqRow(k).s + 1}／${st.sq.stages.length}</span>` : ''}</div>
         <div class="acv-desc">${shopEsc(sg ? sg.desc : st.sq.teaser)}</div>
         ${sqProgress(k).map(p => `<div class="acv-desc">${p.item ? `<img class="sq-item" src="${itemImgSrc(SQ_ITEMS[p.item].icon)}" alt="">` : ''}${shopEsc(p.name)} ${p.have} / ${p.need}</div>${p.need > 1 ? `<div class="acv-bar"><div class="acv-bar-fill" style="width:${p.have / p.need * 100}%"></div></div>` : ''}`).join('')}
-        <div class="acv-desc">獎勵：${questRewardText(k)}</div>
+        <div class="acv-desc">獎勵：${questRewardText(k)}${sideTrustOf(k) ? `、${MATES[sideTrustOf(k)].name}的信任` : ''}</div>
       </div>
       <div class="acv-side">${sg ? `<button class="btn-small" onclick="mainQuestLead(${k})">${with_ ? (MATES[sg.talk].look.gender === 'female' ? '和她說話' : '和他說話') : sg.foe && sqFoeMon() ? '戰鬥中' : sg.foe && sqFoeHere(k) ? '追上去' : '帶我去'}</button>` : `<button class="btn-small active" onclick="sqBegin(${k})">接下任務</button>`}</div>
     </div>`;

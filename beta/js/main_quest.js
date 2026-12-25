@@ -50,13 +50,13 @@ const MAIN_QUEST = [
   { ch: 2, title: '職業技能', desc: '轉職後每升一級職業等級拿 1 點技能點，到技能分頁學一個技能。',
     check: () => [mqFlag('skill'), 1], go: 'skills',
     reward: { points: 20, zeny: 2000, items: [['blue_potion', 5]] } },
-  { ch: 2, title: '討伐佈告欄', side: true,
+  { ch: 2, title: '討伐佈告欄', side: true, need: '選擇你的道路',
     reward: { points: 20, zeny: 3000 } },
-  { ch: 2, title: '精煉', side: true,
+  { ch: 2, title: '精煉', side: true, need: '選擇你的道路',
     reward: { points: 20, items: [['oridecon', 2], ['elunium', 2]] } },
-  { ch: 2, title: '卡片的力量', side: true,
+  { ch: 2, title: '卡片的力量', side: true, need: '選擇你的道路',
     reward: { points: 20, zeny: 5000 } },
-  { ch: 2, title: '並肩作戰', side: true,
+  { ch: 2, title: '並肩作戰', side: true, need: '選擇你的道路',
     reward: { points: 20, zeny: 5000, items: [['red_potion', 30]] } },
   { ch: 2, title: '磨練', desc: '把基礎等級練到 40。',
     check: () => [Math.min(40, state.baseLevel), 40], go: 'map', lead: 'field',
@@ -65,11 +65,11 @@ const MAIN_QUEST = [
     check: () => [mqTier() >= 2 || mqSN() ? 1 : 0, 1], go: 'jobtree',
     reward: { points: 100, zeny: 20000 } },
   // ---- 第三章：超越極限 ----
-  { ch: 3, title: '首領挑戰', side: true,
+  { ch: 3, title: '首領挑戰', side: true, need: '二轉',
     reward: { points: 30, zeny: 30000, items: [['white_potion', 20]] } },
-  { ch: 3, title: '道館', side: true,
+  { ch: 3, title: '道館', side: true, need: '二轉',
     reward: { points: 30, items: [['yggdrasilberry', 2]] } },
-  { ch: 3, title: '附魔', side: true,
+  { ch: 3, title: '附魔', side: true, need: '二轉',
     reward: { points: 30, zeny: 50000 } },
   { ch: 3, title: '轉生', desc: '基礎 Lv99、職業等級練滿後到轉職樹轉生：回到初心者重練，進階職業素質點更多、技能更強。（超級初心者不轉生，這步直接算過）',
     check: () => [(state.rebirthCount || 0) > 0 || mqSN() ? 1 : 0, 1], go: 'jobtree',
@@ -263,10 +263,22 @@ function mainQuestState() {
   while (MAIN_QUEST[q.i] && MAIN_QUEST[q.i].side) q.i++;
   return q;
 }
-// 已經出現、還沒領的支線（第幾步）
+/* 角色本身到了主線這一步的程度沒有，不用真的領過主線（使用者 2026-12-25：有人從來不解主線）。
+   轉生、Second Life 之後會退回去，之前到過的照樣算 */
+function mqReach(title) {
+  const k = MAIN_QUEST.findIndex(s => s.title === title);
+  if (mainQuestState().i > k || slDone()) return true;
+  if ((state.rebirthCount || 0) > 0 && k < MAIN_QUEST.findIndex(s => s.title === '轉生')) return true;
+  return mainQuestDone(MAIN_QUEST[k]) || (mqSN() && title === '選擇你的道路');
+}
+// 已經出現、還沒領的支線（第幾步）。同伴的支線要先見過他（meet）
 function sideQuestSteps() {
   const q = mainQuestState();
-  return MAIN_QUEST.map((s, k) => k).filter(k => MAIN_QUEST[k].side && k < q.i && !q.side[k]);
+  return MAIN_QUEST.map((s, k) => k).filter(k => {
+    const s = MAIN_QUEST[k];
+    if (!s.side || q.side[k] || !(k < q.i || (!state.tut && (!s.need || mqReach(s.need))))) return false;
+    return !s.sq || !s.sq.meet || !!(q.sq || {})[k] || mateActsSeen(s.sq.meet) > 0;
+  });
 }
 function mainQuestStep() { return MAIN_QUEST[mainQuestState().i] || null; }
 function mainQuestDone(step) {

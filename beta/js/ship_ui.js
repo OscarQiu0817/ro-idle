@@ -134,6 +134,7 @@ async function mateTalk(id) {
   if (document.getElementById('ship-dlg')) return;
   if (sqTalk(id)) return;
   if (mateActReady(id) >= 0) { await mateActPlay(id, mateActReady(id)); return; }
+  if (mateAskAt(id) >= 0) { await sqBegin(mateAskAt(id)); return; }
   const m = MATES[id];
   if (id === 'irene' && !leadOn()) {
     const q = mainQuestState(), last = list => list.filter(x => mqPast(x[0])).pop();
@@ -155,13 +156,20 @@ async function mateJoinTalk(id) {
   renderAll();
   await storyTalk([[id, MATES[id].join]]);
 }
-/* 接下支線：還不認識這位同伴的，先演他的第一幕 */
+/* 去找同伴說話：就在身邊的直接說，不然走到他的城裡，到了才演 */
+function mateGo(id) {
+  if ((companionOf() || {})._npc === id) { mateTalk(id); return; }
+  const m = MATES[id];
+  if (goToJobGuildNpc({ town: m.town, id, name: mateMet(id) ? m.name : '那個人' })) { showToast('出發，到了會自己走過去'); switchTab('map'); }
+}
 async function sqBegin(k) {
   if (document.getElementById('ship-dlg')) return;
   const d = MAIN_QUEST[k].sq;
-  if (d.meet && mateActsSeen(d.meet) === 0 && mateActReady(d.meet) === 0) await mateActPlay(d.meet, 0);
   await storyTalk(d.begin.map(l => [l[0], l[1]]), true);
-  if (sqStart(k)) showToast('🧭 接下了支線「' + MAIN_QUEST[k].title + '」');
+  if (sqStart(k)) {
+    showToast('🧭 接下了支線「' + MAIN_QUEST[k].title + '」');
+    if (d.with && !companionOf() && companionJoin(d.with)) renderAll();   // 已經有別的同伴就不換人
+  }
   if (activeTab === 'quests') renderQuestsTab();
 }
 /* 走到這個人面前：輪到支線就演那一段。回傳有沒有接手 */
@@ -215,10 +223,11 @@ async function sqStoryPlay(k) { await storyTalk(sqStoryLines(k), true); }
 async function mateActPlay(id, n) {
   if (document.getElementById('ship-dlg')) return;
   const again = n < mateActsSeen(id), full = allyList().filter(a => !isCompanion(a)).length >= ALLY_MAX;
-  const lines = MATE_ACTS[id][n].say.map(l => (l[2] && (again || full) ? [l[0], l[1]] : l));
+  const lines = MATE_ACTS[id][n].say.map(l => (l[2] && (again || full || (companionOf() || {})._npc === id) ? [l[0], l[1]] : l));
   const ask = lines.some(l => l[2]);
   const ok = await storyTalk(lines, id !== 'irene');
   if (!again) { mateActSee(id, n); saveGame(); }
+  if (!again && n === 0 && MATES[id].clue) showToast(`認識了${MATES[id].name}，${mateTa(id)}的支線放進任務分頁了`);
   if (ok && ask) await mateJoinTalk(id);
   if (activeTab === 'quests') renderQuestsTab();
 }

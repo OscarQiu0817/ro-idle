@@ -3501,6 +3501,10 @@ body:has(#ship-dlg) #ship-bar { display: none; }
 .chara-win .chara-pick { grid-template-columns: repeat(5, 84px); justify-content: center; margin: 0 48px 12px; }
 .chara-win .chara-face { width: 60px; }
 .chara-card { display: flex; gap: 24px; min-height: calc(var(--fig) + 48px); }
+.chara-card.none { flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 260px; text-align: center; }
+.chara-card.none b { color: var(--gold-soft); font-size: 24px; }
+.chara-card.none p { margin: 0; }
+.chara-text .chara-trust { color: var(--gold-soft); }
 .chara-art { flex: 0 0 56%; min-width: 0; }
 .chara-fig { position: relative; height: var(--fig); overflow: hidden; }
 .chara-fig img { position: absolute; left: 50%; top: 0; width: auto; max-width: none; height: 100%; transform: translateX(-50%); }
