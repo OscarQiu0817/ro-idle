@@ -205,8 +205,8 @@ async function sqTalkPlay(k) {
 // 選一件身上的裝備；按「下次再說」回 null
 function sqPickSlot() {
   const el = shipEl('ship-dlg', '');
-  el.innerHTML = `<div class="ship-box"><div class="ship-text"><b>要附在哪一件？</b><div class="sq-pick">
-    ${sqAttachSlots().map(s => `<button type="button" class="btn-small" data-slot="${s}">${shopEsc(ITEMS[getEquipBaseItemId(s)].name)}</button>`).join('') || '<p>身上沒有裝備，先穿一件再來。</p>'}
+  el.innerHTML = `<div class="ship-box"><div class="ship-text"><b>要附在哪一件？</b><p class="sq-pick-note">免費打開第 1 個附魔孔（平常要 ${ENCHANT_OPEN_COST[0].toLocaleString()} 鋅幣）。孔打開後，再找附魔師附魔才有能力。</p><div class="sq-pick">
+    ${sqAttachSlots().map(s => `<button type="button" class="btn-small" data-slot="${s}">${shopEsc(ITEMS[getEquipBaseItemId(s)].name)}<small>${enchantInfo(s).opened ? '已有附魔孔，沒有效果' : '可開第 1 孔'}</small></button>`).join('') || '<p>身上沒有裝備，先穿一件再來。</p>'}
     </div><button type="button" class="btn-small ship-no">下次再說</button></div></div>`;
   return new Promise(ok => {
     el.onclick = e => {
