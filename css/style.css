@@ -723,6 +723,9 @@ body:has(> .cloud-banned) #feedback-modal { z-index: 9600; }
 .monster-icon { width: 70px; height: 70px; margin: 0 auto; filter: drop-shadow(0 8px 18px rgba(0,0,0,0.5)); }
 .monster-icon img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; border-radius: 10px; }
 .monster-name { font-weight: 700; margin-top: 6px; color: var(--ink); }
+.monster-name.quest { color: #ffd76a; }   /* 支線任務的專用魔物 */
+.sq-item { width: 18px; height: 18px; object-fit: contain; vertical-align: -4px; margin-right: 4px; }
+.sq-bag { margin-bottom: 10px; padding: 8px; border: 1px solid var(--gold); border-radius: 6px; }
 .monster-lv { color: var(--ink-dim); font-weight: 400; font-size: 12px; }
 .monster-hp-track { width: 220px; height: 12px; margin: 10px auto 4px; }
 .monster-hp-text { font-size: 11px; color: var(--ink-dim); text-align: center; }
@@ -1982,6 +1985,14 @@ img.shop-item-icon { object-fit: contain; image-rendering: pixelated; }
 .ab-slider { width: 100%; accent-color: var(--gold); }
 .ab-slider-val { font-size: 12px; color: var(--gold-soft); font-weight: 700; }
 .ab-config-hint { font-size: 12px; color: var(--ink-dim); }
+.snack-rule { margin: 4px 0; padding-left: 20px; }
+.snack-list { margin-top: 8px; font-size: 13px; }
+.snack-list summary { cursor: pointer; padding: 6px 0; }
+.snack-scroll { max-height: 240px; overflow-y: auto; }
+.snack-head { margin: 6px 0 4px; color: var(--ink-dim); }
+.snack-items { display: flex; flex-wrap: wrap; gap: 5px; }
+.snack-item { padding: 3px 8px; border: 1px solid rgba(255,255,255,.14); border-radius: 6px; }
+.snack-item small { margin-left: 5px; color: var(--ink-dim); }
 .ab-info-text { font-size: 12px; color: var(--ink-dim); margin-top: 8px; line-height: 1.5; }
 .ab-skill-slot { background: var(--bg-panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
 .ab-skill-slot:last-child { margin-bottom: 0; }
@@ -2630,7 +2641,6 @@ img.shop-item-icon { object-fit: contain; image-rendering: pixelated; }
 .bf-npc em { position: absolute; top: 100%; margin-top: 2px; font-style: normal; font-size: 11px; white-space: nowrap; color: #bfe6ff; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
 .bf-npc:hover em, .bf-npc.target em { color: #ffe08a; }
 .bf-npc:hover img, .bf-npc.target img { filter: drop-shadow(0 0 4px rgba(255, 224, 138, .9)); }
-.bf-sign { position: absolute; transform: translate(-50%, -50%); padding: 2px 10px; border-radius: 10px; background: rgba(20, 16, 11, .55); border: 1px solid rgba(201, 162, 74, .5); color: #f0d68a; font-size: 12px; white-space: nowrap; pointer-events: none; }
 .town-here { font-size: 12px; color: var(--ink-dim); font-weight: normal; }
 .town-district { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px 0; border-top: 1px solid rgba(255,255,255,.06); }
 .town-district-label { color: var(--ink-dim); font-size: 12px; min-width: 5.5em; }
@@ -3427,3 +3437,104 @@ img#player-transform { transform: translateX(-50%); image-rendering: pixelated; 
 .cart-pick.on { border-color: var(--gold-soft); box-shadow: 0 0 0 1px var(--gold-soft) inset; }
 .cart-pick:disabled { cursor: default; opacity: .45; }
 .bf-npc[data-npc="stallkeeper"] em { display: none; }   /* 名字會壓到下一排招牌，頭上泡泡已經有寫 */
+/* 沉船開場（js/ship_ui.js） */
+body.on-ship .hud-actions, body.on-ship #bf-minimap, body.on-ship .bf-manual-bar, body.on-ship .bf-top-stack, body.on-ship .bf-passer { display: none; }
+#ship-bar { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 8px; padding: 5px 6px 5px 12px; border: 1px solid var(--gold-soft); border-radius: 16px; background: rgba(12,10,8,.86); color: #ffe9b0; font-size: 13px; white-space: nowrap; }
+.ship-skip { padding: 3px 9px; border: 1px solid rgba(255,255,255,.28); border-radius: 12px; background: rgba(0,0,0,.45); color: #cfc8b8; font: inherit; font-size: 12px; cursor: pointer; }
+#ship-dlg { position: fixed; inset: 0; z-index: 940; background: rgba(0,0,0,.35); cursor: pointer; }
+#ship-dlg.black { background: #04070c; }
+#ship-dlg > .ship-skip { position: absolute; right: 12px; top: 12px; padding: 7px 13px; }
+.ship-box { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 12px; align-items: flex-end; box-sizing: border-box; width: min(620px, calc(100vw - 20px)); min-height: 154px; padding: 14px; border: 2px solid var(--gold-soft); border-radius: 10px; background: rgba(18,16,24,.96); color: #f1ead9; }
+/* 立繪（images/npc/illust）：站在對話框上緣，下半身接到框後面。框高固定成兩行字，換句時人才不會忽高忽低 */
+.ship-art { position: absolute; left: 0; bottom: 100%; height: min(38vh, 340px); max-width: 100%; object-fit: contain; object-position: left bottom; pointer-events: none; filter: drop-shadow(0 0 6px rgba(0,0,0,.6)); animation: ship-in .2s; }
+@keyframes ship-in { from { opacity: 0; transform: translateX(-14px); } }
+.ship-text { flex: 1; align-self: stretch; display: flex; flex-direction: column; min-width: 0; }
+.ship-text b { color: #ffe08a; }
+.ship-text p { flex: 1; margin: 4px 0 8px; font-size: 15px; line-height: 1.65; }
+.ship-text button { align-self: flex-end; min-height: 38px; }
+.ship-text p:has(+ .btn-small) { margin-bottom: 0; }
+.ship-text .ship-no { position: absolute; left: 14px; bottom: 14px; width: 104px; height: 38px; border-radius: 6px; font-size: 14px; }
+.ship-text .ship-no + .wm-go { width: auto; align-self: stretch; margin-left: 114px; }
+@media (max-width: 389px) { .ship-box { min-height: 179px; } }   /* 窄手機常排到三行 */
+.ship-text .ship-next { border: 0; background: none; color: #ffe08a; font-size: 16px; cursor: pointer; animation: ship-bob 1s infinite; }
+#ship-aim { position: fixed; inset: 0; z-index: 930; cursor: pointer; }
+#ship-aim.act { pointer-events: none; }
+.ship-hole { position: absolute; border: 2px solid #ffe08a; border-radius: 8px; box-shadow: 0 0 0 9999px rgba(0,0,0,.72), 0 0 16px 3px rgba(255,224,138,.65); pointer-events: none; }
+.ship-arrow { position: absolute; width: 0; height: 0; border: 11px solid transparent; border-top: 18px solid #ffe08a; border-bottom: 0; pointer-events: none; animation: ship-bob .8s infinite; }
+.ship-arrow.up { border-top: 0; border-bottom: 18px solid #ffe08a; }
+.ship-tip { position: absolute; box-sizing: border-box; width: max-content; max-width: min(360px, calc(100vw - 16px)); padding: 10px 14px; border: 1px solid var(--gold-soft); border-radius: 8px; background: rgba(18,16,24,.97); color: #f1ead9; font-size: 15px; line-height: 1.6; }
+.ship-tip small { display: block; text-align: right; color: #ffe08a; }
+.bf-npc.down::before { content: ''; position: absolute; left: 50%; top: -24px; margin-left: -11px; border: 11px solid transparent; border-top: 18px solid #ffe08a; border-bottom: 0; animation: ship-bob .8s infinite; }
+.bf-npc.down { margin-left: 56px; }   /* 主角走過去會站在她旁邊，不疊在身上 */
+.bf-npc.down em { display: none; }
+body:has(#ship-dlg) .bf-npc.down::before { display: none; }
+body:has(#ship-dlg) #ship-bar { display: none; }
+.bf-npc.healed { filter: drop-shadow(0 0 10px #8dffb0) brightness(1.3); }
+#tab-quests .acv-side { display: flex; flex-direction: column; gap: 8px; }
+.sq-pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+/* 手機：城裡 NPC 名字太長就換行、左右兩側的區域按鈕往下移不蓋到人、劇情回顧的名字自己一行，才不會擠在一起（使用者 2026-12-25） */
+@media (max-width: 768px) {
+  #bf-npcs > .bf-npc:not(.bf-fake) em { width: max-content; max-width: 5.2em; white-space: normal; text-wrap: balance; text-align: center; line-height: 1.15; }
+  .bf-nav-grp.left, .bf-nav-grp.right { top: 62%; }
+  .story-ch { margin-bottom: 14px; }
+  .story-ch > span:first-child { flex: 1 1 100%; }
+}
+.story-ch > .story-lock { flex: 1 1 100%; font-size: 12px; opacity: .6; }
+.talk-who { margin: 12px 0 4px; color: var(--gold-soft); font-weight: 700; }
+.talk-row { display: block; box-sizing: border-box; width: 100%; margin: 0 0 5px; padding: 8px 10px; border: 1px solid rgba(255,255,255,.08); border-radius: 6px; background: none; color: var(--ink-dim); font: inherit; font-size: 13px; line-height: 1.5; text-align: left; }
+.talk-row small { display: block; font-size: 12px; opacity: .8; }
+.talk-row b { color: var(--gold-soft); }
+.talk-row.on small { margin-bottom: 3px; }
+.talk-row.on { border-color: rgba(212,175,55,.45); background: rgba(212,175,55,.08); color: var(--ink); cursor: pointer; }
+.mate-call { margin-bottom: 10px; }
+/* 角色介紹 */
+.chara-pick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 10px; }
+.chara-pick button { padding: 5px 2px 6px; border: 1px solid rgba(255,255,255,.12); border-radius: 8px; background: rgba(255,255,255,.03); color: var(--ink-dim); font: inherit; font-size: 12px; cursor: pointer; }
+.chara-pick button.on { border-color: var(--gold); background: rgba(212,175,55,.12); color: var(--gold-soft); }
+.chara-face { position: relative; display: flex; align-items: center; justify-content: center; box-sizing: border-box; aspect-ratio: 1; overflow: hidden; border-radius: 8px; background: rgba(255,255,255,.05); font-size: 24px; }
+.chara-face img { position: absolute; max-width: none; height: auto; }
+.chara-pick .chara-face { width: 92%; max-width: 96px; margin: 0 auto 5px; }
+/* 介紹彈窗：立繪高度跟著視窗走（--fig），換人時大小不變 */
+#chara-modal { padding: 12px; }
+.chara-win { --fig: min(780px, calc(100dvh - 250px)); position: relative; box-sizing: border-box; width: min(1080px, 100%); max-height: 100%; overflow-y: auto; padding: 16px 18px; background: var(--bg-panel); border: 1px solid var(--gold); border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,.55); }
+.chara-close { position: absolute; right: 12px; top: 12px; z-index: 1; min-width: 40px; min-height: 40px; }
+.chara-win .chara-pick { grid-template-columns: repeat(5, 84px); justify-content: center; margin: 0 48px 12px; }
+.chara-win .chara-face { width: 60px; }
+.chara-card { display: flex; gap: 24px; min-height: calc(var(--fig) + 48px); }
+.chara-card.none { flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 260px; text-align: center; }
+.chara-card.none b { color: var(--gold-soft); font-size: 24px; }
+.chara-card.none p { margin: 0; }
+.chara-text .chara-trust { color: var(--gold-soft); }
+.chara-art { flex: 0 0 56%; min-width: 0; }
+.chara-fig { position: relative; height: var(--fig); overflow: hidden; }
+.chara-fig img { position: absolute; left: 50%; top: 0; width: auto; max-width: none; height: 100%; transform: translateX(-50%); }
+.chara-mood { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 8px; font-size: 14px; }
+.chara-mood span { white-space: nowrap; }
+.chara-mood button { min-width: 44px; min-height: 40px; }
+.chara-text { flex: 1; min-width: 0; align-self: center; font-size: 16px; line-height: 1.8; }
+.chara-text b { display: block; color: var(--gold-soft); font-size: 24px; }
+.chara-text q { display: block; margin: 12px 0; padding-left: 12px; border-left: 3px solid rgba(212,175,55,.5); color: var(--gold-soft); quotes: '「' '」'; }
+@media (max-width: 768px) {
+  .chara-win { --fig: min(52dvh, 118vw); padding: 12px; }
+  .chara-win .chara-pick { grid-template-columns: repeat(5, 1fr); margin: 0 44px 10px 0; }
+  .chara-win .chara-face { width: 92%; }
+  .chara-card { flex-direction: column; gap: 10px; min-height: 0; }
+  .chara-art { flex: none; }
+  .chara-text { align-self: stretch; font-size: 15px; }
+}
+.chara-text p { margin: 0 0 8px; }
+.chara-text .dim { font-size: 14px; }
+/* 翅膀佔掉大半張圖：放大到人跟別人差不多高，翅膀超出畫面沒關係 */
+.ship-art.valkyrie { left: 50%; height: min(54vh, 480px); max-width: none; translate: -50% 0; }
+.ship-art.spr { height: 150px; left: 14px; image-rendering: pixelated; }
+/* 任務分頁的劇情回顧 */
+.story-list { margin-top: 14px; }
+.story-list summary { padding: 10px 4px; color: var(--gold-soft); font-weight: 700; cursor: pointer; }
+.story-list summary b { color: #ff9d7a; font-size: 13px; }
+.story-ch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
+.story-ch > span { flex: 0 0 52px; font-size: 13px; opacity: .75; }
+.story-btn { min-height: 34px; }
+.story-btn.unread::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: #ff5b4a; vertical-align: 2px; }
+.ship-shake { animation: ship-shake .15s 6; }
+@keyframes ship-bob { 50% { transform: translateY(-6px); } }
+@keyframes ship-shake { 25% { transform: translate(-6px, 3px); } 75% { transform: translate(6px, -3px); } }

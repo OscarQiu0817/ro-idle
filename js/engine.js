@@ -17,9 +17,9 @@ let currentSlot = 0; // 目前使用的存檔欄位 (0 ~ MAX_SLOTS-1)
 /* 存檔欄位數（#104：9 → 12；#137：12 → 15）。所有掃全帳號的地方都讀這個常數
    （選擇畫面、跨角色倉庫、鐵匠名字、隊友雇傭名單、整包備份），加欄位只要改這一個數。
    選擇畫面每頁 SLOTS_PER_PAGE 格，頁數是算出來的，不必跟著動。
-   使用者 2026-12-06：15 → 10，壓低雲端整包大小（上限 1.5MB）。
-   以前建在 11～15 格的角色由 compactSlots 搬進空格；沒空格就留在本機原位（不上傳、不刪），騰出空格後再搬。 */
-const MAX_SLOTS = 10;
+   使用者 2026-12-06：15 → 10，壓低雲端整包大小（上限 1.5MB）；2026-12-25：10 → 11（伺服器規則表的 maxSlots 要先部署）。
+   以前建在更後面格子的角色由 compactSlots 搬進空格；沒空格就留在本機原位（不上傳、不刪），騰出空格後再搬。 */
+const MAX_SLOTS = 11;
 const LEGACY_SLOTS = 15;   // 舊版最多用到的格數：還原備份、套用雲端時照讀，避免舊角色被丟掉
 function compactSlots() {
   let free = 0, left = 0;
@@ -473,6 +473,7 @@ function createCharacter(name, statAlloc, gender, look) {
     autoSpPotion: { enabled: false, primary: '', fallback: 'blue_potion', spThreshold: 30 },
     autoAspdPotion: { enabled: false, items: [] },
     autoCandy: { enabled: false, items: [] },   // 掉寶糖／經驗書自動吃
+    autoSnack: { enabled: false, keep: 30 },   // 小補品自動吃
     autoBuyAspdPotion: false,
     dpsTracker: { since: gameNow(), damage: 0, exp: 0, jobExp: 0, gold: 0, kills: 0 },
     autoBuyPotion: true,
@@ -3038,6 +3039,7 @@ function cardRaceDmgTakenMult(monDef) {
    丟進去等於中階怪就吃掉六成傷害、高階怪吃掉八成，全庫平均傷害只有應有的 54%。
    兩條曲線在 DEF>30 之後劇烈分岔，這是傷害偏低的主因。 */
 function mitigateDamage(rawDmg, def, softDef) {
+  if (state._npc) rawDmg *= mateDmgMult(state);   // 同伴比同級玩家弱一些（js/companions.js）
   const defMultiplier = (4000 + def) / (4000 + 10 * def);
   const dmg = Math.max(1, Math.round(rawDmg * defMultiplier - (softDef || 0)));
   // DPS 統計：玩家造成的傷害全都會經過這裡（怪打玩家走 mitigatePlayerIncoming），
@@ -3228,7 +3230,7 @@ function partyStillTogether(p, who) {
   try { raw = readSaveSlot(p.leader); } catch (e) { raw = null; }
   if (!raw || raw.mapId !== who.mapId) return false;
   const slots = [String(p.leader)];
-  (raw.allies || []).forEach(a => { if (a && a._slot != null && (a._homeMapId == null || a._homeMapId === '' || a._homeMapId === raw.mapId)) slots.push(String(a._slot)); });
+  (raw.allies || []).forEach(a => { if (a && a._slot != null && (isCompanion(a) || a._homeMapId == null || a._homeMapId === '' || a._homeMapId === raw.mapId)) slots.push(String(a._slot)); });
   return slots.sort().join(',') === p.party;
 }
 /* 隊伍成員一變，離線速度就重新累計（使用者 2026-12-21：退隊要看得到提示）。
@@ -3314,7 +3316,8 @@ function offlineKillRate(who = state, party) {
 const OFFLINE_POTION_STEP_SEC = 10;
 const OFFLINE_SP_DRY_MULT = 0.5;   // 藍水喝完之後那段的收益比例
 function offlinePotionSim(live, sec) {
-  const use = live.use || {};
+  const use = Object.assign({}, live.use), snackAmt = {};
+  Object.keys(use).filter(k => k.startsWith('snack:')).forEach(k => { snackAmt[k.slice(6)] = use[k]; delete use[k]; });
   const price = id => { const d = ITEMS[id]; return d && d.buyPrice ? Math.max(1, Math.round(d.buyPrice * (state.shopDiscountMult || 1))) : 0; };
   const groups = [];
   /* 攻速藥水一瓶撐 30 分鐘，實測視窗最多 10 分鐘：視窗裡剛好喝了一瓶，就會被當成每 1～10 分鐘喝一瓶
@@ -3352,9 +3355,22 @@ function offlinePotionSim(live, sec) {
     return !!state.autoBuyMats;
   };
   Object.keys(use).forEach(id => { if (!covered.has(id)) addGroup([id], autoBuys(id) ? id : null, null); });
+  /* 小補品：owe 記的是回復量。吃完就停；但一半以上靠它撐著（低於藥水門檻才吃到、或每秒補超過上限 2%）的，
+     吃完換成照同樣回復量喝藥水，跟線上一樣沒得喝就倒地，不能拿幾十顆食物換整晚 */
+  const snackOn = (state.autoSnack || {}).enabled, keep = (state.autoSnack || {}).keep || 0;
+  ['heal', 'restoreSp'].forEach(f => {
+    const low = snackAmt[f + ':low'] || 0, amt = (snackAmt[f] || 0) + low, hp = f === 'heal';
+    if (!amt) return;
+    const rate = amt / live.sec, cfg = hp ? ap : sp;
+    const lean = low * 2 > amt || rate > (hp ? state.maxHp : state.maxSp) * 0.02;
+    groups.push({ snack: f, ids: snackOn ? snackList(f) : [], rate, owe: 0, next: lean && {
+      ids: cfg.enabled ? [cfg.primary, cfg.fallback].filter(Boolean) : [], kind: hp ? 'hp' : 'sp', critical: hp, owe: 0,
+      buyIds: cfg.enabled && (hp ? state.autoBuyPotion : state.autoBuySpPotion) && cfg.fallback ? [cfg.fallback] : [],
+      rate: rate / ((ITEMS[cfg.fallback] || {})[f] || (hp ? 45 : 50)) } });
+  });
   if (!groups.length) return null;
   const stock = {}, used = {}, bought = {};
-  groups.forEach(g => g.ids.forEach(id => { stock[id] = getItemQty(id); }));
+  groups.concat(groups.map(g => g.next).filter(Boolean)).forEach(g => g.ids.forEach(id => { stock[id] = getItemQty(id); }));
   const goldRate = live.gold / live.sec;
   let gold = state.gold || 0, spent = 0, t = 0, downed = false, spDrySec = null;
   while (t < sec && !downed) {
@@ -3363,6 +3379,14 @@ function offlinePotionSim(live, sec) {
     for (const g of groups) {
       if (g.dry) continue;
       g.owe += g.rate * dt;
+      if (g.snack) {
+        while (g.owe > 0) {
+          const id = g.ids.find(x => stock[x] > keep);
+          if (!id) { g.dry = true; if (g.next) groups.push(g.next); break; }
+          stock[id]--; used[id] = (used[id] || 0) + 1; g.owe -= ITEMS[id][g.snack];
+        }
+        continue;
+      }
       while (g.owe >= 1) {
         const id = g.ids.find(x => stock[x] > 0);
         if (id) { stock[id]--; used[id] = (used[id] || 0) + 1; g.owe--; continue; }
@@ -6383,8 +6407,20 @@ function tickSongDrainAll() {
   tickSongDrain();
   allyList().forEach(a => { if (a && !a._downed) withAlly(a, tickSongDrain); });
 }
+/* 雲端校時把時鐘往回撥：這幾個「上次做到哪」會變成未來的時間，角色要等時鐘追上才會動（使用者 2026-12-25）。一起挪回來 */
+function fixClockBack() {
+  const now = gameNow(), back = (state._lastMoveTick || 0) - now;
+  if (back <= 0) return;
+  const pull = (o, ks) => ks.forEach(k => { if (o[k] > now) o[k] = Math.min(now, o[k] - back); });
+  pull(state, ['_lastMoveTick', '_lastSlowTick', '_lastHpMoveTick', 'lastAttackTime', 'lastSpawnTime', '_walkAt']);
+  (state.monsters || []).forEach(m => pull(m, ['lastAttackTime']));
+  allyList().forEach(a => { if (a) pull(a, ['_lastAttackAt', '_swingAt']); });
+  [state, ...allyList()].forEach(o => { if (o && o.casting) { o.casting.startAt -= back; o.casting.endAt -= back; } });
+  if (typeof onGameClockBack === 'function') onGameClockBack(back);
+}
 function gameTick() {
   if (!state || tabSessionBlocked()) return;
+  fixClockBack();
   liveRateTick(TICK_MS / 1000);
   tickCooldowns();
   tickBuffs();
@@ -6406,10 +6442,10 @@ function gameTick() {
   if (!state._lastSlowTick) state._lastSlowTick = gameNow();
   if (gameNow() - state._lastSlowTick >= 1000) {
     state._lastSlowTick = gameNow();
-    passiveRegen();
+    if (!shipHurt()) passiveRegen();   // 沉船開場等艾琳補血
     tickAllyRegen();          // 隊友也有自然回復（#105）
     townRestore();
-    autoUsePotion();
+    if (!shipHurt()) autoUsePotion();
     autoUseSpPotion();
     autoUseAspdPotion();
     autoUseCandy();
@@ -6447,6 +6483,7 @@ function gameTick() {
     // 隊友的箭也由玩家出（#93）。**要排在 alliesTick 前面**，這一秒買的這一秒就射得到
     tryAutoBuyAllyArrow();
     // 隊友（#83）：借慢心跳跑，攻擊次數照各自的攻擊間隔補齊
+    shipTick();   // 沉船劇情、同伴（js/ship_tutorial.js）
     alliesTick();
     tryAutoBuyReviveLeaf();
     combatSlowTick();
@@ -6656,7 +6693,49 @@ function getItemQty(itemId) {
 }
 
 /* ---------------- 藥水：自動使用 / 自動購買 ---------------- */
-function autoUsePotion() { return healStatScope('potion', autoUsePotionInner); }
+/* 小補品自動吃（使用者 2026-12-25）：HP／SP 低於 80% 就從背包吃，補最少的先吃、一次一個，每種留 keep 個。
+   藥水優先：低於藥水門檻時先照原本的喝，沒喝到才輪到小補品。預設關閉，只有主角吃，不會自動買。
+   snackBlock 回不吃的原因（''＝會吃），設定畫面照這份列；沒被擋下的補品全部都吃 */
+const SNACK_PCT = 80;
+const SNACK_MAX_SELL = 500;
+const SNACK_OTHER_USE = ['aspdPct', 'foodStat', 'eleResist', 'boxOpen', 'hairPick', 'reviveAlly', 'warpToSave', 'converterEle', 'clearMapHate'];
+function snackBlock(id) {
+  const d = ITEMS[id];
+  if (!d || d.type !== 'consumable' || !(d.heal > 0 || d.restoreSp > 0 || d.healPct > 0 || d.restoreSpPct > 0)) return null;   // 不是補品
+  const cfg = k => state[k] || {};
+  if (POTION_TIERS.includes(id) || id === 'blue_potion') return '商店藥水';
+  if (['autoPotion', 'autoSpPotion', 'allyPotion', 'allySpPotion'].some(k => cfg(k).primary === id || cfg(k).fallback === id)) return '指定要喝的';
+  if ((state.lockedItems || {})[id]) return '已鎖定';
+  if (d.healPct || d.restoreSpPct || SNACK_OTHER_USE.some(k => d[k]) || EXP_DROP_CANDY[id] || TAME_TO_PET[id]) return '有特別效果';
+  if (/城戰|攻城/.test(d.name)) return '攻城用';
+  if ((d.sell || 0) >= SNACK_MAX_SELL) return '貴重';
+  return '';
+}
+// field：heal／restoreSp。背包裡會吃的，補最少的在前
+function snackList(field) {
+  return state.inventory.filter(r => !r.instanceId && r.qty > 0 && ITEMS[r.item] && ITEMS[r.item][field] > 0 && snackBlock(r.item) === '')
+    .map(r => r.item).sort((a, b) => ITEMS[a][field] - ITEMS[b][field]);
+}
+function autoSnackEat(field, pct, potionPct) {
+  const cfg = state.autoSnack;
+  if (!cfg || !cfg.enabled || _allyActing || pct >= SNACK_PCT) return;
+  const id = snackList(field).find(x => getItemQty(x) > cfg.keep);
+  if (!id || !useItem(id)) return;
+  // 離線照「每秒吃掉多少回復量」扣；low＝已經低於藥水門檻，靠它撐著
+  liveRateUse(`snack:${field}${pct < potionPct ? ':low' : ''}`, ITEMS[id][field]);
+}
+function setAutoSnack(key, v) {
+  if (!state.autoSnack) state.autoSnack = { enabled: false, keep: 30 };
+  state.autoSnack[key] = key === 'keep' ? Math.max(0, Math.min(9999, parseInt(v) || 0)) : !!v;
+  saveGame();
+}
+function autoUsePotion() {
+  return healStatScope('potion', () => {
+    const before = state.hp;
+    autoUsePotionInner();
+    if (state.hp === before) autoSnackEat('heal', state.hp / state.maxHp * 100, (state.autoPotion || {}).hpThreshold || 50);
+  });
+}
 function autoUsePotionInner() {
   if (!state.autoPotion || !state.autoPotion.enabled) return;
   const threshold = (state.autoPotion.hpThreshold || 50) / 100;
@@ -6685,6 +6764,11 @@ function autoUsePotionInner() {
    商店只賣藍水，其他回SP道具（藍色藥草／葡萄／草莓／蜂蜜／蜂膠／天地樹）都要打怪拿。 */
 const AUTO_BUY_SP_QTY = 50;
 function autoUseSpPotion() {
+  const before = state.sp;
+  autoUseSpPotionInner();
+  if (state.sp === before) autoSnackEat('restoreSp', state.sp / Math.max(1, state.maxSp) * 100, (state.autoSpPotion || {}).spThreshold || 30);
+}
+function autoUseSpPotionInner() {
   if (!state.autoSpPotion || !state.autoSpPotion.enabled) return;
   const threshold = (state.autoSpPotion.spThreshold || 30) / 100;
   if (state.sp >= state.maxSp * threshold) return;
@@ -9441,7 +9525,11 @@ function codexRecordSeen(defId) {
 }
 function codexRecordKill(defId, n = 1) {
   if (!state || !defId) return;
-  const c = ensureCodex();
+  // 隊友打倒的也記在正在玩的這個人身上（換身中 state 是隊友，隊友的 codex 不會存檔）
+  const saved = state;
+  state = allyOwnerState() || state;
+  let c;
+  try { c = ensureCodex(); } finally { state = saved; }
   codexRecordSeen(defId);
   codexAdd('mon', 'firstMon', defId, n);
   c.mon[defId] = (c.mon[defId] || 0) + n;
@@ -9548,7 +9636,7 @@ function getMonsterMaps(monId) {
   if (!_codexMapCache) {
     _codexMapCache = {};
     MAPS.forEach(m => {
-      if (!isCodexFarmable(m)) return;
+      if (m.arena || !isCodexFarmable(m)) return;   // 沉船貨艙之類只進得去一次的不算出沒地
       const list = m.monsters || [];
       const total = list.reduce((a, e) => a + (e.weight || 0), 0);
       list.forEach(e => {
@@ -9790,7 +9878,7 @@ function partyMemberKey(member, owner) {
 function partyExpContext(owner, excludeSlots) {
   const skip = {};
   (excludeSlots || []).forEach(s => { skip[String(s)] = true; });
-  const allies = ((owner && owner.allies) || []).filter(a => a && allyOnThisMap(a) && !skip[String(a._slot)]);
+  const allies = ((owner && owner.allies) || []).filter(a => a && !isCompanion(a) && allyOnThisMap(a) && !skip[String(a._slot)]);   // 同伴不分經驗
   const roster = [owner].concat(allies);
   const levels = roster.map(p => p.baseLevel || 1);
   const spread = levels.length ? Math.max.apply(null, levels) - Math.min.apply(null, levels) : 0;
@@ -9900,6 +9988,8 @@ function killMonster(def, monObj) {
   }
   // 召喚專用版護衛（官方 G_ 怪）：不給經驗、鋅幣、掉落
   if (monObj && monObj.noLoot) { removeKilledFromField(monObj); return; }
+  // 支線任務的專用魔物（js/side_quests.js）：給經驗與任務道具
+  if (def && def.quest) { sqMobKill(def, monObj); removeKilledFromField(monObj); return; }
   // 虛擬對手（T51 第 5 期）：不給經驗、掉落、圖鑑，交給對戰結算
   if (def && def.isVirtual) { removeKilledFromField(monObj); if (typeof onVirtualFoeKilled === 'function') onVirtualFoeKilled(def, monObj); return; }
   // 查表一律用 MONSTERS 的 key，不要用 def.id：有 72 隻怪的 def.id 帶著去重時加上的底線
@@ -10109,6 +10199,7 @@ function instanceArena(mapId) {
     || (typeof gldCastleOf === 'function' && !!gldCastleOf(mapId));   // 公會地城也不接世界地圖
 }
 function onPlayerDown() {
+  if (shipOn()) { state.hp = state.maxHp; return; }   // 沉船劇情中不會倒地
   if (state.gvg && typeof gvgOnPlayerDown === 'function' && gvgOnPlayerDown()) return;   // 攻城中：留在城裡，隊友繼續
   if (state.dojo && typeof dojoOnPlayerDown === 'function' && dojoOnPlayerDown()) return;   // 道館：隊友還站著就繼續
   // 單挑、魔法大賽：先用「倒下了」收尾，不然下面送回城會被當成「離開了地圖」（盤查 V1）
@@ -10567,6 +10658,7 @@ function allyList() { return state.allies || (state.allies = []); }
 function allyHomeMap(ally) { return ally && (ally._homeMapId || ally.mapId); }
 function allyOnThisMap(ally) {
   if (!ally) return false;
+  if (isCompanion(ally)) { const m = MAPS.find(x => x.id === allyOwnerState().mapId); return !m || !m.arena || isShipMap(m.id); }   // 同伴一直跟著；道館、攻城、大賽不進去
   /* 舊快照沒有 _homeMapId，當時的隊友一律跟玩家同一張圖。 */
   if (ally._homeMapId == null || ally._homeMapId === '') return true;
   return ally._homeMapId === allyOwnerState().mapId;
@@ -10804,14 +10896,32 @@ function writePartyGroup(members) {
     const raw = readSaveSlot(m);
     if (!raw) return;
     raw.partySlots = others;
-    if (Array.isArray(raw.allies)) raw.allies = raw.allies.filter(a => a && others.indexOf(String(a._slot)) >= 0);
+    if (Array.isArray(raw.allies)) {
+      if (others.length >= ALLY_MAX && raw.allies.some(isCompanion)) raw.companionOut = raw.allies.find(isCompanion)._npc;   // 他下次上線時說一聲（js/companions.js）
+      raw.allies = raw.allies.filter(a => a && (others.indexOf(String(a._slot)) >= 0 || (isCompanion(a) && others.length < ALLY_MAX)));
+    }
     writeSaveSlot(m, raw);
   });
+}
+// 這一格刪掉或換成新角色：其他角色的隊伍名單拿掉它，不然新角色一出生就在舊隊伍裡（使用者 2026-12-25）
+function dropSlotFromParties(slot) {
+  slot = String(slot);
+  for (let i = 0; i < MAX_SLOTS; i++) {
+    if (String(i) === slot) continue;
+    const raw = readSaveSlot(i);
+    if (!raw) continue;
+    const inAllies = (raw.allies || []).some(a => a && String(a._slot) === slot);
+    if (!inAllies && !partySlotList(raw).includes(slot)) continue;
+    raw.partySlots = partySlotList(raw).filter(x => x !== slot);
+    raw.allies = (raw.allies || []).filter(a => a && String(a._slot) !== slot);
+    writeSaveSlot(i, raw);
+  }
 }
 // 不能跟這格組隊的原因；可以就回 null
 function partyJoinBlockReason(slot, adj = partyAdjacency()) {
   const mine = partyGroupOf(currentSlot, adj), theirs = partyGroupOf(slot, adj);
   if (mine.indexOf(String(slot)) >= 0) return '已經在同一個隊伍了。';
+  if ((partySaveOf(slot) || {}).tut) return '這個角色的開場劇情還沒走完。';
   if (mine.length > 1 && theirs.length > 1) return '雙方各自已經有隊伍了，要先退隊才能組。';
   if (mine.length + theirs.length > PARTY_MAX) return `隊伍已滿（最多 ${PARTY_MAX} 人）。`;
   return null;
@@ -10825,6 +10935,7 @@ function rebuildPartyAllies(members) {
     const raw = readSaveSlot(m);
     return raw && raw.jobId ? buildAllySnapshot(raw, m) : null;
   }).filter(Boolean);
+  state.allies = keepCompanion(state.allies, Object.values(prev));
 }
 /* keepSettings＝false（手動按「同步」）：技能設定改用那個角色自己存檔裡的（使用者 2026-11-04），
    不用在隊伍面板再設一次；自動重新同步（resyncPartyAllies）照舊保留隊伍裡改過的設定 */
@@ -10869,7 +10980,7 @@ function resyncPartyAllies() {
 function syncPartyOnLoad() {
   if (!Array.isArray(state.partySlots)) state.partySlots = [];
   (state.allies || []).forEach(a => {
-    if (a && a._slot != null && state.partySlots.map(String).indexOf(String(a._slot)) < 0) state.partySlots.push(String(a._slot));
+    if (a && !isCompanion(a) && a._slot != null && state.partySlots.map(String).indexOf(String(a._slot)) < 0) state.partySlots.push(String(a._slot));
   });
   const group = partyGroupOf(currentSlot);
   const me = String(currentSlot);
@@ -10889,9 +11000,11 @@ function syncPartyOnLoad() {
     if (fresh && prev[m]) keepAllyCombat(fresh, prev[m]);
     return fresh;
   }).filter(Boolean);
+  state.allies = keepCompanion(state.allies, Object.values(prev));
 }
 
 function hireAlly(slot) {
+  if (state.tut) { logMsg('⚠️ 先走完開場劇情才能組隊。'); return false; }
   if (!inSafeZone()) { logMsg('⚠️ 只能在安全區組隊。'); return false; }
   const raw = readSaveSlot(slot);
   if (!raw || !raw.jobId) { logMsg('⚠️ 那格存檔讀不到角色。'); return false; }
@@ -10935,6 +11048,11 @@ function dismissAlly(slot) {
   const idx = list.findIndex(a => a && a._slot === String(slot));
   if (idx < 0) return false;
   const ally = list[idx];
+  if (isCompanion(ally)) {
+    if (shipOn()) { logMsg('⚠️ 先離開沉船再說。'); return false; }
+    companionDismiss(ally);
+    return true;
+  }
   list.splice(idx, 1);
   // 他離開整個小組：其他成員的名單一起拿掉，他自己的存檔也清空
   writePartyGroup(partyGroupOf(currentSlot).filter(m => m !== String(slot)));
@@ -11376,7 +11494,7 @@ function reviveAllyBySlot(slot) {
   return ok;
 }
 function tryAutoReviveAlly(ally) {
-  if (!state.autoReviveAlly) return false;
+  if (!state.autoReviveAlly || isCompanion(ally)) return false;
   return reviveAlly(ally, true);
 }
 // 回安全區時全隊免費滿血復活
@@ -11415,7 +11533,7 @@ function allyPotionHeal(def, ally) {
 function tryAllyPotion(ally) { return healStatScope('potion', () => tryAllyPotionInner(ally)); }
 function tryAllyPotionInner(ally) {
   const cfg = state.allyPotion || {};
-  if (!cfg.enabled) return false;
+  if (!cfg.enabled || isCompanion(ally)) return false;
   if (ally._downed) return false;
   const pct = (cfg.hpThreshold || 50) / 100;
   if (ally.hp >= ally.maxHp * pct) return false;
@@ -11457,7 +11575,7 @@ function allyPotionSpRestore(def, ally) {
 }
 function tryAllySpPotion(ally) {
   const cfg = state.allySpPotion || {};
-  if (!cfg.enabled) return false;
+  if (!cfg.enabled || isCompanion(ally)) return false;
   if (ally._downed) return false;
   const pct = (cfg.spThreshold || 30) / 100;
   if (ally.sp >= ally.maxSp * pct) return false;
@@ -11492,7 +11610,7 @@ const AUTO_BUY_LEAF_THRESHOLD = 2;
 const AUTO_BUY_LEAF_QTY = 5;
 function tryAutoBuyReviveLeaf() {
   if (!state.autoBuyReviveLeaf) return;
-  if (!allyList().length) return;
+  if (!allyList().some(a => !isCompanion(a))) return;
   if (getItemQty(ALLY_REVIVE_ITEM) > AUTO_BUY_LEAF_THRESHOLD) return;
   const def = ITEMS[ALLY_REVIVE_ITEM];
   if (!def || !def.buyPrice) return;
@@ -14421,7 +14539,7 @@ function monsterDebuffStillUp(sk) {
   return false;
 }
 function tryAutoCastSupportSkills() {
-  if (!state.autoSupportSkills) return;
+  if (!state.autoSupportSkills || (state._npc && isInTown())) return;   // 同伴在城裡不放招
   /* 過期或用完的護盾先清掉。以前只在被打到時才清，站後排、一直閃掉的人身上留著過期的光之障壁（還會存進存檔），
      下面「身上還有就不放」永遠成立，結果一次都不放（使用者 2026-11-26） */
   if (state.shields && state.shields.length) {
@@ -15517,7 +15635,7 @@ function goNearestSafeZone() {
 }
 /* 蝴蝶翅膀：瞬間回儲存點（沒設＝最近的城），全隊一起。攻城、道館、主城副本裡不能用 */
 function butterflyWingReason() {
-  if (state.gvg || state.dojo || instanceArena(state.mapId)) return '這裡不能使用蝴蝶翅膀。';
+  if (state.gvg || state.dojo || instanceArena(state.mapId) || shipOn()) return '這裡不能使用蝴蝶翅膀。';
   if (state.mapId === (savePointId() || nearestSafeMapId())) return savePointId() ? '你已經在儲存點了。' : '你已經在城鎮了。';
   return null;
 }
@@ -15536,7 +15654,7 @@ function useButterflyWing(itemId) {
 }
 
 function townRestore() {
-  if (!isInTown()) return;
+  if (!isInTown() || shipHurt()) return;
   if (state.hp < state.maxHp || state.sp < state.maxSp) {
     state.hp = state.maxHp;
     state.sp = state.maxSp;
@@ -17632,7 +17750,7 @@ function craftWeapon(itemId) {
 /* ---------------- 地圖切換 ---------------- */
 function changeMap(mapId, opt) {
   const map = MAPS.find(m => m.id === mapId);
-  if (!map) return false;
+  if (!map || shipLocked()) return false;   // 沉船劇情中（js/ship_tutorial.js）
   if (!(opt && opt.travel)) cancelTravel(true);   // 手動換圖就不趕路了
   state.sitting = false;   // 換圖就站起來
   const prevMapId = state.mapId;
@@ -17698,7 +17816,7 @@ function partyTopLevel() {
 function npcWarpIsNoviceFree() { return !((JOB_TREE[state.jobId] || {}).tier); }
 function npcWarpCost(townId) {
   const t = WORLD.towns.find(x => x.id === townId);
-  return !t || npcWarpIsNoviceFree() ? 0 : t.cost;
+  return !t || npcWarpIsNoviceFree() || (typeof questWaitsIn === 'function' && questWaitsIn(townId)) ? 0 : t.cost;
 }
 function npcWarpBlockReason(townId) {
   const t = WORLD.towns.find(x => x.id === townId);
@@ -17859,6 +17977,7 @@ function loadGame() {
     if (!raw) return false;
     state = renameSavedItems(slimSaveSnapshots(JSON.parse(raw)));
     _leftGame = false;
+    state._manualDir = null; state._manualTo = null;   // 按著方向鍵離開的，回來不要自己一直走
     // 管理員圓盾換成一般圓盾後，這個職業穿不了的（例：妖術師）放回背包
     if (raw.includes('"ahura_mazda"') && getEquipBaseItemId('shield') === 'buckler' && equipBlockReason('buckler')) returnEquipToInventory('shield');
     // 已刪除的道具（js/item_prune.js）從背包拿掉，不然畫面查不到定義
@@ -17910,6 +18029,7 @@ function loadGame() {
     if (typeof state.autoSpPotion.spThreshold !== 'number') state.autoSpPotion.spThreshold = 30;
     if (typeof state.autoBuySpPotion !== 'boolean') state.autoBuySpPotion = false;
     if (!state.autoCandy || !Array.isArray(state.autoCandy.items)) state.autoCandy = { enabled: false, items: [] };
+    if (!state.autoSnack || typeof state.autoSnack.keep !== 'number') state.autoSnack = { enabled: false, keep: 30 };
     if (!state.autoAspdPotion) state.autoAspdPotion = { enabled: false, items: [] };
     if (!Array.isArray(state.autoAspdPotion.items)) state.autoAspdPotion.items = [];
     if (typeof state.autoBuyAspdPotion !== 'boolean') state.autoBuyAspdPotion = false;
@@ -17923,6 +18043,7 @@ function loadGame() {
     if (typeof dojoOnLoad === 'function') dojoOnLoad();   // 道館中斷：照打完的關數給代幣
     // 走不到的地圖已刪除（2026-12-06）：停在那裡的存檔放回主城
     if (!currentMap()) { state.mapId = HUB_TOWN; state.travel = null; }
+    shipOnLoad();
     relocatePartyOnLoad(loadMap0);
     if (Array.isArray(state.warpMemos)) state.warpMemos = state.warpMemos.filter(id => MAPS.some(m => m.id === id));
     // 舊存檔沒有 DPS 統計，補一份空的（從讀檔當下開始算）
@@ -18310,7 +18431,7 @@ function computeOfflineProgress(minMs, opts) {
     if (!expOnly) stampPlayedClocks();
     return null;
   }
-  if (state.encounterMode === 'off') {
+  if (state.encounterMode === 'off' || shipOn()) {
     if (!expOnly) { stampPlayedClocks(); saveGame(); }
     return null;
   }
@@ -18926,9 +19047,9 @@ function pushOfflineLog(off) {
 function hasSave() {
   return !!localStorage.getItem(getSlotKey(currentSlot));
 }
-/* 刪除角色要等 12 小時（使用者 2026-12-20：反覆建角可以狂刷商城點數）。
+/* 刪除角色要等 30 分鐘（原本 12 小時；使用者 2026-12-25：主線點數已限全帳號 3 次、商城道具不能交易）。
    預約時間記在存檔裡（deleteAt），等待中不能進遊戲，取消就恢復；壞檔與還沒拿過獎勵的 Lv1 角色可以直接刪。 */
-const DELETE_WAIT_MS = 12 * 60 * 60 * 1000;
+const DELETE_WAIT_MS = 30 * 60 * 1000, DELETE_WAIT_OLD_MS = 12 * 60 * 60 * 1000;
 function deleteNeedsWait(s) {
   if (!s || s.broken) return false;
   return (s.baseLevel || 1) > 1 || (s.cashPoints || 0) > 0 || ((s.mainQuest || {}).i || 0) > 0 || ((s.attendance || {}).n || 0) > 0;
@@ -18937,14 +19058,15 @@ function deleteNeedsWait(s) {
 function deleteSlotState(s) {
   if (!deleteNeedsWait(s)) return 'now';
   if (!s.deleteAt) return 'reserve';
-  const left = Math.min(s.deleteAt - gameNow(), DELETE_WAIT_MS);
+  const end = s.deleteAt - (s.delete30 ? 0 : DELETE_WAIT_OLD_MS - DELETE_WAIT_MS);   // 改版前預約的：從開始等的時候算 30 分鐘
+  const left = Math.min(end - gameNow(), DELETE_WAIT_MS);
   return left > 0 ? left : 'now';
 }
 function setSlotDeleteAt(slot, on) {
   let s;
   try { s = JSON.parse(localStorage.getItem(getSlotKey(slot))); } catch (e) { return false; }
   if (!s) return false;
-  if (on) s.deleteAt = gameNow() + DELETE_WAIT_MS; else delete s.deleteAt;
+  if (on) { s.deleteAt = gameNow() + DELETE_WAIT_MS; s.delete30 = 1; } else { delete s.deleteAt; delete s.delete30; }
   localStorage.setItem(getSlotKey(slot), JSON.stringify(s));
   return true;
 }
@@ -18980,7 +19102,7 @@ function importSaveToSlot(slot, obj) {
   if (missing.length) {
     return { ok: false, msg: `存檔結構不完整（缺少或格式錯誤：${missing.join('、')}）。` };
   }
-  if (importWouldDelete(slot, obj)) return { ok: false, msg: '這格是別的角色，要先刪除（等 12 小時）或換一格匯入。' };
+  if (importWouldDelete(slot, obj)) return { ok: false, msg: '這格是別的角色，要先刪除（等 30 分鐘）或換一格匯入。' };
   const prevSlot = currentSlot;
   const prevRaw = localStorage.getItem(getSlotKey(slot));
   localStorage.setItem(getSlotKey(slot), JSON.stringify(obj));

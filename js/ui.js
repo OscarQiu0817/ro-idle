@@ -666,7 +666,7 @@ async function deleteSlotConfirm(slot) {
   if (localStorage.getItem(WALLET_KEY)) { mqPaidCounts(); walletSave(); }   // 刪之前先把主線領過幾次記下來
   const st = deleteSlotState(readSlotSummary(slot));
   if (st === 'reserve') {
-    if (!await uiConfirm(`欄位 ${slot + 1} 的角色要等 ${DELETE_WAIT_MS / 3600000} 小時才能刪除。等待中不能進遊戲，隨時可以取消。要開始等待嗎？`)) return;
+    if (!await uiConfirm(`欄位 ${slot + 1} 的角色要等 ${DELETE_WAIT_MS / 60000} 分鐘才能刪除。等待中不能進遊戲，隨時可以取消。要開始等待嗎？`)) return;
     setSlotDeleteAt(slot, true);
   } else if (st !== 'now') {
     showToast(`⏳ 還要等 ${deleteLeftText(st)}才能刪除`);
@@ -674,6 +674,7 @@ async function deleteSlotConfirm(slot) {
   } else {
     if (!await uiConfirm('確定要刪除欄位 ' + (slot + 1) + ' 的存檔嗎？刪除後無法復原。')) return;
     localStorage.removeItem(getSlotKey(slot));
+    dropSlotFromParties(slot);
     compactSlots();   // 有空格了：舊版留在 11～15 格的角色搬進來
   }
   renderSlotList();
@@ -856,7 +857,9 @@ function selectGender(g) {
 function confirmCreate() {
   const nameInput = document.getElementById('char-name-input');
   const name = (nameInput.value || '').trim().slice(0, 12) || '無名冒險者';
+  unseenPatchNotes();   // 第一隻角色：趁還沒有存檔先記成看過，免得更新內容蓋住歡迎視窗
   createCharacter(name, creationAlloc, selectedGender, { hairStyle: createHair.style, hairColor: createHair.color });
+  shipBegin();   // 沉船開場（js/ship_tutorial.js）
   enterGame();
   if (typeof cloudUpload === 'function') cloudUpload({ reason: 'create' });   // 雲端帳號：從剛建好的樣子開始比對
 }
@@ -886,9 +889,70 @@ async function waitFieldReady() {
   BootLoad.hide();
 }
 
+function goLeadField() {
+  showToast(leadToField());
+  tabRedraw();
+}
+// 按「帶我去」後留在原本的分頁，只重畫（使用者 2026-12-25：不要跳到地圖頁）
+function tabRedraw() {
+  if (activeTab === 'map') renderMapTab();
+  else if (activeTab === 'quests') renderQuestsTab();
+}
+/* 主線「帶我去」 */
+function mainQuestLead(k) {
+  if (k != null && MAIN_QUEST[k].sq) return sqLead(k);
+  const st = k == null ? mainQuestStep() : MAIN_QUEST[k];
+  if (!st) return;
+  const lead = st.lead || '';
+  if (lead === 'field' && leadOn()) return goLeadField();
+  if (lead.startsWith('hub:')) {
+    if (goToHubNpc(lead.slice(4))) { showToast('出發，到了會自己走過去'); tabRedraw(); }
+    else showToast('現在去不了，請先離開這裡');
+    return;
+  }
+  if (lead === 'warehouse') return openWarehouse();
+  if (lead === 'ally') return toggleAllyPanel();
+  if (lead === 'hunt') return setQuestSub('hunt');
+  if (st.go) switchTab(st.go);
+}
+
+// 支線「帶我去」：照目前這一段
+function sqLead(k) {
+  const sg = sqStage(k);
+  if (!sg) return;
+  if (sg.kill) {
+    const p = sqProgress(k), i = Math.max(0, p.findIndex(x => x.have < x.need));
+    return huntGotoMonsterMap(sg.kill[i].mobs[0]);
+  }
+  if (sg.foe) {
+    if (sqFoeMon()) return window.scrollTo(0, 0);   // 手機：捲回戰場
+    if (sqFoeHere(k)) return sqFoeMeet(k);
+    _sqGo = k;
+    return openWorldMap(SQ_FOES[sg.foe].map);
+  }
+  if (sg.talk && MATES[sg.talk]) {
+    const m = MATES[sg.talk], c = companionOf();
+    if (c && c._npc === sg.talk) { sqTalk(sg.talk); return; }   // 就在身邊
+    if (goToJobGuildNpc({ town: m.town, id: sg.talk, name: m.name })) { showToast('出發，到了會自己走過去'); tabRedraw(); }
+    return;
+  }
+  if (SQ_PEOPLE[sg.talk]) {
+    if (goToJobGuildNpc({ town: SQ_TOWN, id: sg.talk, name: SQ_PEOPLE[sg.talk].name })) { showToast('出發，到了會自己走過去'); tabRedraw(); }
+    return;
+  }
+  const lead = sg.lead || (sg.talk ? 'hub:' + sg.talk : '');
+  if (lead.startsWith('hub:')) {
+    if (goToHubNpc(lead.slice(4))) { showToast('出發，到了會自己走過去'); tabRedraw(); }
+    else showToast('現在去不了，請先離開這裡');
+  } else if (lead === 'warehouse') openWarehouse();
+  else if (lead === 'ally') toggleAllyPanel();
+  else if (lead === 'hunt') setQuestSub('hunt');
+}
+
 function enterGame() {
   startLoop();
   activeTab = 'map';
+  questSub = leadOn() ? 'tutorial' : 'daily';   // 新手打開任務先看到主線
   renderAll();
   renderMapBackground();
   updatePlayerSprite();
@@ -913,7 +977,9 @@ function enterGame() {
   if (document.hidden) stopLoop();   // 等雲端時就切走了：當離線，切回來再接
   const gifts = claimAccountGifts();
   waitFieldReady().then(async () => {
-    while (gifts.length && document.getElementById('patch-notes')) await new Promise(r => setTimeout(r, 300));   // 更新內容關掉才跳，不然被蓋住
+    while (document.getElementById('patch-notes')) await new Promise(r => setTimeout(r, 300));
+    if (state.tut || !document.getElementById('ship-dlg')) shipShow();   // 已經在看別的劇情就不要清掉
+    while (gifts.length && (document.getElementById('patch-notes') || (gameScreenOn() && state.tut))) await new Promise(r => setTimeout(r, 300));   // 更新內容關掉才跳，不然被蓋住
     gifts.forEach(x => showItemGain(x.items.map(([id, qty]) => ({ id, qty })), x.why, true));
   });
   if (unseenPatchNotes().some(n => n.big)) openPatchNotes();
@@ -932,6 +998,7 @@ function onTickUI() {
        沒有髒資料時 renderLogNow() 直接 return，不花成本。 */
     renderLogNow();
     renderTopBar();
+    syncShipBar();
     // 檢測怪物列表是否變更
     if (lastMonsterDefId !== monsterListKey()) {
       renderMonster();
@@ -1077,6 +1144,8 @@ function renderAllySprites() {
     const away = !allyOnThisMap(a);
     fig.classList.toggle('away', away);
     fig.classList.toggle('downed', !!a._downed && !away);
+    const tip = `${a._allyName}（${(JOB_TREE[a.jobId] || {}).name || a.jobId}）Lv.${a.baseLevel}`;
+    if (fig.title !== tip) fig.title = tip;
     const tag = fig.querySelector('.ally-tag');
     const txt = (away ? '' : (a._downed ? '💀 ' : '')) + a._allyName
       + (away ? (' · ' + mapNameOf(allyHomeMap(a))) : '');
@@ -1285,7 +1354,7 @@ function showInfoModal(title, lines, act) {
   }
   el.querySelector('.wm-modal-body').innerHTML = `<div class="wm-sheet-title">${shopEsc(title)}</div>`
     + lines.map(l => `<div class="notice-line">${shopEsc(l)}</div>`).join('')
-    + (act ? `<div class="info-modal-acts"><button class="btn-small" onclick="closeInfoModal()">取消</button>`
+    + (act ? `<div class="info-modal-acts"><button class="btn-small" onclick="closeInfoModal()">${shopEsc(act.cancel || '取消')}</button>`
       + `<button class="btn-small wm-go" onclick="closeInfoModal();${act.run}">${shopEsc(act.label)}</button></div>`
       : '<button class="btn-small wm-go" onclick="closeInfoModal()">確定</button>');
   el.classList.remove('hidden');
@@ -1342,13 +1411,22 @@ function renderAllyPanel() {
         ${allyJobLvHtml(jd.name || a.jobId, a.baseLevel)}
         <span class="ally-kill-exp"></span>
         <div class="ally-row-actions">
-        <button class="btn-small ally-revive" onclick="allyAction(reviveAllyBySlot,'${a._slot}')">🍃 扶起</button>
-        <button class="btn-small" onclick="allyAction(refreshAlly,'${a._slot}')">同步</button>
+        ${isCompanion(a) ? '' : `<button class="btn-small ally-revive" onclick="allyAction(reviveAllyBySlot,'${a._slot}')">🍃 扶起</button>
+        <button class="btn-small" onclick="allyAction(refreshAlly,'${a._slot}')">同步</button>`}
         <button class="btn-small danger" onclick="allyAction(dismissAlly,'${a._slot}')">退隊</button>
         </div>
       </div>`;
     }).join('');
     html += formationHtml();
+  }
+  const mates = Object.keys(MATES).filter(id => mateInvitable(id) && (companionOf() || {})._npc !== id);
+  if (mates.length) {
+    const full = list.filter(a => !isCompanion(a)).length >= ALLY_MAX;
+    html += `<div class="ally-sec">同伴<span class="codex-sec-hint">一次一位，不分經驗；自己的角色優先</span></div>` + mates.map(id => {
+      const lv = mateLevel();
+      return `<div class="ally-row"><span class="ally-row-name">${MATES[id].name}</span>${allyJobLvHtml(JOB_TREE[mateJobId(MATES[id])].name, lv)}
+        <div class="ally-row-actions"><button class="btn-small" ${full || !safe ? 'disabled' : ''} onclick="allyAction(mateInvite,'${id}')">邀請</button></div></div>`;
+    }).join('');
   }
   /* 「其他存檔的角色」在戰鬥地圖預設收起——那邊本來就雇不了，
      展開只是佔掉面板高度（使用者 2026-08-15 指定）。 */
@@ -3160,7 +3238,7 @@ function renderMonster() {
       <div class="monster-slot ${isTarget ? 'target' : ''}" id="monster-slot-${mon.id}" style="transform:translate(-50%,-50%);">
         ${def.look ? `<canvas class="vfoe-paper" data-vdef="${mon.defId}"></canvas>`
           : `<img src="${monsterImgSrc(mon.defId)}" data-def="${mon.defId}" alt="${def.name}" style="width:${box[0]}px;height:${box[1]}px;" onload="mobStaticSize(this)" onerror="this.onerror=null;this.src='${placeholderImgSrc('monster')}'">`}
-        <div class="monster-name" style="font-size:${isTarget ? '12' : '10'}px;">${def.name} Lv.${def.level}</div>
+        <div class="monster-name${def.quest ? ' quest' : ''}" style="font-size:${isTarget ? '12' : '10'}px;">${def.name} Lv.${def.level}</div>
         <div class="monster-tags">${monsterTagsHtml(def)}</div>
         <div class="monster-hp-bar" style="width:${big ? 80 : (isTarget ? 60 : 48)}px;"><div id="monster-hp-bar-${mon.id}" class="monster-hp-fill" style="width:${pct(mon.hp, mon.maxHp)}%"></div></div>
         <div id="monster-hp-text-${mon.id}" style="font-size:10px;color:var(--ink-dim);">${Math.floor(mon.hp)}/${mon.maxHp}</div>
@@ -4609,6 +4687,11 @@ function syncPaperdoll(img, parts, moving) {
     _pd.frame = -1;
   }
 }
+/* 雲端校時把遊戲時鐘往回撥（engine.js fixClockBack）：動畫的起點跟著挪，不然會停到時鐘追上 */
+function onGameClockBack(ms) {
+  [_pd, bfWorldIp, ...allyDolls].forEach(o => { if (o.t0) o.t0 -= ms; });
+  bfLast = 0;
+}
 function drawPaperdoll() {
   const canvas = document.getElementById('player-paper');
   const parts = _pd.parts;
@@ -5185,7 +5268,7 @@ function mapPetCatchLine(mapObj) {
 function huntGotoMonsterMap(monId) {
   const norm = id => String(id || '').replace(/_+$/, '');
   const want = norm(monId);
-  let cands = MAPS.filter(m => (m.monsters || []).some(x => norm(x.id) === want));
+  let cands = MAPS.filter(m => !m.arena && (m.monsters || []).some(x => norm(x.id) === want));
   let bossOnly = false;
   if (!cands.length && typeof MVP_MAP_DATA !== 'undefined') {
     cands = MAPS.filter(m => (MVP_MAP_DATA[m.id] || []).some(id => norm(id) === want));
@@ -5215,37 +5298,186 @@ function huntTabSig() {
 }
 function mainQuestSig() {
   const st = typeof mainQuestStep === 'function' ? mainQuestStep() : null;
-  return st ? mainQuestState().i + ':' + st.check().join('/') : 'end';
+  return (mainQuestState().unread || []).length + ';' + mateActsReady().join() + ';' + Object.keys(mainQuestState().heard || {}).length + ';' + (st ? mainQuestState().i + ':' + st.check().join('/') : 'end') + ';' + sideQuestSteps().map(k => k + ':' + (sqRow(k) ? sqRow(k).s + '/' + sqProgress(k).map(p => p.have).join('/') + (sqFoeHere(k) ? 'f' + !!sqFoeMon() : '') : '')).join();
 }
 /* T19 主線：任務分頁最上面，一次只顯示目前這一步 */
 function mainQuestHtml() {
   if (typeof mainQuestStep !== 'function') return '';
   const st = mainQuestStep();
-  if (!st) return `<div class="empty-hint">主線任務都完成了。之後有新的任務會放在這裡。</div>`;
-  const i = mainQuestState().i;
-  const no = MAIN_QUEST.filter((s2, k) => k <= i && s2.ch === st.ch).length;
-  const total = MAIN_QUEST.filter(s2 => s2.ch === st.ch).length;
-  const [have, need] = st.check();
-  const done = have >= need;
-  const r = st.reward;
-  const bits = [];
+  let html = '<div class="empty-hint">主線任務都完成了。之後有新的任務會放在這裡。</div>';
+  if (st) {
+    const inCh = MAIN_QUEST.filter(s => s.ch === st.ch && !s.side);
+    html = `<h3 class="panel-title">📖 主線任務　<span class="dim">第 ${st.ch} 章 ${inCh.indexOf(st) + 1}／${inCh.length}</span></h3>
+    <div class="acv-list">${questStepRow(mainQuestState().i)}</div>`;
+  }
+  html = mateCallHtml() + html;
+  const side = sideQuestSteps();
+  // 可以領的排前面
+  if (side.length) html += `<h3 class="panel-title">🧭 支線任務</h3><div class="empty-hint">想做再做，不做也不影響主線。</div>
+    <div class="acv-list">${side.map(k => [sqRow(k) ? 0 : 1, k]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => sideQuestRow(x[1])).join('')}</div>`;
+  return html + storyListHtml() + charaListHtml() + talkListHtml();
+}
+// 劇情回顧：看過的、還沒看的主線劇情照章節列出來，點了就播
+let storyListOpen = false;
+function storyListHtml() {
+  const ks = storySteps(), unread = mainQuestState().unread || [];
+  const mates = Object.keys(MATE_ACTS).filter(mateMet);
+  const sides = sqStorySteps();
+  if (!ks.length && !mates.length && !sides.length) return '';
+  const act = (id, n) => (n < mateActsSeen(id) ? `<button class="btn-small story-btn" onclick="mateActPlay('${id}', ${n})">${shopEsc(MATE_ACTS[id][n].title)}</button>`
+    : `<span class="story-lock">🔒 ${mateActReady(id) === n ? '現在就能看' : shopEsc(mateActHint(id, n))}</span>`);
+  const btn = (k, name) => `<button class="btn-small story-btn${unread.includes(k) ? ' unread' : ''}" onclick="storyPlay(${k})">${shopEsc(name)}</button>`;
+  const chs = [...new Set(ks.map(k => MAIN_QUEST[k].ch))];
+  return `<details class="story-list" ${storyListOpen ? 'open' : ''} ontoggle="storyListOpen = this.open">
+    <summary>📜 劇情回顧${unread.length ? `　<b>${unread.length} 段還沒看</b>` : ''}</summary>
+    <div class="story-ch"><span>序章</span>${btn(-1, '沉船')}</div>
+    ${chs.map(c => `<div class="story-ch"><span>第 ${c} 章</span>${ks.filter(k => MAIN_QUEST[k].ch === c).map(k => btn(k, MAIN_QUEST[k].title)).join('')}</div>`).join('')}
+    ${sides.length ? `<div class="story-ch"><span>支線</span>${sides.map(k => `<button class="btn-small story-btn" onclick="sqStoryPlay(${k})">${shopEsc(MAIN_QUEST[k].title)}</button>`).join('')}</div>` : ''}
+    ${mates.length ? '<div class="talk-who">同伴篇　<span class="dim">每位同伴自己的故事</span></div>' : ''}
+    ${mates.map(id => `<div class="story-ch"><span>${MATES[id].name}</span>${MATE_ACTS[id].map((a, n) => act(id, n)).join('')}</div>`).join('')}
+  </details>`;
+}
+// 同伴篇有新的一幕：排在最上面。要走過去才演，跟在身邊的直接演
+function mateCallHtml() {
+  return mateActsReady().map(id => {
+    const n = mateActReady(id), first = n === 0 && id !== 'irene', here = (companionOf() || {})._npc === id;
+    return `<div class="acv-row done mate-call"><div class="acv-icon">💬</div>
+      <div class="acv-body"><div class="acv-name">${first ? '聽說……' : `${MATES[id].name}有話想跟你說`}</div>
+        <div class="acv-desc">${first ? shopEsc(MATES[id].clue) : `同伴篇「${shopEsc(MATE_ACTS[id][n].title)}」${here ? '' : `・在${MATES[id].home}`}`}</div></div>
+      <div class="acv-side"><button class="btn-small active" onclick="mateGo('${id}')">${first ? '去看看' : here ? `聽${mateTa(id)}說` : `去找${mateTa(id)}`}</button></div></div>`;
+  }).join('');
+}
+// 角色介紹：一排頭像，點了開彈窗；內容跟著劇情一段一段解鎖（CHARA_NOTES，js/companions.js）
+let charaListOpen = false, charaMood = 0;
+// 這個人有哪幾張表情（SHIP_WHO 的 irene、irene_shy…）；_full 是畫到腳的版本
+function charaArts(id) {
+  return Object.keys(SHIP_WHO).filter(k => k === id || k.startsWith(id + '_')).map(k => `images/npc/illust/${SHIP_WHO[k].art}_full.webp`);
+}
+function charaTurn(btn, d) {
+  const box = btn.closest('.chara-art'), arts = charaArts(box.dataset.id);
+  charaMood = (charaMood + d + arts.length) % arts.length;
+  box.querySelector('img').src = arts[charaMood];
+  box.querySelector('.chara-mood span').textContent = `${charaMood + 1}／${arts.length}`;
+}
+// 頭像一排：任務分頁和彈窗共用。對準頭部裁切
+function charaPickHtml(sel) {
+  return `<div class="chara-pick">${CHARA_NOTES.map(x => {
+    const ok = charaKnown(x), [l, t, n] = x.face;
+    return `<button type="button" class="${x.id === sel ? 'on' : ''}" onclick="charaShow('${x.id}')"><span class="chara-face">${ok
+      ? `<img src="images/npc/illust/${SHIP_WHO[x.id].art}.webp" alt="" style="width:${100 / n}%;left:${-100 * l / n}%;top:${-100 * t / n}%">` : '？'}</span>${ok ? shopEsc(SHIP_WHO[x.id].name) : '？？？'}</button>`;
+  }).join('')}</div>`;
+}
+function charaListHtml() {
+  const known = CHARA_NOTES.filter(charaKnown);
+  if (!known.length) return '';
+  return `<details class="story-list" ${charaListOpen ? 'open' : ''} ontoggle="charaListOpen = this.open">
+    <summary>👤 角色介紹　<span class="dim">${known.length}／${CHARA_NOTES.length}</span></summary>
+    ${charaPickHtml('')}
+    <div class="empty-hint">點頭像看介紹。</div>
+  </details>`;
+}
+// 介紹彈窗：立繪放大，上排頭像可以直接換人（使用者 2026-12-25）
+function charaShow(id) {
+  const c = CHARA_NOTES.find(x => x.id === id), arts = charaArts(id), m = MATES[id], home = c.home || m.home;
+  charaMood = 0;
+  let el = document.getElementById('chara-modal');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'chara-modal';
+    el.className = 'modal-overlay';
+    el.onclick = e => { if (e.target === el || e.target.closest('.chara-close')) charaClose(); };
+    document.body.appendChild(el);
+    document.addEventListener('keydown', charaKey, true);
+  }
+  el.innerHTML = `<div class="chara-win"><button type="button" class="btn-small chara-close" aria-label="關閉">✕</button>${charaPickHtml(id)}
+    ${!charaKnown(c) ? `<div class="chara-card none"><b>？？？</b>${m.clue && mateActReady(id) === 0
+      ? `<p>聽說……${shopEsc(m.clue)}</p>`
+      : `<p>🔒 還沒遇見。${m.clue ? `${shopEsc(mateActHint(id, 0))}之後，會聽到這個人的消息` : `條件：${shopEsc(charaNoteHint(id, c.notes[0][0]))}`}</p>`}</div>`
+    : `<div class="chara-card"><div class="chara-art" data-id="${id}"><div class="chara-fig"><img src="${arts[0]}" alt=""></div>
+      <div class="chara-mood"><button type="button" class="btn-small" aria-label="上一個表情" onclick="charaTurn(this, -1)">◀</button><span>1／${arts.length}</span><button type="button" class="btn-small" aria-label="下一個表情" onclick="charaTurn(this, 1)">▶</button></div></div>
+      <div class="chara-text"><b>${shopEsc(SHIP_WHO[id].name)}</b><span class="dim">${shopEsc(c.role)}${home ? `・${shopEsc(home)}` : ''}</span>
+      <q>${shopEsc(c.quote)}</q>
+      ${mateTrustText(id) ? `<p class="chara-trust">🤝 ${shopEsc(mateTrustText(id))}</p>` : ''}
+      ${c.notes.map(n => (charaNoteOpen(id, n[0]) ? `<p>${shopEsc(n[1])}</p>` : `<p class="dim">🔒 ${shopEsc(charaNoteHint(id, n[0]))}</p>`)).join('')}</div></div>`}
+  </div>`;
+}
+function charaClose() {
+  const el = document.getElementById('chara-modal');
+  if (el) el.remove();
+  document.removeEventListener('keydown', charaKey, true);
+}
+function charaKey(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); charaClose(); } }
+// 對話回顧：同伴平常說的話。聽過的亮起來，還沒聽過的寫條件
+let talkListOpen = false;
+function talkListHtml() {
+  const list = MATE_TALK.filter(t => mateMet(t.id));
+  if (!list.length) return '';
+  const row = t => {
+    const head = `<b>${shopEsc(t.title)}</b>`, open = mateTalkOpen(t);
+    const miss = !open && t.missed && t.missed(), left = miss ? mateActsLeft(t.id) : '';
+    return open
+    ? `<button type="button" class="talk-row on" onclick="storyTalk([['${t.who}', MATE_TALK[${MATE_TALK.indexOf(t)}].text]], true)"><small>${head}　${shopEsc(t.hint)}</small>${shopEsc(t.text)}</button>`
+    : `<div class="talk-row"><small>🔒 ${head}　${left ? `錯過了，${shopEsc(left)}就會補上` : shopEsc(t.hint)}</small></div>`;
+  };
+  return `<details class="story-list" ${talkListOpen ? 'open' : ''} ontoggle="talkListOpen = this.open">
+    <summary>💬 對話回顧　<span class="dim">${list.filter(mateTalkOpen).length}／${list.length}</span></summary>
+    <div class="empty-hint">同伴平常說的話，聽過就會亮。把一個人的同伴篇（在上面「劇情回顧」裡）都看完，之前錯過的也會補上。</div>
+    ${Object.keys(MATES).filter(mateMet).map(id => {
+      const mine = list.filter(t => t.id === id);
+      return `<div class="talk-who">${MATES[id].name}　<span class="dim">${mine.filter(mateTalkOpen).length}／${mine.length}</span></div>${mine.map(row).join('')}`;
+    }).join('')}
+  </details>`;
+}
+// 主線、支線的一列（MAIN_QUEST 第 i 步）
+function questRewardText(i) {
+  const r = MAIN_QUEST[i].reward, bits = [];
   if (r.points && mqPointsLeft(i) > 0) bits.push(`💎 ${r.points} ${CASH_POINT_NAME}`);
   if (r.zeny) bits.push(`${r.zeny.toLocaleString()} 鋅幣`);
   (r.items || []).forEach(([id, n]) => { if (ITEMS[id]) bits.push(`${ITEMS[id].name} ×${n}`); });
-  const go = !done && st.go ? `<button class="btn-small" onclick="switchTab('${st.go}')">前往</button>` : '';
-  return `<div class="empty-hint">放置遊戲沒有劇情主線，這裡一步一步帶你認識各種玩法，每步都送${CASH_POINT_NAME}（每一步全帳號最多領 ${MQ_POINT_CLAIMS} 次）。</div>
-    <h3 class="panel-title">📖 主線任務　<span class="dim">第 ${st.ch} 章 ${no}／${total}</span></h3>
-    <div class="acv-list"><div class="acv-row ${done ? 'done ready' : ''}">
+  return bits.join('、') || '—';
+}
+// 做完這個支線，哪位見過面的同伴會更信任你
+function sideTrustOf(k) { return Object.keys(MATE_ACTS).find(id => mateTrustText(id) && MATE_ACTS[id][1].sides.includes(MAIN_QUEST[k].title)); }
+function sideQuestRow(k) {
+  const st = MAIN_QUEST[k], sg = sqStage(k), with_ = sg && sg.talk && (companionOf() || {})._npc === sg.talk;
+  return `<div class="acv-row ${sqTalkReady(k) ? 'done' : ''}">
+      <div class="acv-icon">🧭</div>
+      <div class="acv-body">
+        <div class="acv-name">${shopEsc(st.title)}${sg ? ` <span class="dim">${sqRow(k).s + 1}／${st.sq.stages.length}</span>` : ''}</div>
+        <div class="acv-desc">${shopEsc(sg ? sg.desc : st.sq.teaser)}</div>
+        ${sqProgress(k).map(p => `<div class="acv-desc">${p.item ? `<img class="sq-item" src="${itemImgSrc(SQ_ITEMS[p.item].icon)}" alt="">` : ''}${shopEsc(p.name)} ${p.have} / ${p.need}</div>${p.need > 1 ? `<div class="acv-bar"><div class="acv-bar-fill" style="width:${p.have / p.need * 100}%"></div></div>` : ''}`).join('')}
+        <div class="acv-desc">獎勵：${questRewardText(k)}${sideTrustOf(k) ? `、${MATES[sideTrustOf(k)].name}的信任` : ''}</div>
+      </div>
+      <div class="acv-side">${sg ? `<button class="btn-small" onclick="mainQuestLead(${k})">${with_ ? (MATES[sg.talk].look.gender === 'female' ? '和她說話' : '和他說話') : sg.foe && sqFoeMon() ? '戰鬥中' : sg.foe && sqFoeHere(k) ? '追上去' : '帶我去'}</button>` : `<button class="btn-small active" onclick="sqBegin(${k})">接下任務</button>`}</div>
+    </div>`;
+}
+function questStepRow(i) {
+  const st = MAIN_QUEST[i];
+  const [have, need] = st.check();
+  const done = have >= need;
+  const r = st.reward;
+  const go = !done && (st.go || st.lead) ? `<button class="btn-small" onclick="mainQuestLead(${i})">${st.lead ? '帶我去' : '前往'}</button>` : '';
+  return `<div class="acv-row ${done ? 'done ready' : ''}">
       <div class="acv-icon">📖</div>
       <div class="acv-body">
         <div class="acv-name">${shopEsc(st.title)}${done ? ' <span class="acv-check">✔</span>' : ''}</div>
         <div class="acv-desc">${shopEsc(st.desc)}</div>
         ${need > 1 ? `<div class="acv-desc">${have} / ${need}</div><div class="acv-bar"><div class="acv-bar-fill" style="width:${Math.min(100, have / need * 100)}%"></div></div>` : ''}
-        <div class="acv-desc">獎勵：${bits.join('、') || '—'}</div>
+        <div class="acv-desc">獎勵：${questRewardText(i)}</div>
+        ${!st.side && mainQuestAhead() ? `<div class="acv-desc dim">下一段劇情：${shopEsc(mainQuestAhead())}</div>` : ''}
         ${r.points && mqPointsLeft(i) <= 0 ? `<div class="acv-desc dim">這一步的${CASH_POINT_NAME}全帳號最多領 ${MQ_POINT_CLAIMS} 次，已經領完。</div>` : ''}
       </div>
-      <div class="acv-side">${done ? `<button class="btn-small active" onclick="claimMainQuest();renderQuestsTab();renderTopBar();">領取獎勵</button>` : go}</div>
-    </div></div>`;
+      <div class="acv-side">${done ? `<button class="btn-small active" onclick="claimQuestStep(${i})">領取獎勵</button>${!st.side && mainStoryReady() > 1 ? `<button class="btn-small" title="獎勵一次領完，劇情之後到「劇情回顧」看" onclick="claimQuestStep(${i}, true)">全部領取</button>` : ''}` : go}</div>
+    </div>`;
+}
+function claimQuestStep(i, all) {
+  const st = MAIN_QUEST[i], ok = st.side ? claimSideQuest(i) : claimMainQuest(all);
+  renderQuestsTab();
+  renderTopBar();
+  if (!ok || st.side) return;
+  const story = ok.filter(k => MAIN_QUEST[k].say);
+  if (story.length === 1) storyPlay(story[0]);
+  else if (story.length) showToast(`📜 一次領了 ${ok.length} 步的獎勵，新的劇情放在下面的「劇情回顧」`);
 }
 function attendanceSig() {
   const at = state && typeof sharedAttendance === 'function' ? sharedAttendance() : { day: 0, n: 0 };
@@ -5552,7 +5784,7 @@ function renderPetsTab() {
     html += '<div class="acv-list">';
     shown.forEach(def => {
       const mdef = MONSTERS[def.id] || {};
-      const normalMaps = MAPS.filter(m => (m.monsters || []).some(x => x.id === def.id));
+      const normalMaps = MAPS.filter(m => !m.arena && (m.monsters || []).some(x => x.id === def.id));
       const bossMaps = MAPS.filter(m => (mvp[m.id] || []).indexOf(def.id) >= 0);
       const uniqNames = list => [...new Set(list.map(m => m.name))].slice(0, 2).join('、');   // 同名地圖（多張原野）只寫一次
       const spots = normalMaps.length
@@ -5728,7 +5960,7 @@ function questReadyCounts() {
   return {
     daily: typeof periodQuestClaimable === 'function' ? periodQuestClaimable() : 0,
     hunt: ((hb && hb.q) || []).filter(e => { const p = huntProgress(e) || []; return p.length && p.every(x => x.have >= x.need); }).length,
-    tutorial: st && mainQuestDone(st) ? 1 : 0,
+    tutorial: mateActsReady().length + (st && mainQuestDone(st) ? 1 : 0) + sideQuestSteps().filter(sqTalkReady).length,
   };
 }
 function syncQuestTabDot() {
@@ -5747,7 +5979,7 @@ function renderQuestsTab() {
   const ready = questReadyCounts();
   const subs = [['daily', '📅 每日・每週', ready.daily],
     ['hunt', '📜 討伐', ready.hunt],
-    ['tutorial', '📖 主線任務', ready.tutorial],
+    ['tutorial', '📖 主線・支線', ready.tutorial],
     ['achv', '🏆 成就', 0]];
   if (!subs.some(x => x[0] === questSub)) questSub = 'daily';
   const subBar = `<div class="inv-subs quest-subs">${subs.map(([k, label, n]) =>
@@ -5842,13 +6074,13 @@ function syncTownNpcs(scene, at) {
     if (nav) nav.remove();
     return;
   }
-  if (!layer || layer._map !== state.mapId) {
+  if (!layer || layer._map !== state.mapId || layer._rev !== L.rev) {
     if (layer) layer.remove();
     layer = document.createElement('div');
     layer.id = 'bf-npcs';
     layer._map = state.mapId;
-    layer.innerHTML = L.districts.filter(d => !d.noSign).map(d => `<div class="bf-sign" data-d="${d.id}">${shopEsc(d.name)}</div>`).join('')
-      + L.npcs.map(n => `<div class="bf-npc" data-npc="${n.id}" onclick="walkToTownNpc('${n.id}')" title="${shopEsc(n.name)}">`
+    layer._rev = L.rev;   // 沉船客艙：人被救起來就換一批
+    layer.innerHTML = L.npcs.map(n => `<div class="bf-npc${n.down ? ' down' : ''}" data-npc="${n.id}" onclick="walkToTownNpc('${n.id}')" title="${shopEsc(n.name)}">`
         + `${n.bubble ? `<span class="bf-npc-bubble">${shopEsc(n.bubble)}</span>` : ''}<img src="images/npc/${n.spr}.png" alt="" onload="townNpcImgLoad(this)"><em>${shopEsc(n.name)}</em></div>`).join('');
     scene.appendChild(layer);
   }
@@ -5860,10 +6092,6 @@ function syncTownNpcs(scene, at) {
     el.style.left = pt.x + '%';
     el.style.top = pt.y + '%';
   };
-  layer.querySelectorAll('.bf-sign').forEach(el => {
-    const d = L.districts.find(x => x.id === el.dataset.d);
-    if (d) place(el, d.x, d.y + 2.5);
-  });
   const keeper = L.npcs.find(n => n.id === 'stallkeeper');
   if (keeper) keeper.y = HUB_STALL_Y - hubStallGap();   // 市集管理員跟上排攤位對齊
   layer.querySelectorAll('.bf-npc').forEach(el => {
@@ -5872,6 +6100,7 @@ function syncTownNpcs(scene, at) {
     place(el, n.x, n.y);
     el.classList.toggle('target', state.townTarget === n.id);
   });
+  if (L.noNav) return;
   syncFakeVendors(layer, place);
   syncStallSpots(layer, place);
   syncTownNav(scene, L);
@@ -6726,6 +6955,9 @@ function guideNpcPanelHtml(n, back) {
 function openTownNpc(id) {
   const n = typeof townNpc === 'function' ? townNpc(id) : null;
   if (!n) return;
+  if (n.role === 'ship') { shipTalk(); return; }
+  if (n.role !== 'mate' && sqTalk(n.id)) return;   // 支線要找的人
+  if (n.role === 'mate') { mateTalk(n.id); return; }
   if (n.role === 'shop') { switchTab('map'); openNpcShop(n.shop); scrollTabIntoView('tab-map'); return; }
   if (n.role === 'market') { openMarketModal('browse'); return; }
   if (n.role === 'stallkeeper') { openMyStall(); return; }
@@ -6814,6 +7046,7 @@ function renderMapTab() {
   const currentMapObj = currentMap() || MAPS.find(x => x.id === 'prontera');
   // 攻城地圖獨立（使用者 2026-11-21）：不顯示世界地圖、回城、城鎮 NPC，只能按離開
   if (state.gvg && currentMapObj.id === GVG_MAP) { el.innerHTML = gvgMapPanelHtml(); return; }
+  if (shipOn()) { el.innerHTML = shipMapPanelHtml(); return; }
   if (currentMapObj.guildDungeon) { el.innerHTML = gldMapPanelHtml(currentMapObj); return; }
   const isCity = currentMapObj.monsters.length === 0;
   const monsterPreview = isCity ? '' : renderMapMonsterChips(currentMapObj);
@@ -6830,6 +7063,7 @@ function renderMapTab() {
       ${skillLv('al_warp') ? `<button class="btn-small" onclick="memoWarpPoint(); renderMapTab();" title="傳送之陣的記錄點（${(state.warpMemos || []).length}/${warpMemoMax()}）">📌 記錄此地</button>
         ${currentMapObj.town ? '' : `<button class="btn-small" onclick="openTownWarp('portal')">✨ 傳送之陣</button>`}` : ''}
     </div>
+    ${isCity && leadOn() && !state.travel ? `<button class="btn-small wm-go lead-go" onclick="goLeadField()">⚔️ 帶我去練功（${shopEsc((MAPS.find(m => m.id === leadFieldId()) || {}).name || '')}）・免費</button>` : ''}
     ${mapTravelBox()}
     ${mapAdjacentHtml(currentMapObj.id)}
     ${isCity ? townNpcPanelHtml() : ''}
@@ -7071,6 +7305,30 @@ function autoCandyRowsHtml() {
       onchange="toggleAutoCandy('${id}',this.checked);"> ${ITEMS[id].name}　<span class="ab-config-hint">${eff}・${c.durMin} 分鐘　持有 ${getItemQty(id)}</span></label>`;
   }).join('');
 }
+/* 小補品：會吃的照吃的順序列，不會吃的附原因 */
+let _snackListOpen = false;   // 改設定會重畫，展開狀態要留著
+function autoSnackHtml() {
+  const cfg = state.autoSnack || {}, rows = state.inventory.filter(r => !r.instanceId && snackBlock(r.item) != null);
+  const eff = d => [d.heal > 0 && `HP ${d.heal}`, d.restoreSp > 0 && `SP ${d.restoreSp}`].filter(Boolean).join('／');
+  const size = r => ITEMS[r.item].heal || ITEMS[r.item].restoreSp;
+  const eat = rows.filter(r => snackBlock(r.item) === '').sort((a, b) => size(a) - size(b));
+  const not = rows.filter(r => snackBlock(r.item));
+  const line = (r, tail) => `<span class="snack-item">${ITEMS[r.item].name} ×${r.qty}<small>${tail}</small></span>`;
+  return `<div class="ab-section">
+      <h4 class="ab-section-title">🍎 小補品</h4>
+      <div class="potion-toggles">
+        <label class="auto-toggle"><input type="checkbox" ${cfg.enabled ? 'checked' : ''} onchange="setAutoSnack('enabled', this.checked);renderAutoBattleTab();"> HP 或 SP 低於 ${SNACK_PCT}% 時，自動吃背包裡的補品（離線也算）</label>
+        <label class="auto-toggle">每種保留 <input class="ally-num" type="number" min="0" max="9999" value="${cfg.keep == null ? 30 : cfg.keep}" onchange="setAutoSnack('keep', this.value);renderAutoBattleTab();"> 個</label>
+      </div>
+      <div class="ab-info-text"><b>除了下面這些，背包裡的補品全部都會吃</b>，從補最少的開始，一次一個：
+        <ul class="snack-rule"><li>商店藥水：紅色、赤色、黃色、白色、藍色藥水</li><li>你在藥水設定裡指定要喝的</li><li>貴重的（賣價 ${SNACK_MAX_SELL} 以上），例如天地樹果實、瑪絲黛拉果實、蜂膠</li><li>有特別效果的：加能力的料理、按百分比回復的</li><li>攻城用的補品</li><li>你鎖定的道具</li></ul>
+        藥草、肉、蜂蜜這類也是料理和製藥的材料，要留著的話調高保留數量，或把它鎖定。低於藥水門檻時還是先喝藥水。</div>
+      <details class="snack-list" ${_snackListOpen ? 'open' : ''} ontoggle="_snackListOpen=this.open"><summary>背包裡會吃的 ${eat.length} 種、不會吃的 ${not.length} 種</summary><div class="snack-scroll">
+        <div class="snack-head">會吃（照這個順序）</div><div class="snack-items">${eat.map(r => line(r, eff(ITEMS[r.item]))).join('') || '沒有'}</div>
+        <div class="snack-head">不會吃</div><div class="snack-items">${not.map(r => line(r, snackBlock(r.item))).join('') || '沒有'}</div>
+      </div></details>
+    </div>`;
+}
 function renderAutoBattleTab() {
   const el = document.getElementById('tab-autobattle');
   if (!el) return;
@@ -7268,6 +7526,7 @@ function renderAutoBattleTab() {
       <div class="ab-info-text">${(() => { const ids = matsInUseParty(); return ids.length ? '目前會用到：' + ids.map(id => `${ITEMS[id].name} ×${getItemQty(id)}`).join('、') : '目前沒有會用到耗材的技能。'; })()}</div>
     </div>
 
+    ${autoSnackHtml()}
     </details>
 
   `;
@@ -7902,7 +8161,7 @@ function periodQuestGo(kind) {
   if (g.open === 'hunt') { setQuestSub('hunt'); return; }
   if (goToHubNpc(g.npc)) {
     showToast(isHubTown(state.mapId) ? '走向' + (townNpc(g.npc) || {}).name : '前往主城…');
-    switchTab('map');
+    tabRedraw();
   } else showToast('現在沒辦法前往（看戰鬥訊息）');
 }
 
@@ -9958,6 +10217,14 @@ function bagUsable(itemId) {
     || !!(typeof TAME_TO_PET !== 'undefined' && TAME_TO_PET[itemId])
     || !!(typeof EXP_DROP_CANDY !== 'undefined' && EXP_DROP_CANDY[itemId]);
 }
+/* 背包「道具」最上面：身上的任務道具，只能看，交出去就會消失 */
+function questItemsHtml() {
+  const bag = (state.mainQuest && state.mainQuest.bag) || {}, ids = Object.keys(bag).filter(id => SQ_ITEMS[id] && bag[id] > 0);
+  return ids.length ? `<div class="sq-bag"><b>📜 任務道具</b>${ids.map(id => `<div class="inv-row"><div class="inv-row-main">
+      <div class="inv-icon"><img src="${itemImgSrc(SQ_ITEMS[id].icon)}" alt=""></div>
+      <div class="inv-info"><div class="inv-name">${shopEsc(SQ_ITEMS[id].name)}${bag[id] > 1 ? ' x' + bag[id] : ''}</div><div class="inv-desc">${shopEsc(SQ_ITEMS[id].desc)}</div></div>
+    </div></div>`).join('')}</div>` : '';
+}
 function renderInventoryTab() {
   const el = document.getElementById('tab-inventory');
   if (!el) return;
@@ -10111,6 +10378,7 @@ function renderInventoryTab() {
         </select>
       </div>
       ${subChips}
+      ${invCategory === 'item' ? questItemsHtml() : ''}
       <div class="inv-list">${items || `<div class="empty-hint">${emptyMsg}</div>`}</div>`;
 
     // 露天商店（學會露天商店才顯示）
@@ -13039,7 +13307,7 @@ Object.keys(NOTICE_ACTIONS).forEach(name => {
   document.addEventListener('click', e => {
     const scene = e.target && e.target.closest && e.target.closest('#battle-scene');
     // 城裡點到 NPC、看板、攤位、導覽鈕照它們自己的功能，不當成點地面
-    if (!scene || e.target.closest('#bf-hate-hud, #manual-pad, .bf-manual-bar, .bf-npc, .bf-sign, .bf-vend-sign, .bf-stall-spot, #bf-town-nav') || typeof manualMoveActive !== 'function' || !manualMoveActive()) return;
+    if (!scene || e.target.closest('#bf-hate-hud, #manual-pad, .bf-manual-bar, .bf-npc, .bf-vend-sign, .bf-stall-spot, #bf-town-nav') || typeof manualMoveActive !== 'function' || !manualMoveActive()) return;
     // 手操點到怪：改打那隻
     const slot = manualActive() && manualSlotAt(e.clientX, e.clientY);
     if (slot) { manualAttack(+slot.id.replace('monster-slot-', '')); return; }
@@ -13069,7 +13337,7 @@ function manualSlotAt(x, y) {
    手操時分頁收起、戰鬥畫面放大；右下大圈攻擊＋四顆技能（自動戰鬥 4 格），觸控裝置左下有搖桿。
    電腦：WASD 移動、空白鍵攻擊、1～4 技能、點地面走過去、點怪改打牠。 */
 function manualHudShouldShow() {
-  return !!state && !state.travel && !state.gvg && typeof isInTown === 'function' && !isInTown();
+  return !!state && !shipOn() && !state.travel && !state.gvg && typeof isInTown === 'function' && !isInTown();
 }
 function toggleManualPlay() {
   setManualPlay(!state.manualPlay);

@@ -57,7 +57,6 @@ function openMarketModal(tab) {
   if (!m) return;
   market.msg = '';
   m.classList.remove('hidden');
-  if (!cloudConf()) { market.msg = '買賣要先登入雲端存檔（☰ → 雲端存檔）。'; renderMarket(); return; }
   marketTab(market.tab);
 }
 function closeMarketModal() {
@@ -109,7 +108,7 @@ async function marketBrowse() {
 }
 async function marketMine() {
   const c = cloudConf();
-  if (!c) return;
+  if (!c) { renderMarket(); return; }
   market.busy = true; renderMarket();
   try {
     const r = await cloudPost('/market/mine', { token: c.token });
@@ -370,7 +369,7 @@ function stallOpenFormHtml() {
     + '<div class="empty-hint">穿在身上、鎖定的道具和不可交易的商城物品不會列出。</div>';
 }
 function marketMineHtml() {
-  if (!cloudConf()) return '';
+  if (!cloudConf()) return '<div class="empty-hint">登入後才有自己的攤位。</div>';
   const dis = market.busy ? 'disabled' : '';
   const rows = marketMyStallRows(), now = gameNow();
   const waiting = market.mine.filter(l => l.status === 'open' && l.expiresAt <= now).length;
@@ -411,6 +410,7 @@ function renderMarket() {
   if (!el) return;
   const tabBtn = (k, t) => `<button class="btn-small ${market.tab === k ? '' : 'ghost'}" onclick="marketTab('${k}')">${t}</button>`;
   let html = `<div class="cloud-btns market-tabs">${tabBtn('browse', '🔎 搜尋')}${tabBtn('stalls', '🏪 逛攤位')}${tabBtn('mine', '📋 我的攤位')}</div>`;
+  if (!cloudConf()) html += '<div class="cloud-msg">可以先逛逛，買賣要登入雲端存檔（☰ → 雲端存檔）。</div>';   // 沒登入也能看
   if (cloudFlagged()) html += '<div class="cloud-msg">⚠ 帳號沒有通過雲端存檔檢查，不能買賣。</div>';
   if (market.msg) html += `<div class="cloud-msg">${shopEsc(market.msg)}</div>`;
   if (market.tab === 'stalls') html += marketStallsHtml();

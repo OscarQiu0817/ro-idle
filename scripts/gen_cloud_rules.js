@@ -135,7 +135,7 @@ const rules = {
   secondLife: { max: ev('SECOND_LIFE_MAX'), statPoints: ev('SECOND_LIFE_STAT_POINTS'), step: ev('secondLifeStepIndex()') },   // 做過的角色主線至少停在這一步
   creationStatPoints: 48,   // 開角 24 點、每項上限 9，每點等於 2 素質點（1→9 每點成本 2）
   killsPerHour: KILLS_PER_HOUR,
-  caps, mainQuest, mainQuestClaims: ev('MQ_POINT_CLAIMS'), daily, oneTime, dojo, vend, jobs, items,
+  caps, mainQuest, mainQuestClaims: ev('MQ_POINT_CLAIMS'), mainQuestSide: MQ.map((s, i) => (s.side ? i : -1)).filter(i => i >= 0), daily, oneTime, dojo, vend, jobs, items,
 };
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify(rules));

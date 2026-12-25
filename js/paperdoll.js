@@ -68,7 +68,11 @@ function paperdollImage(id) {
   if (!window.PAPERDOLL.img[id]) return { complete: pdShieldFailed(id), naturalWidth: 0, _stub: 1 };
   im = new Image();
   // 圖層路徑相對於遊戲根目錄；不在根目錄的頁面（試玩頁）設 window.PAPERDOLL_BASE
-  im.src = (window.PAPERDOLL_BASE || '') + window.PAPERDOLL.img[id].src;
+  // 下載失敗就隔一下重抓，不然那一層永遠畫不出來（使用者 2026-12-25）
+  const src = (window.PAPERDOLL_BASE || '') + window.PAPERDOLL.img[id].src;
+  let tries = 0;
+  im.onerror = () => { if (++tries <= 6) setTimeout(() => { im.src = src + '?r=' + tries; }, 500 * tries); };
+  im.src = src;
   _pdImg[id] = im;
   return im;
 }

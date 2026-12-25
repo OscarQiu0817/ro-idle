@@ -25772,6 +25772,8 @@ function isDaggerWeapon(itemId) { return aspdCategoryOf(itemId) === 'dagger'; }
 
    官方寫了但只做得到一部分的，加成後面標了註解說明少了什麼。 */
 const EQUIP_SETS = {
+  // 初學者三件（照道具說明；rAthena 的 item_combos 沒有這組）
+  novice_trio: { name: '初學者陰險披肩＋海灘鞋＋鐵盾', items: ['novice_hood', 'novice_boots', 'novice_guard'], bonus: { hp: 50, sp: 10 } },
   // ---- Lv1~50 ----
   rwc2012_set: {
     name: 'RWC 紀念套裝',

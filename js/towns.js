@@ -191,7 +191,7 @@ if (typeof WORLD !== 'undefined' && !WORLD.towns.some(t => t.id === HUB_TOWN)) {
 if (typeof MAP_FLOOR_TOWN !== 'undefined') MAP_FLOOR_TOWN[HUB_TOWN] = MAP_FLOOR_TOWN.prontera;
 if (typeof MAP_BGM !== 'undefined') MAP_BGM[HUB_TOWN] = MAP_BGM.prontera;
 const HUB_LAYOUT = {
-  spawn: [0, 1.5],
+  spawn: [0, 3],
   districts: [
     { id: 'gate', name: '中央廣場', x: 0, y: 0 },
     { id: 'shops', name: '商店街', x: 0, y: -14 },
@@ -199,20 +199,20 @@ const HUB_LAYOUT = {
     { id: 'dungeon', name: '副本區', x: -15, y: 0 },
     { id: 'trade', name: '交易區', x: 0, y: 14 },
     { id: 'fun', name: '遊樂區', x: 15, y: -14 },
-    { id: 'stalls', name: '露天市集', x: -15, y: 22, noSign: true },   // 玩家擺攤（js/market.js hubStallNpcs，使用者 2026-12-24）
+    { id: 'stalls', name: '露天市集', x: -15, y: 22 },   // 玩家擺攤（js/market.js hubStallNpcs，使用者 2026-12-24）
   ],
-  // 同一區的 NPC 排一列、間隔 2 格：站在最左那位也看得到最右那位（畫面一屏約 ±7 格）
+  // 同一區的 NPC 排一列、間隔約 3 格（名字才不會連在一起）：站在最左那位也看得到最右那位（畫面一屏約 ±7 格）
   npcs: [
-    { id: 'kafra', name: '卡普拉職員', bubble: '傳送服務', role: 'kafra', district: 'gate', x: 1.8, y: -0.5, spr: '4_f_kafra6' },
-    { id: 'peco', name: '租借服務員', bubble: '租借服務', role: 'peco', district: 'gate', x: 4, y: 1, spr: '4_m_knight_silver' },
-    { id: 'guide', name: '冒險指南員', bubble: '練功指南', role: 'guide', district: 'gate', x: -4, y: 1, spr: '1_m_jobguider' },   // 練功指南（js/job_guide.js，使用者 2026-12-05）
+    { id: 'kafra', name: '卡普拉職員', bubble: '傳送服務', role: 'kafra', district: 'gate', x: 2.7, y: -0.6, spr: '4_f_kafra6' },
+    { id: 'peco', name: '租借服務員', bubble: '租借服務', role: 'peco', district: 'gate', x: 5.6, y: -2.4, spr: '4_m_knight_silver' },
+    { id: 'guide', name: '冒險指南員', bubble: '練功指南', role: 'guide', district: 'gate', x: -5.6, y: -2.4, spr: '1_m_jobguider' },   // 練功指南（js/job_guide.js，使用者 2026-12-05）
     // 活動、卡普拉同一條水平線，遊戲介紹在上方中間，排成三角形（使用者 2026-12-20）
-    { id: 'event', name: '活動 NPC', bubble: '活動', role: 'event', district: 'gate', x: -1.8, y: -0.5, spr: '4_f_jpn2' },
-    { id: 'intro', name: '遊戲 Q&A', bubble: 'Q&A', role: 'intro', district: 'gate', x: 0, y: -2.5, spr: '2_m_sage_old' },
-    { id: 'weapon', name: '武器商人', role: 'shop', shop: 'hub_weapon', district: 'shops', x: -3, y: -15, spr: '1_m_merchant' },
-    { id: 'armor', name: '防具商人', role: 'shop', shop: 'hub_armor', district: 'shops', x: -1, y: -15, spr: '1_f_merchant_01' },
-    { id: 'item', name: '道具商人', role: 'shop', shop: 'item', district: 'shops', x: 1, y: -15, spr: '1_m_innkeeper' },
-    { id: 'pet', name: '寵物商人', role: 'shop', shop: 'pet', district: 'shops', x: 3, y: -15, spr: '4_f_01' },
+    { id: 'event', name: '活動 NPC', bubble: '活動', role: 'event', district: 'gate', x: -2.7, y: -0.6, spr: '4_f_jpn2' },
+    { id: 'intro', name: '遊戲 Q&A', bubble: 'Q&A', role: 'intro', district: 'gate', x: 0, y: -4, spr: '2_m_sage_old' },
+    { id: 'weapon', name: '武器商人', role: 'shop', shop: 'hub_weapon', district: 'shops', x: -4.5, y: -15, spr: '1_m_merchant' },
+    { id: 'armor', name: '防具商人', role: 'shop', shop: 'hub_armor', district: 'shops', x: -1.5, y: -15, spr: '1_f_merchant_01' },
+    { id: 'item', name: '道具商人', role: 'shop', shop: 'item', district: 'shops', x: 1.5, y: -15, spr: '1_m_innkeeper' },
+    { id: 'pet', name: '寵物商人', role: 'shop', shop: 'pet', district: 'shops', x: 4.5, y: -15, spr: '4_f_01' },
     { id: 'refiner', name: '精煉師', bubble: '精煉裝備', role: 'refine', district: 'forge', x: 14, y: -1, spr: '4_m_03' },
     { id: 'enchanter', name: '附魔師', bubble: '裝備附魔', role: 'enchant', district: 'forge', x: 16.5, y: -1, spr: '4_m_sage_a' },
     { id: 'dojo', name: '道館館主', bubble: '道館挑戰', role: 'dojo', district: 'dungeon', x: -19.5, y: -1, spr: '2_m_swordmaster' },
@@ -412,8 +412,12 @@ const TOWN_NPC_NEAR = 3;      // 幾格內算「在 NPC 旁邊」（精煉、轉
 
 function townLayout(mapId) {
   const id = mapId || (state && state.mapId);
+  if (id === SHIP_CABIN) return shipLayout();
   if (!id || typeof WORLD === 'undefined' || !WORLD.towns.some(t => t.id === id)) return null;
-  return buildTownLayout(id);
+  const L = buildTownLayout(id);
+  // 沒跟在身邊的同伴待在自己的城（js/companions.js），支線要找的人也在普隆德拉（js/side_quests.js）
+  const mates = state && L ? mateTownNpcs(id).concat(sqTownNpcs(id)) : [];
+  return mates.length ? Object.assign({}, L, { rev: mates.map(n => n.id + (n.bubble || '')).join(), npcs: L.npcs.concat(mates) }) : L;
 }
 // 這座城的全部 NPC：主城再加上交易區的假人攤位（T63，每 2 小時換一批）與露天市集的玩家攤位，會變所以不放進快取的 layout
 function townNpcList(L) {
@@ -477,16 +481,17 @@ function townNpcArrive(n) {
   state.townTarget = null;
   if (typeof openTownNpc === 'function') openTownNpc(n.id);
 }
-/* 主城自由走路（使用者 2026-12-10）：WASD／方向鍵／點地面，自己走到各區，不用只靠按鈕。
-   範圍＝各區外框再往外 TOWN_WALK_MARGIN 格，走到邊就停。輸入跟手操同一組欄位（_manualDir／_manualTo）。 */
+/* 城裡自由走路（主城 2026-12-10，各城 2026-12-25，使用者）：WASD／方向鍵／點地面，自己走到各區，不用只靠按鈕。
+   範圍＝各區與 NPC 的外框再往外 TOWN_WALK_MARGIN 格，走到邊就停。輸入跟手操同一組欄位（_manualDir／_manualTo）。 */
 const TOWN_WALK_MARGIN = 5;
 function townFreeWalkActive() {
-  return !!(state && isHubTown() && !state.travel && !(typeof _allyActing !== 'undefined' && _allyActing));
+  return !!(state && (state.mapId === SHIP_CABIN || WORLD.towns.some(t => t.id === state.mapId)) && !state.travel && !(typeof _allyActing !== 'undefined' && _allyActing));
 }
 function townWalkBounds() {
   const L = townLayout();
   if (!L) return null;
-  const xs = L.districts.map(d => d.x), ys = L.districts.map(d => d.y);
+  const at = isHubTown() || state.mapId === SHIP_CABIN ? L.districts : L.districts.concat(L.npcs);   // 一般城鎮只有一兩區，NPC 也算進來才走得到
+  const xs = at.map(d => d.x), ys = at.map(d => d.y);
   return { x0: Math.min(...xs) - TOWN_WALK_MARGIN, x1: Math.max(...xs) + TOWN_WALK_MARGIN, y0: Math.min(...ys) - TOWN_WALK_MARGIN, y1: Math.max(...ys) + TOWN_WALK_MARGIN };
 }
 // 朝 ang 走 step 格，碰到邊界就沿著邊滑（橫、直分開夾住）。回傳實際走了多少
@@ -503,6 +508,7 @@ function townMoveClamped(step, ang) {
 /* gameTick 城裡每拍：有方向或點了地面就自己走（取消正要去的 NPC）；回傳 true＝這拍有在走 */
 function tickTownFreeWalk(dt) {
   if (!townFreeWalkActive() || playerImmobile() || state.casting) return false;
+  if (!(dt > 0)) return !!(state._manualDir || state._manualTo);   // 時間沒往前（剛校時）：不能當成走到了
   const step = dt / PLAYER_WALK_MS;
   const dir = state._manualDir;
   if (dir) {
