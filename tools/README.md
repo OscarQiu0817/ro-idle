@@ -22,6 +22,8 @@ node tools/pack_release.js v1.1
 ```sh
 #!/bin/sh
 # 每次提交前把時間寫進 js/version.js，選角畫面用它比對網站上的最新版（見 tools/README.md）
+# 只動測試站、圖片、工具的提交不換版本，正式版玩家才不會跳更新
+if ! git diff --cached --name-only | grep -qvE '^(beta/|images/|scripts/|tools/|docs/)'; then exit 0; fi
 NOW=$(date '+%Y-%m-%d %H:%M')
 # 最低版本晚於這次的遊戲版本會把所有玩家擋在更新畫面：擋下提交（看要提交的內容，不是工作區）
 MIN=$(git show :js/min_build.js | sed -n "s/^const GAME_MIN_BUILD = '\([0-9: -]*\)'.*/\1/p")
@@ -38,5 +40,13 @@ git add js/version.js
 ```
 
 再執行 `chmod +x .git/hooks/pre-commit`。最低版本（`js/min_build.js`）晚於這次的遊戲版本時會擋下提交，避免所有玩家被擋在更新畫面。
+
+## 測試站（大改動先上這裡）
+
+網址是正式站後面加 `beta/`。存檔、更新檢查、版本號都跟正式版分開；雲端伺服器共用，要測雲端請用測試帳號。
+
+1. `node scripts/make_beta.js`：把目前的程式產生到 `beta/`。
+2. 只提交 `beta/` 和新加的圖片，推上去後開測試站確認。圖片是共用的，**改掉現有圖片會直接影響正式版**。
+3. 確認沒問題，再提交 `index.html`、`css/`、`js/`，正式版才會更新。
 
 一次性資料匯入腳本已刪；遊戲資料在 `js/` 裡，不必再跑舊工具。

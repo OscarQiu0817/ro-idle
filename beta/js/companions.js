@@ -1,0 +1,487 @@
+/* 同伴（使用者 2026-12-25）：艾琳、葛蘭、提歐、希爾妲，結局後還有露希雅。
+   不是存檔角色：隊友身上 _npc＝同伴 id，等級跟著主角（最高 MATE_MAX_LV）、不分經驗、不喝主角的藥水，倒地自己站起來；一次一位，自己的角色優先。
+   艾琳開場就認識、陪到 Lv40；其他人看完第一幕就能邀請，沒有等級限制，也不會過期。
+   同伴篇接在主線拆出來的支線上：第一幕在那個支線出現時就能看，後面的要做完支線或主線走到那裡。
+   進度在 mainQuest.acts = { 同伴: 看過幾幕 }；mainQuest.heard = { 台詞: 1 }（對話回顧用）。
+   人物：葛蘭＝太正經、什麼都要填表格、不會說謊；提歐＝話少帶刺、「順路而已」，露希雅的弟弟；
+         希爾妲＝像在講課、心虛就換話題，撕掉最後一頁的人；露希雅＝慢半拍、很溫柔，提燈的人。 */
+const MATE_MAX_LV = 99;
+// 裝備不戴帽子：頭髮要跟城裡的站立圖（素材合成）看起來是同一個人
+// 普隆德拉：大聖堂在右上角、騎士團在左上角，艾琳和葛蘭照這個方位站（使用者 2026-12-25）
+const MATES = {
+  irene: {
+    name: '艾琳', town: 'prontera', home: '普隆德拉的大聖堂', npc: { x: 4.6, y: -4, spr: 'irene_stand' },
+    look: { job: 'acolyte', gender: 'female', hairStyle: 4, hairColor: 3 },
+    jobs: [[1, 'acolyte']], stats: { int: 1, vit: 0.5, dex: 0.5 },
+    support: ['al_heal', 'al_blessing', 'al_incagi', 'al_angelus'],
+    build: [['al_heal', 3], ['al_incagi', 1], ['al_dp', 5], ['al_blessing', 1], ['al_angelus', 1], ['al_blessing', 5], ['al_heal', 5],
+      ['al_incagi', 5], ['al_angelus', 5], ['al_heal', 10], ['al_blessing', 10], ['al_incagi', 10]],
+    gear: [
+      [1, { weapon: 'club', armor: 'item_2393' }],
+      [10, { weapon: 'mace_', armor: 'item_2393', shield: 'buckler_', footgear: 'shoes_' }, '我換了一把鐵錘。別怕，是拿來打魔物的。'],
+      [20, { weapon: 'chain_', armor: 'saint_robe_', shield: 'buckler_', footgear: 'shoes_', garment: 'muffler_' }, '你看你看，聖職之衣！……怎麼樣，有比較像樣嗎？'],
+      [30, { weapon: 'sword_mace_', armor: 'saint_robe_', shield: 'siver_guard', footgear: 'shoes_', garment: 'muffler_' }, '這把尖刃鐵錘好重……大聖堂的人看到，應該會嚇昏吧。'],
+    ],
+    learn: {
+      al_incagi: '加速術學會了！……欸，你跑慢一點啦！',
+      al_blessing: '我學會天使之賜福了！快誇我！',
+      al_angelus: '天使之障壁！這下你總算沒那麼容易受傷了。',
+    },
+    ask: '傷好一點沒？……我只是剛好出來透透氣，才不是在等你喔。', join: '真拿你沒辦法。走吧，我的病人。',
+    leave: '那我在普隆德拉的大聖堂等你。傷口別碰水喔！', full: '你身邊已經很熱鬧了嘛。……沒關係，有空位再來找我。',
+  },
+  geland: {
+    name: '葛蘭', town: 'prontera', home: '普隆德拉的騎士團', npc: { x: -4.6, y: -4, spr: 'geland_stand' },
+    look: { job: 'swordsman', gender: 'male', hairStyle: 2, hairColor: 1 },
+    jobs: [[1, 'swordsman'], [45, 'knight']], stats: { str: 0.7, agi: 0.3, vit: 0.7, dex: 0.4 },
+    support: ['sm_endure'], attack: ['kn_bowlingbash', 'sm_bash'],
+    build: [['sm_bash', 5], ['sm_provoke', 5], ['sm_endure', 3], ['sm_sword', 5], ['sm_bash', 10], ['sm_recovery', 5], ['sm_magnum', 3], ['sm_twohand', 5], ['sm_sword', 10],
+      ['kn_twohandquicken', 10], ['kn_autocounter', 5], ['kn_bowlingbash', 10], ['sm_recovery', 10], ['sm_endure', 10], ['sm_provoke', 10]],
+    gear: [
+      [1, { weapon: 'blade', armor: 'padded_armor', shield: 'guard', footgear: 'sandals' }],
+      [20, { weapon: 'ring_pommel_saber', armor: 'chain_mail', shield: 'buckler', footgear: 'boots', garment: 'muffler' }, '換了鎖子甲。走路會有聲音，需要潛行的話請先告知我。'],
+      [40, { weapon: 'haedonggum', armor: 'plate_armor', shield: 'shield', footgear: 'boots', garment: 'manteau' }, '鋼鐵鎧甲。穿好花了四十分鐘，下次出發請提早通知。'],
+      [65, { weapon: 'item_1129', armor: 'plate_armor', shield: 'shield', footgear: 'grave', garment: 'manteau' }, '新的長靴。舊的那雙，我寫了一封感謝信給它。'],
+    ],
+    learn: {
+      sm_provoke: '我練了挑釁。先向你致歉：接下來我會對魔物說很失禮的話。',
+      sm_endure: '霸體。簡單來說，就是很痛，但不後退。',
+      kn_bowlingbash: '怪物互擊。……我對被當成球的那一位感到抱歉。',
+    },
+    join: '同行紀錄寫好了。出發時間：現在。', leave: '了解。我會在騎士團附近巡邏，隨時可以叫我。', full: '你的隊伍已經滿編了。規定就是規定，我等下一次。',
+    chat: [
+      [1, '廣場的花圃今天少了一朵花。我問過了，是風。已記錄。'],
+      [2, '那個缺口，我本來想磨平。磨到一半又停手了。留著好像比較好。'],
+      [3, '禁閉室的床很硬，書很好看。最後一頁的撕痕旁邊，有乾掉的水漬。'],
+      [4, '表格上終於沒有空白的欄位了。……我有點不知道今天要做什麼。'],
+    ],
+  },
+  theo: {
+    name: '提歐', town: 'alberta', home: '艾爾貝塔的碼頭', npc: { x: -4.5, y: 6, spr: 'theo_stand' },
+    look: { job: 'archer', gender: 'male', hairStyle: 5, hairColor: 7 },
+    jobs: [[1, 'archer'], [45, 'hunter']], stats: { dex: 0.9, agi: 0.6, int: 0.2 },
+    support: ['ac_concentration'], attack: ['ac_double'], dmg: [[1, 0.5], [45, 0.4]],
+    build: [['ac_owl', 3], ['ac_double', 5], ['ac_vulture', 1], ['ac_concentration', 3], ['ac_double', 10], ['ac_shower', 5], ['ac_vulture', 10], ['ac_concentration', 10], ['ac_owl', 10],
+      ['ht_beastbane', 1], ['ht_falcon', 1], ['ht_blitzbeat', 5], ['ht_steelcrow', 10], ['ht_beastbane', 10]],
+    gear: [
+      [1, { weapon: 'composite_bow', armor: 'leather_jacket', footgear: 'sandals' }],
+      [18, { weapon: 'crossbow', armor: 'mantle', footgear: 'shoes', garment: 'hood' }, '換了弓。舊的那把是我姊選的，我收起來了。'],
+      [33, { weapon: 'kakkung', armor: 'coat', footgear: 'boots', garment: 'muffler' }],
+      [45, { weapon: 'hunter_bow', armor: 'coat', footgear: 'boots', garment: 'muffler' }, '獵人之弓。總算不用你等我補第二箭了。'],
+    ],
+    learn: {
+      ac_concentration: '現在看得比較遠了。……別問我在看哪裡。',
+      ac_shower: '箭雨。站我後面，別亂跑。',
+      ht_falcon: '這隻鷹自己跟來的，我沒有餵牠。……只餵過一次。',
+    },
+    join: '……順路。', leave: '嗯。我回碼頭。你走路小聲一點。', full: '人太多了。獵物會被你們吵跑。',
+    chat: [
+      [1, '便當？今天是煎蛋。……多的那份是備用的，不准碰。'],
+      [2, '前面那棵樹下有蘑菇。……別笑，我只是剛好認得。'],
+      [3, '漁夫說會幫我看著海，所以我可以離開一下。一下而已。'],
+      [4, '我姊又跑去採蘑菇了。整整一籃。你拿一點走，拜託。'],
+    ],
+  },
+  hilda: {
+    name: '希爾妲', town: 'geffen', home: '吉芬的魔法師公會', npc: { x: -4.5, y: 6, spr: 'hilda_stand' },
+    look: { job: 'mage', gender: 'female', hairStyle: 7, hairColor: 6 },
+    jobs: [[1, 'mage'], [45, 'wizard']], stats: { int: 0.9, dex: 0.6, vit: 0.2 },
+    dmg: [[1, 1], [60, 0.6]], support: [], attack: ['wz_stormgust', 'wz_jupitel', 'mg_thunderstorm', 'mg_coldbolt'],
+    build: [['mg_coldbolt', 5], ['mg_srecovery', 3], ['mg_lightningbolt', 4], ['mg_thunderstorm', 5], ['mg_coldbolt', 10], ['mg_srecovery', 10], ['mg_napalmbeat', 1], ['mg_frostdiver', 1], ['mg_thunderstorm', 10],
+      ['wz_jupitel', 5], ['wz_stormgust', 10], ['wz_jupitel', 10], ['mg_lightningbolt', 10], ['wz_vermilion', 10]],
+    gear: [
+      [1, { weapon: 'rod', armor: 'silk_robe', footgear: 'sandals' }],
+      [12, { weapon: 'staff', armor: 'silver_robe', shield: 'guard', footgear: 'shoes', garment: 'hood' }, '新魔杖！說明書？……我沒有撕掉，是真的沒有附。'],
+      [24, { weapon: 'survival_rod', armor: 'mantle', shield: 'guard', footgear: 'shoes', garment: 'muffler' }, '這支叫「生存的魔杖」。名字取得真好，我就是為了這個買的。'],
+    ],
+    learn: {
+      mg_thunderstorm: '雷爆術！它的原理是……算了，先趴下！',
+      wz_jupitel: '雷鳴術。老師說我唸得太快，可是魔物又不會等我。',
+      wz_stormgust: '暴風雪！海底大概就是這麼冷吧。……沒事，當我沒說。',
+    },
+    join: '太好了！那我先把會爆炸的東西留在家裡。……大部分。', leave: '那我回吉芬整理筆記。你要是想到研究題目，寫信給我！', full: '哎呀，客滿了。沒關係，我正好有很多東西要……整理。',
+    chat: [
+      [1, '我算過了。帶我一起走，你的眉毛有九成的機率平安。'],
+      [2, '老師說過，問問題之前，要先想好聽到答案會不會難過。……沒有，我隨便說說。'],
+      [3, '昨天我夢到自己又跑掉了。醒來發現還在這裡，鬆了一口氣。'],
+      [4, '老師說我可以補考。題目她不肯講，只說不准撕。'],
+    ],
+  },
+  lucia: {
+    name: '露希雅', town: 'prontera', npc: { x: 6.8, y: -4, spr: 'lucia_stand' },
+    chat: [
+      [0, '太陽好亮喔。我還不太習慣，不過很喜歡。'],
+      [0, '燈的把手修好了，提歐修的。……其實我有點想念那個聲音。', 'lucia_shy'],
+      [0, '艾琳說我是她的病人，不准我出城。她一直都這樣嗎？', 'lucia_shy'],
+    ],
+  },
+};
+/* 同伴篇。step＝接在哪個支線（第一幕：支線出現就能看；其他：領完那個支線），after＝主線要走過哪一步 */
+const MATE_ACTS = {
+  irene: [
+    { title: '三瓶藥水', step: '城裡的商店', done: true, say: [
+      ['irene', '你剛剛付錢之前，有殺價嗎？……沒有？！你在這裡等我。'],
+      ['', '過了一會兒，艾琳抱著三瓶藥水回來了。'],
+      ['irene_shy', '……老闆說他家有三個小孩。別問了。']] },
+    { title: '一卷繃帶', step: '使用倉庫', done: true, say: [
+      ['irene', '放進這裡的東西，真的不會弄丟？那幫我收一樣東西。不准偷看。'],
+      ['', '是一卷繃帶。邊角泡過海水，已經洗乾淨，捲得很整齊。'],
+      ['irene_shy', '就、就是船上幫你包紮剩下的那卷啦。你最好一輩子都用不到。']] },
+  ],
+  geland: [
+    { title: '逾期未報到', step: '討伐佈告欄', say: [
+      ['geland', '打擾了。我在找一名服事，褐色頭髮，逾期沒有向大聖堂報到。'],
+      ['', '他背後的柱子旁邊，露出半截粉紫色的緞帶。艾琳正拚命對你搖頭。'],
+      ['geland', '你認識她？太好了。她有按時吃飯嗎？……不是審問，表格上有這一欄。'],
+      ['geland', '找到她之前我不能回去。這段時間，請讓我跟著你。', '一起走吧']] },
+    { title: '劍的缺口', step: '精煉', done: true, say: [
+      ['geland', '這把劍是我父親給我的。他說，騎士的劍不能有缺口。'],
+      ['geland', '所以我從來沒有用過它。……很奇怪嗎？'],
+      ['geland', '今天早上有位老太太劈不動柴。我幫了忙，結果劍刃缺了一角。'],
+      ['geland_smile', '我看了它很久。現在這樣，好像才比較像一把劍。']] },
+    { title: '第三份報告', step: '首領挑戰', done: true, say: [
+      ['geland', '我其實早就看到她了。第一天，她的緞帶露在柱子外面。'],
+      ['geland', '報告我寫了三份。寫沒找到，是說謊。寫找到了，她就得回去。'],
+      ['geland', '第三份是「該名服事正在照顧病人，無法報到」。麻煩你咳嗽一下。'],
+      ['', '你咳了兩聲。'],
+      ['geland_smile', '很好，屬實。'],
+      ['irene_worry', '等一下！你連我的報到都幫我填好了？！……那、那本書呢？'],
+      ['geland', '上面寫的是我借的。我確實看了兩頁，不算說謊。'],
+      ['geland_smile', '要關禁閉七天。那裡很安靜，我一直想把那本書看完。……七天後，我可以再跟著你嗎？'],
+      ['', '七天後，他準時站在騎士團門口，手上拿著一張填好的表格。']] },
+  ],
+  theo: [
+    { title: '兩個便當', step: '卡片的力量', say: [
+      ['theo', '你踩到我的便當了。'],
+      ['', '地上有兩個便當。被踩到的那個，筷子還沒拆開。'],
+      ['theo', '算了。那份本來就沒人吃。'],
+      ['theo', '你也收卡片？我姊以前收了一整盒。她說魔物會作夢，掉下來的就是夢。……很蠢吧。'],
+      ['theo', '你要去打獵？我也要去那邊。順路而已。', '一起走吧']] },
+    { title: '晚餐以前', step: '並肩作戰', done: true, say: [
+      ['theo', '你走路太大聲了，獵物全跑光了。'],
+      ['theo', '……我姊也是。每次帶她去打獵，最後都變成採蘑菇。'],
+      ['theo_sad', '她出門那天跟我說，晚餐前會回來。我那時候在跟她吵架，就沒理她。'],
+      ['theo_sad', '所以你出門的時候，要是有人跟你說話，就回一句。什麼都好。']] },
+    { title: '叮、叮', after: '更高的山', say: [
+      ['theo', '那道光我看了十年。大家都說是漁船。哪有漁船十年都不動的。'],
+      ['', '風停了一下。很遠的地方，有什麼東西在響。叮、叮。'],
+      ['theo_sad', '……把手。她那盞燈的把手鬆了，一直說要修，一直沒修。'],
+      ['theo_sad', '姊！晚餐前要回來！我聽到了！我那天有聽到！'],
+      ['', '海面上的紅光，慢慢舉高了一點。'],
+      ['theo_sad', '……看什麼看。風太大而已。']] },
+  ],
+  hilda: [
+    { title: '借書的問題', step: '附魔', say: [
+      ['hilda', '別碰那顆石頭，會爆炸。……開玩笑的，頂多燒掉眉毛。'],
+      ['hilda_worry', '你的袖口有鹽，常去海邊？我以前也常去。看海。只是看海。'],
+      ['hilda_worry', '我有過一個很嚴格的老師。後來因為借書的問題，沒能畢業。這個話題就到這裡。'],
+      ['hilda', '讓我跟著你做研究吧。研究題目？……我再想一個。', '一起走吧']] },
+    { title: '撕得整齊嗎', step: '道館', done: true, after: '進階二轉', say: [
+      ['hilda', '那本書的最後一頁，聽說找回來了。'],
+      ['hilda_worry', '你覺得……撕得整齊嗎？'],
+      ['', '你還沒回答，她已經把右手收進袖子裡。'],
+      ['hilda_worry', '今天天氣真好！我們去打最大的那一隻吧！']] },
+    { title: '膽小鬼的研究', after: '站上頂點', say: [
+      ['hilda_serious', '研究題目我想好了。「一個膽小鬼要花幾年，才敢說實話。」答案是十年。'],
+      ['hilda_serious', '那一頁是我撕的。門快關不住的那年，要有一個人進去。我怕老師選我。'],
+      ['hilda_serious', '我以為沒有那一頁，就誰都不用去。結果有個服事說沒關係，她有帶燈。'],
+      ['hilda_serious', '她問我海底冷不冷。我說不知道。那是我跟她說的最後一句話。'],
+      ['', '她這次沒有換話題。'],
+      ['hilda_serious', '門再打開的時候，我想站在看得到她的地方。你可以……幫我看著，別讓我跑掉嗎？']] },
+  ],
+};
+/* 40 等後普隆德拉的艾琳，照主線進度聊天。[走過哪一步, 誰, 話]，取最後一個走過的 */
+const IRENE_CHAT = [
+  ['', 'irene', '你看起來已經很能照顧自己了。……真的？那轉一圈給我看看。'],
+  ['磨練', 'irene_worry', '我正在抄那本書，手好痠喔。……你今天有好好吃飯嗎？'],
+  ['二轉', 'irene_worry', '撕掉的那一頁，到底是誰拿走的呢。你要是在路上看到，幫我撿回來。'],
+  ['進階二轉', 'irene', '城裡的人都在說你有多厲害。我跟他們說，那是我的病人。'],
+  ['三轉', 'irene', '最近海邊好安靜。……太安靜了，反而睡不著。'],
+  ['更高的山', 'irene', '我買了一盞燈，掛在窗邊。要是那個人找不到路，說不定看得到。'],
+  [SECOND_LIFE_TITLE, 'irene', '又要從頭開始了呢。沒關係，我這裡的繃帶多得是。'],
+  ['第二次巔峰', 'irene', '錢包找到了，原來一直在你的背包裡。……所以，那頓飯你想吃什麼？'],
+];
+/* 40 等後為什麼不能一起走：每個階段第一次找她時先說一次。書在「進階二轉」拿回最後一頁才查完，燈在「第二次巔峰」回來 */
+const IRENE_STAY = [
+  ['', 'irene_shy', '想找我一起去？……我也想啊。可是我有一本書還沒查完，而且你現在去的地方，我跟著只會讓你分心。'],
+  ['進階二轉', 'irene_worry', '書查完了，本來想說終於可以跟你走了。……可是那道紅光，總得有人看著。你去吧，海邊有我。'],
+  ['第二次巔峰', 'irene_shy', '不用再守著海邊了，可是你走得那麼快，我哪追得上。……所以啊，記得常常回來。'],
+];
+
+/* ---------------- 進度 ---------------- */
+const mqAt = title => (title ? MAIN_QUEST.findIndex(s => s.title === title) : -1);
+const mqPast = title => mainQuestState().i > mqAt(title);
+const mateStoryDone = () => mqPast('第二次巔峰');
+function mateActsSeen(id) { return (mainQuestState().acts || {})[id] || 0; }
+function mateArcDone(id) { return mateActsSeen(id) >= (MATE_ACTS[id] || []).length; }
+function mateActOpen(id, n) {
+  const a = MATE_ACTS[id][n], q = mainQuestState();
+  if (a.after && !mqPast(a.after)) return false;
+  return !a.step || (a.done ? !!q.side[mqAt(a.step)] : mqPast(a.step));
+}
+// 這個人下一幕可以看了＝第幾幕，沒有就 -1
+function mateActReady(id) {
+  const n = mateActsSeen(id);
+  return MATE_ACTS[id] && n < MATE_ACTS[id].length && mateActOpen(id, n) ? n : -1;
+}
+function mateActsReady() { return state.tut ? [] : Object.keys(MATE_ACTS).filter(id => mateActReady(id) >= 0); }
+function mateActSee(id, n) {
+  const q = mainQuestState();
+  q.acts = q.acts || {};
+  q.acts[id] = Math.max(q.acts[id] || 0, n + 1);
+}
+function mateActHint(id, n) {
+  const a = MATE_ACTS[id][n], bits = [];
+  if (n > mateActsSeen(id)) bits.push('看完前一幕');
+  if (a.step) bits.push(a.done ? `完成支線「${a.step}」` : `主線走到支線「${a.step}」出現`);
+  if (a.after) bits.push(`完成主線「${a.after}」`);
+  return bits.join('、');
+}
+
+/* ---------------- 對話回顧 ----------------
+   聽過就亮；那個人的同伴篇全部看完後，條件已經達成過的也一起亮（掛機時錯過的補得回來） */
+const lvPast = lv => state.baseLevel >= lv || (state.rebirthCount || 0) > 0 || ((state.secondLife || 0) > 0);
+const MATE_TALK = (() => {
+  const out = [];
+  const add = (id, key, who, text, hint, past) => out.push({ id, key: `${id}:${key}`, who, text, hint, past });
+  Object.keys(MATES).forEach(id => {
+    const m = MATES[id], yes = () => true;
+    if (m.ask) add(id, 'ask', 'irene_shy', m.ask, '40 等以前，到普隆德拉找她', yes);
+    if (m.join) add(id, 'join', id, m.join, `邀${m.name}一起走`, yes);
+    if (m.leave) add(id, 'leave', id, m.leave, `和${m.name}同行時請他退隊`.replace('他', m.look.gender === 'female' ? '她' : '他'), yes);
+    if (m.full) add(id, 'full', id, m.full, `隊伍坐滿時去找${m.name}`, yes);
+    Object.keys(m.learn || {}).forEach(sk => {
+      let lv = 1;
+      while (lv < MATE_MAX_LV && !mateSkills(m, lv)[sk]) lv++;
+      add(id, 'learn' + sk, id, m.learn[sk], `和${m.name}同行，升到 ${lv} 等`, () => lvPast(lv));
+    });
+    (m.gear || []).filter(g => g[2]).forEach(g => add(id, 'gear' + g[0], id, g[2], `和${m.name}同行，升到 ${g[0]} 等`, () => lvPast(g[0])));
+    (m.chat || []).forEach((c, k) => add(id, 'chat' + k, c[2] || id, c[1],
+      id === 'lucia' || c[0] > 3 ? `主線全部完成後，找${m.name}聊天` : `看完${m.name}的第 ${c[0]} 幕後，找${m.name}聊天`, () => mateChatOpen(id, c)));
+  });
+  IRENE_STAY.forEach((c, k) => add('irene', 'stay' + k, c[1], c[2], `40 等後到普隆德拉找艾琳${c[0] ? `（完成主線「${c[0]}」）` : ''}`, () => !leadOn() && mqPast(c[0])));
+  IRENE_CHAT.forEach((c, k) => add('irene', 'chat' + k, c[1], c[2], `40 等後到普隆德拉找艾琳${c[0] ? `（完成主線「${c[0]}」）` : ''}`, () => !leadOn() && mqPast(c[0])));
+  return out;
+})();
+function mateHear(key) {
+  const q = mainQuestState();
+  q.heard = q.heard || {};
+  q.heard[key] = 1;
+}
+function mateTalkOpen(t) { return !!(mainQuestState().heard || {})[t.key] || ((t.id === 'lucia' ? mateStoryDone() : mateArcDone(t.id)) && t.past()); }
+function mateChatOpen(id, c) { return c[0] > 3 ? mateStoryDone() && mateArcDone(id) : id === 'lucia' ? mateStoryDone() : mateActsSeen(id) >= c[0]; }
+// 找他聊天：輪著說，剛解鎖還沒聽過的先說
+function mateChatNext(id) {
+  const open = MATES[id].chat.map((c, k) => k).filter(k => mateChatOpen(id, MATES[id].chat[k]));
+  if (!open.length) return null;
+  const q = mainQuestState(), heard = q.heard || {};
+  let k = open.find(x => !heard[`${id}:chat${x}`]);
+  if (k == null) { q.chatN = (q.chatN || 0) + 1; k = open[q.chatN % open.length]; }
+  mateHear(`${id}:chat${k}`);
+  const c = MATES[id].chat[k];
+  return [c[2] || id, c[1]];   // c[2]＝用哪張表情
+}
+
+/* ---------------- 隊伍裡的同伴 ---------------- */
+function isCompanion(a) { return !!(a && a._npc); }
+// 傷害倍率：[等級, 倍率]，取最後一個到了的。目標是清怪比帶一個同級玩家慢一些
+function mateDmgMult(a) { const d = mateOf(a).dmg; return d ? d.filter(x => a.baseLevel >= x[0]).pop()[1] : 1; }
+function mateOf(a) { return MATES[a._npc] || MATES.irene; }
+function companionOf(st) { return ((st || state).allies || []).find(isCompanion) || null; }
+function mateInvitable(id) { return !!MATES[id].jobs && !state.tut && (id === 'irene' ? leadOn() : mateActsSeen(id) > 0); }
+// 現在待在自己城裡的人
+function mateInTown(id) {
+  if (state.tut) return false;
+  const c = companionOf();
+  if (c && c._npc === id) return false;
+  if (id === 'irene') return true;
+  if (id === 'lucia') return mateStoryDone();
+  return mateActsSeen(id) > 0 || mateActReady(id) >= 0;
+}
+function mateTownNpcs(town) {
+  return Object.keys(MATES).filter(id => MATES[id].town === town && mateInTown(id)).map(id => {
+    const m = MATES[id];
+    return Object.assign({ id, name: m.name, role: 'mate', district: 'guild' }, m.npc, MATE_ACTS[id] && mateActReady(id) >= 0 ? { bubble: '…！' } : {});
+  });
+}
+// 隊伍面板的「邀請」
+function mateInvite(id) {
+  if (!companionJoin(id)) return false;
+  mateHear(id + ':join');
+  logMsg(`💬 ${MATES[id].name}：「${MATES[id].join}」`);
+  return true;
+}
+// 認識了沒（回顧裡才列出來）
+function mateMet(id) { return id === 'irene' ? !!mainQuestState().met || mateActsSeen(id) > 0 : id === 'lucia' ? mateStoryDone() : mateActsSeen(id) > 0; }
+// 主角自己的隊友排好之後，還有位置才留同伴
+function keepCompanion(list, prev) {
+  const c = (prev || []).find(isCompanion);
+  if (!c || list.includes(c)) return list;
+  if (list.length < ALLY_MAX) return list.concat([c]);
+  companionFull(c._npc);
+  return list;
+}
+function companionFull(id) {
+  const m = MATES[id] || MATES.irene, t = `隊伍滿了，${m.name}先回${m.home}等你`;
+  logMsg(`👋 ${t}。`);
+  if (typeof showToast === 'function') showToast(t);
+}
+function mateLevel() { return Math.min(MATE_MAX_LV, state.baseLevel); }
+// jobs＝[幾等開始學這個職業的招式, 職業]。職業和外觀一律是最後那個，城裡和隊伍裡看起來才一樣
+function mateJob(m, lv) { return m.jobs.filter(j => lv >= j[0]).pop(); }
+function mateJobId(m) { return m.jobs[m.jobs.length - 1][1]; }
+function mateJobLevel(m, lv) { const j = mateJob(m, lv); return j === m.jobs[0] ? Math.min(50, lv + 2) : Math.min(50, lv - j[0] + 1); }
+function mateGear(m, lv) { return m.gear.filter(g => lv >= g[0]).pop(); }
+// 照順序點，技能點跟玩家同一套：一轉 49 點，二轉再照職業等級；還沒二轉的技能先跳過
+function mateSkills(m, lv) {
+  const second = mateJob(m, lv) !== m.jobs[0], own = new Set((JOB_TREE[m.jobs[0][1]].skills || []).map(s => s.id));
+  let points = mateJobLevel(m, lv) - 1 + (second ? 49 : 0);
+  const out = {};
+  for (const [id, to] of m.build) {
+    if (!second && !own.has(id)) continue;
+    while ((out[id] || 0) < to && points > 0) { out[id] = (out[id] || 0) + 1; points--; }
+  }
+  return out;
+}
+// 升級後學了新招或換了裝備，說一句話
+function companionGrew(m, id, from, to) {
+  const a = mateSkills(m, from), b = mateSkills(m, to), lines = [];
+  Object.keys(m.learn).filter(sk => b[sk] && !a[sk]).forEach(sk => { mateHear(`${id}:learn${sk}`); lines.push(m.learn[sk]); });
+  m.gear.filter(g => g[2] && g[0] > from && g[0] <= to).forEach(g => { mateHear(`${id}:gear${g[0]}`); lines.push(g[2]); });
+  lines.forEach(t => logMsg(`💬 ${m.name}：「${t}」`));
+  if (lines.length && typeof showToast === 'function') showToast(`${m.name}：「${lines[lines.length - 1]}」`);
+}
+function companionBuild(lv, id = 'irene') {
+  const m = MATES[id];
+  const saved = state, savedSup = _suppressSave, savedLog = logMsg;
+  let a = null;
+  _suppressSave = true;
+  logMsg = () => {};
+  try {
+    createCharacter(m.name, {}, m.look.gender, m.look);
+    const s = state, second = m.jobs.length > 1;
+    s.jobId = mateJobId(m);
+    s.baseLevel = lv;
+    s.jobLevel = second && mateJob(m, lv) === m.jobs[0] ? 1 : mateJobLevel(m, lv);
+    s.jobLevelHistory = { novice: 10 };
+    if (second) s.jobLevelHistory[m.jobs[0][1]] = 50;
+    Object.keys(m.stats).forEach(k => { s.stats[k] = Math.min(99, 5 + Math.floor(lv * m.stats[k])); });
+    s.statPoints = 0;
+    Object.assign(s.equip, mateGear(m, lv)[1]);
+    s.learnedSkills = mateSkills(m, lv);
+    if (s.learnedSkills.ht_falcon) s.hasFalcon = true;
+    s.autoSupportSkills = {};
+    m.support.forEach(sk => { s.autoSupportSkills[sk] = true; });
+    s.autoHealConfig = { al_heal: { hpThreshold: 60, spThreshold: 0 } };
+    const slots = (m.attack || []).filter(sk => s.learnedSkills[sk]);
+    if (slots.length) {
+      s.autoSkill = true;
+      s.autoSkillConfig = defaultAutoSkillConfig();
+      slots.forEach((sk, k) => { s.autoSkillConfig.slots[k] = { skillId: sk, spThreshold: 15, minMobs: 1 }; });
+    }
+    s.mapId = saved.mapId;
+    a = buildAllySnapshot(s, 'npc_' + id);
+  } finally { state = saved; _suppressSave = savedSup; logMsg = savedLog; }
+  if (a) a._npc = id;
+  return a;
+}
+// 加入；身邊已經有別的同伴就換人
+function companionJoin(id = 'irene') {
+  const old = companionOf();
+  if ((old && old._npc === id) || (id === 'irene' ? !leadOn() : !mateInvitable(id))) return false;
+  if (allyList().filter(a => !isCompanion(a)).length >= ALLY_MAX) return false;
+  const a = companionBuild(mateLevel(), id);
+  if (!a) return false;
+  if (old) companionLeave(`${mateOf(old).name}先回${mateOf(old).home}了`);
+  allyList().push(a);
+  if (id === 'irene') mainQuestState().met = 1;   // 主線劇情不用再自我介紹
+  logMsg(`🤝 ${MATES[id].name} 加入了隊伍！`);
+  if (typeof notePartyRateReset === 'function') notePartyRateReset();
+  saveGame();
+  return true;
+}
+function companionLeave(why) {
+  state.allies = allyList().filter(a => !isCompanion(a));
+  logMsg(`👋 ${why}`);
+  if (typeof showToast === 'function') showToast(why);
+  if (typeof notePartyRateReset === 'function') notePartyRateReset();
+  saveGame();
+}
+// 玩家請他退隊
+function companionDismiss(a) {
+  mateHear(`${a._npc}:leave`);
+  companionLeave(`${mateOf(a).name}：「${mateOf(a).leave}」`);
+}
+function companionTick() {
+  sideQuestTick();
+  if (state.companionOut) { const id = state.companionOut; delete state.companionOut; companionFull(id); }   // 別的角色組隊把位置坐滿了
+  const c = companionOf();
+  if (!c) return;
+  const m = mateOf(c), lv = mateLevel();
+  if (c._npc === 'irene' && !leadOn()) { companionLeave(`${m.name}：「我得去查那本書了。想找我的話，就到普隆德拉的大聖堂來。」`); return; }
+  c._homeMapId = state.mapId;
+  if (c._downed && gameNow() >= (c._reviveAt || 0)) {
+    c._downed = false;
+    c.hp = Math.ceil(c.maxHp / 2);
+    c._atkAccum = 0; c._lastAttackAt = 0;
+    logMsg(`${m.name} 重新站了起來。`);
+  }
+  if (c.baseLevel === lv) return;
+  const fresh = companionBuild(lv, c._npc);
+  if (!fresh) return;
+  keepAllyCombat(fresh, c, false);
+  state.allies[state.allies.indexOf(c)] = fresh;
+  companionGrew(m, c._npc, c.baseLevel, lv);
+}
+
+/* ---------------- 角色介紹（任務分頁） ----------------
+   只放五位主要角色，配角不用（使用者 2026-12-25）。notes 每一段各自解鎖：act＝看過同伴篇第幾幕；main＝走過主線；arc＝看完誰的同伴篇。
+   face＝頭部在立繪的哪裡：[左, 上, 邊長]，都是圖寬的幾倍。任何一段解鎖就算認識；沒認識的不寫名字（露希雅到結局才知道）。寫看過的事，不要先講後面的 */
+const CHARA_NOTES = [
+  { id: 'irene', face: [0.05, -0.02, 0.84], role: '服事', quote: '坐好，不准動。從現在起，你是我的病人。', notes: [
+    [{ met: 1 }, '沉船那晚，被你從水裡救起來的服事。嘴硬心軟，明明擔心得要命，偏要說這是醫囑。她說這輩子再也不要搭船了。'],
+    [{ main: '初心者畢業' }, '小時候生過一場大病，有個不認識的服事守了她一整晚，天沒亮就走了。她只記得叮、叮的聲音。從那天起，她就想變成那樣的人。'],
+    [{ act: 2 }, '船上幫你包紮剩下的那卷繃帶，她洗乾淨、捲整齊，收在倉庫裡。她希望你一輩子都用不到。'],
+    [{ main: '第二次巔峰' }, '她終於見到當年守著她的人，也問到了名字。說好要請大家吃飯，錢包卻不見了。'],
+  ] },
+  { id: 'geland', face: [0.29, -0.01, 0.47], role: '騎士', quote: '她有按時吃飯嗎？……不是審問，表格上有這一欄。', notes: [
+    [{ act: 1 }, '奉命來找艾琳的騎士，找到人之前不能回去。太正經，不會說謊，什麼事都要填表格。'],
+    [{ act: 2 }, '父親說騎士的劍不能有缺口，所以他從來不敢用那把劍。直到有一天，他拿它幫一位老太太劈柴。'],
+    [{ act: 3 }, '其實第一天就看到艾琳的緞帶了。報告寫了三份，最後一份沒有半句謊話，只是需要你咳兩聲。'],
+    [{ arc: 'geland', main: '第二次巔峰' }, '那張表格上的「失蹤」，他親手改成了「迷路」。'],
+  ] },
+  { id: 'theo', face: [0.3, -0.01, 0.48], role: '獵人', quote: '你要去打獵？我也要去那邊。順路而已。', notes: [
+    [{ act: 1 }, '住在艾爾貝塔碼頭的獵人。話少、帶刺，做什麼都說是順路。他身邊總是放著兩個便當。'],
+    [{ act: 2 }, '姊姊出門那天說，晚餐前會回來。那時候他們在吵架，他沒有理她。所以他要你記得，有人跟你說話就回一句。'],
+    [{ act: 3 }, '海上那道紅光，他看了十年。聽見叮、叮的聲音，他就認出那是姊姊的燈，對著海把當年沒說的話喊了回去。'],
+    [{ arc: 'theo', main: '第二次巔峰' }, '便當還是做兩份。現在兩份都有人吃了。'],
+  ] },
+  { id: 'hilda', face: [0.2, -0.01, 0.5], role: '巫師', quote: '別碰那顆石頭，會爆炸。……開玩笑的，頂多燒掉眉毛。', notes: [
+    [{ act: 1 }, '吉芬的巫師。講話像在上課，一心虛就換話題。她說自己因為借書的問題，沒能畢業。'],
+    [{ act: 2 }, '聽說書的最後一頁找回來了，她只問你撕得整不整齊，然後把右手收進袖子裡。'],
+    [{ act: 3 }, '那一頁是她撕的。她以為沒有那一頁，就誰都不用進去。她花了十年才敢說出來，還請你看著她，別讓她跑掉。'],
+    [{ arc: 'hilda', main: '第二次巔峰' }, '門打開的時候，她站在看得到的地方。這次，她沒有跑掉。'],
+  ] },
+  { id: 'lucia', face: [0.1, -0.01, 0.66], role: '服事', quote: '對不起，我好像走得有點久。', home: '普隆德拉，艾琳的旁邊', notes: [
+    [{ main: '第二次巔峰' }, '提著紅色的燈，從海底走回來的服事。慢半拍，很溫柔，總是把很大的事說得很小。艾琳小時候發高燒，守了一整晚的人就是她。'],
+    [{ main: '第二次巔峰', arc: 'theo' }, '提歐的姊姊。出門那天說晚餐前會回來，結果遲到了十年。她喜歡蘑菇，去打獵也會變成採蘑菇。'],
+    [{ main: '第二次巔峰', arc: 'hilda' }, '門快關不住的那年，她說沒關係，她有帶燈，就一個人走了進去。最後一頁寫了什麼，她在裡面猜了十年，還猜對了。'],
+  ] },
+];
+function charaNoteOpen(id, c) {
+  const q = mainQuestState();
+  if (c.met && !mateMet('irene')) return false;
+  if (c.act && mateActsSeen(id) < c.act) return false;
+  if (c.arc && !mateArcDone(c.arc)) return false;
+  return !c.main || (mqPast(c.main) && !(q.unread || []).includes(mqAt(c.main)));   // 領了但劇情還沒看的，先不寫
+}
+function charaKnown(c) { return c.notes.some(n => charaNoteOpen(c.id, n[0])); }
+function charaNoteHint(id, c) {
+  const bits = [];
+  if (c.met) bits.push('認識艾琳');
+  if (c.act) bits.push(`看完${MATES[id].name}的第 ${c.act} 幕「${MATE_ACTS[id][c.act - 1].title}」`);
+  if (c.main) bits.push(`完成主線「${c.main}」`);
+  if (c.arc && c.arc !== id) bits.push(`看完${mateMet(c.arc) ? MATES[c.arc].name : '另一位同伴'}的故事`);
+  else if (c.arc) bits.push('看完同伴篇');
+  return bits.join('、');
+}
