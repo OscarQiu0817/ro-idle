@@ -1420,13 +1420,14 @@ function renderAllyPanel() {
     html += formationHtml();
   }
   const mates = Object.keys(MATES).filter(id => mateInvitable(id) && (companionOf() || {})._npc !== id);
-  if (mates.length) {
+  const find = mateFindText();
+  if (mates.length || find) {
     const full = list.filter(a => !isCompanion(a)).length >= ALLY_MAX;
     html += `<div class="ally-sec">同伴<span class="codex-sec-hint">一次一位，不分經驗；自己的角色優先</span></div>` + mates.map(id => {
       const lv = mateLevel();
       return `<div class="ally-row"><span class="ally-row-name">${MATES[id].name}</span>${allyJobLvHtml(JOB_TREE[mateJobId(MATES[id])].name, lv)}
         <div class="ally-row-actions"><button class="btn-small" ${full || !safe ? 'disabled' : ''} onclick="allyAction(mateInvite,'${id}')">邀請</button></div></div>`;
-    }).join('');
+    }).join('') + (find ? `<div class="ally-note-sm">${find}</div>` : '');
   }
   /* 「其他存檔的角色」在戰鬥地圖預設收起——那邊本來就雇不了，
      展開只是佔掉面板高度（使用者 2026-08-15 指定）。 */
@@ -5298,7 +5299,7 @@ function huntTabSig() {
 }
 function mainQuestSig() {
   const st = typeof mainQuestStep === 'function' ? mainQuestStep() : null;
-  return (mainQuestState().unread || []).length + ';' + mateActsReady().join() + ';' + Object.keys(mainQuestState().heard || {}).length + ';' + (st ? mainQuestState().i + ':' + st.check().join('/') : 'end') + ';' + sideQuestSteps().map(k => k + ':' + (sqRow(k) ? sqRow(k).s + '/' + sqProgress(k).map(p => p.have).join('/') + (sqFoeHere(k) ? 'f' + !!sqFoeMon() : '') : '')).join();
+  return (mainQuestState().unread || []).length + ';' + ireneWaits() + mateActsReady().join() + ';' + Object.keys(mainQuestState().heard || {}).length + ';' + (st ? mainQuestState().i + ':' + st.check().join('/') : 'end') + ';' + sideQuestSteps().map(k => k + ':' + (sqRow(k) ? sqRow(k).s + '/' + sqProgress(k).map(p => p.have).join('/') + (sqFoeHere(k) ? 'f' + !!sqFoeMon() : '') : '')).join();
 }
 /* T19 主線：任務分頁最上面，一次只顯示目前這一步 */
 function mainQuestHtml() {
@@ -5339,7 +5340,10 @@ function storyListHtml() {
 }
 // 同伴篇有新的一幕：排在最上面。要走過去才演，跟在身邊的直接演
 function mateCallHtml() {
-  return mateActsReady().map(id => {
+  const irene = ireneWaits() ? `<div class="acv-row done mate-call"><div class="acv-icon">💬</div>
+      <div class="acv-body"><div class="acv-name">聽說……</div><div class="acv-desc">${shopEsc(IRENE_CLUE)}</div></div>
+      <div class="acv-side"><button class="btn-small active" onclick="mateGo('irene')">去看看</button></div></div>` : '';
+  return irene + mateActsReady().map(id => {
     const n = mateActReady(id), first = n === 0 && id !== 'irene', here = (companionOf() || {})._npc === id;
     return `<div class="acv-row done mate-call"><div class="acv-icon">💬</div>
       <div class="acv-body"><div class="acv-name">${first ? '聽說……' : `${MATES[id].name}有話想跟你說`}</div>
@@ -5960,7 +5964,7 @@ function questReadyCounts() {
   return {
     daily: typeof periodQuestClaimable === 'function' ? periodQuestClaimable() : 0,
     hunt: ((hb && hb.q) || []).filter(e => { const p = huntProgress(e) || []; return p.length && p.every(x => x.have >= x.need); }).length,
-    tutorial: mateActsReady().length + (st && mainQuestDone(st) ? 1 : 0) + sideQuestSteps().filter(sqTalkReady).length,
+    tutorial: (ireneWaits() ? 1 : 0) + mateActsReady().length + (st && mainQuestDone(st) ? 1 : 0) + sideQuestSteps().filter(sqTalkReady).length,
   };
 }
 function syncQuestTabDot() {

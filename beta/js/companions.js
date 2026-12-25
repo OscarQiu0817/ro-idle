@@ -7,6 +7,8 @@
    人物：葛蘭＝太正經、什麼都要填表格、不會說謊；提歐＝話少帶刺、「順路而已」，露希雅的弟弟；
          希爾妲＝像在講課、心虛就換話題，撕掉最後一頁的人；露希雅＝慢半拍、很溫柔，提燈的人。 */
 const MATE_MAX_LV = 99;
+// 沒和艾琳同行過的舊角色，任務分頁給一行線索（使用者 2026-12-25）
+const IRENE_CLUE = '普隆德拉的大聖堂前，有個服事到處在問，船沉的那天是誰救了她。';
 // 裝備不戴帽子：頭髮要跟城裡的站立圖（素材合成）看起來是同一個人
 // 普隆德拉：大聖堂在右上角、騎士團在左上角，艾琳和葛蘭照這個方位站（使用者 2026-12-25）
 const MATES = {
@@ -340,16 +342,30 @@ function mateInTown(id) {
 // 任務要找的人在這座城等你：傳送免費，不會因為沒錢就見不到（使用者 2026-12-25）
 function questWaitsIn(town) {
   if (state.tut) return false;
+  if (town === MATES.irene.town && ireneWaits()) return true;
   return Object.keys(MATES).some(id => MATES[id].town === town && mateInTown(id) && ((MATE_ACTS[id] && mateActReady(id) >= 0) || sqTalkAt(id) >= 0))
     || (town === SQ_TOWN && Object.keys(SQ_PEOPLE).some(id => sqTalkAt(id) >= 0));
 }
 function mateTownNpcs(town) {
   return Object.keys(MATES).filter(id => MATES[id].town === town && mateInTown(id)).map(id => {
     const m = MATES[id];
-    return Object.assign({ id, name: m.name, role: 'mate', district: 'guild' }, m.npc, MATE_ACTS[id] && (mateActReady(id) >= 0 || mateAskAt(id) >= 0 || sqTalkAt(id) >= 0) ? { bubble: '…！' } : {});
+    return Object.assign({ id, name: m.name, role: 'mate', district: 'guild' }, m.npc, MATE_ACTS[id] && ((id === 'irene' && ireneWaits()) || mateActReady(id) >= 0 || mateAskAt(id) >= 0 || sqTalkAt(id) >= 0) ? { bubble: '…！' } : {});
   });
 }
 // 隊伍面板的「邀請」
+// 還能同行、但從來沒跟她走過也沒被她問過
+function ireneWaits() {
+  const q = mainQuestState(), heard = q.heard || {};
+  return !state.tut && leadOn() && !q.along && (companionOf() || {})._npc !== 'irene' && !['ask', 'join', 'leave', 'full'].some(k => heard['irene:' + k]);
+}
+// 隊伍面板：現在沒有能邀的同伴時，告訴玩家去哪裡找。還有人沒同行過才寫
+function mateFindText() {
+  const ids = Object.keys(MATE_ACTS).filter(id => id !== 'irene' && !mateInvitable(id));
+  if (state.tut || !ids.length) return '';
+  if (ids.some(id => mateActReady(id) === 0)) return '城裡有人的消息：到「任務 → 主線・支線」看「聽說……」，見面後做完他的支線，就會願意同行。';
+  if (ids.some(mateMet)) return '見過面的同伴，做完他的支線就會願意同行。到「任務 → 主線・支線 → 角色介紹」看還差什麼。';
+  return '一轉、二轉之後，任務分頁會出現「聽說……」的消息，跟著去就會遇到能同行的人。';
+}
 function mateInvite(id) {
   if (!companionJoin(id)) return false;
   mateHear(id + ':join');
@@ -393,6 +409,7 @@ const _mateKnown = new WeakSet();
 function mateKnown(c) {
   if (_mateKnown.has(c)) return;
   _mateKnown.add(c);
+  if (c._npc === 'irene') mainQuestState().along = 1;
   const m = mateOf(c), sk = mateSkills(m, c.baseLevel);
   Object.keys(m.learn || {}).filter(x => sk[x]).forEach(x => mateHear(`${c._npc}:learn${x}`));
   m.gear.filter(g => g[2] && g[0] <= c.baseLevel).forEach(g => mateHear(`${c._npc}:gear${g[0]}`));
