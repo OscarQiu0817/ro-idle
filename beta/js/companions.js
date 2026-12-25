@@ -288,9 +288,9 @@ const MATE_TALK = (() => {
     Object.keys(m.learn || {}).forEach(sk => {
       let lv = 1;
       while (lv < MATE_MAX_LV && !mateSkills(m, lv)[sk]) lv++;
-      add(id, 'learn' + sk, id, m.learn[sk], `學會${skillDisplayName(SKILLS[sk])}`, `同行時升到 ${lv} 等`, () => lvPast(lv), () => gone() || state.baseLevel >= lv);
+      add(id, 'learn' + sk, id, m.learn[sk], `學會${skillDisplayName(SKILLS[sk])}`, `同行時達到 ${lv} 等`, () => lvPast(lv), gone);
     });
-    (m.gear || []).filter(g => g[2]).forEach(g => add(id, 'gear' + g[0], id, g[2], `換新裝備（${g[0]} 等）`, `同行時升到 ${g[0]} 等`, () => lvPast(g[0]), () => gone() || state.baseLevel >= g[0]));
+    (m.gear || []).filter(g => g[2]).forEach(g => add(id, 'gear' + g[0], id, g[2], `換新裝備（${g[0]} 等）`, `同行時達到 ${g[0]} 等`, () => lvPast(g[0]), gone));
     (m.chat || []).forEach((c, k) => add(id, 'chat' + k, c[2] || id, c[1], `閒聊 ${k + 1}`,
       id === 'lucia' ? `主線全部完成後，找${ta}聊天` : c[0] > 3 ? `主線和${ta}的故事都看完後，找${ta}聊天` : c[0] === 1 ? `見過面後，再找${ta}聊天` : `看完「${MATE_ACTS[id][c[0] - 1].title}」後，找${ta}聊天`, () => mateChatOpen(id, c)));
   });
@@ -388,6 +388,15 @@ function mateSkills(m, lv) {
   }
   return out;
 }
+// 同行時已經會的招式、穿上的裝備：台詞算聽過（使用者 2026-12-25：見面時多半早就超過那個等級）
+const _mateKnown = new WeakSet();
+function mateKnown(c) {
+  if (_mateKnown.has(c)) return;
+  _mateKnown.add(c);
+  const m = mateOf(c), sk = mateSkills(m, c.baseLevel);
+  Object.keys(m.learn || {}).filter(x => sk[x]).forEach(x => mateHear(`${c._npc}:learn${x}`));
+  m.gear.filter(g => g[2] && g[0] <= c.baseLevel).forEach(g => mateHear(`${c._npc}:gear${g[0]}`));
+}
 // 升級後學了新招或換了裝備，說一句話
 function companionGrew(m, id, from, to) {
   const a = mateSkills(m, from), b = mateSkills(m, to), lines = [];
@@ -439,6 +448,7 @@ function companionJoin(id = 'irene') {
   if (!a) return false;
   if (old) companionLeave(`${mateOf(old).name}先回${mateOf(old).home}了`);
   allyList().push(a);
+  mateKnown(a);
   if (id === 'irene') mainQuestState().met = 1;   // 主線劇情不用再自我介紹
   logMsg(`🤝 ${MATES[id].name} 加入了隊伍！`);
   if (typeof notePartyRateReset === 'function') notePartyRateReset();
@@ -466,6 +476,7 @@ function companionTick() {
   if (c._npc === 'irene' && !leadOn()) { companionLeave(`${m.name}：「我得去查那本書了。想找我的話，就到普隆德拉的大聖堂來。」`); return; }
   if (c._npc !== 'irene' && !mateInvitable(c._npc) && mateActReady(c._npc) !== 1) { companionDismiss(c); return; }   // 陪打的支線做完了
   c._homeMapId = state.mapId;
+  mateKnown(c);
   if (c._downed && gameNow() >= (c._reviveAt || 0)) {
     c._downed = false;
     c.hp = Math.ceil(c.maxHp / 2);
