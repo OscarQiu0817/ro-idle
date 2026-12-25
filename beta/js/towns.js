@@ -481,16 +481,17 @@ function townNpcArrive(n) {
   state.townTarget = null;
   if (typeof openTownNpc === 'function') openTownNpc(n.id);
 }
-/* 主城自由走路（使用者 2026-12-10）：WASD／方向鍵／點地面，自己走到各區，不用只靠按鈕。
-   範圍＝各區外框再往外 TOWN_WALK_MARGIN 格，走到邊就停。輸入跟手操同一組欄位（_manualDir／_manualTo）。 */
+/* 城裡自由走路（主城 2026-12-10，各城 2026-12-25，使用者）：WASD／方向鍵／點地面，自己走到各區，不用只靠按鈕。
+   範圍＝各區與 NPC 的外框再往外 TOWN_WALK_MARGIN 格，走到邊就停。輸入跟手操同一組欄位（_manualDir／_manualTo）。 */
 const TOWN_WALK_MARGIN = 5;
 function townFreeWalkActive() {
-  return !!(state && (isHubTown() || state.mapId === SHIP_CABIN) && !state.travel && !(typeof _allyActing !== 'undefined' && _allyActing));
+  return !!(state && (state.mapId === SHIP_CABIN || WORLD.towns.some(t => t.id === state.mapId)) && !state.travel && !(typeof _allyActing !== 'undefined' && _allyActing));
 }
 function townWalkBounds() {
   const L = townLayout();
   if (!L) return null;
-  const xs = L.districts.map(d => d.x), ys = L.districts.map(d => d.y);
+  const at = isHubTown() || state.mapId === SHIP_CABIN ? L.districts : L.districts.concat(L.npcs);   // 一般城鎮只有一兩區，NPC 也算進來才走得到
+  const xs = at.map(d => d.x), ys = at.map(d => d.y);
   return { x0: Math.min(...xs) - TOWN_WALK_MARGIN, x1: Math.max(...xs) + TOWN_WALK_MARGIN, y0: Math.min(...ys) - TOWN_WALK_MARGIN, y1: Math.max(...ys) + TOWN_WALK_MARGIN };
 }
 // 朝 ang 走 step 格，碰到邊界就沿著邊滑（橫、直分開夾住）。回傳實際走了多少
