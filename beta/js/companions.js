@@ -63,7 +63,7 @@ const MATES = {
     name: '提歐', clue: '艾爾貝塔的碼頭邊，有個獵人每天都擺兩個便當，卻只吃一個。', town: 'alberta', home: '艾爾貝塔的碼頭', npc: { x: -4.5, y: 6, spr: 'theo_stand' },
     look: { job: 'archer', gender: 'male', hairStyle: 5, hairColor: 7 },
     jobs: [[1, 'archer'], [45, 'hunter']], stats: { dex: 0.9, agi: 0.6, int: 0.2 },
-    support: ['ac_concentration'], attack: ['ac_double'], dmg: [[1, 0.5], [45, 0.4]],
+    support: ['ac_concentration'], attack: ['ac_double'], dmg: [[45, 0.5], [60, 0.4]],
     build: [['ac_owl', 3], ['ac_double', 5], ['ac_vulture', 1], ['ac_concentration', 3], ['ac_double', 10], ['ac_shower', 5], ['ac_vulture', 10], ['ac_concentration', 10], ['ac_owl', 10],
       ['ht_beastbane', 1], ['ht_falcon', 1], ['ht_blitzbeat', 5], ['ht_steelcrow', 10], ['ht_beastbane', 10]],
     gear: [
@@ -89,7 +89,7 @@ const MATES = {
     name: '希爾妲', clue: '吉芬最近常常傳出爆炸聲。每次爆炸完，都有人在笑。', town: 'geffen', home: '吉芬的魔法師公會', npc: { x: -4.5, y: 6, spr: 'hilda_stand' },
     look: { job: 'mage', gender: 'female', hairStyle: 7, hairColor: 6 },
     jobs: [[1, 'mage'], [45, 'wizard']], stats: { int: 0.9, dex: 0.6, vit: 0.2 },
-    dmg: [[1, 1], [60, 0.6]], support: [], attack: ['wz_stormgust', 'wz_jupitel', 'mg_thunderstorm', 'mg_coldbolt'],
+    dmg: [[50, 1], [75, 0.6]], support: [], attack: ['wz_stormgust', 'wz_jupitel', 'mg_thunderstorm', 'mg_coldbolt'],
     build: [['mg_coldbolt', 5], ['mg_srecovery', 3], ['mg_lightningbolt', 4], ['mg_thunderstorm', 5], ['mg_coldbolt', 10], ['mg_srecovery', 10], ['mg_napalmbeat', 1], ['mg_frostdiver', 1], ['mg_thunderstorm', 10],
       ['wz_jupitel', 5], ['wz_stormgust', 10], ['wz_jupitel', 10], ['mg_lightningbolt', 10], ['wz_vermilion', 10]],
     gear: [
@@ -323,8 +323,14 @@ function mateChatNext(id) {
 
 /* ---------------- 隊伍裡的同伴 ---------------- */
 function isCompanion(a) { return !!(a && a._npc); }
-// 傷害倍率：[等級, 倍率]，取最後一個到了的。目標是清怪比帶一個同級玩家慢一些
-function mateDmgMult(a) { const d = mateOf(a).dmg; return d ? d.filter(x => a.baseLevel >= x[0]).pop()[1] : 1; }
+// 傷害倍率：目標是清怪比帶一個同級玩家慢一些。
+// dmg＝[[等級, 倍率], [等級, 倍率]]：兩個等級之間逐級降，不能一次降（升級會變弱，使用者 2026-12-26）
+function mateDmgMult(a) {
+  const d = mateOf(a).dmg;
+  if (!d) return 1;
+  const [[l0, m0], [l1, m1]] = d;
+  return m0 + (m1 - m0) * Math.min(1, Math.max(0, (a.baseLevel - l0) / (l1 - l0)));
+}
 function mateOf(a) { return MATES[a._npc] || MATES.irene; }
 function companionOf(st) { return ((st || state).allies || []).find(isCompanion) || null; }
 function mateInvitable(id) { return !!MATES[id].jobs && !state.tut && (id === 'irene' ? leadOn() : mateActsSeen(id) > 1 || allyBefore(id) || mateAlong(id)); }
