@@ -3,6 +3,7 @@
    數值全是暫定，先看好不好玩。 */
 (function (root) {
 'use strict';
+const Arena = root.ExpArena || (typeof require === 'function' ? require('./arena.js') : null);
 
 const CELL = 25;   // RO 一格換成幾像素
 const STATS = ['str', 'agi', 'vit', 'int', 'dex', 'luk'];
@@ -89,7 +90,8 @@ function create(D, opts) {
     skills: {}, cds: {}, augs: {}, slots: [],
     p: { x: 0, y: 0, hp: 1, face: -1, act: 'idle', actT: 0, atkCd: 0, inv: 0, cast: null, swings: 0, manualUntil: 0 },
     mobs: [], shots: [], fields: [], traps: [], summons: [], pulses: [], orbs: [], trails: [], drops: [], fx: [], nums: [], slams: [], banners: [],
-    pending: null, stageIdx: 0, boss: null, bossIdx: 0, spawnCd: 0, thunderCd: 3000, pendingBoom: null,
+    pending: null, stageIdx: 0, boss: null, bossIdx: 0, spawnCd: 0, ev: [], gold: 0, goldAll: 0, chests: 0, chest: null, chestCd: 12000, cards: {}, travelT: 0, levels: 0,
+    meta: opts.meta || {}, diff: opts.diff || { hp: 1, atk: 1 }, seed: opts.seed != null ? opts.seed : (Math.random() * 1e9) | 0, thunderCd: 3000, pendingBoom: null,
     combo: 0, comboT: 0, maxCombo: 0, multi: [], shake: 0, stop: 0,
     auto: opts.auto !== false, input: { x: 0, y: 0 },
     log: { dmg: {}, taken: {}, picks: [], offered: [], events: [] },
@@ -97,9 +99,105 @@ function create(D, opts) {
     gear: opts.gear || {}, gearGot: {},
     policy: opts.policy || null,   // 學出來的三選一權重（tools/exp_learn_policy.js），模擬用
   };
+  R.gold = eff(R, 'startGold');
+  enterStage(R, 0);
   R.p.hp = derived(R).maxHp;
   banner(R, `${D.jobs[R.job].name}・${stage(R).name}`, '#fff');
   return R;
+}
+
+/* ---------- 地圖 ---------- */
+/* 五段，每段從同等級的幾張圖隨機挑一張；打倒首領才換下一張 */
+const SEGMENTS = [[0, 1], [2, 3, 4], [5, 6, 7], [8, 9, 10], [11, 12, 13]];
+const BOSS_AT = [120, 270, 420, 570, 720];   // 首領出場秒數（固定時間表）
+const FIRST_JOB_LV = 3, FIRST_JOB_MS = 22000;   // 初心者：升到 3 級或 22 秒就一轉（使用者 2026-12-26：保留開場、約 20 秒）
+function enterStage(R, seg) {
+  const pool = SEGMENTS[Math.min(seg, SEGMENTS.length - 1)].filter(i => R.D.stages[i]);
+  R.stageIdx = pool[Math.floor(R.rnd() * pool.length)];
+  R.arena = Arena ? Arena.make(R.D.stages[R.stageIdx].map, (R.seed + seg * 7919) | 0) : null;
+  const p = R.p; p.x = R.arena ? R.arena.cx : 0; p.y = R.arena ? R.arena.cy : 0; p.ox = p.x; p.oy = p.y; p.goal = null; p.cast = null;
+  R.mobs = []; R.shots = []; R.fields = []; R.traps = []; R.pulses = []; R.slams = []; R.trails = []; R.drops = R.drops.filter(g => g.kind === 'box'); R.fx = [];
+  for (const g of R.drops) { g.x = p.x + 60; g.y = p.y; }
+  for (const u of R.summons) { u.x = p.x + 30; u.y = p.y; }
+  R.chest = null; R.chestCd = seg ? 8000 : 25000; R.flow = null; R.nav = null; R.spawnCd = 600; R.stageT = R.t;
+}
+function walkable(R, x, y) { const A = R.arena; if (!A) return true; if (x < 0 || y < 0) return false; const c = x / A.cell | 0, r = y / A.cell | 0; return c < A.mw && r < A.mh && !!A.walk[r * A.mw + c]; }
+/* 移動：撞到東西就貼著滑 */
+function moveBy(R, o, dx, dy) {
+  if (walkable(R, o.x + dx, o.y + dy)) { o.x += dx; o.y += dy; return true; }
+  if (Math.abs(dx) > 0.01 && walkable(R, o.x + dx, o.y)) { o.x += dx; return true; }
+  if (Math.abs(dy) > 0.01 && walkable(R, o.x, o.y + dy)) { o.y += dy; return true; }
+  return false;
+}
+function lineClear(R, x, y, tx, ty) {
+  if (!R.arena) return true;
+  const d = hyp(tx - x, ty - y), n = Math.ceil(Math.min(d, 260) / 14);
+  for (let i = 1; i <= n; i++) { const k = i * 14 / d; if (k >= 1) break; if (!walkable(R, x + (tx - x) * k, y + (ty - y) * k)) return false; }
+  return true;
+}
+/* 從目標往外算步數，繞路時往步數少的格子走 */
+function flood(R, tx, ty, max) {
+  const A = R.arena, d = new Int16Array(A.mw * A.mh).fill(-1), q = new Int32Array(A.mw * A.mh);
+  let h = 0, t = 0, c = Math.min(A.mw - 1, Math.max(0, tx / A.cell | 0)), r = Math.min(A.mh - 1, Math.max(0, ty / A.cell | 0));
+  d[r * A.mw + c] = 0; q[t++] = r * A.mw + c;
+  while (h < t) { const i = q[h++], v = d[i] + 1; if (v > max) break; const x = i % A.mw; if (x && d[i - 1] < 0 && A.walk[i - 1]) { d[i - 1] = v; q[t++] = i - 1; } if (x < A.mw - 1 && d[i + 1] < 0 && A.walk[i + 1]) { d[i + 1] = v; q[t++] = i + 1; } if (i >= A.mw && d[i - A.mw] < 0 && A.walk[i - A.mw]) { d[i - A.mw] = v; q[t++] = i - A.mw; } if (i + A.mw < d.length && d[i + A.mw] < 0 && A.walk[i + A.mw]) { d[i + A.mw] = v; q[t++] = i + A.mw; } }
+  return d;
+}
+function flowDir(R, d, x, y) {
+  const A = R.arena, c = x / A.cell | 0, r = y / A.cell | 0; let b = d[r * A.mw + c], bx = 0, by = 0; if (b < 0) b = 1e9;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    if (!i && !j) continue; const X = c + i, Y = r + j; if (X < 0 || Y < 0 || X >= A.mw || Y >= A.mh) continue;
+    const v = d[Y * A.mw + X]; if (v < 0 || v >= b) continue; if (i && j && (!A.walk[r * A.mw + X] || !A.walk[Y * A.mw + c])) continue;
+    b = v; bx = (X + .5) * A.cell - x; by = (Y + .5) * A.cell - y;
+  }
+  return bx || by ? [bx, by] : null;
+}
+/* 主角往某個點走：直走得到就直走，不然繞路 */
+function headTo(R, tx, ty) {
+  const p = R.p; if (lineClear(R, p.x, p.y, tx, ty)) return [tx - p.x, ty - p.y];
+  const A = R.arena, key = (ty / A.cell | 0) * A.mw + (tx / A.cell | 0);
+  if (!R.nav || R.nav.key !== key || R.t - R.nav.t > 3000) R.nav = { key, t: R.t, d: flood(R, tx, ty, 999) };
+  return flowDir(R, R.nav.d, p.x, p.y) || [tx - p.x, ty - p.y];
+}
+/* 找一個走得到、離某點大約 dist 的位置 */
+function spotNear(R, x, y, dist, spread, ang) {
+  for (let i = 0; i < 24; i++) { const a = ang != null && i < 5 ? ang + (R.rnd() - .5) * .5 * i : R.rnd() * 6.283, d = (dist + R.rnd() * (spread || 0)) * (i > 12 ? 1 - (i - 12) * .055 : 1); const X = x + Math.cos(a) * d, Y = y + Math.sin(a) * d; if (walkable(R, X, Y)) return [X, Y]; }
+  return [x, y];
+}
+function ev(R, k, x) { if (R.ev.length < 60) R.ev.push([k, x]); }
+
+/* ---------- 卡片（寶箱開出來，最多 6 種，同一張可以疊到 3 級） ---------- */
+const CARD_SLOTS = 6, CARD_MAX = 3;
+const CARDS = {
+  poring: { name: '波利', id: 4001, r: 0, e: { pick: 45, luk: 4 }, t: l => `拾取範圍 +${45 * l}、幸運 +${4 * l}` },
+  fabre: { name: '綠棉蟲', id: 4002, r: 0, e: { hp: .12 }, t: l => `最大 HP +${12 * l}%` },
+  lunatic: { name: '瘋兔', id: 4006, r: 0, e: { crit: .06 }, t: l => `暴擊率 +${6 * l}%` },
+  creamy: { name: '克瑞米', id: 4040, r: 0, e: { speed: .08 }, t: l => `移動速度 +${8 * l}%` },
+  zerom: { name: '傑洛米', id: 4064, r: 0, e: { cast: .15 }, t: l => `詠唱時間 −${15 * l}%` },
+  picky: { name: '大嘴鳥', id: 4031, r: 0, e: { dmg: .08 }, t: l => `全部傷害 +${8 * l}%` },
+  hydra: { name: '海葵', id: 4035, r: 1, e: { dmg: .14 }, t: l => `全部傷害 +${14 * l}%` },
+  sword_fish: { name: '劍魚', id: 4077, r: 1, e: { crit: .05, critMul: .2 }, t: l => `暴擊率 +${5 * l}%、暴擊傷害 +${20 * l}%` },
+  ghostring: { name: '幽靈波利', id: 4047, r: 1, e: { dr: .08 }, t: l => `受到的傷害 −${8 * l}%` },
+  angeling: { name: '天使波利', id: 4054, r: 1, e: { regen: .006 }, t: l => `每秒回復 ${(0.6 * l).toFixed(1)}% HP` },
+  raydric: { name: '幽靈劍士', id: 4133, r: 1, e: { dr: .05, hp: .08 }, t: l => `受到的傷害 −${5 * l}%、最大 HP +${8 * l}%` },
+  phreeoni: { name: '皮里恩', id: 4121, r: 1, e: { boss: .2 }, t: l => `對首領與精英傷害 +${20 * l}%` },
+  gtb: { name: '黃金蟲', id: 4128, r: 1, e: { gold: .35 }, t: l => `金幣 +${35 * l}%` },
+  moonlight: { name: '月夜貓', id: 4131, r: 2, e: { speed: .1, flee: .06 }, t: l => `移動速度 +${10 * l}%、迴避 +${6 * l}%` },
+  doppel: { name: '死靈', id: 4142, r: 2, e: { aspd: .22 }, t: l => `普攻速度 +${22 * l}%` },
+  osiris: { name: '俄塞里斯', id: 4144, r: 2, max: 1, e: { revive: 1 }, t: () => '倒下時復活一次，回復一半 HP' },
+  maya: { name: '蟻后', id: 4146, r: 2, e: { thorns: .8 }, t: l => `被近身打到時，反擊周圍 ${80 * l}% 攻擊力` },
+  baphomet: { name: '巴風特', id: 4147, r: 2, e: { area: .18, dmg: .06 }, t: l => `範圍 +${18 * l}%、全部傷害 +${6 * l}%` },
+  dark_lord: { name: '黑暗之王', id: 4168, r: 2, e: { meteor: 1 }, t: l => `每 4 秒落下 ${l} 顆隕石` },
+  bathory: { name: '巫婆', id: 4119, r: 2, e: { cd: .12 }, t: l => `技能冷卻 −${12 * l}%` },
+};
+/* 卡片＋局外天賦的加總 */
+function eff(R, k) { let v = R.meta[k] || 0; for (const id in R.cards) { const x = CARDS[id].e[k]; if (x) v += x * R.cards[id]; } return v; }
+const chestPrice = R => Math.round((20 + 12 * R.chests) * (1 - eff(R, 'cheap')));
+function cardOpts(R) {
+  const full = Object.keys(R.cards).length >= CARD_SLOTS, W = [6, 3, 1 + eff(R, 'rare')];
+  const pool = Object.keys(CARDS).filter(k => (R.cards[k] || 0) < (CARDS[k].max || CARD_MAX) && (!full || R.cards[k])).map(k => ({ kind: 'card', id: k, w: W[CARDS[k].r] * (R.cards[k] ? 1.6 : 1) }));
+  const out = []; while (out.length < 3 && pool.length) out.push(wpick(R, pool));
+  return out;
 }
 
 /* ---------- 數值 ---------- */
@@ -128,29 +226,32 @@ function gearBonus(R) {
 }
 function derived(R) {
   const s = R.stats, J = R.D.jobs[R.job], b = bonus(R), lv = R.lv, g = gearBonus(R);
-  const dmgPct = (1 + 0.15 * al(R, 'power') + b.dmg) * (R.path.pow || 1);   // 職業傷害係數（產生器 POWER）
+  const dmgPct = (1 + 0.15 * al(R, 'power') + b.dmg + eff(R, 'dmg')) * (R.path.pow || 1);   // 職業傷害係數（產生器 POWER）
   return {
     atk: (20 + TUNE.lvAtk * lv + 3 * s.str + s.dex) * J.atkMod * dmgPct * (1 + g.atk),
     matk: (20 + TUNE.lvAtk * lv + 3 * s.int + s.dex * 0.5) * J.matkMod * dmgPct * (1 + g.matk),
-    maxHp: Math.round((300 + TUNE.lvHp * lv) * (1 + 0.03 * s.vit) * (R.tier ? R.path.hp : 1) * (1 + 0.15 * al(R, 'hp') + b.hp) * (1 + g.hp)),
+    maxHp: Math.round((300 + TUNE.lvHp * lv) * (1 + 0.03 * s.vit) * (R.tier ? R.path.hp : 1) * (1 + 0.15 * al(R, 'hp') + b.hp + eff(R, 'hp')) * (1 + g.hp)),
     gearDef: g.def,
     // 起始普攻慢（1.5 秒一下、單下較痛），靠迅捷、敏捷、技能被動加快
-    interval: TUNE.atkInterval / (1 + 0.025 * s.agi + TUNE.hasteLv * al(R, 'haste') + b.aspd),
-    crit: Math.min(0.6, 0.05 + 0.01 * s.luk + 0.08 * al(R, 'crit') + b.crit),
-    critMul: 1.5 + 0.2 * al(R, 'crit'),
-    castMul: Math.max(0.15, 1 - 0.02 * s.dex - 0.15 * al(R, 'chant')),
-    cdMul: Math.max(0.35, 1 - 0.1 * al(R, 'focus') - 0.004 * s.agi),   // 敏捷也縮短冷卻（只加普攻速度的話，技能為主的職業點了沒用）
-    dr: Math.min(0.6, 0.005 * s.vit + (basicKind(R) === 'melee' && R.tier ? TUNE.meleeDr : 0)),
-    flee: Math.min(0.35, 0.004 * s.agi + 0.002 * s.luk),
-    speed: 165 * (1 + 0.12 * al(R, 'swift')),
-    areaMul: 1 + 0.2 * al(R, 'area'),
-    pick: 50 + 40 * al(R, 'swift'),
+    // 初心者揮得快、單下輕（同樣的輸出，開場不拖）
+    interval: TUNE.atkInterval * (R.tier ? 1 : TUNE.noviceAspd) / (1 + 0.025 * s.agi + TUNE.hasteLv * al(R, 'haste') + b.aspd + eff(R, 'aspd')),
+    crit: Math.min(0.6, 0.05 + 0.01 * (s.luk + eff(R, 'luk')) + 0.08 * al(R, 'crit') + b.crit + eff(R, 'crit')),
+    critMul: 1.5 + 0.2 * al(R, 'crit') + eff(R, 'critMul'),
+    castMul: Math.max(0.15, 1 - 0.02 * s.dex - 0.15 * al(R, 'chant') - eff(R, 'cast')),
+    cdMul: Math.max(0.35, 1 - 0.1 * al(R, 'focus') - 0.004 * s.agi - eff(R, 'cd')),   // 敏捷也縮短冷卻（只加普攻速度的話，技能為主的職業點了沒用）
+    dr: Math.min(0.6, 0.005 * s.vit + (basicKind(R) === 'melee' && R.tier ? TUNE.meleeDr : 0) + eff(R, 'dr')),
+    flee: Math.min(0.35, 0.004 * s.agi + 0.002 * s.luk + eff(R, 'flee')),
+    speed: 175 * (1 + 0.12 * al(R, 'swift') + eff(R, 'speed')),
+    areaMul: 1 + 0.2 * al(R, 'area') + eff(R, 'area'),
+    pick: TUNE.pick + 40 * al(R, 'swift') + eff(R, 'pick'),
   };
 }
 const stage = R => R.D.stages[R.stageIdx];
-const expNeed = lv => Math.round(10 + lv * 6);
+const expNeed = lv => Math.round(TUNE.expBase + lv * TUNE.expLv);
+/* 怪的強度照時間走，不照主角等級：多撿經驗升得快＝真的變強 */
+const threat = R => 1 + 44 * Math.pow(Math.min(1.25, R.t / 720000), TUNE.threatPow);
 /* 難度旋鈕（平衡模擬調這裡） */
-const TUNE = { spawnSpread: Math.PI, atkInterval: 1500, basicMul: 1.7, hasteLv: 0.25, mobHp: 45, mobHpGrow: 1.125, mobAtk: 5.3, mobAtkGrow: 1.175, meleeDr: 0.15, rangedAtk: 0.45, rangedShare: 0.3, gearCap: 0.3, lvAtk: 4, lvHp: 45, boxElite: 0.06, capBase: 10, capPerLv: 1.2, capMax: 70, bossHp: [12, 28, 36, 44, 70], bossAtk: [1.5, 2.2, 2.5, 2.5, 2.8], castCap: 2000, cleave: 0.5, cleaveR: 60, castMove: 0.4 };
+const TUNE = { expBase: 6, expLv: 3.6, threatPow: 1, pick: 62, noviceAspd: 0.55, goldRate: 0.34, spawnSpread: Math.PI, atkInterval: 1500, basicMul: 1.7, hasteLv: 0.25, mobHp: 45, mobHpGrow: 1.135, mobAtk: 5.3, mobAtkGrow: 1.16, meleeDr: 0.15, rangedAtk: 0.45, rangedShare: 0.3, gearCap: 0.3, lvAtk: 4, lvHp: 45, boxElite: 0.06, capBase: 10, capPerLv: 1.2, capMax: 70, bossHp: [40, 85, 110, 130, 190], bossAtk: [1.5, 2.2, 2.5, 2.5, 2.8], castCap: 2000, cleave: 0.5, cleaveR: 60, castMove: 0.4 };
 function mobScale(lv) { return { hp: TUNE.mobHp * Math.pow(TUNE.mobHpGrow, lv - 1), atk: TUNE.mobAtk * Math.pow(TUNE.mobAtkGrow, lv - 1) }; }
 
 /* ---------- 事件 ---------- */
@@ -161,9 +262,10 @@ function fx(R, o) { if (R.fx.length < 220) { o.t = 0; R.fx.push(o); } }
 const AUG_SRC = new Set(['burn', 'chain', 'venom', 'orbit', 'nova', 'explode', 'thunder']);
 function hurtMob(R, m, v, src, color, crit) {
   if (m.dead) return;
-  if ((m.boss || m.elite) && al(R, 'bounty')) v *= 1 + 0.2 * al(R, 'bounty');
+  if (m.boss || m.elite) v *= 1 + 0.2 * al(R, 'bounty') + eff(R, 'boss');
   m.hp -= v; m.flash = 90;
   R.log.dmg[src] = (R.log.dmg[src] || 0) + v;
+  ev(R, crit ? 'crit' : 'hit', src);
   if (!m.boss && m.act !== 'attack' && !(m.act === 'hit' && m.actT < 350)) { m.act = 'hit'; m.actT = 0; }
   num(R, m.x, m.y, v, color || '#fff', crit, R.numDy);
   if (!AUG_SRC.has(src)) onHitAugs(R, m);
@@ -189,7 +291,7 @@ function onHitAugs(R, m) {
 }
 function killMob(R, m) {
   m.dead = true; m.act = 'die'; m.actT = 0; m.deadT = 0;
-  R.kills++;
+  R.kills++; ev(R, m.boss ? 'bossdie' : 'kill');
   R.combo++; R.comboT = 2000; R.maxCombo = Math.max(R.maxCombo, R.combo);
   R.multi.push(R.t);
   const d = derived(R);
@@ -209,27 +311,42 @@ function killMob(R, m) {
   // 裝備箱：首領必掉、精英小機率；身上還有沒拿回的才掉
   const left = Object.keys(R.gear).filter(k => !R.gearGot[k]).length - R.drops.filter(g => g.kind === 'box').length;
   if (left > 0 && (m.boss || (m.elite && R.rnd() < TUNE.boxElite))) R.drops.push({ kind: 'box', x: m.x, y: m.y, t: 0 });
-  if (m.boss) return bossDown(R, m);
-  gainExp(R, m.elite ? 8 : 1);
+  // 經驗、金幣掉在地上，要走過去撿
+  if (m.boss) { for (let i = 0; i < 10; i++) dropGem(R, 'exp', m.x, m.y, 4, 90); for (let i = 0; i < 8; i++) dropGem(R, 'gold', m.x, m.y, 4, 90); return bossDown(R, m); }
+  dropGem(R, 'exp', m.x, m.y, m.elite ? 8 : 1, 14);
+  if (m.elite || R.rnd() < TUNE.goldRate) dropGem(R, 'gold', m.x, m.y, m.elite ? 8 : 1, 22);
+  if (R.rnd() < 0.0022) R.drops.push({ kind: 'magnet', x: m.x, y: m.y, t: 0 });
+}
+const GEM_MAX = 130;
+function dropGem(R, kind, x, y, v, spread) {
+  let X = x + (R.rnd() - .5) * 2 * spread, Y = y + (R.rnd() - .5) * 1.4 * spread;
+  if (!walkable(R, X, Y)) { X = x; Y = y; }
+  if (R.drops.length >= GEM_MAX) {   // 地上太多就併到最近的同類（不會消失）
+    let b = null, bd = 1e9; for (const g of R.drops) if (g.kind === kind && !g.pull) { const d = hyp(g.x - X, g.y - Y); if (d < bd) { bd = d; b = g; } }
+    if (b) { b.v += v; return; }
+  }
+  R.drops.push({ kind, v, x: X, y: Y, x0: x, y0: y - 18, t: 0 });
+}
+/* 撿到一樣東西 */
+function take(R, g) {
+  const p = R.p;
+  if (g.kind === 'exp') { ev(R, 'exp'); gainExp(R, g.v * (1 + eff(R, 'exp'))); }
+  else if (g.kind === 'gold') { const v = g.v * (1 + eff(R, 'gold')); R.gold += v; R.goldAll += v; ev(R, 'gold'); }
+  else if (g.kind === 'magnet') { for (const o of R.drops) if (o.kind === 'exp' || o.kind === 'gold') o.pull = true; ev(R, 'magnet'); fx(R, { kind: 'ring', x: p.x, y: p.y, r: 220, c: '#9fe0ff' }); }
+  else if (g.kind === 'stat') { R.stats[g.stat]++; ev(R, 'stat'); fx(R, { kind: 'text', x: p.x, y: p.y - 120, s: `${STAT_NAME[g.stat]} +1`, c: '#9fe0ff' }); }
+  else if (g.kind === 'box') { ev(R, 'chest'); openBox(R); }
+  else { ev(R, 'potion'); usePotion(R); }
 }
 function gainExp(R, v) {
-  const capLv = R.D.bosses[R.bossIdx] ? R.D.bosses[R.bossIdx].lv : 1e9;
-  if (R.lv >= capLv) return;   // 首領沒打倒前不再升級
   R.exp += v;
-  while (R.exp >= expNeed(R.lv) && R.lv < capLv) {
-    R.exp -= expNeed(R.lv);
-    levelUp(R);
-  }
+  while (R.exp >= expNeed(R.lv)) { R.exp -= expNeed(R.lv); levelUp(R); }
 }
 function levelUp(R) {
   const before = derived(R).maxHp;
   R.lv++;
   const d = derived(R);
   R.p.hp = Math.min(d.maxHp, R.p.hp + d.maxHp - before + d.maxHp * 0.1);
-  // 換地圖
-  let si = 0;
-  R.D.stages.forEach((s, i) => { if (R.lv >= s.lv) si = i; });
-  if (si !== R.stageIdx) { R.stageIdx = si; banner(R, `前往 ${stage(R).name}`, '#9fe0ff'); }
+  ev(R, 'level'); fx(R, { kind: 'levelup', x: R.p.x, y: R.p.y });
   queuePick(R, 'level');
 }
 
@@ -269,14 +386,21 @@ function wpick(R, list) {
 function queuePick(R, kind) {
   if (R.pending) { R.queue = (R.queue || []).concat([kind]); return; }
   const opts = [];
-  if (kind === 'job') {
+  if (kind === 'chest') { opts.push(...cardOpts(R)); if (!opts.length) return; }
+  else if (kind === 'first') {   // 一轉：三招攻擊技挑一招
+    const fresh = R.D.jobs[R.job].skills.filter(id => ACTIVE_FORMS.has(R.D.skills[id].form) && (!R.path.pool || R.path.pool.includes(id)));
+    const atk = fresh.filter(id => SLOT_FORM(R.D.skills[id].form)), list = (atk.length ? atk : fresh).slice();
+    while (opts.length < 3 && list.length) opts.push({ kind: 'skill', id: list.splice(Math.floor(R.rnd() * list.length), 1)[0] });
+    if (opts.length < 3) { const pool = augOpts(R, 1); while (opts.length < 3 && pool.length) opts.push(wpick(R, pool)); }
+  } else if (kind === 'job') {
     // 首領獎勵：這一階的新攻擊技（有的話）＋兩個稀有以上的特殊強化
     const fresh = R.D.jobs[R.job].skills.filter(id => !R.skills[id] && ACTIVE_FORMS.has(R.D.skills[id].form) && (!R.path.pool || R.path.pool.includes(id)));
     if (fresh.length) opts.push({ kind: 'skill', id: fresh[Math.floor(R.rnd() * fresh.length)] });
     const pool = augOpts(R, 1);
     while (opts.length < 3 && pool.length) opts.push(wpick(R, pool));
   } else {
-    const sk = skillOpts(R), ag = augOpts(R);
+    // 初心者只有急救術，開場抽到很掃興：一轉前改抽強化與素質
+    const sk = R.tier ? skillOpts(R) : [], ag = augOpts(R);
     const ev = evoOpts(R);
     sk.push(...modOpts(R));                                  // 流派改造跟技能升級一起抽
     if (ev.length) opts.push(ev[Math.floor(R.rnd() * ev.length)]);   // 可以進化時一定出現
@@ -316,6 +440,7 @@ function evoOpts(R) {
   return Object.keys(R.skills).filter(id => EVO[id] && !R.evo[id] && R.skills[id] >= R.D.skills[id].maxLv && al(R, EVO[id][0]) > 0).map(id => ({ kind: 'evo', id, w: 1 }));
 }
 function describe(R, o) {
+  if (o.kind === 'card') { const c = CARDS[o.id], l = (R.cards[o.id] || 0) + 1; return { title: c.name + '卡片', sub: `${['一般', '稀有', '傳說'][c.r]}　Lv${l}／${c.max || CARD_MAX}`, desc: c.t(l), icon: `../../images/cards/${c.id}.jpg`, r: c.r, fresh: l === 1 }; }
   if (o.kind === 'evo') { const s = R.D.skills[o.id]; return { title: '進化：' + EVO[o.id][1], sub: `${s.name.split(' ')[0]} ＋ ${AUGS[EVO[o.id][0]].name}`, desc: (EVO_DESC[s.style] || '') + '，傷害 ×1.3', icon: s.icon, r: 2 }; }
   if (o.kind === 'mod') { const s = R.D.skills[o.id], m = MODS[s.style][o.mod]; return { title: `${s.name.split(' ')[0]}：${m[0]}`, sub: `流派改造（${((R.mods && R.mods[o.id]) || []).length + 1}／${MOD_MAX}）`, desc: m[1], icon: s.icon, r: 1 }; }
   if (o.kind === 'stat') return { title: `${STAT_NAME[o.id]} +3`, sub: '素質', desc: STAT_DESC[o.id] };
@@ -335,7 +460,8 @@ function choose(R, i) {
     R.log.picks.push(optKey(R, o));
     for (const x of pd.opts) R.log.offered.push(optKey(R, x));
     R.log.events.push({ lv: R.lv, tier: R.tier, opts: pd.opts.map(x => optKey(R, x)), pick: i });
-    if (o.kind === 'stat') R.stats[o.id] += 3;
+    if (o.kind === 'card') R.cards[o.id] = (R.cards[o.id] || 0) + 1;
+    else if (o.kind === 'stat') R.stats[o.id] += 3;
     else if (o.kind === 'aug') R.augs[o.id] = al(R, o.id) + 1;
     else if (o.kind === 'mod') { R.mods = R.mods || {}; R.mods[o.id] = (R.mods[o.id] || []).concat(o.mod); }
     else if (o.kind === 'evo') { R.evo = R.evo || {}; R.evo[o.id] = true; R.banners.push({ s: '進化！' + EVO[o.id][1], t: 0 }); }
@@ -354,6 +480,7 @@ function choose(R, i) {
 /* 自動選：攻擊技 > 技能升級 > 稀有強化 > 主素質 */
 function autoChoice(R) {
   const pd = R.pending;
+  if (pd.kind === 'chest') { const V = { osiris: 95, hydra: 80, baphomet: 78, bathory: 76, doppel: 70, raydric: 74, ghostring: 75, dark_lord: 72, picky: 66, fabre: 64, sword_fish: 60, angeling: 62 }; let b = 0; pd.opts.forEach((o, i) => { if ((V[o.id] || 30) > (V[pd.opts[b].id] || 30)) b = i; }); return b; }
   const ei = pd.opts.findIndex(o => o.kind === 'evo');
   if (ei >= 0) return ei;   // 能進化一定選
   if (R.policy) {
@@ -390,16 +517,17 @@ const ATK_ANIM = 450;
 function startAttack(p) { if (p.act === 'attack' && p.actT < (p.atkDur || ATK_ANIM) * 0.7) return; p.act = 'attack'; p.actT = 0; p.atkDur = 0; }
 function spawnBoss(R) {
   const B = R.D.bosses[R.bossIdx];
-  const k = mobScale(R.lv);
-  const ang = R.rnd() * Math.PI * 2;
+  const k = mobScale(threat(R));
+  const [bx, by] = spotNear(R, R.p.x, R.p.y, 400, 60);
   const final = R.bossIdx === R.D.bosses.length - 1;
   R.boss = {
-    def: B, boss: true, x: R.p.x + Math.cos(ang) * 420, y: R.p.y + Math.sin(ang) * 420,
-    hp: Math.round(k.hp * TUNE.bossHp[R.bossIdx]), atk: Math.round(k.atk * TUNE.bossAtk[R.bossIdx]), speed: 70, cd: 1500, slamCd: 3500, summonCd: 8000,
+    def: B, boss: true, x: bx, y: by,
+    hp: Math.round(k.hp * TUNE.bossHp[R.bossIdx] * R.diff.hp), atk: Math.round(k.atk * TUNE.bossAtk[R.bossIdx] * R.diff.atk), speed: 70, cd: 1500, slamCd: 3500, summonCd: 8000,
     act: 'walk', actT: 0, dead: false, deadT: 0, flash: 0, burn: 0, burnT: 0,
   };
   R.boss.maxHp = R.boss.hp;
   R.mobs.push(R.boss);
+  ev(R, 'boss');
   banner(R, `${B.name} 出現了！`, '#ff6b6b');
 }
 function bossDown(R, m) {
@@ -408,15 +536,27 @@ function bossDown(R, m) {
   R.boss = null;
   R.bossIdx++;
   if (R.bossIdx >= R.D.bosses.length) { R.win = true; return end(R, '通關'); }
+  // 撿光地上的東西，過幾秒換下一張圖
+  for (const o of R.drops) if (o.kind !== 'potion') o.pull = true;
+  for (const o of R.mobs) if (!o.dead && !o.boss) { o.dead = true; o.act = 'die'; o.actT = 0; o.deadT = 0; }
+  R.shots = R.shots.filter(x => x.mine); R.travelT = 3200;
   const prev = R.job;
-  R.tier = Math.min(R.path.steps.length - 1, R.tier + 1);
+  R.tier = Math.min(R.path.steps.length - 1, R.bossIdx + 1);
   R.job = R.path.steps[R.tier];
   const d = derived(R);
   R.p.hp = d.maxHp;
+  if (R.job !== prev) { ev(R, 'job'); fx(R, { kind: 'jobup', x: R.p.x, y: R.p.y }); }
   if (R.job !== prev) banner(R, `轉職成 ${R.D.jobs[R.job].name}！`, '#ffe27a');
   queuePick(R, 'job');
 }
-function end(R, why) { if (R.over) return; R.over = true; R.why = why; }
+function end(R, why) { if (R.over) return; R.over = true; R.why = why; ev(R, R.win ? 'win' : 'lose'); }
+function firstJob(R) {
+  R.tier = 1; R.job = R.path.steps[1];
+  R.p.hp = derived(R).maxHp;
+  ev(R, 'job'); fx(R, { kind: 'jobup', x: R.p.x, y: R.p.y });
+  banner(R, `轉職成 ${R.D.jobs[R.job].name}！`, '#ffe27a');
+  queuePick(R, 'first');
+}
 
 /* ---------- 戰鬥 ---------- */
 function nearest(R, x, y, maxD, filter) {
@@ -441,7 +581,7 @@ function rollCrit(R, d) { return R.rnd() < d.crit; }
 function basicAttack(R, d, tgt) {
   const p = R.p;
   if (basicKind(R) === 'melee') { p.face = tgt.x < p.x ? -1 : 1; p.faceT = R.t + 500; }   // 近戰出手當下面向目標（扇形判定看面向）
-  p.swings++;
+  p.swings++; ev(R, 'swing', basicKind(R));
   const hits = R.rnd() < (al(R, 'triple') ? 0.1 + 0.1 * al(R, 'triple') : 0) ? 3 : 1;
   const kind = basicKind(R);
   if (kind === 'melee') {
@@ -454,7 +594,7 @@ function basicAttack(R, d, tgt) {
       const dx = m.x - p.x, dy = m.y - p.y, dd = hyp(dx, dy);
       if (dd > range + (m.boss ? 40 : 10)) continue;
       if (arc < 360) { let da = Math.atan2(dy, dx) - faceAng; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.abs(da) > arc / 2 * Math.PI / 180 && dd > 30) continue; }
-      for (let h = 0; h < hits; h++) { const c = rollCrit(R, d); hurtMob(R, m, d.atk * TUNE.basicMul * (c ? d.critMul : 1) * (0.9 + R.rnd() * 0.2), 'basic', c ? '#ffef5a' : '#fff', c); }
+      for (let h = 0; h < hits; h++) { const c = rollCrit(R, d); hurtMob(R, m, d.atk * TUNE.basicMul * (R.tier ? 1 : 0.8) * (c ? d.critMul : 1) * (0.9 + R.rnd() * 0.2), 'basic', c ? '#ffef5a' : '#fff', c); }
       procs(R, d, m);
     }
   } else {
@@ -520,11 +660,16 @@ function tryCast(R, d) {
     R.castRR = (R.castRR + k + 1) % Math.max(1, ids.length);
     const s = R.D.skills[id], lv = R.skills[id];
     const castMs = Math.min(TUNE.castCap, s.castMs[lv - 1] || 0) * d.castMul;
+    shout(R, id);
     if (castMs > 120) { p.cast = { id, t: 0, dur: castMs }; startAttack(p); }
     else fire(R, id, d);
     R.cds[id] = cooldownOf(s, lv) * d.cdMul;
     return;
   }
+}
+function shout(R, id) {
+  const s = R.D.skills[id];
+  R.shout = { s: isEvo(R, id) ? EVO[id][1] : s.name.replace(/\s+[A-Za-z].*$/, ''), t: 0, c: ELEM_COLOR[s.element] || '#fff', evo: isEvo(R, id) };
 }
 function fire(R, id, d, echo) {
   const s = R.D.skills[id], lv = R.skills[id], p = R.p;
@@ -532,7 +677,8 @@ function fire(R, id, d, echo) {
   const hits = hitsOf(s, lv);
   const color = ELEM_COLOR[s.element] || '#fff';
   startAttack(p);
-  fx(R, { kind: 'text', x: p.x, y: p.y - 100, s: s.name, c: color });
+  if (echo) fx(R, { kind: 'text', x: p.x, y: p.y - 118, s: s.name, c: color });
+  ev(R, 'skill', id);
   const range = rangeOf(s, lv), rad = radiusOf(R, s, lv, d);
   const sty = s.style && STYLES[s.style];
   if (sty) sty(R, { id, s, lv, d, color, rad, p, tot: base * hits * (isEvo(R, id) ? 1.3 : 1) * (STYLE_K[s.style] || 1) });
@@ -819,15 +965,15 @@ function spawnGroup(R, n, W) {
   }
   const dist = (W || 900) * 0.6 + 60;
   const gAng = R.rnd() * Math.PI * 2;   // spawnSpread＝每隻偏離整群方向的最大角度（π＝完全四面八方）
-  const k = mobScale(R.lv);
+  const k = mobScale(threat(R));
   for (let i = 0; i < n; i++) {
-    const elite = R.lv >= 8 && R.rnd() < 0.02;
-    const hp = Math.round(k.hp * Math.sqrt(def.hp / avgHp) * (elite ? 6 : 1));
+    const elite = R.t > 45000 && R.rnd() < 0.02;
+    const hp = Math.round(k.hp * Math.sqrt(def.hp / avgHp) * (elite ? 6 : 1) * R.diff.hp);
     // 每隻各自從隨機方向進場（原本一整群從同一邊來）
-    const ang = gAng + (R.rnd() - 0.5) * 2 * TUNE.spawnSpread, dd = dist + R.rnd() * 160;
+    const ang = gAng + (R.rnd() - 0.5) * 2 * TUNE.spawnSpread, [sx, sy] = spotNear(R, R.p.x, R.p.y, dist, 160, ang);
     R.mobs.push({
-      def, elite, x: R.p.x + Math.cos(ang) * dd, y: R.p.y + Math.sin(ang) * dd,
-      hp, maxHp: hp, atk: Math.round(k.atk * Math.sqrt((def.atk || avgAtk) / avgAtk) * (elite ? 2 : 1) * (def.ranged ? TUNE.rangedAtk : 1)),
+      def, elite, x: sx, y: sy,
+      hp, maxHp: hp, atk: Math.round(k.atk * Math.sqrt((def.atk || avgAtk) / avgAtk) * (elite ? 2 : 1) * (def.ranged ? TUNE.rangedAtk : 1) * R.diff.atk),
       speed: (def.ranged ? 55 : 75) + R.rnd() * 25, cd: 800 + R.rnd() * 800,
       act: 'walk', actT: R.rnd() * 1000, burn: 0, burnT: 0, dead: false, deadT: 0, flash: 0, stun: 0,
     });
@@ -842,9 +988,13 @@ function hurtPlayer(R, v, src) {
   if (R.t < (R.p.guardUntil || 0)) v *= 0.5;   // 衝鋒的鐵壁分支
   if (al(R, 'guard') && p.hp < d.maxHp * 0.3) v *= 1 - 0.1 * al(R, 'guard');
   R.log.taken[src] = (R.log.taken[src] || 0) + v;
-  p.hp -= v;
+  p.hp -= v; p.hurtT = 220; ev(R, 'hurt');
+  if (src === 'melee' && eff(R, 'thorns')) for (const m of R.mobs) if (!m.dead && hyp(m.x - p.x, m.y - p.y) < 70) hurtMob(R, m, Math.max(d.atk, d.matk) * eff(R, 'thorns'), 'thorns', '#ffd0a0');
   num(R, p.x, p.y - 20, v, '#ff5a5a');
-  if (p.hp <= 0) { p.hp = 0; end(R, '倒下了'); }
+  if (p.hp <= 0) {
+    if (eff(R, 'revive') > (R.revived || 0)) { R.revived = (R.revived || 0) + 1; p.hp = d.maxHp * 0.5; p.inv = 2500; banner(R, '復活！', '#9fffd0'); ev(R, 'revive'); fx(R, { kind: 'jobup', x: p.x, y: p.y }); return; }
+    p.hp = 0; end(R, '倒下了');
+  }
 }
 // 藥水掉在地上、碰到當場喝（不能存，使用者 2026-12-23）；不會被拾取範圍吸過來，要自己走過去
 function usePotion(R) {
@@ -868,9 +1018,17 @@ function step(R, dt, view) {
   const W = view ? view.w : 900;
   R.t += dt;
   const p = R.p, d = derived(R);
+  p.ox = p.x; p.oy = p.y; if (p.hurtT > 0) p.hurtT -= dt;
+  if (R.shout) { R.shout.t += dt; if (R.shout.t > 1100) R.shout = null; }
+  if (!R.tier && (R.lv >= FIRST_JOB_LV || R.t >= FIRST_JOB_MS)) { firstJob(R); return; }
+  if (R.travelT > 0) { R.travelT -= dt; if (R.travelT <= 0) { for (const g of R.drops) if (g.kind !== 'potion') take(R, g); R.drops = []; enterStage(R, R.bossIdx); banner(R, `前往 ${stage(R).name}`, '#9fe0ff'); return; } }
   // 移動
   let mx = R.input.x, my = R.input.y;
-  if (mx || my) p.manualUntil = R.t + 1500;
+  if (mx || my) { p.manualUntil = R.t + 1500; p.goal = null; }
+  else if (p.goal) {   // 點地面走過去
+    p.manualUntil = R.t + 1500;
+    if (hyp(p.goal.x - p.x, p.goal.y - p.y) < 8 || p.stuck > 400) { p.goal = null; p.stuck = 0; } else { const h = headTo(R, p.goal.x, p.goal.y); mx = h[0]; my = h[1]; }
+  }
   else if (R.auto && R.t > p.manualUntil) {
     let near = R.boss && !R.boss.dead ? R.boss : nearest(R, p.x, p.y);
     // 近戰：身邊沒幾隻時先去砍弓手
@@ -885,7 +1043,9 @@ function step(R, dt, view) {
     const slam = R.slams.find(sl => !sl.done && hyp(p.x - sl.x, p.y - sl.y) < sl.r + 10);
     // 自動走位：藥水留到血少於六成再去吃（滿血碰到浪費），其他掉落照撿
     const hurt = p.hp < d.maxHp * 0.6;
-    const drop = R.drops.find(g => (g.kind !== 'potion' || hurt) && hyp(g.x - p.x, g.y - p.y) < (g.kind === 'potion' ? 320 : 220));
+    let drop = null, db = 1e9;
+    for (const g of R.drops) { if (g.pull || (g.kind === 'potion' && !hurt)) continue; const q = hyp(g.x - p.x, g.y - p.y) * (g.kind === 'exp' ? 1 : g.kind === 'gold' ? 1.25 : 0.6); if (q < (g.kind === 'exp' || g.kind === 'gold' ? 330 : 260) && q < db) { db = q; drop = g; } }
+    const chest = R.chest && !R.boss && R.gold >= chestPrice(R) ? R.chest : null;
     if (slam) { mx = p.x - slam.x || 1; my = p.y - slam.y; }
     // 被包圍就往外拉；連續拉 2 秒還甩不掉就回頭硬打 3 秒（不然會一直跑、一隻都沒殺）
     else if (R.t > (R.fightUntil || 0) && crowd >= (basicKind(R) === 'melee' ? 8 : 3) && (basicKind(R) !== 'melee' || p.hp < d.maxHp * 0.6)) {
@@ -893,18 +1053,20 @@ function step(R, dt, view) {
       R.fleeT = (R.fleeT || 0) + dt;
       if (R.fleeT > 2000) { R.fleeT = 0; R.fightUntil = R.t + 3000; }
     }
-    else if ((R.fleeT = 0) || (drop && crowd < 3)) { mx = drop.x - p.x; my = drop.y - p.y; }
-    else if (near) { const dd = hyp(near.x - p.x, near.y - p.y); if (dd > keep + 40) { mx = near.x - p.x; my = near.y - p.y; } else if (dd < keep - 40 && basicKind(R) !== 'melee') { mx = p.x - near.x; my = p.y - near.y; } }
+    else if (chest && crowd < 8) { const h = headTo(R, chest.x, chest.y); mx = h[0]; my = h[1]; }
+    else if ((R.fleeT = 0) || (drop && crowd < (basicKind(R) === 'melee' ? 5 : 3))) { const h = headTo(R, drop.x, drop.y); mx = h[0]; my = h[1]; }
+    else if (near) { const dd = hyp(near.x - p.x, near.y - p.y); if (dd > keep + 40) { const h = headTo(R, near.x, near.y); mx = h[0]; my = h[1]; } else if (dd < keep - 40 && basicKind(R) !== 'melee') { mx = p.x - near.x; my = p.y - near.y; } }
   }
   const ml = hyp(mx, my);
   const moving = !!ml;
   const spd = d.speed * (p.cast ? TUNE.castMove : 1);   // 詠唱中可以慢慢走
-  if (moving) { p.x += mx / ml * spd * dt / 1000; p.y += my / ml * spd * dt / 1000; }
+  if (moving) { const ok = moveBy(R, p, mx / ml * spd * dt / 1000, my / ml * spd * dt / 1000); p.stuck = ok ? 0 : (p.stuck || 0) + dt; }
   const reach = basicKind(R) === 'melee' ? 90 * d.areaMul : 300;
   const bossIn = R.boss && !R.boss.dead && hyp(R.boss.x - p.x, R.boss.y - p.y) <= reach + 40 ? R.boss : null;
   const tgt = bossIn || nearest(R, p.x, p.y, reach + 60);
   // 轉身：移動時看移動方向、站著看目標；至少隔 0.3 秒才再轉（兩邊都有怪時不會一直左右翻）
-  if (mx || my) faceTo(R, Math.abs(mx) < Math.abs(my) * 0.3 ? p.face : mx < 0 ? -1 : 1);   // 幾乎上下走時不轉 else if (tgt) faceTo(R, tgt.x < p.x ? -1 : 1);
+  if (mx || my) faceTo(R, Math.abs(mx) < Math.abs(my) * 0.3 ? p.face : mx < 0 ? -1 : 1);   // 幾乎上下走時不轉
+  else if (tgt) faceTo(R, tgt.x < p.x ? -1 : 1);
   // 詠唱
   if (p.cast) { p.cast.t += dt; if (p.cast.t >= p.cast.dur) { const id = p.cast.id; p.cast = null; fire(R, id, d); } }
   for (const k in R.cds) R.cds[k] -= dt;
@@ -923,7 +1085,7 @@ function step(R, dt, view) {
   if (p.act === 'attack' && p.actT > (p.atkDur || ATK_ANIM) && !p.cast) { p.act = moving ? 'walk' : 'idle'; p.actT = 0; }
   else if (p.act !== 'attack') { const want = moving ? 'walk' : 'idle'; if (p.act !== want) { p.act = want; p.actT = 0; } }
   if (p.inv > 0) p.inv -= dt;
-  const regen = R.song && /appleidun|poembragi/.test(R.song.id) ? 0.02 : 0.006;
+  const regen = (R.song && /appleidun|poembragi/.test(R.song.id) ? 0.02 : 0.006) + eff(R, 'regen');
   p.hp = Math.min(d.maxHp, p.hp + d.maxHp * regen * dt / 1000);
   if (R.song) { R.song.t += dt; if (R.song.t >= R.song.dur) R.song = null; else if (Math.floor((R.song.t - dt) / 1000) !== Math.floor(R.song.t / 1000)) for (const m of R.mobs) if (!m.dead && hyp(m.x - p.x, m.y - p.y) < 140 * d.areaMul) hurtMob(R, m, d.matk * 0.25 * R.song.lv, R.song.id, '#ffd2fa'); }
   // 落雷
@@ -938,6 +1100,10 @@ function step(R, dt, view) {
         hurtMob(R, m, Math.max(d.atk, d.matk) * 1.5, 'thunder', '#b6a4ff');
       }
     }
+  }
+  if (eff(R, 'meteor')) {
+    R.meteorCd = (R.meteorCd == null ? 2000 : R.meteorCd) - dt;
+    if (R.meteorCd <= 0) { R.meteorCd = 4000; for (let i = 0; i < eff(R, 'meteor'); i++) { const m = nearest(R, p.x + (R.rnd() - .5) * 360, p.y + (R.rnd() - .5) * 360, 420); if (m) { fx(R, { kind: 'skill', id: 'wz_meteor', x: m.x, y: m.y, cx: p.x, cy: p.y }); blast(R, m.x, m.y, 85 * d.areaMul, Math.max(d.atk, d.matk) * 2.6, 'meteor', '#ff7b3a', d); } } }
   }
   if (al(R, 'orbit')) {
     const n = al(R, 'orbit') + 1, rr = 85 * d.areaMul;
@@ -983,9 +1149,12 @@ function step(R, dt, view) {
   for (const u of R.summons) {
     u.t += dt; u.cd -= dt;
     const m = nearest(R, u.x, u.y, 400);
-    const tx = m ? m.x : p.x + 40, ty = m ? m.y : p.y;
-    const dd = hyp(tx - u.x, ty - u.y);
-    if (dd > (m ? 40 : 60)) { u.x += (tx - u.x) / dd * 200 * dt / 1000; u.y += (ty - u.y) / dd * 200 * dt / 1000; }
+    // 沒事時排在主角身後，各站各的位置；獵鷹用飛的（快、不怕牆）
+    const fly = u.src === 'ht_blitzbeat', i = R.summons.indexOf(u), sp = (fly ? 320 : 200) * dt / 1000;
+    const tx = m ? m.x : p.x - p.face * (30 + (i >> 1) * 26), ty = m ? m.y : p.y + (i % 2 ? 22 : -14);
+    const dd = hyp(tx - u.x, ty - u.y); u.act = m && dd < 50 ? 'attack' : dd > (m ? 40 : 14) ? 'walk' : 'idle';
+    if (Math.abs(tx - u.x) > 4) u.right = tx > u.x; else if (!m) u.right = p.face > 0;
+    if (dd > (m ? 40 : 14)) { const k = Math.min(1, sp / dd), ux = (tx - u.x) * k, uy = (ty - u.y) * k; if (fly || !walkable(R, u.x, u.y)) { u.x += ux; u.y += uy; } else if (!moveBy(R, u, ux, uy) && !m && dd > 300) { u.x = p.x; u.y = p.y; } }
     if (m && dd < 50 && u.cd <= 0) { u.cd = 700; hurtMob(R, m, u.v, u.src, u.color);
       for (const o of R.mobs) if (o !== m && !o.dead && hyp(o.x - m.x, o.y - m.y) < 55) hurtMob(R, o, u.v * 0.5, u.src, u.color); fx(R, { kind: 'slash', x: m.x, y: m.y - 25, c: u.color }); }   // 濺射：割草時單打太吃虧
   }
@@ -1036,15 +1205,22 @@ function step(R, dt, view) {
   }
   // 生怪、首領
   const B = R.D.bosses[R.bossIdx];
-  if (B && !R.boss && R.lv >= B.lv && R.exp >= 0) spawnBoss(R);
+  if (B && !R.boss && R.travelT <= 0 && R.t >= BOSS_AT[R.bossIdx] * 1000) spawnBoss(R);
   const alive = R.mobs.reduce((a, m) => a + (m.dead ? 0 : 1), 0);
   R.spawnCd -= dt;
-  const cap = Math.min(TUNE.capMax, TUNE.capBase + R.lv * TUNE.capPerLv);
-  if (R.spawnCd <= 0 && alive < (R.boss ? 10 : cap)) {
-    spawnGroup(R, R.boss ? 3 : 5 + Math.floor(R.rnd() * 5), W);
-    R.spawnCd = Math.max(450, 1700 - R.lv * 30);
+  const th = threat(R), cap = Math.min(TUNE.capMax, TUNE.capBase + th * TUNE.capPerLv);
+  // 寶箱：場上最多一個，付金幣打開
+  if (!R.chest && R.travelT <= 0) { R.chestCd -= dt; if (R.chestCd <= 0 && cardOpts(R).length) { const [x, y] = spotNear(R, p.x, p.y, 330, 260); R.chest = { x, y, t: 0 }; ev(R, 'chestup'); } }
+  if (R.chest) {
+    R.chest.t += dt;
+    if (hyp(R.chest.x - p.x, R.chest.y - p.y) < 46 && R.gold >= chestPrice(R)) { R.gold -= chestPrice(R); R.chests++; fx(R, { kind: 'ring', x: R.chest.x, y: R.chest.y, r: 90, c: '#ffd76a' }); R.chest = null; R.chestCd = 9000; ev(R, 'chest'); queuePick(R, 'chest'); }
   }
-  // 怪的行動
+  if (R.spawnCd <= 0 && R.travelT <= 0 && alive < (R.boss ? 10 : cap)) {
+    spawnGroup(R, R.boss ? 3 : 5 + Math.floor(R.rnd() * 5), W);
+    R.spawnCd = Math.max(450, 1700 - th * 30);
+  }
+  // 怪的行動：看得到主角就直衝，被擋住就照步數圖繞路
+  if (R.arena && (!R.flow || R.t - R.flow.t > 300)) R.flow = { t: R.t, d: flood(R, p.x, p.y, 110) };
   for (const m of R.mobs) {
     m.actT += dt;
     if (m.flash > 0) m.flash -= dt;
@@ -1055,7 +1231,12 @@ function step(R, dt, view) {
     if (m.stun > 0) { m.stun -= dt; if (m.stun <= 0) m.frozen = false; continue; }
     const dx = p.x - m.x, dy = p.y - m.y, dd = hyp(dx, dy) || 1;
     const rch = m.boss ? 70 : m.def.ranged ? 230 : 32;
-    if (dd > rch) { const sp = m.speed * (m.slow > 0 ? 0.5 : 1); m.x += dx / dd * sp * dt / 1000; m.y += dy / dd * sp * dt / 1000; if (m.act !== 'hit' && m.act !== 'attack') m.act = 'walk'; }
+    if (dd > rch) { const sp = m.speed * (m.slow > 0 ? 0.5 : 1); let ux = dx / dd, uy = dy / dd;
+      if (R.arena) {
+        if (dd > W * 0.75 + 420 && !m.boss) { const q = spotNear(R, p.x, p.y, W * 0.6 + 60, 160); m.x = q[0]; m.y = q[1]; }   // 被甩太遠的從旁邊補進來
+        else if (!lineClear(R, m.x, m.y, p.x, p.y)) { const f = flowDir(R, R.flow.d, m.x, m.y); if (f) { const l = hyp(f[0], f[1]) || 1; ux = f[0] / l; uy = f[1] / l; } }
+      }
+      m.kx = m.x; m.ky = m.y; moveBy(R, m, ux * sp * dt / 1000, uy * sp * dt / 1000); if (m.act !== 'hit' && m.act !== 'attack') m.act = 'walk'; }
     if ((m.act === 'hit' || m.act === 'attack') && m.actT > 500) { m.act = 'walk'; m.actT = 0; }
     m.cd -= dt;
     if (dd <= rch + 4 && m.cd <= 0) {
@@ -1087,6 +1268,11 @@ function step(R, dt, view) {
         if (d2 > 0 && d2 < r) { const k = (r - d2) / r * 0.5; m.x += ddx / d2 * k * 4; m.y += ddy / d2 * k * 4; }
       }
     }
+  }
+  // 推擠、衝刺、吸引之後落在牆裡的退回去
+  if (R.arena) {
+    for (const m of R.mobs) if (!m.dead && !walkable(R, m.x, m.y)) { if (m.gx != null && walkable(R, m.gx, m.gy)) { m.x = m.gx; m.y = m.gy; } else { const q = spotNear(R, m.x, m.y, 30, 60); m.x = q[0]; m.y = q[1]; } } else { m.gx = m.x; m.gy = m.y; }
+    if (!walkable(R, p.x, p.y)) { const tx = p.x, ty = p.y; p.x = p.ox; p.y = p.oy; for (let k = 1; k < 24; k++) { const x = p.ox + (tx - p.ox) * k / 24, y = p.oy + (ty - p.oy) * k / 24; if (!walkable(R, x, y)) break; p.x = x; p.y = y; } }
   }
   for (const sl of R.slams) { sl.t += dt; if (!sl.done && sl.t >= 1000) { sl.done = true; R.shake = 14; if (hyp(p.x - sl.x, p.y - sl.y) < sl.r) hurtPlayer(R, sl.atk, 'slam'); } }
   R.slams = R.slams.filter(s => s.t < 1300);
@@ -1136,15 +1322,12 @@ function step(R, dt, view) {
   for (const g of R.drops) {
     g.t += dt;
     const dd = hyp(p.x - g.x, p.y - g.y);
-    if (dd < d.pick && g.kind !== 'potion') { const k = Math.min(1, 900 * dt / 1000 / (dd || 1)); g.x += (p.x - g.x) * k; g.y += (p.y - g.y) * k; }
-    if (dd < 16) {
-      g.got = true;
-      if (g.kind === 'stat') { R.stats[g.stat]++; fx(R, { kind: 'text', x: p.x, y: p.y - 120, s: `${STAT_NAME[g.stat]} +1`, c: '#9fe0ff' }); }
-      else if (g.kind === 'box') openBox(R);
-      else usePotion(R);
-    }
+    if (g.t < 260) continue;   // 噴出來的動畫播完才能撿
+    if (dd < d.pick && g.kind !== 'potion') g.pull = true;   // 進了拾取範圍就一路飛過來
+    if (g.pull) { g.pv = Math.min(1100, (g.pv || 160) + dt * 1.6); const k = Math.min(1, g.pv * dt / 1000 / (dd || 1)); g.x += (p.x - g.x) * k; g.y += (p.y - g.y) * k; }
+    if (dd < (g.kind === 'potion' ? 24 : 16)) { g.got = true; take(R, g); }
   }
-  R.drops = R.drops.filter(g => !g.got && (g.t < 30000 || g.kind === 'box'));
+  R.drops = R.drops.filter(g => !g.got && (g.t < 30000 || !/potion|stat/.test(g.kind)));
   // 連殺
   if (R.comboT > 0) { R.comboT -= dt; if (R.comboT <= 0) R.combo = 0; }
   R.multi = R.multi.filter(t => R.t - t < 600);
@@ -1155,7 +1338,7 @@ function step(R, dt, view) {
 }
 function age(R, dt) {
   for (const f of R.fx) f.t += dt;
-  R.fx = R.fx.filter(f => f.t < (f.kind === 'text' ? 900 : f.kind === 'bolt' ? 250 : 320));
+  R.fx = R.fx.filter(f => f.t < (f.kind === 'text' ? 900 : f.kind === 'levelup' || f.kind === 'jobup' ? 1200 : f.kind === 'bolt' ? 250 : 320));
   for (const n of R.nums) n.t += dt;
   R.nums = R.nums.filter(n => n.t < 700);
   for (const b of R.banners) b.t += dt;
@@ -1173,7 +1356,7 @@ function sampleGear(total) {
   for (const [slot, w] of Object.entries(W)) { g[slot] = {}; for (const k in w) g[slot][k] = w[k] * total; }
   return g;
 }
-const ExpCore = { EVO, EVO_DESC, MODS, STYLES, TUNE, SLOT_NAME, sampleGear, gearBonus, FORM_K, create, step, choose, autoChoice, describe, derived, usePotion, expNeed, stage, AUGS, STAT_NAME, FORM_NAME, ACTIVE_FORMS, age };
+const ExpCore = { CARDS, CARD_SLOTS, CARD_MAX, BOSS_AT, SEGMENTS, chestPrice, eff, threat, walkable, enterStage, EVO, EVO_DESC, MODS, STYLES, TUNE, SLOT_NAME, sampleGear, gearBonus, FORM_K, create, step, choose, autoChoice, describe, derived, usePotion, expNeed, stage, AUGS, STAT_NAME, FORM_NAME, ACTIVE_FORMS, age };
 root.ExpCore = ExpCore;
 if (typeof module !== 'undefined' && module.exports) module.exports = ExpCore;
 })(typeof window !== 'undefined' ? window : globalThis);

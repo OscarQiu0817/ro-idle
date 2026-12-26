@@ -13,6 +13,10 @@
 
 Never write anything about the maintainer's machine into tracked files, commit messages, generated output or deployed content: absolute paths (drive letters, user folders), folder or user names, installed clients/private-server packs, emails, secrets. Tools that need a local path take it as an argument or environment variable with **no default**; docs use placeholders such as `<client-dir>`. `git grep` for drive-letter paths before committing.
 
+## File Access Scope
+
+The maintainer authorizes this repository and the sibling chat-server repository (`world-chat`) only. Do not read, search, list or write anything else on the machine — including through scripts, scratch folders or subagents. Put temporary files under `tools/` (gitignored). If an outside asset is needed, finish with what exists and list the request at the end; the maintainer decides whether to supply it.
+
 ## Project Structure & Module Organization
 
 This is a build-free Ragnarok Online-inspired idle game. `index.html` is the entry point and defines the ordered loading of browser scripts. Keep that order intact: the files in `js/` share globals rather than ES modules. Core simulation and persistence live in `js/engine.js`; UI rendering and DOM events live in `js/ui.js`; game data is divided among `data.js`, `skills.js`, `jobs.js`, `monster_skills.js`, and supporting tables.

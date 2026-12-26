@@ -59,7 +59,10 @@
   }
 
   /* 每幀：dt 毫秒、ctx 已平移到世界座標；cam＝{x, y} 世界座標的畫面左上角（換算 StrPlayer 的畫面座標） */
+  /* 指定名稱的官方特效（升級天使、轉職）；f＝跟著走的對象 */
+  function str(name, x, y, sc, f) { if (HAS_STR) strs.push({ x, y, h: null, wait: 0, m: { str: name, sc }, f }); }
   function draw(ctx, dt, cam) {
+    const z = cam.z || 1;
     for (let i = spr.length - 1; i >= 0; i--) {
       const s = spr[i];
       s.t += dt;
@@ -91,10 +94,10 @@
         s.wait -= dt;
         if (s.wait > 0) continue;
         s.done = false;
-        s.h = StrPlayer.play(s.m.str, s.x - cam.x, s.y - cam.y, { scale: s.m.sc, maxMs: STR_MAX_MS, onDone: () => { s.done = true; } });
+        s.h = StrPlayer.play(s.m.str, (s.x - cam.x) * z, (s.y - cam.y) * z, { scale: s.m.sc * z, maxMs: STR_MAX_MS, onDone: () => { s.done = true; } });
       }
       if (s.done) { strs.splice(i, 1); continue; }
-      if (s.h.e) { s.h.e.x = s.x - cam.x; s.h.e.y = s.y - cam.y; }
+      if (s.h.e) { if (s.f) { s.x = s.f.x; s.y = s.f.y; } s.h.e.x = (s.x - cam.x) * z; s.h.e.y = (s.y - cam.y) * z; }
     }
   }
 
@@ -121,5 +124,5 @@
   }
 
   function clear() { spr.length = 0; strs.length = 0; if (HAS_STR) StrPlayer.stopAll(); }
-  G.ExpFx = { play, draw, drawOrb, clear, has: id => !!P[id] };
+  G.ExpFx = { str, play, draw, drawOrb, clear, has: id => !!P[id] };
 })(typeof window !== 'undefined' ? window : globalThis);

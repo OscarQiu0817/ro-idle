@@ -143,7 +143,7 @@ function sprite(job, base) {
   const k = cands.find(c => playerAnim[c]);
   if (!k) return null;
   const a = playerAnim[k];
-  return { sheet: `../../images/player_anim/${k}.png`, anim: { cell: a.cell, anchor: a.anchor, cols: a.cols, actions: a.actions } };
+  return { sheet: `art/player/${k}.webp`, anim: { cell: a.cell, anchor: a.anchor, cols: a.cols, actions: a.actions } };
 }
 
 const skills = {};
@@ -257,7 +257,9 @@ for (const t of thirds) {
   if (miss.length) console.log('技能池不在路線裡：', J[t].name, miss.join('、'));
   console.log('  池', J[t].name, paths[t].steps.map(s => jobs[s].skills.filter(id => POOL[t].includes(id) && ACTIVE.has(skills[id].form)).length).join('/'));
 }
-const out = { TIER_LV, FINAL_LV, jobs, paths, skills, stages, bosses };
+// 召喚物的動作圖：獵鷹兩種、氣泡蟲、花園術五種植物
+const minions = Object.fromEntries(['falcon', 'falcon2', '1142', '1589', '1579', '1575', '1555', '1590'].map(k => { const a = mobAnim[k]; return [k, { cell: a.cell, anchor: a.anchor, cols: a.cols, actions: a.actions }]; }));
+const out = { TIER_LV, FINAL_LV, jobs, paths, skills, stages, bosses, minions };
 const file = path.join(ROOT, 'proto/expedition/data.js');
 fs.writeFileSync(file, '/* 由 scripts/gen_expedition_data.js 產生，不要手改 */\nwindow.EXP_DATA = ' + JSON.stringify(out) + ';\n');
 console.log(`三轉 ${thirds.length} 個、職業 ${Object.keys(jobs).length} 個、技能 ${Object.keys(skills).length} 招、地圖 ${stages.length} 張、首領 ${bosses.length} 隻`);
