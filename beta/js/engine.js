@@ -7449,6 +7449,7 @@ function placeTravelPortal() {
   t.portal = { x: (state.worldX || 0) + dist * Math.cos(ang), y: (state.worldY || 0) + dist * Math.sin(ang), to: next };
   // 有原作小地圖的傳點資料：放在小地圖紅點那個位置（使用者 2026-12-12）
   if (mobFieldOn(m) && !(state.mobField && state.mobField.mapId === m.id)) buildMobField(m);
+  else if (mobFieldOn(m) && state._enterFrom) mobFieldReanchor(state.mobField);   // 進城再走回同一張原野：範圍要對齊這次的入口，不然人在小地圖外（使用者 2026-12-26）
   const A = mapAreaBounds();
   if (A) {
     const W = A.x1 - A.x0, H = A.y1 - A.y0;
