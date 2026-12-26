@@ -9902,7 +9902,9 @@ function recordBossKillTime(owner, monKey, def, monObj) {
   if (!owner || !def || !def.isBoss) return;
   const at = monObj && monObj.spawnedAt;
   if (!at) return;                      // 舊存檔留在場上的怪沒有這一格，跳過
-  const ms = gameNow() - at;
+  let ms = gameNow() - at;
+  // 挑戰不到 1 秒打贏記成 1 秒：以前整筆不記，解鎖了卻不能討伐、離線也沒有（使用者 2026-12-26）
+  if (monObj.challenge && !monObj.fieldBoss) ms = Math.max(BOSS_KILL_MIN_MS, ms);
   /* 下限擋掉不合理的紀錄：GM 秒殺、測試造出來的假怪、以及同一拍連續結算。
      沒有下限的話一次 0ms 的紀錄會讓離線變成無限刷。 */
   if (!(ms >= BOSS_KILL_MIN_MS)) return;
@@ -9916,6 +9918,15 @@ function recordBossKillTime(owner, monKey, def, monObj) {
   per[0] = cur;
 }
 const BOSS_KILL_MIN_MS = 1000;
+/* 讀檔：已解鎖卻沒有擊殺時間的補成 1 秒。解鎖只來自打贏挑戰，沒紀錄就是以前不到 1 秒打贏被丟掉的 */
+function backfillBossKills(st) {
+  Object.keys(st.bossUnlocked || {}).forEach(id => {
+    if (!st.bossUnlocked[id] || !MONSTERS[id]) return;
+    const per = ensureBossKills(st)[id];
+    if (per && Object.values(per).some(x => x && x.bestMs > 0)) return;
+    st.bossKills[id] = { 0: { n: 1, lastMs: BOSS_KILL_MIN_MS, bestMs: BOSS_KILL_MIN_MS, at: gameNow() } };
+  });
+}
 
 /* 等級差 = 怪物等級 − 自己的 Base 等級。只乘經驗，不乘掉落。
    16 以上 40%；10 等是 140%，往上每等少 5% 直到 15 等 115%；
@@ -10872,51 +10883,8 @@ function pullAllyLevels(ally) {
   try { recomputeDerived(false); } catch (e) { /* 沿用快照上已經算過的數 */ }
   state = saved;
 }
-/* A 回到隊友的地圖時，用隊友上線那支結算，只發經驗。
-   這段時間 A 人不在圖上，所以不算進人數。道具時鐘不動，他自己上線仍領掉落。 */
 let _suppressSave = false;
-function prepaidAllyFieldExp(ally) {
-  if (!ally || ally._slot == null || String(ally._slot) === String(currentSlot)) return null;
-  const raw = readSaveSlot(ally._slot);
-  if (!raw || !raw.jobId) return null;
-  const clock = (typeof raw.lastExpAt === 'number' && raw.lastExpAt > 0) ? raw.lastExpAt : (raw.lastActiveAt || gameNow());
-  if (gameNow() - clock < OFFLINE_MIN_MS) return null;
-  const ownerSlot = currentSlot;
-  const saved = state;
-  const savedActing = _allyActing;
-  const savedOwner = _allyOwnerState;
-  const savedSuppress = _suppressSave;
-  let off = null;
-  try {
-    _suppressSave = true;
-    _allyActing = null;
-    _allyOwnerState = null;
-    currentSlot = ally._slot;
-    state = JSON.parse(JSON.stringify(raw));
-    if (!state.lastExpAt) state.lastExpAt = state.lastActiveAt || gameNow();
-    if (!state.lastLootAt) state.lastLootAt = state.lastActiveAt || gameNow();
-    recomputeDerived(false);
-    syncPartyOnLoad();
-    off = computeOfflineProgress(OFFLINE_MIN_MS, { expOnly: true, excludeSlots: [String(ownerSlot)] });
-    if (off && (off.expGained > 0 || off.jobExpGained > 0)) {
-      ['baseLevel', 'baseExp', 'jobLevel', 'jobExp', 'statPoints', 'jobSkillPoints', 'skillPoints', 'lastExpAt', 'expPrepaid'].forEach(k => {
-        if (state[k] != null) raw[k] = state[k];
-      });
-      writeSaveSlot(currentSlot, raw);
-    }
-  } catch (e) {
-    console.error('隊友經驗提前結算失敗', e);
-    off = null;
-  } finally {
-    state = saved;
-    currentSlot = ownerSlot;
-    _allyActing = savedActing;
-    _allyOwnerState = savedOwner;
-    _suppressSave = savedSuppress;
-  }
-  return off;
-}
-/* 隊伍跟著換圖前，先把隊友在舊圖累積的離線收益結算進他自己的存檔（使用者 2026-11-17）。
+/* 把隊友在他那張圖累積的離線收益結算進他自己的存檔：隊伍跟著換圖前（使用者 2026-11-17）、玩家走到他的圖時。
    不先結算的話，movePartyWith 把他存檔的 mapId 改成新圖，他上線時整段道具時鐘都照新圖算。
    結果記進他自己的掛機收益紀錄（offlineLog），上線打開紀錄看得到。 */
 let _settlingMove = false;
@@ -10963,17 +10931,25 @@ function settleAllyBeforeMove(ally) {
   }
   return off;
 }
-function prepaidArrivingAllies(prevMapId) {
+/* A 走到隊友的地圖：他之前自己練的那段，經驗和掉落一起用他自己的速度結清，之後才算隊伍的時間（使用者 2026-12-26）。
+   以前只先發經驗、掉落留到他上線，那時隊伍組成已經變了：單人實測不採用變 ×0.1，或整段套成隊伍速度 */
+function settleArrivingAllies(prevMapId) {
   if (!state) return;
   const arrived = state.mapId;
+  const field = ((currentMap() || {}).monsters || []).length > 0;
   (state.allies || []).forEach(ally => {
     if (!ally || ally._downed) return;
     const home = ally._homeMapId || ally.mapId;
     if (home !== arrived || home === prevMapId) return;
-    const off = prepaidAllyFieldExp(ally);
+    const off = field ? settleAllyBeforeMove(ally) : null;
     pullAllyLevels(ally);
-    if (off && (off.expGained > 0 || off.jobExpGained > 0)) {
-      logMsg(`${ally._allyName} 這段不在隊伍裡的經驗已結算，基礎等級 ${ally.baseLevel}。`);
+    if (!off) return;
+    logMsg(`${ally._allyName} 自己練的這段已結算，掉落放進他的背包，基礎等級 ${ally.baseLevel}。`);
+    // 藥水用完倒地：人已經回城，不在這張圖上
+    const raw = readSaveSlot(ally._slot);
+    if (raw && raw.mapId !== arrived) {
+      ally._homeMapId = raw.mapId;
+      logMsg(`⚠️ ${ally._allyName} 藥水用完倒下，已經回到「${mapNameOf(raw.mapId)}」。`);
     }
   });
   (state.allies || []).forEach(ally => {
@@ -17913,7 +17889,7 @@ function changeMap(mapId, opt) {
   state._enterFrom = prevMapId;   // 地圖族群照「回上一張圖的傳點」擺，人就站在那個傳點上（buildMobField）
   logMsg(`前往「${map.name}」。`);
   spawnMonster();
-  prepaidArrivingAllies(prevMapId);
+  settleArrivingAllies(prevMapId);
   if (opt && opt.party) movePartyWith(prevMapId);
   saveGame();
   return true;
@@ -17932,7 +17908,7 @@ function relocatePartyOnLoad(prevMapId) {
 }
 /* 隊伍一起換圖（D1b）：趕路、傳送 NPC、坐船時，原本跟玩家同一張圖的隊友一起過去，
    連他們自己存檔裡的位置也改掉。state.partyFollow＝false（世界地圖可關）就只有玩家走。
-   要在 prepaidArrivingAllies 之後：那支是給「本來就在新地圖等的人」結算經驗，跟著走的不算 */
+   要在 settleArrivingAllies 之後：那支是給「本來就在新地圖等的人」結算經驗，跟著走的不算 */
 function movePartyWith(prevMapId) {
   if (state.partyFollow === false || _settlingMove) return [];
   const moved = [];
@@ -18225,6 +18201,7 @@ function loadGame() {
     if (!state.lastSpawnTime) state.lastSpawnTime = 0;
     if (!state.bossKills) state.bossKills = {};   // 頭目擊殺紀錄（#137）：舊存檔沒有這格
     migrateBossKills(state);                      // 初版平鋪紀錄搬進 [0]
+    backfillBossKills(state);
     // 如果舊存檔有 state.monster 但沒有 state.monsters，遷移過來
     if (state.monster && state.monsters.length === 0) {
       state.monsters = [state.monster];
