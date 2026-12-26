@@ -6336,7 +6336,8 @@ function playerCombatStep(moveDt) {
       if (!playerCantMove() && !manualHold && !castHold) playerMoveBy(walkStep, tgt.a || 0);
       // 這一拍就追進普攻射程（目標慢慢退、例如節慶怪被隊友打到在逃）：攻擊計時不清，
       // 不然隊友一直打、怪一直退，玩家永遠在走（使用者 2026-11-26）
-      if (!(tgt.d <= engage + DIST_EPS && targetInAttackRange(tgt))) state.attackAccumulator = 0;
+      // 為了短射程技能往前走、或走不動時，普攻打得到就照打
+      if (state.autoAttack === false || !targetInAttackRange(tgt)) state.attackAccumulator = 0;
     } else if (tgt && Number.isFinite(tgt.d) && !targetInAttackRange(tgt)) {
       state.attackAccumulator = 0;   // 站在技能射程上，普攻打不到
     }
@@ -7623,7 +7624,7 @@ function playerAttackRange() {
   return r;
 }
 /* 玩家要走到多近才停（交戰距離）。只看技能欄裡「會造成傷害」的技能（挑釁這類減益不算）：
-     自動普攻開（預設）：技能現在放得出來才停在技能射程，否則走到普攻距離打普攻
+     自動普攻開（預設）：技能現在放得出來就走到技能射程（比武器短也走進去），否則走到普攻距離打普攻
      自動普攻關：停在技能射程只放技能；沒有可放的傷害技能時才退回普攻距離（但不會普攻） */
 // SKILL_ATTACK_TYPES 宣告在檔案後段，這裡不能在載入時就引用（const 暫時性死區），放進函式裡
 const DAMAGE_FIELD_TYPES = ['field_phys_aoe', 'field_aoe_magic', 'multi_dot_stun', 'stun_field'];
@@ -7677,7 +7678,8 @@ function playerEngageRange() {
     if (!autoSlotReady(sl, sk, lv) || (autoAttack && !autoSkillCastableNow(sk, lv))) continue;
     best = Math.max(best, r);
   }
-  return autoAttack ? Math.max(weapon, best) : (best || idle || Infinity);
+  // 技能射程比武器短（矛 3 格、聖十字攻擊 2 格）也要走進去：怪被打到會停頓、不會自己靠過來
+  return autoAttack ? (best || weapon) : (best || idle || Infinity);
 }
 /* ---------------- 場地物件（工作 4）----------------
    放在地上、有位置的技能：火牆（wall）、陷阱（trap）、減速區（zone）。
@@ -7755,7 +7757,7 @@ function ensureNearestTarget() {
   if (!ms || !ms.length) { state._targetId = null; return; }
   const cur = ms[0];
   const locked = cur.id === state._targetId;
-  if (locked && Number.isFinite(cur.d) && cur.d <= partyEngageRange() + DIST_EPS && (!state.travel || isTravelThreat(cur))) return;
+  if (locked && Number.isFinite(cur.d) && (cur.d <= partyEngageRange() + DIST_EPS || (state.autoAttack !== false && targetInAttackRange(cur))) && (!state.travel || isTravelThreat(cur))) return;
   let best = null;
   for (const m of ms) if (m.hp > 0 && Number.isFinite(m.d) && (!state.travel || isTravelThreat(m)) && isHuntWanted(m) && (!best || m.d < best.d)) best = m;
   /* 優先目標（使用者 2026-11-05）：場上有勾選的怪就先打牠，即使比較遠——
