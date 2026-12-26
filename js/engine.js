@@ -7449,6 +7449,7 @@ function placeTravelPortal() {
   t.portal = { x: (state.worldX || 0) + dist * Math.cos(ang), y: (state.worldY || 0) + dist * Math.sin(ang), to: next };
   // 有原作小地圖的傳點資料：放在小地圖紅點那個位置（使用者 2026-12-12）
   if (mobFieldOn(m) && !(state.mobField && state.mobField.mapId === m.id)) buildMobField(m);
+  else if (mobFieldOn(m) && state._enterFrom) mobFieldReanchor(state.mobField);   // 進城再走回同一張原野：範圍要對齊這次的入口，不然人在小地圖外（使用者 2026-12-26）
   const A = mapAreaBounds();
   if (A) {
     const W = A.x1 - A.x0, H = A.y1 - A.y0;
@@ -7473,13 +7474,42 @@ function startTravel(destId, opt) {
     changeMap(HUB_TOWN, { party: true });
     return destId === HUB_TOWN ? true : startTravel(destId, opt);
   }
-  if (!path) { logMsg(`⚠️ 從這裡沿傳送點走不到「${dest.name}」，可以到城鎮找傳送 NPC。`); return false; }
+  if (!path) {
+    const fh = ferryHint(state.mapId, destId);
+    if (fh) return startSail(fh, dest, opt);
+    logMsg(`⚠️ 從這裡沿傳送點走不到「${dest.name}」，可以到城鎮找傳送 NPC。`);
+    return false;
+  }
   if (path.length < 2) return false;
   state.travel = { dest: destId, path, flee: !!(opt && opt.flee) };
   placeTravelPortal();
   logMsg(`🧭 出發前往「${dest.name}」，要過圖 ${path.length - 1} 次。`);
   if (typeof renderMapTab === 'function') renderMapTab();
   return true;
+}
+/* 走不到但坐船到得了（海島）：走到港口、自己上船、下船後接著走，中間不用再按（使用者 2026-12-26） */
+function startSail(fh, dest, opt) {
+  const sail = { to: fh.land, final: dest.id, flee: !!(opt && opt.flee) };
+  if (state.mapId === fh.port) return travelSail(sail);
+  const path = worldPath(state.mapId, fh.port);
+  state.travel = { dest: fh.port, path, flee: sail.flee, sail };
+  placeTravelPortal();
+  logMsg(`🧭 出發前往「${dest.name}」，先到「${(MAPS.find(m => m.id === fh.port) || {}).name}」搭船。`);
+  if (typeof renderMapTab === 'function') renderMapTab();
+  return true;
+}
+function travelSail(sail) {
+  state.travel = null;
+  if (!takeFerry(sail.to, true)) { state.townGoal = null; return false; }
+  if (sail.to === sail.final) travelArrived(sail.to);
+  else startTravel(sail.final, { flee: sail.flee });
+  travelRedraw();
+  return true;
+}
+function travelRedraw() {
+  if (typeof renderMapBackground === 'function') renderMapBackground();
+  if (typeof playMapMusic === 'function') playMapMusic();
+  if (typeof renderMapTab === 'function') renderMapTab();
 }
 /* 傳送之陣（祭司／傳送 NPC）：在面前放一個藍色傳送陣，全隊走進去才換圖（使用者 2026-11-05）。
    走 tickTravel 同一套：path 只有兩站、不停下來打；同一張圖的隊友照 partyFollow 一起過去 */
@@ -7499,6 +7529,23 @@ function cancelTravel(silent) {
   state.townGoal = null;
   if (!silent) logMsg('🧭 停止趕路。');
 }
+// 走到目的地：還有下一段（townGoal）就接著走
+function travelArrived(next) {
+  logMsg(`🧭 抵達「${(MAPS.find(m => m.id === next) || {}).name || next}」。`);
+  // 要去主城（每日任務「前往」從野外出發）：走回城後接著找傳送 NPC 傳過去
+  const goal = state.townGoal;
+  // 回城到儲存點（goNearestSafeZone）同一條：走到最近的城後接著傳。沒 npc 的目標傳完就結束
+  if (goal && goal.map && next !== goal.map) {
+    const fail = npcWarp(goal.map);
+    state.townGoal = !fail && (goal.npc || goal.dest) ? goal : null;
+    // 錢或等級不夠傳送，但走得到：用走的
+    if (fail && !goal.dest && worldPath(next, goal.map)) { state.townGoal = goal; if (!startTravel(goal.map)) state.townGoal = null; }
+  } else if (goal && goal.map === next && goal.dest) {
+    // 世界地圖「出發」（travelViaWarp）：傳到城鎮後接著走到目的地
+    state.townGoal = null;
+    startTravel(goal.dest);
+  }
+}
 // 沒有擋路的怪：走向傳點，走到就換圖（全隊跟在身後一起進去）
 function tickTravel(dt) {
   if (playerImmobile() || state.casting) return;
@@ -7511,24 +7558,12 @@ function tickTravel(dt) {
   changeMap(next, { travel: true, party: true });
   if (next === t.dest) {
     state.travel = null;
-    logMsg(`🧭 抵達「${(MAPS.find(m => m.id === next) || {}).name || next}」。`);
-    // 要去主城（每日任務「前往」從野外出發）：走回城後接著找傳送 NPC 傳過去
-    const goal = state.townGoal;
-    // 回城到儲存點（goNearestSafeZone）同一條：走到最近的城後接著傳。沒 npc 的目標傳完就結束
-    if (goal && goal.map && next !== goal.map) {
-      const fail = npcWarp(goal.map);
-      state.townGoal = !fail && (goal.npc || goal.dest) ? goal : null;
-    } else if (goal && goal.map === next && goal.dest) {
-      // 世界地圖「出發」（travelViaWarp）：傳到城鎮後接著走到目的地
-      state.townGoal = null;
-      startTravel(goal.dest);
-    }
+    if (t.sail) { travelSail(t.sail); return; }
+    travelArrived(next);
   } else {
     placeTravelPortal();
   }
-  if (typeof renderMapBackground === 'function') renderMapBackground();
-  if (typeof playMapMusic === 'function') playMapMusic();
-  if (typeof renderMapTab === 'function') renderMapTab();
+  travelRedraw();
 }
 /* 怪物經驗（T4）與屬性／種族／體型（T17）改照官方，資料在 MOB_MOVE（rAthena mob_db_re） */
 (function applyOfficialMobExp() {
@@ -16430,7 +16465,7 @@ function refineItem(slotKey, materialType, useBless) {
     // 成功
     inst.refine = currentLevel + 1;
     logMsg(`🔨 精煉成功！${item.name} 提升至 +${currentLevel + 1}！`);
-    if (typeof broadcastRefine === 'function') broadcastRefine(state.name || '冒險者', item.name, currentLevel + 1);   // +10 以上全服公告
+    if (typeof announceMyRefine === 'function') announceMyRefine(slotKey, item.name, currentLevel + 1);   // +9 以上全服公告
     if (typeof playEventSfx === 'function') playEventSfx('refine');
     recomputeDerived(false);
     saveGame();
@@ -16449,7 +16484,6 @@ function refineItem(slotKey, materialType, useBless) {
       const cards = (inst.cards || []).filter(id => CARDS[id]).map(id => CARDS[id].name);
       breakEquippedItem(slotKey);
       logMsg(`💥 精煉失敗！+${currentLevel} ${item.name} 爆掉了！${cards.length ? `插著的 ${cards.join('、')} 也一起消失。` : ''}`);
-      if (typeof broadcastRefineBreak === 'function') broadcastRefineBreak(state.name || '冒險者', item.name, currentLevel);
     } else if (currentLevel >= safeLevel) {
       // +10 以上沒爆：降 3 級
       inst.refine = Math.max(0, currentLevel - 3);
@@ -17912,12 +17946,12 @@ function warpPortalTo(mapId) {
 }
 
 // 坐船（D1b）：要人在出發的城鎮（或島上回程）才搭得上
-function takeFerry(to) {
+function takeFerry(to, keep) {   // keep＝趕路中的一段，後面還要接著走
   const f = ferriesFrom(state.mapId).find(x => x.to === to);
   if (!f) { logMsg('⚠️ 這裡搭不到往那裡的船。'); return false; }
-  cancelTravel(true);
+  if (!keep) cancelTravel(true);
   logMsg(`⛵ 搭${f.via}到「${(MAPS.find(m => m.id === to) || {}).name || to}」。`);
-  return changeMap(to, { party: true });
+  return changeMap(to, { party: true, travel: !!keep });
 }
 
 /* ---------------- 存讀檔 ---------------- */

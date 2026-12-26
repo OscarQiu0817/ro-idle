@@ -145,8 +145,14 @@ async function mateTalk(id) {
     await storyTalk([[c[1], c[2]]]);
     return;
   }
-  if (!mateInvitable(id)) { const t = mateChatNext(id); if (t) await storyTalk([t]); return; }
-  if (allyList().filter(a => !isCompanion(a)).length >= ALLY_MAX) { mateHear(id + ':full'); await storyTalk([[id, m.full]]); return; }
+  // 還不能同行、已經同行（隊伍面板的「聊天」）：只聊一句
+  if (!mateInvitable(id) || (companionOf() || {})._npc === id) { const t = m.chat && mateChatNext(id); if (t) await storyTalk([t]); return; }
+  if (allyList().filter(a => !isCompanion(a)).length >= ALLY_MAX) {
+    mateHear(id + ':full');
+    const t = m.chat && mateChatNext(id);   // 坐滿時也聽得到閒聊
+    await storyTalk(t ? [[id, m.full], t] : [[id, m.full]]);
+    return;
+  }
   if (m.ask) mateHear(id + ':ask');
   if (await storyTalk([m.ask ? ['irene_shy', m.ask, '一起走吧'] : [...mateChatNext(id), '一起走吧']])) await mateJoinTalk(id);
 }
@@ -155,6 +161,17 @@ async function mateJoinTalk(id) {
   mateHear(id + ':join');
   renderAll();
   await storyTalk([[id, MATES[id].join]]);
+}
+/* 艾琳 41 等離隊的道別（companionTick 每秒叫）：離線結算等視窗關掉後才演；沒看完就關遊戲，下次進來再演 */
+async function mateByeTalk() {
+  if (document.hidden || !gameScreenOn() || document.querySelector('#ship-dlg, #patch-notes')) return;
+  if ([...document.querySelectorAll('.modal-overlay')].some(x => x.getClientRects().length)) return;
+  const s = state;
+  await storyTalk([['irene_shy', MATES.irene.bye]], true);
+  delete s.mateBye;
+  if (s !== state) return;
+  mateHear('irene:bye');
+  saveGame();
 }
 /* 去找同伴說話：就在身邊的直接說，不然走到他的城裡，到了才演 */
 function mateGo(id) {

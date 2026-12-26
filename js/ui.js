@@ -1443,7 +1443,7 @@ function renderAllyPanel() {
         ${allyJobLvHtml(jd.name || a.jobId, a.baseLevel)}
         <span class="ally-kill-exp"></span>
         <div class="ally-row-actions">
-        ${isCompanion(a) ? '' : `<button class="btn-small ally-revive" onclick="allyAction(reviveAllyBySlot,'${a._slot}')">🍃 扶起</button>
+        ${isCompanion(a) ? (MATES[a._npc].chat ? `<button class="btn-small" onclick="mateTalk('${a._npc}')">💬 聊天</button>` : '') : `<button class="btn-small ally-revive" onclick="allyAction(reviveAllyBySlot,'${a._slot}')">🍃 扶起</button>
         <button class="btn-small" onclick="allyAction(refreshAlly,'${a._slot}')">同步</button>`}
         <button class="btn-small danger" onclick="allyAction(dismissAlly,'${a._slot}')">退隊</button>
         </div>
@@ -5108,7 +5108,7 @@ function mapTravelBox() {
   const nm = id => shopEsc((MAPS.find(m => m.id === id) || {}).name || id);
   const i = Math.max(0, t.path.indexOf(state.mapId));
   const next = travelNextMapId();
-  return `<div class="map-travel" id="map-travel-box">🧭 前往 <b>${nm(t.dest)}</b>　第 ${i + 1}／${t.path.length} 張${next ? `・下一張 ${nm(next)}` : ''}${travelFightText().replace(/^・/, '<br>')}
+  return `<div class="map-travel" id="map-travel-box">🧭 前往 <b>${nm(t.sail ? t.sail.final : t.dest)}</b>${t.sail ? `　先到 ${nm(t.dest)} 搭船` : ''}　第 ${i + 1}／${t.path.length} 張${next ? `・下一張 ${nm(next)}` : ''}${travelFightText().replace(/^・/, '<br>')}
     <button class="btn-small" onclick="cancelTravel(); renderMapTab();">停止</button></div>`;
 }
 
@@ -6811,7 +6811,7 @@ function syncLiveEvents(scene, at) {
    都只出現在世界頻道沒連線時的單機模擬視窗 */
 setInterval(() => { if (typeof state !== 'undefined' && state && state.hp != null && Math.random() < 1 / 10 && typeof fakeShout === 'function') fakeShout(); }, 15000);
 setInterval(() => { if (typeof state !== 'undefined' && state && state.hp != null && Math.random() < 1 / 24 && typeof fakeTip === 'function') fakeTip(); }, 15000);
-// 假人精煉 +10 以上公告：約 30 分鐘一則（使用者 2026-11-21）
+// 假人精煉 +9 以上公告：約 30 分鐘一則（使用者 2026-11-21）
 setInterval(() => { if (typeof state !== 'undefined' && state && state.hp != null && !state.broadcastOff && Math.random() < 1 / 120 && typeof fakeRefineBroadcast === 'function') fakeRefineBroadcast(); }, 15000);
 
 /* 攤位面板（地圖分頁） */
@@ -11440,8 +11440,7 @@ function wmPlan(id) {
     return {
       kind: 'ferry', summary: `${atPort ? '在這裡' : `先到「${nm(fh.port)}」，`}搭${fh.via}到「${nm(fh.land)}」${fh.land === id ? '' : '，再走過去'}`,
       segs: [p1, { ids: [fh.port, fh.land], ferry: true }, p2],
-      confirm: atPort ? { act: 'ferry', id: fh.land, label: `⛵ 坐船到 ${nm(fh.land)}` }
-        : { act: 'go', id: fh.port, label: `🧭 出發（先走到 ${nm(fh.port)}）` },
+      confirm: { act: 'go', id, label: atPort ? `⛵ 坐船到 ${nm(fh.land)}${fh.land === id ? '' : '，再走過去'}` : `🧭 出發（到 ${nm(fh.port)} 會自己搭船）` },   // 一路走到底（engine startSail）
     };
   }
   const nt = npcTownHint(cur, id);
