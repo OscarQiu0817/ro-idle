@@ -431,11 +431,12 @@ body:has(> .cloud-banned) #feedback-modal { z-index: 9600; }
 .btn-ally:hover { background: rgba(212,175,55,0.25); color: var(--ink); }
 /* 站在玩家的上下方、往後靠（left 小一點），縮小一號才不會搶掉玩家 */
 /* 隊友位置由 layoutAllySprites() 跟著玩家擺（D1 修訂）；這裡只給尺寸 */
+body.power-save { --fig-shadow: none; }   /* 省電模式：人物、怪物不畫陰影；冰凍、石化、目標光圈照舊 */
 .ally-sprite { position: absolute; left: 4%; top: 8%; width: 84px; height: 112px; z-index: 1; overflow: visible; }
 .ally-figure {
   position: relative; width: 100%; height: 100%;
   display: flex; flex-direction: column; justify-content: flex-end;
-  filter: drop-shadow(0 3px 8px rgba(0,0,0,0.5));
+  filter: var(--fig-shadow, drop-shadow(0 3px 8px rgba(0,0,0,0.5)));
 }
 .ally-figure.downed .ally-paper,
 .ally-figure.downed img { filter: grayscale(1) brightness(.6); }
@@ -598,7 +599,7 @@ body:has(> .cloud-banned) #feedback-modal { z-index: 9600; }
   width: 120px;
   height: 160px;
   position: relative;
-  filter: drop-shadow(0 4px 12px rgba(0,0,0,0.5));
+  filter: var(--fig-shadow, drop-shadow(0 4px 12px rgba(0,0,0,0.5)));
 }
 .player-sprite img {
   width: 100%;
@@ -660,7 +661,7 @@ body:has(> .cloud-banned) #feedback-modal { z-index: 9600; }
   width: 56px;
   height: 56px;
   object-fit: contain;
-  filter: drop-shadow(0 4px 10px rgba(0,0,0,0.4));
+  filter: var(--fig-shadow, drop-shadow(0 4px 10px rgba(0,0,0,0.4)));
   image-rendering: pixelated;
 }
 .monster-slot .monster-name {
@@ -2646,7 +2647,7 @@ img.shop-item-icon { object-fit: contain; image-rendering: pixelated; }
 /* T27 城鎮分區：戰場上的 NPC、區域招牌、地圖分頁清單 */
 #bf-npcs { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
 .bf-npc { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; pointer-events: auto; cursor: pointer; }
-.bf-npc img { display: block; image-rendering: pixelated; filter: drop-shadow(0 2px 2px rgba(0,0,0,.5)); }
+.bf-npc img { display: block; image-rendering: pixelated; filter: var(--fig-shadow, drop-shadow(0 2px 2px rgba(0,0,0,.5))); }
 .bf-npc em { position: absolute; top: 100%; margin-top: 2px; font-style: normal; font-size: 11px; white-space: nowrap; color: #bfe6ff; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
 .bf-npc:hover em, .bf-npc.target em { color: #ffe08a; }
 .bf-npc:hover img, .bf-npc.target img { filter: drop-shadow(0 0 4px rgba(255, 224, 138, .9)); }
@@ -2823,7 +2824,7 @@ details.map-preview-box:not([open]) > summary.map-preview-title::after { content
 /* 寵物跟隨：在 .player-area 裡排在玩家後面 */
 .bf-pet { position: absolute; z-index: 1; pointer-events: none; }
 .bf-hub-pet { z-index: 4; scale: var(--bf-zoom); }   /* 主城真人的寵物，跟主人同一層 */
-.bf-pet-img { position: absolute; inset: 0; image-rendering: pixelated; filter: drop-shadow(0 2px 2px rgba(0,0,0,.45)); }
+.bf-pet-img { position: absolute; inset: 0; image-rendering: pixelated; filter: var(--fig-shadow, drop-shadow(0 2px 2px rgba(0,0,0,.45))); }
 .bf-pet-name { position: absolute; transform: translateX(-50%); white-space: nowrap; font-size: 11px; color: #cfe8ff; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; }
 .bf-pet-acc { width: 14px; height: 14px; vertical-align: -3px; margin-right: 2px; image-rendering: pixelated; }
 .pet-acc-img { width: 18px; height: 18px; vertical-align: -4px; margin: 0 3px; image-rendering: pixelated; }
@@ -3040,7 +3041,7 @@ body.manual-log-off .combat-log { display: none; }
 .job-quiz-score.pass { color: #8ff0a4; }
 /* T63 假人攤位 */
 .bf-fake-body { position: relative; width: 2px; }
-.bf-fake-body canvas { position: absolute; image-rendering: pixelated; filter: drop-shadow(0 2px 2px rgba(0,0,0,.5)); }
+.bf-fake-body canvas { position: absolute; image-rendering: pixelated; filter: var(--fig-shadow, drop-shadow(0 2px 2px rgba(0,0,0,.5))); }
 .bf-vend-sign { display: flex; align-items: center; gap: 3px; max-width: 104px; margin-bottom: 2px; padding: 0 5px 0 1px; border-radius: 3px;
   border: 1px solid #8a6a3a; background: rgba(250,240,215,.92); color: #3a2a10; font-size: 10px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
 .bf-vend-sign img { width: 16px; height: 16px; image-rendering: pixelated; flex: none; }
@@ -3099,7 +3100,7 @@ body.manual-log-off .combat-log { display: none; }
 /* T66 上線事件：路過的人頭上的話（泡泡沿用 .bf-npc-bubble） */
 .bf-live { display: flex; flex-direction: column; align-items: center; z-index: 6; transition: opacity .3s; }
 .bf-live .bf-live-line { position: absolute; left: 50%; transform: translateX(-50%); margin: 0; z-index: 2; }
-.bf-live-mount { display: block; image-rendering: pixelated; filter: drop-shadow(0 2px 2px rgba(0,0,0,.5)); width: 150px; }
+.bf-live-mount { display: block; image-rendering: pixelated; filter: var(--fig-shadow, drop-shadow(0 2px 2px rgba(0,0,0,.5))); width: 150px; }
 .rent-row { display: flex; gap: 6px; justify-content: center; margin: 4px 0; }
 /* 頭部服飾 */
 .costume-box { margin: 6px 0; font-size: 12px; }
@@ -3439,7 +3440,7 @@ img#player-transform { transform: translateX(-50%); image-rendering: pixelated; 
 .stall-spots button.on { border-color: var(--gold-soft); background: var(--gold-soft); color: #1a1408; font-weight: 700; }
 .stall-spots button:disabled { opacity: .3; text-decoration: line-through; cursor: default; }
 /* 手推車（js/cart.js） */
-.bf-cart { position: absolute; pointer-events: none; image-rendering: pixelated; filter: drop-shadow(0 2px 2px rgba(0,0,0,.45)); transition: left .15s, bottom .15s; }
+.bf-cart { position: absolute; pointer-events: none; image-rendering: pixelated; filter: var(--fig-shadow, drop-shadow(0 2px 2px rgba(0,0,0,.45))); transition: left .15s, bottom .15s; }
 .cart-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; margin: 8px 0; }
 .cart-pick { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; min-height: 112px; padding: 6px 2px; border: 1px solid rgba(255,255,255,.2); border-radius: 6px; background: rgba(255,255,255,.05); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
 .cart-pick i { flex: none; image-rendering: pixelated; margin: auto; }

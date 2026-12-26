@@ -3436,6 +3436,7 @@ function showDamageFloatAt(monsterInstanceId, dmg, type, element) {
 
 // 在玩家頭上顯示飄字
 function showPlayerFloat(dmg, type) {
+  if (powerSave) return;
   const el = document.createElement('div');
   el.className = 'damage-float';
   if (type === 'crit') el.classList.add('crit');
@@ -3582,6 +3583,7 @@ function showSkillNameFloat(name, lv) {
   setTimeout(() => el.remove(), 950);
 }
 function showDamageFloat(dmg, type, element) {
+  if (powerSave) return;
   if (_liveFloats >= MAX_LIVE_FLOATS && type !== 'crit') return;
   // 找到目標怪物 DOM 元素來取得座標
   let targetEl = null;
@@ -3669,6 +3671,7 @@ function comboAnchor(node) {
    以前新的一發會把還沒出來的那顆取消：自動戰鬥放二連矢每 0.4 秒一發、黃字要等 0.44 秒，
    結果一顆都出不來（使用者 2026-12-07）。 */
 function showComboTotal(monsterId, total, waitMs) {
+  if (powerSave) return;
   const n = Math.round(total);
   if (!(n > 0)) return;
   const key = monsterId != null ? monsterId : '_';
@@ -4842,10 +4845,27 @@ function mobAnimTick() {
 /* 高更新率螢幕（120／144Hz）不用每幀都排版：間隔不到 12ms 跳過，
    60Hz 照樣每幀、120Hz 變 60 次、144Hz 變 72 次，補間看起來一樣順，排版成本少一半 */
 let _bfFrameAt = 0;
+/* 省電模式（使用者 2026-12-26）：☰ 選單開關，預設關，記在這台裝置。戰鬥計算照跑，只省畫面：
+   戰場約每秒 30 次、不顯示傷害數字、關掉人物和怪物的陰影（css --fig-shadow） */
+let powerSave = false;
+try { powerSave = localStorage.getItem('roPowerSave') === '1'; } catch (_) {}
+function syncPowerSave() {
+  document.body.classList.toggle('power-save', powerSave);
+  const btn = document.getElementById('btn-power-save');
+  if (btn) btn.textContent = `🔋 省電模式：${powerSave ? '開' : '關'}`;
+}
+function togglePowerSave() {
+  powerSave = !powerSave;
+  try { localStorage.setItem('roPowerSave', powerSave ? '1' : '0'); } catch (_) {}
+  syncPowerSave();
+}
+syncPowerSave();
 function gameScreenOn() { const g = document.getElementById('screen-game'); return !!g && g.classList.contains('active'); }
 if (!bfTimer) {
   const bfLoop = (t) => {
-    bfTimer = requestAnimationFrame(bfLoop);
+    // 省電模式：隔 26ms 再排下一幀，約每秒 30 次
+    if (powerSave) setTimeout(() => { bfTimer = requestAnimationFrame(bfLoop); }, 26);
+    else bfTimer = requestAnimationFrame(bfLoop);
     if (t - _bfFrameAt < 12) return;
     if (!gameScreenOn()) return;   // 回選角畫面後戰場要停：假人會繼續放技能，特效全畫在左上角（使用者 2026-12-20）
     _bfFrameAt = t;
