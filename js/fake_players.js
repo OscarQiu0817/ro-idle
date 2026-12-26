@@ -247,6 +247,7 @@ const FAKE_TIPS = [
   '背包快滿了？自動販賣可以設定哪些東西直接賣掉',
   '倉庫是全帳號共用的，換角色也拿得到',
   '野外偶爾會有怪物爆走，記得留一點藍給範圍技',
+  '服事學了「傳送之陣」就能自己開門：先到想去的地圖，在地圖分頁按「📌 記錄此地」，之後按「✨ 傳送之陣」選地點就會帶全隊過去（在城裡要從傳送 NPC 的視窗選）。1 級記 1 個、4 級記 4 個，每次用 1 顆藍色魔力礦石',
 ];
 function fakeMvpTip(r) {
   if (typeof MVP_MAP_DATA === 'undefined' || typeof ELEMENT_CHART === 'undefined') return null;

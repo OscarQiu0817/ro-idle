@@ -165,7 +165,7 @@ function cloudLocalHasData() {
 /* 上傳分兩包（使用者 2026-12-19）：伺服器的合理性檢查要拆解整包 JSON，太大就跳過不檢查。
    檢查用不到又很大的這幾個欄位放進 extra，伺服器只存、不拆解。
    讀回時只認這裡列的欄位：鋅幣、裝備這些要檢查的東西藏在 extra 裡不會生效 */
-const CLOUD_EXTRA_FIELDS = ['allies', 'codex', 'mobField', 'liveRate', 'offlineLog', '_statBreakdown', 'gvgLocal'];
+const CLOUD_EXTRA_FIELDS = ['allies', 'codex', 'mobField', 'liveRate', 'offlineLog', 'bossReport', '_statBreakdown', 'gvgLocal'];
 const CLOUD_EXTRA_TOP = ['gvg', 'codex'];
 function cloudSplitSave(backup) {
   const main = Object.assign({}, backup, { slots: {} }), extra = { slots: {} };

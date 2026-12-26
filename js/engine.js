@@ -7699,7 +7699,7 @@ function playerEngageRange() {
     const sk = sl && sl.skillId && findSkillForUse(sl.skillId);
     const lv = sk && autoSlotLv(sl, sk);
     if (!lv || !skillDealsDamage(sk) || state.sp < skillSpCost(sk, lv)) continue;
-    const r = skillRangeCells(sk, lv);
+    const r = skillReachCells(sk, lv);
     idle = Math.max(idle, r);
     if (!autoSlotReady(sl, sk, lv) || (autoAttack && !autoSkillCastableNow(sk, lv))) continue;
     best = Math.max(best, r);
@@ -8187,6 +8187,7 @@ function tickBossOnlyMap(map) {
   mobFieldRollBoss(map);
 }
 function spawnMonster() {
+  if (typeof bossResultHeld === 'function' && bossResultHeld()) return;   // 首領挑戰的結算表還沒關
   if (state.bossChallenge || state.bossHunt || state.vDuel || state.gvg || state.dojo || (typeof sqInDojo === 'function' && sqInDojo())) return;   // 攻城中（js/gvg.js）、道館中（js/dojo.js）、挑戰首領中（只有王與小弟）、討伐中（停下來結算）、虛擬對手對戰中不生怪
   const map = currentMap();
   if (state.encounterMode === 'off') {
@@ -10308,6 +10309,9 @@ function onPlayerDown() {
   // 單挑、魔法大賽：先用「倒下了」收尾，不然下面送回城會被當成「離開了地圖」（盤查 V1）
   if (state.vDuel && typeof endVirtualDuel === 'function') endVirtualDuel(false, '倒下了');
   else mapHateOnDown();
+  // 首領戰先用「倒下了」收尾，不然下面送回城會被當成離開地圖，結算表也看不出誰倒了
+  const wasBoss = !!state.bossChallenge && typeof endBossChallenge === 'function';
+  if (wasBoss) endBossChallenge(false, '倒下了');
   state.deaths = (state.deaths || 0) + 1;
   logMsg(`⚠️ 你被擊倒了！正在返回安全地帶療傷……`);
   state.monster = null;
@@ -10332,6 +10336,7 @@ function onPlayerDown() {
   state.lastAttackTime = gameNow();
   recomputeDerived(false);
   logMsg('你恢復了意識，HP/SP 已全滿。');
+  if (wasBoss) saveGame();   // 收尾那次存到的是倒下的血量
   onTickUI();
   renderMapBackground();
   playMapMusic();
@@ -10486,11 +10491,26 @@ function linkAllyField(ally, owner) {
 const FORMATION_GAP = 2;        // 相鄰兩排差幾格
 const ALLY_WALK_MS = 150;       // 隊員走一格（跟玩家一樣）
 const ALLY_ADV_MAX = 20;
-function allyFid(a) { return a._fid || (a._fid = 'a' + rng().toString(36).slice(2, 9)); }
+/* 代號照角色欄位／同伴 id 固定。以前是亂數，隊友快照一重建就換掉，站位重新整理後失效、主控跑到最前排（使用者 2026-12-26） */
+function allyFid(a) {
+  const id = a._npc ? 'n' + a._npc : a._slot != null ? 's' + a._slot : null;
+  return id ? (a._fid = id) : a._fid || (a._fid = 'a' + rng().toString(36).slice(2, 9));
+}
+const OLD_FID = /^a[0-9a-z]+$/;
+/* 讀檔：舊的亂數代號，隊友快照還在的換成固定代號 */
+function upgradeFormationKeys() {
+  state.allies.forEach(a => {
+    const old = a && a._fid, id = a && allyFid(a);
+    if (old && old !== id && Array.isArray(state.formation)) state.formation = state.formation.map(k => (k === old ? id : k));
+  });
+}
 function formationOrder() {
   const owner = allyOwnerState();
   const keys = ['p'].concat((owner.allies || []).filter(Boolean).map(allyFid));
-  const order = Array.isArray(owner.formation) ? owner.formation.filter(k => keys.includes(k)) : [];
+  const saved = Array.isArray(owner.formation) ? owner.formation : [];
+  // 對不回來的舊代號：照隊伍順序補上，至少自己站第幾排不變
+  const left = keys.filter(k => k !== 'p' && !saved.includes(k));
+  const order = [...new Set(saved)].map(k => (OLD_FID.test(k) && !keys.includes(k) ? left.shift() : k)).filter(k => keys.includes(k));
   keys.forEach(k => { if (!order.includes(k)) order.push(k); });
   return order;
 }
@@ -10687,7 +10707,7 @@ function withOwner(fn) {
 const ALLY_SNAPSHOT_DROP = ['inventory', 'warehouse', 'codex', 'achievements', 'log',
   'monsters', 'monster', 'dpsTracker', 'allies', 'autoSellItems', 'vendingItems', 'partySlots', 'gvgLocal',
   // 戰鬥用不到、每份 0.4～4 千字（使用者 2026-12-16 存檔瘦身）：地圖族群（戰場共用主角的）、速率實測與離線紀錄（記在主角）、背包鎖定、素質明細暫存
-  'mobField', 'liveRate', 'offlineLog', 'lockedItems', '_statBreakdown', 'expPrepaid', 'mapHate'];
+  'mobField', 'liveRate', 'offlineLog', 'bossReport', 'lockedItems', '_statBreakdown', 'expPrepaid', 'mapHate'];
 /* 攻城資料（gvgLocal）只該在角色自己身上：城主快照、隊友快照裡帶著它，下次佔城又把整份包進新快照，
    一層包一層（每佔一次約 ×6），存檔衝到上百萬字、雲端擋下（使用者 2026-12-16 存檔太大無法分享）。
    讀檔與上傳前把巢狀的那些拿掉；頂層的保留 */
@@ -12619,6 +12639,15 @@ function skillRangeCells(sk, lv) {
   const r = Math.abs(castLv(row.range, lv));
   return r && VULTURE_RANGE_SKILLS.has(sk.id) ? r + (skillLv('ac_vulture') || 0) : r;
 }
+/* 要離目標多近才打得到（格）：有射程看射程；以自己為中心的範圍攻擊（光獵、怒爆）射程是 0，看作用範圍。
+   以前 0 一律當成不限距離，怪還在遠處就一直空放、關掉自動普攻還站著不走近（玩家回報 2026-12-26）。0＝真的不限 */
+function skillReachCells(sk, lv) {
+  const r = skillRangeCells(sk, lv);
+  if (r || !['damage_aoe', 'magic_aoe'].includes(sk.type)) return r;
+  const row = skillCastRow(sk.id);
+  const area = row && row.target === 'Self' ? skillAoeArea(sk, lv) : null;
+  return area ? area.r : 0;
+}
 /* 技能後延遲的增減 %（負的是縮短）：裝備／卡片＋增益 */
 function skillDelayPct() { return getCardBonus('acdPct') - buffMult('acdcut').flatBonus; }
 function applyAfterCastDelay(skillId, lv) {
@@ -13024,6 +13053,7 @@ function castSkillInnerBody(skillId, opts) {
       const aoeHit = [];
       for (let i = state.monsters.length - 1; i >= 0; i--) {
         const mon = state.monsters[i];
+        if (!mon) continue;   // 前一隻是首領：打死牠時護衛一起消失、場上清空
         const monDef = MONSTERS[mon.defId];
         if (aoeArea && !inAoeArea(aoeArea, mon)) continue;
         aoeHit.push(mon);
@@ -14588,10 +14618,10 @@ function autoSkillWasted(sk) {
   const def = MONSTERS[tgt.defId];
   return !def || def.isBoss || monElementOf(def, tgt) === sk.element;
 }
-/* 攻擊技能的目標（monsters[0]）要在技能射程內；射程 0＝以自己為中心，不看距離 */
+/* 攻擊技能的目標（monsters[0]）要在打得到的距離內；0＝不限距離 */
 function autoSkillInRange(sk, lv) {
   const tgt = state.monsters && state.monsters[0];
-  const r = skillRangeCells(sk, lv);
+  const r = skillReachCells(sk, lv);
   return !tgt || !r || !Number.isFinite(tgt.d) || tgt.d <= Math.min(r, viewCapVs(tgt)) + DIST_EPS;
 }
 // 隊上（含自己、不含倒地）有沒有人身上帶著 types 其中一種異常
@@ -18133,6 +18163,7 @@ function loadGame() {
     // 隊友（#83）：舊存檔沒有這些欄位
     if (!Array.isArray(state.allies)) state.allies = [];
     state.allies.forEach(a => { if (a) a._lastAttackAt = 0; });
+    upgradeFormationKeys();
     if (typeof state.autoBuyReviveLeaf !== 'boolean') state.autoBuyReviveLeaf = true;
     if (typeof state.autoReviveAlly !== 'boolean') state.autoReviveAlly = true;
     if (!state.allyPotion) state.allyPotion = { enabled: true, primary: '', fallback: ALLY_POTION_FALLBACK, hpThreshold: 50 };

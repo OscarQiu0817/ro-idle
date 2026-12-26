@@ -169,22 +169,30 @@ function dojoStatFloorDown() {
     if (r._last.row) actorStatSkill(r._last.row, r._last.what).kills++;
   });
 }
+/* 統計列整理成可以存、可以畫的樣子（首領戰也用，js/boss_fight.js bossStatEnd） */
+function dojoStatRows() {
+  const B = _dojoStatB;
+  if (!B) return [];
+  dojoStatFloorDown();
+  const alive = r => r.side === 'foe' ? r.ref.hp > 0 : r.ref.hp > 0 && !r.ref._downed;
+  return B.stats.map(r => ({
+    side: r.side, name: r.name, job: r.job, dmg: Math.round(r.dmg), taken: Math.round(r.taken),
+    heal: Math.round(r.heal), potion: Math.round(r.potion), alive: alive(r), downs: r.downs.slice(),
+    skills: Object.keys(r.skills).map(name => ({ name, dmg: Math.round(r.skills[name].dmg), hits: r.skills[name].hits,
+      kills: r.skills[name].kills, heal: Math.round(r.skills[name].heal) })).sort((x, y) => (y.dmg + y.heal) - (x.dmg + x.heal)) }));
+}
+function dojoStatClear() { _dojoStatB = null; }
 function dojoStatEnd(clear, why, tierName) {
   const B = _dojoStatB;
   if (!B) return null;
-  dojoStatFloorDown();
+  const rows = dojoStatRows();
   _dojoStatB = null;
   const ms = Math.max(0, gameNow() - (B.startAt || gameNow()));
   if (B.floor === 1) _dojoFloorTimes = [];
   _dojoFloorTimes.push({ floor: B.floor, ms, clear: !!clear });
   const last = !clear || B.floor >= DOJO_FLOORS;   // 最後一關或中途結束：附上每關用時
-  const alive = r => r.side === 'foe' ? r.ref.hp > 0 : r.ref.hp > 0 && !r.ref._downed;
   dojoLastStats = { kind: 'dojo', title: `道館（${tierName}）第 ${B.floor || '?'} 關`, win: !!clear, why: why || '', ms,
-    floorTimes: last ? _dojoFloorTimes.slice() : null, rows: B.stats.map(r => ({
-    side: r.side, name: r.name, job: r.job, dmg: Math.round(r.dmg), taken: Math.round(r.taken),
-    heal: Math.round(r.heal), potion: Math.round(r.potion), alive: alive(r), downs: r.downs.slice(),
-    skills: Object.keys(r.skills).map(name => ({ name, dmg: Math.round(r.skills[name].dmg), hits: r.skills[name].hits,
-      kills: r.skills[name].kills, heal: Math.round(r.skills[name].heal) })).sort((x, y) => (y.dmg + y.heal) - (x.dmg + x.heal)) })) };
+    floorTimes: last ? _dojoFloorTimes.slice() : null, rows };
   if (typeof showGvgStats === 'function') showGvgStats(dojoLastStats);
   return dojoLastStats;
 }

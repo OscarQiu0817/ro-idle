@@ -561,7 +561,7 @@ function updateBlockingActivity() {
   if (state.gvg) return '攻城戰';
   if (state.gmt) return '魔法大賽';
   if (state.dojo || sqInDojo()) return '道館';
-  if (state.bossChallenge) return '首領挑戰';
+  if (state.bossChallenge || bossResultHeld()) return '首領挑戰';
   if (state.bossHunt) return '首領討伐';
   if (state.vDuel) return '對戰';
   const ev = typeof liveEventCurrent === 'function' ? liveEventCurrent() : null;
@@ -11888,10 +11888,10 @@ function renderIdleReport() {
   if (!el) return;
   const list = (typeof offlineLogList === 'function' ? offlineLogList() : []) || [];
   if (!list.length) {
-    el.innerHTML = `<div class="idle-rec-empty">還沒有紀錄。<br>切到別的分頁或關掉遊戲，回來就會結算一次。</div>`;
+    el.innerHTML = bossReportHtml() + `<div class="idle-rec-empty">還沒有掛機紀錄。<br>切到別的分頁或關掉遊戲，回來就會結算一次。</div>`;
     return;
   }
-  el.innerHTML = list.map(r => {
+  el.innerHTML = bossReportHtml() + list.map(r => {
     const lost = offlineCastleLostHtml(r.castleLost, 'idle-rec-lv');
     if (r.safeTown) {
       return `<div class="idle-rec">
@@ -13969,6 +13969,8 @@ function showGvgStats(st) {
   const fate = r => {
     const last = r.downs[r.downs.length - 1];
     const by = d => `被 <b>${shopEsc(d.by)}</b> 的「${shopEsc(d.what)}」打倒`;
+    if (r.downN) return r.alive ? `<span class="gvg-st-alive">存活</span><span class="dim">（倒下 ${r.downN} 次都被扶起，最後一次${by(last)}）</span>`
+      : `<span class="gvg-st-down">💀 ${by(last)}</span>${r.downN > 1 ? `<span class="dim">（之前被扶起 ${r.downN - 1} 次）</span>` : ''}`;
     return r.alive ? `<span class="gvg-st-alive">存活</span>${last ? `<span class="dim">（曾${by(last)}）</span>` : ''}`
       : last ? `<span class="gvg-st-down">💀 ${by(last)}</span>` : '<span class="gvg-st-down">💀 倒下</span>';
   };
@@ -13990,22 +13992,46 @@ function showGvgStats(st) {
       <tr class="gvg-st-sum"><td>合計</td><td>${n(tot('dmg'))}</td><td>${n(tot('taken'))}</td><td>${n(tot('heal'))}</td><td>${n(tot('potion'))}</td></tr></tbody></table>`;
   };
   // 道館也用這張（使用者 2026-12-13，js/dojo.js dojoStatEnd）
-  const dojo = st.kind === 'dojo';
-  const res = dojo ? (st.win ? '✅ 過關' : '結束') : st.captured ? '🎉 攻城成功' : st.win ? '守城隊伍已擊敗，但沒打破華麗金屬' : '攻城失敗';
+  const dojo = st.kind === 'dojo', boss = st.kind === 'boss';
+  const res = boss ? (st.win ? `✅ 打贏${st.note ? '：' + st.note : ''}` : '沒打贏') : dojo ? (st.win ? '✅ 過關' : '結束') : st.captured ? '🎉 攻城成功' : st.win ? '守城隊伍已擊敗，但沒打破華麗金屬' : '攻城失敗';
   const m = document.createElement('div');
   m.id = 'gvg-stats';
   m.className = 'modal-overlay';
-  m.onclick = e => { if (e.target === m) closeGvgStats(); };
+  // 挑戰的結算要按關閉才重新生怪，點旁邊不算
+  if (!boss || st.real) m.onclick = e => { if (e.target === m) closeGvgStats(); };
   m.innerHTML = `<div class="modal-box gvg-stats">
-    <h3 class="modal-title">${dojo ? '🥋' : '🏰'} ${shopEsc(dojo ? st.title : (st.castle || '攻城戰'))} 戰鬥統計<small>${res}${st.why ? `：${shopEsc(st.why.replace(/^攻城失敗/, '').replace(/^（(.*)）。?$/, '$1'))}` : ''}</small></h3>
+    <h3 class="modal-title">${boss ? '👑' : dojo ? '🥋' : '🏰'} ${shopEsc(dojo || boss ? st.title : (st.castle || '攻城戰'))} 戰鬥統計<small>${res}${st.why ? `：${shopEsc(st.why.replace(/^攻城失敗/, '').replace(/^（(.*)）。?$/, '$1'))}` : ''}</small></h3>
+    ${boss ? `<div class="dojo-st-time">⏱ 用時 <b>${fmtMs(st.ms)}</b>${st.win || st.hpPct == null ? '' : `　首領剩 <b>${st.hpPct}%</b> 血`}${st.partial ? '<br><span class="dim">中途重新整理過，只算到之後的傷害</span>' : ''}</div>` : ''}
     ${dojo && st.ms != null ? `<div class="dojo-st-time">⏱ 這關用時 <b>${fmtMs(st.ms)}</b></div>` : ''}
     ${dojo && st.floorTimes && st.floorTimes.length > 1 ? `<div class="dojo-st-times">${st.floorTimes.map(f => `<span>第 ${f.floor} 關 ${fmtMs(f.ms)}${f.clear ? '' : '（未過）'}</span>`).join('')}<span class="dojo-st-total">合計 ${fmtMs(st.floorTimes.reduce((a, f) => a + f.ms, 0))}</span></div>` : ''}
-    <div class="gvg-st-body">${table('mine', '⚔️ 我方')}${table('foe', dojo ? '👹 這關的王' : '🛡️ 守城方')}
-      <div class="dim gvg-st-note">${dojo ? '數字是實際扣掉／補回的血量' : `數字是實際扣掉／補回的血量（已乘攻城倍率 ×${GVG_DMG_RATE}）`}</div></div>
+    <div class="gvg-st-body">${table('mine', '⚔️ 我方')}${table('foe', boss ? '👹 首領（不含護衛）' : dojo ? '👹 這關的王' : '🛡️ 守城方')}
+      <div class="dim gvg-st-note">${dojo || boss ? `數字是實際扣掉／補回的血量${boss && !st.real && st.why !== '倒下了' ? '。關閉後才會重新出現魔物' : ''}` : `數字是實際扣掉／補回的血量（已乘攻城倍率 ×${GVG_DMG_RATE}）`}</div></div>
     <div class="modal-confirm"><button class="btn-small active" onclick="closeGvgStats()">關閉</button></div></div>`;
   document.body.appendChild(m);
 }
-function closeGvgStats() { const m = document.getElementById('gvg-stats'); if (m) m.remove(); }
+function closeGvgStats() {
+  const m = document.getElementById('gvg-stats');
+  if (m) m.remove();
+  if (typeof releaseBossResult === 'function') releaseBossResult();
+}
+/* 實際開打結束：掛機中不擋畫面，跳一下提示、☰ 選單亮紅點；點提示直接看 */
+function notifyBossReport(rep) {
+  _idleReportUnseen = true;
+  refreshIdleReportBtn();
+  if (idleReportOpen) renderIdleReport();
+  showDojoToast(`👑 ${rep.title}：${rep.win ? '打贏了' : '沒打贏'}`, '點這裡看結算，或之後到右上角 ☰ 的「掛機收益」看', () => showGvgStats(rep));
+}
+function bossReportHtml() {
+  const b = state && state.bossReport;
+  if (!b) return '';
+  return `<div class="idle-rec">
+    <div class="idle-rec-when">${formatStamp(b.at)}</div>
+    <div class="idle-rec-head">👑 首領實際開打（最近一筆）</div>
+    <div>${shopEsc(b.title)}　${b.win ? '✅ 打贏' : `沒打贏（${shopEsc(b.why)}）`}</div>
+    <div class="dim" style="margin:4px 0 8px">用時 ${fmtMs(b.ms)}${b.win || b.hpPct == null ? '' : `・首領剩 ${b.hpPct}% 血`}</div>
+    <button class="btn-small" onclick="showGvgStats(state.bossReport)">看結算</button>
+  </div>`;
+}
 /* 地圖分頁（人在城堡裡）：城主、目前進度、離開 */
 function gvgMapPanelHtml() {
   const g = state.gvg;
@@ -14301,16 +14327,16 @@ function showItemGain(gains, from, gift) {   // gift：登入補發，寫明原�
   setTimeout(bye, gift ? 15000 : list.length > 1 ? 7000 : 3500);
 }
 /* 道館彈窗：每關獎勵、全破結算；幾秒後自己消失，點一下提早關 */
-function showDojoToast(title, body) {
+function showDojoToast(title, body, onTap) {
   let box = document.getElementById('dojo-toasts');
   if (!box) { box = document.createElement('div'); box.id = 'dojo-toasts'; box.className = 'dojo-toasts'; document.body.appendChild(box); }
   const el = document.createElement('div');
   el.className = 'dojo-toast';
   el.innerHTML = `<b>${shopEsc(title)}</b>${body ? `<div>${shopEsc(body)}</div>` : ''}`;
   const bye = () => { el.classList.add('out'); setTimeout(() => el.remove(), 300); };
-  el.onclick = bye;
+  el.onclick = () => { bye(); if (onTap) onTap(); };
   box.appendChild(el);
-  setTimeout(bye, 3500);
+  setTimeout(bye, onTap ? 6000 : 3500);
 }
 function syncGvgHud() {
   const scene = document.getElementById('battle-scene');

@@ -479,14 +479,54 @@ function beginBossBattle(defId, real) {
   summonBossSlaves(def, mon);
   const kind = def.isMvp ? 'mvp' : 'mini';
   const limitMs = Math.round(BOSS_CHALLENGE_LIMIT_MS[kind] * mon.maxHp / def.hp);   // 沒吃仇恨時倍率是 1
+  bossStatStart(mon);
   state.bossChallenge = { defId, monId: mon.id, startAt: now, limitMs, first: !bossUnlocked(defId), mapId: state.mapId, real };
   logMsg(`⚔️ ${real ? '' : '挑戰 '}${def.icon || ''}${def.name}（${def.isMvp ? 'MVP' : '迷你王'}）${real ? '出現了，實際開打' : ''}！限時 ${Math.round(state.bossChallenge.limitMs / 60000)} 分鐘。`);
   saveGame();
+}
+/* ---- 首領戰結算（使用者 2026-12-26）----
+   統計列跟道館共用（js/dojo.js dojoStatStart），只放記憶體；打到一半重新整理就從那時重新算（partial）。
+   挑戰：跳結算表，手動關閉才重新生怪。實際開打：掛機中不擋畫面，只留最近一筆在 state.bossReport（跟掛機收益一起存） */
+let _bossResultHold = null;   // 結算表還開著的那個角色
+function bossResultHeld() { return !!_bossResultHold && _bossResultHold === allyOwnerState(); }
+function releaseBossResult() {
+  if (!_bossResultHold) return;
+  _bossResultHold = null;
+  if (state) state.lastSpawnTime = gameNow();
+}
+function bossStatStart(mon, partial) {
+  if (typeof dojoStatStart !== 'function') return;
+  dojoStatStart();
+  dojoStatFoe(mon, 0);
+  const B = dojoStatB();
+  if (B) { B.boss = mon.id; B.partial = !!partial; }
+}
+const BOSS_REPORT_SKILLS_MAX = 6;
+function bossStatEnd(c, win, why) {
+  const B = typeof dojoStatB === 'function' ? dojoStatB() : null;
+  const def = MONSTERS[c.defId], mine = B && B.boss === c.monId;
+  const foe = mine && B.stats.find(r => r.side === 'foe');
+  const rows = mine ? dojoStatRows() : [];
+  if (mine) dojoStatClear();
+  rows.forEach(r => { r.downN = r.downs.length; r.downs = r.downs.slice(-1); r.skills = r.skills.slice(0, BOSS_REPORT_SKILLS_MAX); });
+  return { kind: 'boss', real: !!c.real, title: def.name, win: !!win, why: why || '', at: gameNow(), ms: Math.max(0, gameNow() - c.startAt),
+    hpPct: win ? 0 : foe ? Math.max(0, Math.round(foe.ref.hp / foe.ref.maxHp * 1000) / 10) : null,
+    note: win ? c.note || '' : '', partial: !!(mine && B.partial), rows };
+}
+function deliverBossResult(rep) {
+  if (rep.real) {
+    state.bossReport = rep;
+    if (typeof notifyBossReport === 'function') notifyBossReport(rep);
+  } else if (typeof showGvgStats === 'function') {
+    showGvgStats(rep);
+    _bossResultHold = state;
+  }
 }
 /* 結束挑戰：清掉剩下的小弟、回到平常打怪 */
 function endBossChallenge(win, why) {
   const c = state.bossChallenge;
   if (!c) return;
+  const rep = bossStatEnd(c, win, why);
   state.bossChallenge = null;
   state.bossCasts = [];
   if (state.mapId === c.mapId) { state.monsters = []; state.monster = null; state.lastSpawnTime = gameNow(); }
@@ -510,6 +550,7 @@ function endBossChallenge(win, why) {
       logMsg(`▶️ 繼續討伐 ${MONSTERS[ph.defId].name}，剩 ${Math.ceil(ph.remainMs / 1000)} 秒。`);
     } else logMsg(`💢 討伐 ${MONSTERS[ph.defId].name} 中斷（${state.mapId !== ph.mapId ? '離開了地圖' : '倒下了'}），沒有獎勵。`);
   }
+  deliverBossResult(rep);
   saveGame();
 }
 /* killMonster 開頭呼叫：是挑戰中的王就結算挑戰。回傳 true＝這次不給獎勵（重複挑戰），killMonster 直接結束 */
@@ -531,6 +572,7 @@ function bossChallengeKill(def, monObj) {
   if (c.first) logMsg(`🏆 打倒 ${def.name}！用時 ${sec} 秒。已解鎖：之後在這張圖打怪時牠會出現。`);
   else logMsg(`🏆 打倒 ${def.name}！用時 ${sec} 秒${best}。重複挑戰只刷新紀錄，不給經驗與掉落。`);
   const wasFirst = c.first;
+  c.note = wasFirst ? '首次打贏，已解鎖' : best ? '新紀錄' : '';
   // 重複挑戰：紀錄照記（killMonster 被提前結束，自己記），獎勵不給
   if (!wasFirst) withOwner(() => recordBossKillTime(owner, monObj.defId, def, monObj));
   withOwner(() => endBossChallenge(true));
@@ -546,6 +588,7 @@ function tickBossChallenge(now) {
   if (!(state.monsters || []).some(m => m.id === c.monId)) return endBossChallenge(false, '首領不見了');
   if (now - c.startAt > c.limitMs) return endBossChallenge(false, '時間到');
   const boss = state.monsters.find(m => m.id === c.monId);
+  if (boss && typeof dojoStatB === 'function' && (dojoStatB() || {}).boss !== boss.id) bossStatStart(boss, true);
   if (boss) tickBossSlaveRecall(boss, now);
 }
 function abandonBossChallenge() { endBossChallenge(false, '放棄'); }
