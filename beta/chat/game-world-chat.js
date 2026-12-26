@@ -84,8 +84,10 @@ function renderChatLine(m) {
   body.textContent = `：${m.message}`;
 
   /* 裝備分享（T21）：內容是 server 從雲端存檔讀的；名稱用自己的道具資料查，點了看詳細 */
-  if (m.item && typeof window.sharedItemLabel === 'function') {
-    body.textContent = m.announce ? `：恭喜 ${m.playerName} 精煉成功 ` : '：分享了 ';
+  if (m.announce) {
+    if (typeof window.sharedItemLabel === 'function') body.textContent = `：恭喜 ${m.playerName} 精煉成功 ${window.sharedItemLabel(m.item)}`;   // 公告只有文字，不能點（使用者 2026-12-26）
+  } else if (m.item && typeof window.sharedItemLabel === 'function') {
+    body.textContent = '：分享了 ';
     const link = document.createElement('a');
     link.href = '#';
     link.className = 'world-chat-item';
