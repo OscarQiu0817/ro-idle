@@ -139,13 +139,14 @@ const TOWN_TEMPLATE = {
    出去找主城的卡普拉「傳送服務」（傳到各城，費用照原本）。主城傳送師跟卡普拉重複，2026-12-08 拿掉。
    放攻城／副本／附魔／精煉／小遊戲／商人／活動／交易所。交易所 NPC 開 ☰ 那個交易所（T12）；小遊戲、活動 NPC 接 js/minigames.js、js/events.js（2026-12-13）。 */
 /* 特殊地區傳送（使用者 2026-11-24）：副本、夢魘版、任務地圖沒有傳送點連得到，放進城鎮傳送 NPC 的「特殊地區」分頁。
+   這是高等練功地點（使用者 2026-12-26）：怪物約 100 級以上的才放，走得到也留著給高等玩家省路；
+   等級低的一律補走路連線（scripts/gen_worldmap.js EXTRA_LINKS），不放這裡（tools/test_ux_paths.js 會檢查）。
    town＝在那邊倒下或回城回哪個城；lv＝隊伍最高等級要到多少才開放（地圖怪物平均等級 −10）。
    名字是 id 的四張客戶端沒有中文名，這裡先給暫定名稱 */
-/* 開放等級上限 99（使用者 2026-12-07）：目前等級只開到 175，越級練法也要去得了；超過 99 的一律寫 99 */
+/* 開放等級上限 99（使用者 2026-12-07）：目前等級只開到 175，越級練法也要去得了；超過 99 的一律寫 99。
+   最低寫 90：扣掉 WARP_LV_RELIEF 後，最低 60 級開放（使用者 2026-12-26） */
 const SPECIAL_WARPS = [
-  { id: 'treasure_n1', town: 'alberta', lv: 1 },
-  { id: 'treasure_n2', town: 'alberta', lv: 5 },
-  { id: 'pay_d03_i', town: 'payon', lv: 25 },
+  { id: 'pay_d03_i', town: 'payon', lv: 90 },
   { id: 'gl_cas02_', town: 'geffen', lv: 99, name: '古城 2樓（夢魘）' },
   { id: 'teg_dun01', town: 'lighthalzen', lv: 90, name: '闇之試煉 1樓（暫定名）' },
   { id: 'teg_dun02', town: 'lighthalzen', lv: 90, name: '闇之試煉 2樓（暫定名）' },
@@ -158,8 +159,6 @@ const SPECIAL_WARPS = [
   { id: 'c_tower3_', town: 'aldebaran', lv: 99 },
   { id: 'lhz_dun_n', town: 'lighthalzen', lv: 99 },
   // 2026-12-07 補：官方有刷怪、遊戲也有怪物資料，但沒有傳送點走得到（原本被產生器當成走不到刪掉）
-  { id: 'bra_dun01', town: 'brasilis', lv: 52 },
-  { id: 'bra_dun02', town: 'brasilis', lv: 57 },
   { id: 'slabw01', town: 'lighthalzen', lv: 90 },
   { id: 'moro_vol', town: 'morocc', lv: 99 },
   { id: 'gef_d01_i', town: 'geffen', lv: 99 },

@@ -189,7 +189,7 @@ const BOSS_RULES = { dojo: 'official', field: 'official' };
 function bossSrcId(defId) { return String(defId).replace(/^dojo_/, ''); }   // 道館複製體 → 本尊
 function bossRule(mon) {
   const def = mon && MONSTERS[mon.defId];
-  if (!def || !def.isBoss) return 'classic';
+  if (!def || !def.isBoss || isRoamingBoss(mon)) return 'classic';
   if (def.dojo) return BOSS_RULES.dojo;
   return def.isVirtual ? 'classic' : BOSS_RULES.field;
 }

@@ -25253,7 +25253,7 @@ function mapSceneryOf(mapId) {
   if (!m) return 'field';
   const name = m.name || '';
   // 安全城鎮一律用城鎮圖，不管 bg 寫什麼
-  if (!m.monsters || m.monsters.length === 0) return 'town';
+  if ((!m.monsters || m.monsters.length === 0) && !MVP_MAP_DATA[mapId]) return 'town';
   // 順序有意義：金字塔洞穴要算沙漠不是洞窟，古城地下水道要算洞窟不是城堡
   if (MAP_SCENERY_DESERT_RE.test(name)) return 'desert';
   if (MAP_SCENERY_CAVE_RE.test(name)) return 'cave';

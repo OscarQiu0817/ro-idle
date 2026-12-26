@@ -1,6 +1,6 @@
 /* ---------------- 地圖仇恨（強化敵人，使用者 2026-12-23）----------------
    在同一張圖一直打，怪物會為了復仇一起變強：每打倒 MAP_HATE_KILLS 隻升 1 級，最高 MAP_HATE_MAX 級，線性成長。
-   滿級血 ×3、攻擊 ×2、掉落與卡片 ×3，中間照級數平均分；經驗不加。首領、護衛、挑戰、道館、攻城、趕路途中都不算。
+   滿級血 ×3、攻擊 ×2、掉落與卡片 ×3，中間照級數平均分；經驗不加。首領（勾了「首領實際開打」的除外）、護衛、挑戰、道館、攻城、趕路途中都不算。
 
      state.mapHate[地圖 id] = { k: 累積擊殺, on: 1 累積中, n: 累積當時幾隻滿級 }   沒有這筆＝0 級、維持（新地圖預設，跟以前一樣）
 
@@ -29,10 +29,10 @@ function mapHateLevel(mapId, who = state) {
 const mapHateAtkMult = mon => 1 + MAP_HATE_ATK * ((mon && mon.hate) || 0);
 const mapHateDropMult = lv => 1 + MAP_HATE_DROP * (lv || 0);
 
-/* 生怪時呼叫（一般怪才呼叫） */
+/* 生怪時呼叫（一般怪、勾了「首領實際開打」時出場的首領） */
 function applyMapHate(mon) {
   const def = MONSTERS[mon.defId];
-  if (!def || def.isBoss || state.travel) return;
+  if (!def || (def.isBoss && !isRoamingBoss(mon) && !mon.fieldBoss) || state.travel) return;
   mon.hate = mapHateLevel(state.mapId);
   if (mon.hate) mon.hp = mon.maxHp = Math.round(mon.maxHp * (1 + MAP_HATE_HP * mon.hate));
 }
@@ -95,7 +95,7 @@ function mapHateBox(map) {
     <div class="map-hate-bar"><i style="width:${max ? 100 : into / MAP_HATE_KILLS * 100}%"></i></div>
     <div class="map-hate-now">${max ? '已經是最高等級' : `再打倒 ${MAP_HATE_KILLS - into} 隻升級${on ? '' : '（維持中，不會增加）'}`}</div>
     <div class="map-hate-btns">${btn(true, '🔥 繼續累積')}${btn(false, '✋ 維持')}</div>
-    <div class="boss-ch-hint">一直打同一張圖，怪物會為了復仇一起變強，掉落也更多；<b>經驗不會增加</b>，打得慢經驗就變少。每張圖分開算，首領不受影響。打不過就切「維持」；被打倒時，<b>所有地圖</b>各退 ${MAP_HATE_DOWN} 級；道具商人賣的「贖罪券」能把所有地圖歸零。離線照離開前的強度結算，不會再累積。</div>
+    <div class="boss-ch-hint">一直打同一張圖，怪物會為了復仇一起變強，掉落也更多；<b>經驗不會增加</b>，打得慢經驗就變少。每張圖分開算，首領不受影響（勾了「首領出現時實際開打」才會一起變強；離線不適用首領仇恨）。打不過就切「維持」；被打倒時，<b>所有地圖</b>各退 ${MAP_HATE_DOWN} 級；道具商人賣的「贖罪券」能把所有地圖歸零。離線照離開前的強度結算，不會再累積。</div>
   </div>`;
 }
 let _mapHateAt = 0;

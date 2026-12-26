@@ -4452,7 +4452,7 @@ function monsterSkillFor(mon, monDef) {
   if (monDef && monDef.isBoss && typeof bossRule === 'function' && bossRule(mon) === 'official') {
     // 照官方：範圍技以外的全部照一般技能放；殘影是追擊用的，已經貼身就不放
     list = bossSkillRows(mon.defId).filter(e => !bossIsZoneSkill(e.s) && !(e.s === 'MO_BODYRELOCATION' && monTargetDist(mon) <= 2));
-  } else if (monDef && monDef.isBoss && typeof tickBossFight === 'function') {
+  } else if (monDef && isTrueBoss(mon) && typeof tickBossFight === 'function') {
     list = (list || []).filter(e => typeof BOSS_OFFICIAL_SKILLS !== 'undefined' && BOSS_OFFICIAL_SKILLS[e.s] && BOSS_OFFICIAL_SKILLS[e.s].normal);
   }
   if (!list || !list.length) return null;
@@ -7216,6 +7216,32 @@ function currentMap() { return MAPS.find(m => m.id === state.mapId); }
 
    兩份名單都從同一張表推導，不另外維護第二份資料——
    多一份就會有一份忘了更新，而那種錯只會表現成「某隻王再也不出現」。 */
+/* 首領級體質、但這張圖滿地都是的怪（托爾火山的火蜥蝪、次元裂縫的夢羅克邪靈；使用者 2026-12-26）：
+   體質照首領算（增傷卡、異常減半、免疫），出現方式、招式、掉落照一般怪。挑戰與討伐的那隻仍是首領 */
+function mapRoamsBoss(mapId, defId) {
+  const d = MONSTERS[defId];
+  if (!d || !d.isBoss) return false;
+  const map = MAPS.find(m => m.id === mapId);
+  return !!map && (map.monsters || []).some(m => m.id === defId);
+}
+function isRoamingBoss(mon) {
+  return !!mon && !mon.challenge && !mon.huntSettled && mapRoamsBoss(allyOwnerState().mapId, mon.defId);
+}
+// 真正的首領（場上有牠就不再擲首領、會放紅圈）
+function isTrueBoss(mon) {
+  const d = mon && MONSTERS[mon.defId];
+  return !!(d && d.isBoss) && !isRoamingBoss(mon);
+}
+// 有哪張圖把牠當一般怪放（圖鑑標示、成就用）
+let _roamBossIds = null;
+function roamsAnywhere(defId) {
+  if (!_roamBossIds) {
+    _roamBossIds = new Set();
+    MAPS.forEach(m => (m.monsters || []).forEach(o => { if (MONSTERS[o.id] && MONSTERS[o.id].isBoss) _roamBossIds.add(o.id); }));
+  }
+  return _roamBossIds.has(defId);
+}
+const mapHasBoss = mapId => bossListOf(mapId, 'mvp').length + bossListOf(mapId, 'mini').length > 0;
 function bossListOf(mapId, kind) {
   const list = (typeof MVP_MAP_DATA !== 'undefined' && MVP_MAP_DATA[mapId]) || [];
   return list.filter(id => {
@@ -7239,7 +7265,7 @@ function activeBossLists(mapId) {
    同一級（MVP／迷你王）有勾出現的幾隻平分。defId 省略＝整級的機率 */
 function bossSpawnChancePct(mapId, tier, defId) {
   const map = MAPS.find(m => m.id === mapId);
-  const scale = mobFieldOn(map) ? MOB_FIELD_BOSS_SCALE : 1;
+  const scale = mobFieldOn(map) || !map.monsters.length ? MOB_FIELD_BOSS_SCALE : 1;
   const base = (tier === 'mvp' ? MVP_SPAWN_CHANCE_PCT : MINIBOSS_SPAWN_CHANCE_PCT) * scale;
   if (!defId) return base;
   const on = bossListOf(mapId, tier).filter(id => typeof bossEnabled === 'function' && bossEnabled(id));
@@ -8030,12 +8056,14 @@ function mobFieldSpawnMon(F, e) {
 }
 // 重生時擲首領；中了就照以前的規則（討伐中結算，或直接生在身邊帶護衛）
 function mobFieldRollBoss(map) {
-  const bossAlive = state.monsters.some(m => m.hp > 0 && MONSTERS[m.defId] && MONSTERS[m.defId].isBoss);
+  const bossAlive = state.monsters.some(m => m.hp > 0 && isTrueBoss(m));
   if (bossAlive || (typeof gameUpdateRequired === 'function' && gameUpdateRequired())) return false;   // 等著強制更新：不再開新的討伐
   const hit = activeBossLists(map.id).filter(l => rng() * 100 < l.pct * MOB_FIELD_BOSS_SCALE);
   if (!hit.length) return false;
   const l = hit[Math.floor(rng() * hit.length)];
   const defId = l[Math.floor(rng() * l.length)];
+  // 勾了「首領實際開打」（state.bossFightReal，使用者 2026-12-26）：不讀秒討伐，本尊出場、吃地圖仇恨。離線照舊用最佳紀錄結算
+  if (state.bossFightReal && typeof startFieldBoss === 'function' && startFieldBoss(defId)) return true;
   if (typeof startBossHunt === 'function' && startBossHunt(defId)) return true;
   const def = MONSTERS[defId];
   if (!def) return false;
@@ -8086,27 +8114,39 @@ function tickMobField(map) {
   for (const c of cand) {
     if (room-- <= 0) break;
     const m = mobFieldSpawnMon(F, c.e);
-    if (m && MONSTERS[m.defId] && MONSTERS[m.defId].isBoss) summonBossSlaves(MONSTERS[m.defId], m);
+    if (isTrueBoss(m)) summonBossSlaves(MONSTERS[m.defId], m);
   }
 }
+/* 稀有怪：權重太低、族群裡分不到一隻（跟 buildMobField 同一條算式），只有別的怪重生時才有機率換成牠。
+   回傳每次重生換成牠的機率 %，不是稀有怪回 0 */
+function rareSpawnPct(map, id) {
+  const list = ((map && map.monsters) || []).filter(m => MONSTERS[m.id] && m.weight > 0);
+  const me = list.find(m => m.id === id), W = list.reduce((t, m) => t + m.weight, 0);
+  return me && Math.round(MOB_FIELD_POP * me.weight / W) < 1 ? me.weight / W * 100 : 0;
+}
 /* 只打勾選的怪（使用者 2026-12-12，自動與手操都能用）：state.huntOnly 開著、這張圖又有勾選的怪才生效。
-   主動怪、已經打過來的照樣反擊（isTravelThreat） */
+   主動怪、已經打過來的照樣反擊（isTravelThreat）。
+   只勾了稀有怪：牠要靠別的怪重生才會出現，還沒出現時照常打別的（不然永遠等不到，使用者 2026-12-26） */
 function huntFilterOn(map) {
   const pri = state && state.huntOnly && state.priorityMonsters;
   if (!pri) return false;
   map = map || currentMap();
-  return !!map && (map.monsters || []).some(m => pri[m.id]);
+  const picks = ((map && map.monsters) || []).filter(m => pri[m.id]);
+  if (!picks.length) return false;
+  if (picks.some(m => !rareSpawnPct(map, m.id))) return true;
+  const F = state.mobField;
+  return !!F && F.mapId === map.id && F.mobs.some(e => e.alive && pri[e.defId]);
 }
 function isHuntWanted(mon) {
   if (!mon || !huntFilterOn()) return true;
   return !!(state.priorityMonsters[mon.defId] || mon.eventPri || isTravelThreat(mon));
 }
-// 離線結算用：只打勾選的怪時，怪物池只算勾選的
+// 離線結算用：只打勾選的怪時，怪物池只算勾選的；只勾稀有怪就算整池（跟線上一樣，照常打別的等牠出現）
 function huntPoolOf(map) {
   const pool = (map && map.monsters) || [];
-  if (!huntFilterOn(map)) return pool;
-  const f = pool.filter(m => state.priorityMonsters[m.id]);
-  return f.length ? f : pool;
+  const pri = state && state.huntOnly && state.priorityMonsters;
+  const f = pri ? pool.filter(m => pri[m.id]) : [];
+  return f.some(m => !rareSpawnPct(map, m.id)) ? f : pool;
 }
 /* 附近沒得打：朝最近、活著、想打的那隻走過去（地圖族群模式）。都還在重生就走回地圖中間等。回傳 true＝這拍有在走 */
 function mobFieldSeek(dt) {
@@ -8136,6 +8176,16 @@ function mobFieldSeek(dt) {
   playerMoveBy(Math.min(d, dt / PLAYER_WALK_MS), ang);
   return true;
 }
+/* 只有首領的圖（水晶龍那間、次元裂縫 1）：沒有小怪重生可以擲，改成定時擲一次，
+   間隔抓一般地圖打死一隻怪的時間，不會比在別張圖等首領快 */
+const BOSS_ONLY_ROLL_MS = 4000;
+function tickBossOnlyMap(map) {
+  const now = gameNow();
+  if (!state.lastSpawnTime) state.lastSpawnTime = now;
+  if (state.monsters.length || now - state.lastSpawnTime < BOSS_ONLY_ROLL_MS) return;
+  state.lastSpawnTime = now;
+  mobFieldRollBoss(map);
+}
 function spawnMonster() {
   if (state.bossChallenge || state.bossHunt || state.vDuel || state.gvg || state.dojo || (typeof sqInDojo === 'function' && sqInDojo())) return;   // 攻城中（js/gvg.js）、道館中（js/dojo.js）、挑戰首領中（只有王與小弟）、討伐中（停下來結算）、虛擬對手對戰中不生怪
   const map = currentMap();
@@ -8151,6 +8201,7 @@ function spawnMonster() {
   if (!state.monsters) state.monsters = [];
   if (!state.encounterMode) state.encounterMode = 'melee';
   if (mobFieldOn(map) && !state.travel) { tickMobField(map); state.monster = state.monsters[0] || null; return; }
+  if (!map.monsters.length && !state.travel) { tickBossOnlyMap(map); return; }
   if (!state.lastSpawnTime) state.lastSpawnTime = gameNow();
 
   const maxMonsters = state.maxMonsters || MELEE_MAX_MONSTERS;
@@ -8178,7 +8229,7 @@ function spawnMonster() {
 
   /* 首領每批只擲一次（使用者 2026-11-26），中了就當這批的第一隻。
      場上已經有首領（MVP 或迷你王，任何一隻）就不擲（使用者 2026-11-08）。 */
-  const bossAlive = state.monsters.some(m => m.hp > 0 && MONSTERS[m.defId] && MONSTERS[m.defId].isBoss);
+  const bossAlive = state.monsters.some(m => m.hp > 0 && isTrueBoss(m));
   const bossHit = (bossAlive || !batch || (typeof gameUpdateRequired === 'function' && gameUpdateRequired())) ? [] : bossLists.filter(l => rng() * 100 < l.pct);
 
   for (let i = 0; i < batch; i++) {
@@ -8934,6 +8985,11 @@ function monsterCastSkill(mon, monDef, sk, ally) {
   _logCasterName = monDef.name;
   try { return withLogLane('skill', () => monsterCastSkillInner(mon, monDef, sk)); } finally { _logCasterName = prevCaster; }
 }
+/* 不會被解除的增益。rAthena db/re/status.yml 標 NoDispell 的：Expboost／Jexpboost／Itemboost（經驗書、掉寶糖）、
+   Strfood～Lukfood（素質料理）、Armor_Element_*（屬性抵抗藥水）。
+   攻速藥水（Aspdpotion0～3）沒有這個標記，照樣會被解除 */
+const DISPELL_KEEP_TYPES = ['expboost', 'jobexpboost', 'dropboost', 'foodstat', 'eleresist'];
+function buffKeptOnDispell(b) { return !!b && DISPELL_KEEP_TYPES.includes(b.type); }
 function monsterCastSkillInner(mon, monDef, sk) {
   const nameOf = () => `${monDef.name} 的「${MOB_SKILL_NAMES[sk.s] || sk.s}」`;
 
@@ -8969,12 +9025,13 @@ function monsterCastSkillInner(mon, monDef, sk) {
     return;
   }
 
-  /* 解除增益（SA_DISPELL）：把玩家身上的 buff 清掉。
+  /* 解除增益（SA_DISPELL）：把玩家身上的 buff 清掉，經驗書、料理這些留著（buffKeptOnDispell）。
      護盾與異常狀態不動——前者是另一套資源、後者是負面效果，清掉等於幫玩家。 */
   if (sk.dispell) {
-    const n = (state.buffs || []).length;
+    const kept = (state.buffs || []).filter(buffKeptOnDispell);
+    const n = (state.buffs || []).length - kept.length;
     if (n > 0) {
-      state.buffs = [];
+      state.buffs = kept;
       recomputeDerived(false);
       logMsg(`🌀 ${nameOf()}：你身上的 ${n} 個增益被解除了！`);
     }
@@ -9709,10 +9766,10 @@ function getMonsterMaps(monId) {
         const list = MVP_MAP_DATA[mapId] || [];
         if (!list.length) return;
         list.forEach(id => {
-          if (!MONSTERS[id]) return;
+          if (!MONSTERS[id] || (m.monsters || []).some(o => o.id === id)) return;   // 同一張圖也當一般怪的，上面那圈已經列過
           (_codexMapCache[id] = _codexMapCache[id] || []).push({
             id: m.id, name: m.name, weight: 0,
-            pct: (MONSTERS[id].isMvp ? MVP_SPAWN_CHANCE_PCT : MINIBOSS_SPAWN_CHANCE_PCT) * (mobFieldOn(m) ? MOB_FIELD_BOSS_SCALE : 1) / list.filter(x => MONSTERS[x] && !!MONSTERS[x].isMvp === !!MONSTERS[id].isMvp).length,
+            pct: (MONSTERS[id].isMvp ? MVP_SPAWN_CHANCE_PCT : MINIBOSS_SPAWN_CHANCE_PCT) * (mobFieldOn(m) || !m.monsters.length ? MOB_FIELD_BOSS_SCALE : 1) / list.filter(x => MONSTERS[x] && !!MONSTERS[x].isMvp === !!MONSTERS[id].isMvp).length,
             mvp: true,
           });
         });
@@ -10046,7 +10103,7 @@ function killMonster(def, monObj) {
      經驗改走 distributeKillExp：同圖均分或依傷害比例，各自乘自己的等級差。 */
   const acting = _allyActing;
   const owner = acting ? allyOwnerState() : state;
-  recordBossKillTime(owner, monKey, def, monObj);
+  if (!(monObj && monObj.fieldBoss)) recordBossKillTime(owner, monKey, def, monObj);   // 實際開打的不記：離線的基礎時間只認挑戰
   const ownerGot = distributeKillExp(def, monObj);
   const gotExp = ownerGot.base;
   const gotJobExp = ownerGot.job;
@@ -10111,7 +10168,7 @@ function killMonster(def, monObj) {
   (def.drops || []).forEach(d => {
     if (rng() < Math.min(1, d.chance * dropMult)) { addItem(d.item, 1); logDrop(def, d.item, d.chance, !!mvpGot); if (mvpGot) mvpGot.push(d.item); }
   });
-  rollEtherDrop(def, mvpGot);
+  if (!isRoamingBoss(monObj)) rollEtherDrop(def, mvpGot);
   // 脅持：擊殺 5%~25% 立刻生下一隻（跳過生怪等待）
   const intim = skillLv('rg_intimidate');
   if (intim && rng() * 100 < 5 * intim) owner.lastSpawnTime = 0;
@@ -10158,7 +10215,7 @@ function killMonster(def, monObj) {
     if (typeof showMvpBanner === 'function') showMvpBanner(def, mvpGot);
   }
   if (typeof rollGachaShard === 'function') rollGachaShard(def);   // 轉蛋碎片（js/cash_shop.js）
-  if (typeof rollGodlyMat === 'function') rollGodlyMat(def);   // 神器材料（js/godly_mats.js）
+  if (typeof rollGodlyMat === 'function' && !isRoamingBoss(monObj)) rollGodlyMat(def);   // 神器材料（js/godly_mats.js）
   removeKilledFromField(monObj);
 }
 
@@ -14472,7 +14529,7 @@ function tryAutoCastSkill(skipSupport) {
    都是選填，沒設就不限制；同一格的條件全部成立才放。 */
 function autoTargetIsBoss(mon) {
   const d = mon && MONSTERS[mon.defId];
-  return !!d && !!(d.isBoss || d.isMvp);
+  return !!d && !!(d.isBoss || d.isMvp) && !isRoamingBoss(mon);
 }
 function autoSlotCondOk(sl, sk) {
   const tgt = state.monsters && state.monsters[0];
@@ -15279,12 +15336,29 @@ function tickPetFeed() {
   if (!def || rec.intim >= PET_INTIM_MAX) return;
   const now = gameNow();
   if (now - (rec.feedAt || 0) < PET_FEED_INTERVAL_MS) return;
-  if (getItemQty(def.food) < 1) return;
-  removeItem(def.food, 1);
-  rec.feedAt = now;
+  petEat(rec, def, 1, now);
+}
+/* 切到別的分頁再切回來：照離開的時間補餵，飼料照扣（使用者 2026-12-26）。
+   hiddenAt 只記在記憶體（ui.js），關掉遊戲就沒了，所以離線時間不算 */
+function petFeedCatchUp(hiddenAt) {
+  const ps = state.pets;
+  if (!hiddenAt || !ps || !ps.active || typeof PETS_BY_ID === 'undefined') return;
+  const rec = ps.list.find(x => x.id === ps.active);
+  const def = rec && PETS_BY_ID[rec.id];
+  if (!def || rec.intim >= PET_INTIM_MAX) return;
+  const first = Math.max(hiddenAt, (rec.feedAt || 0) + PET_FEED_INTERVAL_MS), now = gameNow();
+  if (first > now) return;
+  const due = 1 + Math.floor((now - first) / PET_FEED_INTERVAL_MS);
+  petEat(rec, def, due, first + (due - 1) * PET_FEED_INTERVAL_MS);
+}
+function petEat(rec, def, due, at) {
+  const n = Math.min(due, getItemQty(def.food), Math.ceil((PET_INTIM_MAX - rec.intim) / PET_FEED_INTIM));
+  if (n < 1) return;
+  removeItem(def.food, n);
+  rec.feedAt = at;
   const before = petTier(rec);
-  rec.intim = Math.min(PET_INTIM_MAX, rec.intim + PET_FEED_INTIM);
-  logMsg(`🍽️ ${def.name}吃了${ITEMS[def.food] ? ITEMS[def.food].name : def.food}，親密度 ${rec.intim}/${PET_INTIM_MAX}。`);
+  rec.intim = Math.min(PET_INTIM_MAX, rec.intim + n * PET_FEED_INTIM);
+  logMsg(`🍽️ ${def.name}吃了${ITEMS[def.food] ? ITEMS[def.food].name : def.food}${n > 1 ? ` ×${n}` : ''}，親密度 ${rec.intim}/${PET_INTIM_MAX}。`);
   if (before !== petTier(rec)) {
     logMsg(`💖 ${def.name}${petTier(rec) === 'loyal' ? '對你完全忠誠' : '和你越來越親密'}了，能力加成提升！`);
     recomputeDerived(false);
@@ -15626,7 +15700,7 @@ function openNpcShop(shopId) {
    不然會被當成城裡每秒回滿 HP／SP（使用者 2026-11-13 回報） */
 function isInTown() {
   const map = currentMap();
-  return !!map && map.monsters.length === 0 && !map.arena;
+  return !!map && map.monsters.length === 0 && !map.arena && !mapHasBoss(map.id);
 }
 
 /* ---- 回最近的城鎮（#120）----
@@ -18508,7 +18582,7 @@ function computeOfflineProgress(minMs, opts) {
   if (!pool.length) {
     // 城鎮安全區：沒有怪物可打，離線期間只是安穩休息，沒有戰鬥收穫
     if (!expOnly) { stampPlayedClocks(); saveGame(); }
-    return { elapsedMs, elapsedSec, expGained: 0, jobExpGained: 0, goldGained: 0, itemsGained: [], baseLevelUps: 0, jobLevelUps: 0, kills: 0, safeTown: true, allyCount: 0, mapName: map.name, bossKills: 0, bossList: [] };
+    return { elapsedMs, elapsedSec, expGained: 0, jobExpGained: 0, goldGained: 0, itemsGained: [], baseLevelUps: 0, jobLevelUps: 0, kills: 0, safeTown: true, bossOnly: mapHasBoss(map.id), allyCount: 0, mapName: map.name, bossKills: 0, bossList: [] };
   }
 
   const totalWeight = pool.reduce((s, m) => s + m.weight, 0);
@@ -19071,7 +19145,7 @@ function pushOfflineLog(off) {
   state.offlineLog.unshift({
     at: gameNow(),
     elapsedMs: off.elapsedMs,
-    safeTown: !!off.safeTown,
+    safeTown: !!off.safeTown, bossOnly: !!off.bossOnly,
     mapName: off.mapName || '',
     kills: off.kills || 0,
     expGained: off.expGained || 0,

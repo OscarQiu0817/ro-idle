@@ -53,6 +53,7 @@ const MATES = {
       kn_bowlingbash: '怪物互擊。……我對被當成球的那一位感到抱歉。',
     },
     join: '同行紀錄寫好了。出發時間：現在。', leave: '了解。我會在騎士團附近巡邏，隨時可以叫我。', full: '你的隊伍已經滿編了。規定就是規定，我等下一次。',
+    reborn: '表格我重新填了一張。等級：一。……你的和我的，都是。',
     chat: [
       [1, '廣場的花圃今天少了一朵花。我問過了，是風。已記錄。'],
       [2, '那個缺口，我本來想磨平。磨到一半又停手了。留著好像比較好。'],
@@ -79,6 +80,7 @@ const MATES = {
       ht_falcon: '這隻鷹自己跟來的，我沒有餵牠。……只餵過一次。',
     },
     join: '……順路。', leave: '嗯。我回碼頭。你走路小聲一點。', full: '人太多了。獵物會被你們吵跑。',
+    reborn: '又要從頭走？……剛好，我的箭也想重練。跟你沒關係。',
     chat: [
       [1, '便當？今天是煎蛋。……多的那份是備用的，不准碰。'],
       [2, '前面那棵樹下有蘑菇。……別笑，我只是剛好認得。'],
@@ -104,6 +106,7 @@ const MATES = {
       wz_stormgust: '暴風雪！海底大概就是這麼冷吧。……沒事，當我沒說。',
     },
     join: '太好了！那我先把會爆炸的東西留在家裡。……大部分。', leave: '那我回吉芬整理筆記。你要是想到研究題目，寫信給我！', full: '哎呀，客滿了。沒關係，我正好有很多東西要……整理。',
+    reborn: '從第一頁再來一次嗎？太好了！這次我保證，每一頁都好好看完。',
     chat: [
       [1, '我算過了。站在我旁邊，你的眉毛有九成的機率平安。'],
       [2, '老師說過，問問題之前，要先想好聽到答案會不會難過。……沒有，我隨便說說。'],
@@ -422,9 +425,10 @@ function mateKnown(c) {
   Object.keys(m.learn || {}).filter(x => sk[x]).forEach(x => mateHear(`${c._npc}:learn${x}`));
   m.gear.filter(g => g[2] && g[0] <= c.baseLevel).forEach(g => mateHear(`${c._npc}:gear${g[0]}`));
 }
-// 升級後學了新招或換了裝備，說一句話
+// 升級後學了新招或換了裝備，說一句話；主角轉生、跟著變回 1 級也說一句（使用者 2026-12-26）
 function companionGrew(m, id, from, to) {
   const a = mateSkills(m, from), b = mateSkills(m, to), lines = [];
+  if (to < from && m.reborn) lines.push(m.reborn);
   Object.keys(m.learn).filter(sk => b[sk] && !a[sk]).forEach(sk => { mateHear(`${id}:learn${sk}`); lines.push(m.learn[sk]); });
   m.gear.filter(g => g[2] && g[0] > from && g[0] <= to).forEach(g => { mateHear(`${id}:gear${g[0]}`); lines.push(g[2]); });
   lines.forEach(t => logMsg(`💬 ${m.name}：「${t}」`));

@@ -982,6 +982,7 @@ function sqLead(k) {
 }
 
 function enterGame() {
+  _hiddenAt = 0;
   startLoop();
   activeTab = 'map';
   questSub = leadOn() ? 'tutorial' : 'daily';   // 新手打開任務先看到主線
@@ -5186,14 +5187,14 @@ function refreshMapYieldBox() {
   el.outerHTML = renderMapYieldBox();
 }
 
-/* 推薦等級（使用者 2026-11-10）：這張圖的怪依出現權重加權平均等級，首領不算。
+/* 推薦等級（使用者 2026-11-10）：這張圖的怪依出現權重加權平均等級，首領清單裡的不算。
    以前格子上的 Lv 是客戶端世界地圖的文字，有的圖沒有、有的只看得出某一隻怪的等級 */
 function mapRecommendLv(m) {
   if (!m || m.town || m.training || !m.monsters || !m.monsters.length) return 0;
   let sum = 0, w = 0;
   m.monsters.forEach(o => {
     const md = MONSTERS[o.id];
-    if (!md || !md.level || md.isBoss) return;
+    if (!md || !md.level) return;
     const k = o.weight > 0 ? o.weight : 1;
     sum += md.level * k; w += k;
   });
@@ -5234,6 +5235,7 @@ function mapMonsterChip(id, extra) {
 /* H4（使用者 2026-12-06）：地圖怪物清單的「掉落」鈕 → 圖鑑詳情。整張卡不可點，只有這顆鈕，避免誤觸 */
 function openCodexMonster(id) {
   if (!MONSTERS[id]) return;
+  closeTownWarp();   // 從特殊地區預覽點過來的
   codexView = 'mon';
   codexOpenId = id;
   if (activeTab === 'codex') renderCodexTab(); else switchTab('codex');
@@ -5265,15 +5267,18 @@ function setHuntOnly(on) {
   saveGame();
   renderMapTab();
 }
-function renderMapMonsterChips(mapObj) {
+// preview：還沒到那張圖、只是先看（特殊地區預覽），不放優先目標與「只打 ★ 的怪」
+function renderMapMonsterChips(mapObj, preview) {
   const pri = state.priorityMonsters || {};
   const chips = [...mapObj.monsters].sort((a, b) => b.weight - a.weight).map(o => {
     const m = MONSTERS[o.id];
     const boss = m && m.isMvp ? '<b class="mon-chip-boss mvp">👑 MVP</b>'
-      : (m && m.isBoss ? '<b class="mon-chip-boss mini">迷你王</b>' : '');
-    const star = `<button class="mon-chip-pri${pri[o.id] ? ' on' : ''}" onclick="togglePriorityMonster('${o.id}')"
+      : (m && m.isBoss ? '<b class="mon-chip-boss mini" title="體質算首領：對首領增傷的卡片有效，部分異常狀態無效">首領級</b>' : '');
+    const star = preview ? '' : `<button class="mon-chip-pri${pri[o.id] ? ' on' : ''}" onclick="togglePriorityMonster('${o.id}')"
       title="${pri[o.id] ? '取消優先' : '設為優先目標：場上有牠就先打牠'}">${pri[o.id] ? '★ 優先' : '☆'}</button>`;
-    return mapMonsterChip(o.id, monAggroTag(o.id) + boss + star);
+    const rp = typeof rareSpawnPct === 'function' ? rareSpawnPct(mapObj, o.id) : 0;
+    const rare = rp ? `<b class="mon-chip-rare" title="一開始不在場：其他怪重生時，有這個機率換成牠">稀有 ${rp.toFixed(1)}%</b>` : '';
+    return mapMonsterChip(o.id, monAggroTag(o.id) + rare + boss + star);
   }).join('');
   let bosses = '';
   if (typeof bossListOf === 'function') {
@@ -5281,11 +5286,11 @@ function renderMapMonsterChips(mapObj) {
       + bossListOf(mapObj.id, 'mini').map(id => mapMonsterChip(id, '<b class="mon-chip-boss mini">迷你王</b>')).join('');
   }
   const bossRow = bosses
-    ? `<div class="map-boss-preview"><span class="map-boss-preview-hint">這張圖的王（要勾選下方模式才會出現）</span>${bosses}</div>`
+    ? `<div class="map-boss-preview"><span class="map-boss-preview-hint">這張圖的王（要${preview ? '到地圖分頁' : ''}勾選${preview ? '' : '下方'}模式才會出現）</span>${bosses}</div>`
     : '';
   const hint = `<div class="map-pri-hint">☆ 設為優先目標：場上有牠就先打，即使比較遠（主動怪靠過來時照樣會反擊）。</div>`
-    + `<label class="map-hunt-only"><input type="checkbox" ${state.huntOnly ? 'checked' : ''} onchange="setHuntOnly(this.checked)"> 只打 ★ 的怪：沒勾的被動怪不理，附近沒有就走去找（主動怪、打過來的照樣反擊；自動、手操都適用，離線也只算 ★ 的怪）</label>`;
-  return chips + hint + bossRow;
+    + `<label class="map-hunt-only"><input type="checkbox" ${state.huntOnly ? 'checked' : ''} onchange="setHuntOnly(this.checked)"> 只打 ★ 的怪：沒勾的被動怪不理，附近沒有就走去找（主動怪、打過來的照樣反擊；自動、手操都適用，離線也只算 ★ 的怪）。只勾「稀有」怪時，牠還沒出現會先打其他怪</label>`;
+  return chips + (preview ? '' : hint) + bossRow;
 }
 function mapPetCatchLine(mapObj) {
   if (typeof PETS === 'undefined' || !mapObj || !mapObj.monsters) return '';
@@ -7095,7 +7100,7 @@ function renderMapTab() {
   if (state.gvg && currentMapObj.id === GVG_MAP) { el.innerHTML = gvgMapPanelHtml(); return; }
   if (shipOn()) { el.innerHTML = shipMapPanelHtml(); return; }
   if (currentMapObj.guildDungeon) { el.innerHTML = gldMapPanelHtml(currentMapObj); return; }
-  const isCity = currentMapObj.monsters.length === 0;
+  const isCity = currentMapObj.monsters.length === 0 && !mapHasBoss(currentMapObj.id);
   const monsterPreview = isCity ? '' : renderMapMonsterChips(currentMapObj);
 
   el.innerHTML = `
@@ -7810,7 +7815,7 @@ function bossChallengeBox(map, mini, mvp) {
     const left = Math.max(0, c.limitMs - (gameNow() - c.startAt));
     const boss = (state.monsters || []).find(m => m.id === c.monId);
     const hpPct = boss ? Math.max(0, boss.hp / boss.maxHp * 100) : 0;
-    head += `<div class="boss-ch-live">⚔️ 挑戰中：<b>${shopEsc(def.name)}</b>　剩 <span id="boss-ch-left">${fmtMs(left)}</span>　王 HP <span id="boss-ch-hp">${hpPct.toFixed(1)}%</span>
+    head += `<div class="boss-ch-live">⚔️ ${c.real ? '實際開打' : '挑戰中'}：<b>${shopEsc(def.name)}</b>　剩 <span id="boss-ch-left">${fmtMs(left)}</span>　王 HP <span id="boss-ch-hp">${hpPct.toFixed(1)}%</span>
       <button class="btn-small" onclick="abandonBossChallenge(); renderMapTab();">放棄</button></div>`;
   }
   const row = id => {
@@ -7819,7 +7824,7 @@ function bossChallengeBox(map, mini, mvp) {
     const best = bossBestMs(id);
     const pct = bossUnlocked(id) && bossEnabled(id) ? bossSpawnChancePct(map.id, def.isMvp ? 'mvp' : 'mini', id) : 0;
     const st = bossUnlocked(id)
-      ? `<span class="boss-ch-ok">✅${best ? ' 最佳 ' + fmtMs(best) : ' 已解鎖'}</span>${pct ? `<small class="boss-ch-pct" title="每有一隻怪重生擲一次">出現 ${+pct.toFixed(2)}%</small>` : ''}
+      ? `<span class="boss-ch-ok">✅${best ? ' 最佳 ' + fmtMs(best) : ' 已解鎖'}</span>${pct ? `<small class="boss-ch-pct" title="${map.monsters.length ? '每有一隻怪重生擲一次' : '每幾秒擲一次'}">出現 ${+pct.toFixed(2)}%</small>` : ''}
          <label class="boss-ch-on" title="勾了這隻王才會在這張圖出現（出現時用最佳紀錄結算）"><input type="checkbox" ${bossEnabled(id) ? 'checked' : ''} onchange="setBossEnabled('${id}', this.checked)"> 出現</label>`
       : '<span class="boss-ch-lock">🔒 未解鎖</span>';
     return `<div class="boss-ch-row">
@@ -7832,7 +7837,8 @@ function bossChallengeBox(map, mini, mvp) {
     <div class="boss-ch-title">👑 首領挑戰</div>
     ${head}
     ${mini.concat(mvp).map(row).join('')}
-    <div class="boss-ch-hint">按「挑戰」當場清掉小怪、只剩王（MVP 帶小弟），王會放紅圈技能、隊伍自動閃避；限時內打贏就解鎖。首次打贏給經驗與掉落，之後再挑戰只刷新紀錄。<br>解鎖並勾「出現」的王，平常打怪時會出現：地圖上每有一隻怪重生擲一次，${[['mvp', 'MVP', mvp], ['mini', '迷你王', mini]].filter(x => x[2].length).map(([k, n]) => { const p = bossSpawnChancePct(map.id, k); return `${n} ${+p.toFixed(2)}%（約每 ${Math.round(100 / p)} 隻一次）`; }).join('、')}，同一級勾了幾隻就平分；場上已經有王時不擲。不再實際打，而是停下來「討伐」，花掉最佳紀錄的時間後拿經驗與掉落。<b>離線遇到首領的次數約是線上的 ${Math.round(OFFLINE_BOSS_MULT * 100)}%</b>。紀錄越快，討伐越短。</div>
+    <label class="boss-ch-on boss-ch-real"><input type="checkbox" ${state.bossFightReal ? 'checked' : ''} onchange="setBossFightReal(this.checked)"> 首領出現時實際開打（不用討伐結算）：跟挑戰一樣清掉小怪、只剩首領和護衛，限時內打贏就拿經驗與掉落；首領也吃這張圖的地圖仇恨，血、攻擊、掉落與卡片一起提高，時限也照血量加長。<b>離線不適用首領仇恨</b>：離線遇到首領一律用挑戰的最佳紀錄結算，掉落不加倍</label>
+    <div class="boss-ch-hint">按「挑戰」當場清掉小怪、只剩王（MVP 帶小弟），王會放紅圈技能、隊伍自動閃避；限時內打贏就解鎖。首次打贏給經驗與掉落，之後再挑戰只刷新紀錄。<br>解鎖並勾「出現」的王，平常打怪時會出現：${map.monsters.length ? '地圖上每有一隻怪重生擲一次' : `這張圖沒有小怪，每 ${BOSS_ONLY_ROLL_MS / 1000} 秒擲一次`}，${[['mvp', 'MVP', mvp], ['mini', '迷你王', mini]].filter(x => x[2].length).map(([k, n]) => { const p = bossSpawnChancePct(map.id, k); return `${n} ${+p.toFixed(2)}%（約每 ${Math.round(100 / p)} ${map.monsters.length ? '隻' : '次中'}一次）`; }).join('、')}，同一級勾了幾隻就平分；場上已經有王時不擲。沒勾「實際開打」時不用真的打，而是停下來「討伐」，花掉最佳紀錄的時間後拿經驗與掉落。<b>${map.monsters.length ? `離線遇到首領的次數約是線上的 ${Math.round(OFFLINE_BOSS_MULT * 100)}%` : '這張圖離線時不會遇到首領'}</b>。紀錄越快，討伐越短。</div>
   </div>`;
 }
 /* 挑戰中每拍更新倒數與王的血量：只改這兩段文字（整塊重畫會把「放棄」按鈕換掉，點不到）；
@@ -8724,7 +8730,7 @@ function renderCodexDetail(id) {
             ${d.race ? `<span>${RACE_LABELS[d.race] || d.race}</span>` : ''}
             ${d.size ? `<span>${SIZE_LABELS[d.size] || d.size}</span>` : ''}
             ${d.isMvp ? '<span class="codex-mvp">MVP</span>'
-              : (d.isBoss ? '<span class="codex-miniboss">迷你王</span>' : '')}
+              : (d.isBoss ? `<span class="codex-miniboss">${roamsAnywhere(id) ? '首領級' : '迷你王'}</span>` : '')}
           </div>
           <div class="codex-detail-kills">全帳號擊殺 <b>${kills.toLocaleString()}</b>${kills ? `（這個角色 ${(ensureCodex().mon[id] || 0).toLocaleString()}）` : ''}${bossTimeHtml(id, d)}</div>
           ${kills ? `<div class="codex-detail-kills">首個打倒：${codexFirstText('mon', id)}</div>` : ''}
@@ -11601,16 +11607,16 @@ function openTownWarp(tab) {
       ${partyFollowHtml()}
       <div class="wm-floors">${rows}</div>`;
   } else if (tab === 'special') {
-    // 副本、夢魘版、任務地圖：沒有路走過去，直接傳（使用者 2026-11-24）
+    // 高等練功地點：直接傳（使用者 2026-11-24、2026-12-26）
     const rows = SPECIAL_WARPS.filter(s => MAPS.some(m => m.id === s.id) && s.id !== state.mapId).map(s => {
       const lock = lv < warpReqLv(s.lv);
       const cost = npcWarpIsNoviceFree() ? 0 : SPECIAL_WARP_COST;
       const name = (MAPS.find(m => m.id === s.id) || {}).name || s.id;
-      return `<button class="wm-floor${lock ? ' locked' : ''}" ${lock ? 'disabled' : ''} onclick="doSpecialWarp('${s.id}')">
+      return `<button class="wm-floor${lock ? ' locked' : ''}" onclick="openSpecialPreview('${s.id}')">
         <span>${shopEsc(name)}</span><small>${lock ? `Lv${warpReqLv(s.lv)} 開放` : cost ? cost.toLocaleString() + 'z' : '免費'}</small></button>`;
     }).join('');
     body = `<div class="wm-sheet-title">🗝️ 特殊地區 <small>隊伍最高 Lv${lv}・持有 ${(state.gold || 0).toLocaleString()}z</small></div>
-      <div class="ab-info-text">副本、夢魘版與任務地圖，沒有路走得到，從這裡直接傳過去。一次 ${SPECIAL_WARP_COST.toLocaleString()}z，在裡面倒下會回附近的城鎮。</div>
+      <div class="ab-info-text">高等練功地點，從這裡直接傳過去；有些也能自己走進去。點地圖先看有哪些怪物，再決定要不要傳送。一次 ${SPECIAL_WARP_COST.toLocaleString()}z，在裡面倒下會回附近的城鎮。</div>
       ${partyFollowHtml()}
       <div class="wm-floors">${rows}</div>`;
   } else if (tab === 'portal') {
@@ -11627,6 +11633,19 @@ function openTownWarp(tab) {
     body = `<div class="wm-sheet-title">⛵ 坐船</div><div class="wm-floors">${rows}</div>`;
   }
   showTownWarpModal(head + body);
+}
+/* 特殊地區預覽：不在世界地圖上，傳過去前先看怪物（使用者 2026-12-26）。等級不夠也能看，只是不能傳 */
+function openSpecialPreview(id) {
+  const s = SPECIAL_WARPS.find(x => x.id === id), m = MAPS.find(x => x.id === id);
+  if (!s || !m) return;
+  const cost = npcWarpIsNoviceFree() ? 0 : SPECIAL_WARP_COST;
+  const why = partyTopLevel() < warpReqLv(s.lv) ? `隊伍最高等級要 Lv${warpReqLv(s.lv)} 才開放`
+    : (state.gold || 0) < cost ? `鋅幣不足（傳送要 ${cost.toLocaleString()}z）` : '';
+  showTownWarpModal(`<button class="wm-back" onclick="openTownWarp('special')">← 返回</button>
+    <div class="wm-sheet-title">🗝️ ${shopEsc(m.name)} <small>${mapLvText(m)}</small></div>
+    <div class="map-preview-body">${renderMapMonsterChips(m, true)}</div>
+    ${partyFollowHtml()}
+    <button class="btn-small wm-go" ${why ? 'disabled' : ''} onclick="doSpecialWarp('${id}')">${why ? `⚠️ ${why}` : `🌀 傳送過去（${cost ? cost.toLocaleString() + 'z' : '免費'}）`}</button>`);
 }
 function showTownWarpModal(html) {
   let el = document.getElementById('town-warp-modal');
@@ -11709,7 +11728,7 @@ function offlineExpTotal(off) {
 function showOfflineModal(off) {
   if (off.safeTown) {
     document.getElementById('offline-modal-body').innerHTML = `
-      <p class="offline-duration">離開了 <strong>${formatDuration(off.elapsedMs)}</strong>。你的角色待在城鎮裡安穩地休息，沒有遭遇戰鬥，也沒有任何收穫——想練功記得前往原野喔！</p>
+      <p class="offline-duration">離開了 <strong>${formatDuration(off.elapsedMs)}</strong>。${off.bossOnly ? '這張圖只有首領，離線不會自己打，沒有任何收穫——想掛機記得換到有一般魔物的地圖。' : '你的角色待在城鎮裡安穩地休息，沒有遭遇戰鬥，也沒有任何收穫——想練功記得前往原野喔！'}</p>
       ${offlineCastleLostHtml(off.castleLost, 'offline-duration')}`;
     document.getElementById('offline-modal').classList.remove('hidden');
     return;
@@ -11857,7 +11876,7 @@ function renderIdleReport() {
     if (r.safeTown) {
       return `<div class="idle-rec">
         <div class="idle-rec-when">${formatStamp(r.at)}</div>
-        <div class="idle-rec-head">離開 ${formatDuration(r.elapsedMs)}　🏘️ 待在安全區</div>
+        <div class="idle-rec-head">離開 ${formatDuration(r.elapsedMs)}　${r.bossOnly ? '👑 待在只有首領的地圖' : '🏘️ 待在安全區'}</div>
         ${lost}
         <div class="idle-rec-grid"><div>沒有戰鬥收穫</div></div>
       </div>`;
@@ -11899,6 +11918,7 @@ document.addEventListener('visibilitychange', () => {
     if (!loopRunning()) return;   // 上一次切回來還沒接上（等雲端確認）或雲端暫停中：離線時間接著算
     saveGame();
     stopLoop();
+    _hiddenAt = gameNow();
   } else if (!loopRunning()) {
     /* 雲端存檔（2026-11-09）：登入時先確認還是由這台同步，確認了才結算。
        不先問的話，另一台在玩的那段時間會被這台當成離線再領一次經驗（換裝置經驗暴增）。 */
@@ -11906,6 +11926,7 @@ document.addEventListener('visibilitychange', () => {
     resumeFromHidden();
   }
 });
+let _hiddenAt = 0;   // 切走分頁的時間，只給寵物補餵用；不存檔，關掉遊戲就不算
 function resumeFromHidden() {
   // 等雲端回應的期間可能又切走、或已經回到選角畫面：都不能把戰鬥接起來（使用者 2026-12-20）
   if (!state || loopRunning() || document.hidden || !gameScreenOn()) return;
@@ -11923,6 +11944,8 @@ function resumeFromHidden() {
       (state.monsters || []).forEach(m => { m.lastAttackTime = gameNow(); });
       state._lastSlowTick = gameNow();
     }
+    petFeedCatchUp(_hiddenAt);
+    _hiddenAt = 0;
     startLoop();
     deliverOfflineResult(off);
     renderAll();

@@ -125,6 +125,21 @@ const EXTRA_LINKS = [
   ['prontera', 'prt_pri00'],   // 普隆德拉城內進監獄（2026-11-24 補：原本走不到）
   ['malaya', 'ma_dun01'],   // 馬來港進噩夢醫院（2026-11-24 補：原本走不到）
   ['bra_fild01', 'bra_dun01'],   // 巴西原野的瀑布進洞穴（官方沒有傳送點檔；使用者 2026-12-19）
+  // 官方由 NPC／任務傳送進去，不在傳送點檔裡；入口照 rAthena 的 NPC 位置（使用者 2026-12-26）
+  ['pay_dun03', 'pay_d03_i'],   // 斐揚洞穴 4 樓→月夜貓的惡夢
+  ['gef_dun01', 'gef_d01_i'],   // 吉芬地下密穴 2 樓→第250頁
+  ['ice_dun02', 'ice_d03_i'],   // 拉赫冰穴 2 樓→極凍幻影
+  ['anthell02', 'ant_d02_i'],   // 螞蟻地獄 2 樓→幻影
+  ['glast_01', 'gl_cas01_'],   // 克雷斯特漢姆古城→夢魘古城 1 樓
+  ['glast_01', 'gl_cas02_'],   // →夢魘古城 2 樓
+  ['glast_01', 'gl_chyard_'],   // →夢魘古城墓地
+  ['c_tower1', 'c_tower2_'],   // 鐘塔 1 樓→夢魘鐘塔 2 樓
+  ['c_tower1', 'c_tower3_'],   // →夢魘鐘塔 3 樓
+  ['moc_prydb1', 'moc_prydn1'],   // 盜賊公會→夢魘金字塔地下 1 樓（2 樓官方有傳送點）
+  ['spl_fild01', 'nyd_dun01'],   // 史波浪壯麗原野 01→粗暴者的傷口
+  ['ecl_in01', 'moro_vol'],   // 埃克拉珠內部→火焰盆地
+  ['ra_fild10', 'oz_dun01'],   // 拉赫原野 10→歐茲迷宮（2 樓官方有傳送點）
+  ['treasure_n1', 'treasure_n2'],   // 依斯魯得遇難船 1→2 樓（查不到官方入口，1 樓從依斯魯得搭船）
 ];
 const links = new Set(EXTRA_LINKS.map(([a, b]) => (a < b ? a + '|' + b : b + '|' + a)));
 /* 不走的捷徑：工房（普隆德拉↔里希塔樂）、飛空艇、任務圖、攻城城堡。
@@ -235,6 +250,8 @@ for (const [k, v] of Object.entries(W)) {
 for (const l of links) l.split('|').forEach(x => allIds.add(x));
 const townSet = new Set(warperTowns);
 const bosses = {};
+/* 首領級體質、但官方滿地刷的怪（使用者 2026-12-26）：照數量當一般怪；keepBoss＝同時留在首領清單可以挑戰 */
+const ROAM_BOSS_MAPS = { thor_v01: {}, thor_v02: {}, thor_v03: { mvp: 'ifrit' }, moc_fild21: { keepBoss: true }, moc_fild22: { mvp: 'morocc_', keepBoss: true } };
 const maps = [...allIds].sort().map(id => {
   const town = townSet.has(id);
   const monsters = [];
@@ -242,8 +259,9 @@ const maps = [...allIds].sort().map(id => {
     const key = monKey[mid];
     if (!key || town) continue;
     // G_ 版本對應回一般版本後可能跟原本那行重複：同一隻合併
-    if (monBoss[mid]) { const b = bosses[id] = bosses[id] || []; if (!b.includes(key)) b.push(key); }
-    else { const o = monsters.find(x => x.id === key); if (o) o.weight += n; else monsters.push({ id: key, weight: n }); }
+    const roam = ROAM_BOSS_MAPS[id] && ROAM_BOSS_MAPS[id].mvp !== key ? ROAM_BOSS_MAPS[id] : null;
+    if (monBoss[mid] && (!roam || roam.keepBoss)) { const b = bosses[id] = bosses[id] || []; if (!b.includes(key)) b.push(key); }
+    if (!monBoss[mid] || roam) { const o = monsters.find(x => x.id === key); if (o) o.weight += n; else monsters.push({ id: key, weight: n }); }
   }
   monsters.sort((a, b) => b.weight - a.weight);
   return {
@@ -256,6 +274,7 @@ const maps = [...allIds].sort().map(id => {
    來回都有。官方是港口／城內的 NPC，rAthena 寫在 NPC 腳本裡、不在傳送點資料。 */
 const FERRIES = [
   { from: 'izlude', to: 'izlu2dun', via: '依斯魯得港口的船' },
+  { from: 'izlude', to: 'treasure_n1', via: '依斯魯得港口的船' },
   { from: 'alberta', to: 'alb2trea', via: '艾爾貝塔港口的船' },
   { from: 'alberta', to: 'tur_dun01', via: '艾爾貝塔港口的船' },
   { from: 'alberta', to: 'malangdo', via: '艾爾貝塔港口的船' },
