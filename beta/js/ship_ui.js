@@ -162,6 +162,17 @@ async function mateJoinTalk(id) {
   renderAll();
   await storyTalk([[id, MATES[id].join]]);
 }
+/* 艾琳 41 等離隊的道別（companionTick 每秒叫）：離線結算等視窗關掉後才演；沒看完就關遊戲，下次進來再演 */
+async function mateByeTalk() {
+  if (document.hidden || !gameScreenOn() || document.querySelector('#ship-dlg, #patch-notes')) return;
+  if ([...document.querySelectorAll('.modal-overlay')].some(x => x.getClientRects().length)) return;
+  const s = state;
+  await storyTalk([['irene_shy', MATES.irene.bye]], true);
+  delete s.mateBye;
+  if (s !== state) return;
+  mateHear('irene:bye');
+  saveGame();
+}
 /* 去找同伴說話：就在身邊的直接說，不然走到他的城裡，到了才演 */
 function mateGo(id) {
   if ((companionOf() || {})._npc === id) { mateTalk(id); return; }

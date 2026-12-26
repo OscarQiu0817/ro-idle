@@ -25137,10 +25137,16 @@ function ferriesFrom(mapId) {
     .map(f => ({ to: f.from === mapId ? f.to : f.from, via: f.via }));
 }
 // 走路到不了 to 時，要先走到哪個港口、搭到哪裡（land 之後再走過去）；也搭不到回 null
-function ferryHint(from, to) {
+function ferryHint(from, to, again) {
   for (const f of WORLD.ferries || []) {
     for (const [port, land] of [[f.from, f.to], [f.to, f.from]]) {
       if (worldPath(land, to) && worldPath(from, port)) return { port, land, via: f.via };
+    }
+  }
+  // 要搭兩趟（島到另一座島）：先搭能接上第二趟的那班
+  if (!again) for (const f of WORLD.ferries || []) {
+    for (const [port, land] of [[f.from, f.to], [f.to, f.from]]) {
+      if (worldPath(from, port) && ferryHint(land, to, true)) return { port, land, via: f.via };
     }
   }
   return null;
@@ -25166,7 +25172,7 @@ function worldMapPos(id, key) {
   const d = R.dungeons.find(x => x.floors.some(f => f.id === id));
   return d ? [(d.x1 + d.x2) / 2, (d.y1 + d.y2) / 2] : null;
 }
-// 沿連線最近的城鎮；走不到任何城鎮回普隆德拉
+// 沿連線最近的城鎮；走不到就看坐船到得了哪個（海島），都沒有回普隆德拉
 function nearestTownId(mapId) {
   const m = MAPS.find(x => x.id === mapId);
   if (m && m.town) return mapId;
@@ -25181,6 +25187,10 @@ function nearestTownId(mapId) {
       if (t && t.town) return y;
       q.push(y);
     }
+  }
+  for (const x of seen) {
+    const f = ferriesFrom(x).find(o => (MAPS.find(z => z.id === o.to) || {}).town);
+    if (f) return f.to;
   }
   // 特殊地區（副本、夢魘版）沒有連到城鎮：回它設定的城（js/towns.js SPECIAL_WARPS）
   if (typeof SPECIAL_WARPS !== 'undefined') {

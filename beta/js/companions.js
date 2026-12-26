@@ -32,6 +32,7 @@ const MATES = {
     },
     ask: '傷好一點沒？……我只是剛好出來透透氣，才不是在等你喔。', join: '真拿你沒辦法。走吧，我的病人。',
     leave: '那我在普隆德拉的大聖堂等你。傷口別碰水喔！', full: '你身邊已經很熱鬧了嘛。……沒關係，有空位再來找我。',
+    bye: '你現在厲害到不用我跟著了。……我也該去查那本書了。想找我的話，就到普隆德拉的大聖堂來。不准隔太久喔，我的病人。',
   },
   geland: {
     name: '葛蘭', clue: '普隆德拉來了一位騎士，拿著一疊表格，四處打聽一個人。', town: 'prontera', home: '普隆德拉的騎士團', npc: { x: -4.6, y: -4, spr: 'geland_stand' },
@@ -287,6 +288,7 @@ const MATE_TALK = (() => {
     if (m.join) add(id, 'join', id, m.join, '一起走', `邀${ta}加入隊伍`, yes, gone);
     if (m.leave) add(id, 'leave', id, m.leave, '先分開', `同行時請${ta}退隊`, yes, gone);
     if (m.full) add(id, 'full', id, m.full, '沒有空位', `隊伍坐滿時去找${ta}`, yes, gone);
+    if (m.bye) add(id, 'bye', 'irene_shy', m.bye, '各忙各的', '同行到 41 等', () => !leadOn(), gone);
     Object.keys(m.learn || {}).forEach(sk => {
       let lv = 1;
       while (lv < MATE_MAX_LV && !mateSkills(m, lv)[sk]) lv++;
@@ -478,10 +480,10 @@ function companionJoin(id = 'irene') {
   saveGame();
   return true;
 }
-function companionLeave(why) {
+function companionLeave(why, quiet) {
   state.allies = allyList().filter(a => !isCompanion(a));
   logMsg(`👋 ${why}`);
-  if (typeof showToast === 'function') showToast(why);
+  if (!quiet && typeof showToast === 'function') showToast(why);
   if (typeof notePartyRateReset === 'function') notePartyRateReset();
   saveGame();
 }
@@ -493,10 +495,11 @@ function companionDismiss(a) {
 function companionTick() {
   sideQuestTick();
   if (state.companionOut) { const id = state.companionOut; delete state.companionOut; companionFull(id); }   // 別的角色組隊把位置坐滿了
+  if (state.mateBye && typeof mateByeTalk === 'function') mateByeTalk();
   const c = companionOf();
   if (!c) return;
   const m = mateOf(c), lv = mateLevel();
-  if (c._npc === 'irene' && !leadOn()) { companionLeave(`${m.name}：「我得去查那本書了。想找我的話，就到普隆德拉的大聖堂來。」`); return; }
+  if (c._npc === 'irene' && !leadOn()) { state.mateBye = 1; companionLeave(`${m.name}：「${m.bye}」`, true); return; }   // 道別用對話框演（mateByeTalk），看過才算
   if (c._npc !== 'irene' && !mateInvitable(c._npc) && mateActReady(c._npc) !== 1) { companionDismiss(c); return; }   // 陪打的支線做完了
   c._homeMapId = state.mapId;
   mateKnown(c);
