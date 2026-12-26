@@ -12619,7 +12619,7 @@ function skillRangeCells(sk, lv) {
    以前 0 一律當成不限距離，怪還在遠處就一直空放、關掉自動普攻還站著不走近（玩家回報 2026-12-26）。0＝真的不限 */
 function skillReachCells(sk, lv) {
   const r = skillRangeCells(sk, lv);
-  if (r || !['damage_aoe', 'magic_aoe'].includes(sk.type)) return r;
+  if (r || !['damage_aoe', 'magic_aoe', 'debuff_def', 'debuff_single'].includes(sk.type)) return r;
   const row = skillCastRow(sk.id);
   const area = row && row.target === 'Self' ? skillAoeArea(sk, lv) : null;
   return area ? area.r : 0;
@@ -12816,6 +12816,8 @@ function castSkillInnerBody(skillId, opts) {
   // 自動念咒不寫冷卻：那是玩家自己那份資源，不該被卡片的觸發吃掉
   if (!free) {
     state.cooldowns[skillId] = skillCooldownMs(sk, lv);
+    const gap = autoGapSecMax(skillId);
+    if (gap > 0) state.cooldowns['gap:' + skillId] = gap * 1000;   // 自動施放的最短間隔，跟冷卻一起倒數
   }
   /* 技能音效與特效：確定放得出來（SP/鋅幣/冷卻都過了）才出聲、才播圖。
      **特效**換身中不播（不該讓玩家的立繪擺出施放姿勢），**音效**照播。 */
@@ -13185,7 +13187,7 @@ function castSkillInnerBody(skillId, opts) {
         if (def.isBoss || !['humanoid', 'angel', 'demon'].includes(def.race) || (def.level || 0) > (state.baseLevel || 0)) {
           logMsg(`「${sk.name}」對 ${def.name} 無效。`); break;
         }
-        target.charmUntil = gameNow() + dur * 1000;
+        target.charmUntil = target.charmLockEnd = gameNow() + dur * 1000;
         logMsg(`💗 ${def.name} 被迷惑了，${dur} 秒內不會攻擊你（受到傷害會解除）。`);
       } else if (sk.effect === 'oratio') {
         // 祈禱文（大主教）：畫面內的怪各自擲成功率，聖屬性耐性 −2×Lv%
@@ -14531,13 +14533,15 @@ function tryAutoCastSkill(skipSupport) {
      selfHpPct  自己 HP ≤ 幾 % 才放（保命技）
      eleAdv     技能屬性對目標有利（倍率 > 100%）才放
      skipAil    目標已經中了這招會附帶的異常就不放（2026-12-18）
-   輔助技能（2026-12-18）用同一套：state.autoSupportCond[技能 id] = { target, tgtHpOp, tgtHpPct, selfHpPct, minMobs, spThreshold（SP ≥）, selfSpMax（SP ≤） }。
+     gapSec     同一招最短間隔秒數（2026-12-27，怒爆等加成過了再放）
+   輔助技能（2026-12-18）用同一套：state.autoSupportCond[技能 id] = { target, tgtHpOp, tgtHpPct, selfHpPct, minMobs, spThreshold（SP ≥）, selfSpMax（SP ≤）, gapSec }。
    都是選填，沒設就不限制；同一格的條件全部成立才放。 */
 function autoTargetIsBoss(mon) {
   const d = mon && MONSTERS[mon.defId];
   return !!d && !!(d.isBoss || d.isMvp) && !isRoamingBoss(mon);
 }
 function autoSlotCondOk(sl, sk) {
+  if (autoGapWaiting(sl.gapSec, sk.id)) return false;
   const tgt = state.monsters && state.monsters[0];
   if (sl.target === 'boss' && !autoTargetIsBoss(tgt)) return false;
   if (sl.target === 'normal' && (!tgt || autoTargetIsBoss(tgt))) return false;
@@ -14553,6 +14557,20 @@ function autoSlotCondOk(sl, sk) {
   }
   if (sl.skipAil && tgt && autoSlotAilments(sk).some(a => ailActive(tgt, a))) return false;
   return true;
+}
+/* 同一招最短間隔（gapSec）：放出時記一筆「最長的那個間隔」一起倒數。
+   同一招可能放在兩格、秒數不同，所以各格用「已經過了幾秒」比自己的設定 */
+function autoGapSecMax(id) {
+  const c = (state.autoSupportCond || {})[id];
+  return Math.max((c && c.gapSec) || 0, ...autoSkillSlots(state.autoSkillConfig).map(sl => (sl && sl.skillId === id && sl.gapSec) || 0));
+}
+function autoGapWaiting(sec, id) {
+  const left = state.cooldowns['gap:' + id] || 0;
+  return sec > 0 && left > 0 && autoGapSecMax(id) * 1000 - left < sec * 1000;
+}
+// 這招放完留在自己身上的加成秒數（怒爆 10 秒、光獵 20 秒），沒有回 0；間隔選單會列出來
+function autoSelfBuffSec(sk, lv) {
+  return sk ? lvArr(sk.buffPct ? sk.buffDurationSec : sk.bonusHitBuff ? sk.bonusHitDuration : 0, lv) || 0 : 0;
 }
 // 這招會附帶的異常（沒有就回空陣列）
 function autoSlotAilments(sk) {
@@ -14584,6 +14602,7 @@ function autoCondParts(sl, minShow) {
   if (sl.selfHpPct > 0) out.push(`自身HP≤${sl.selfHpPct}%`);
   if (sl.eleAdv) out.push('屬性有利');
   if (sl.skipAil) out.push('未中異常');
+  if (sl.gapSec > 0) out.push(`間隔${sl.gapSec}秒`);
   return out;
 }
 
@@ -14620,6 +14639,7 @@ function orderedSupportEntries() {
 function monsterDebuffStillUp(sk) {
   const ms = state.monsters || [];
   const now = gameNow();
+  if (sk.type === 'debuff_web') return !!ms[0] && ((ms[0].webUntil || 0) > now || !!(MONSTERS[ms[0].defId] || {}).isBoss);   // 對首領無效
   if (sk.type === 'debuff_def') return !!ms[0] && (ms[0].debuffDefEnd || 0) > now;
   if (sk.type === 'debuff_def_aoe') return ms.length > 0 && ms.every(m => (m.debuffDefEnd || 0) > now);
   /* 範圍異常（絕望之歌、混沌恐慌、電擊陷阱）：範圍內沒有「沒免疫又還沒中招」的怪就不放。
@@ -14635,6 +14655,7 @@ function monsterDebuffStillUp(sk) {
     if (sk.effect === 'dispel') return monBuffList(t).length === 0;
     if (sk.effect === 'oratio') return ((t.eleCut && t.eleCut[sk.cutElement]) || {}).end > gameNow();
     if (sk.effect === 'ailment') return ailActive(t, sk.ailment);
+    if (sk.effect === 'ailments') return (sk.ailments || []).every(a => ailActive(t, a.type) || ailImmune(MONSTERS[t.defId], a.type));
     if (sk.effect === 'elementChange') return autoSkillWasted(sk);
     if (sk.effect === 'strip') return (sk.strips || []).every(st => { const x = t.strip && t.strip[st.key || sk.id]; return x && x.end > now; });
     if (sk.effect === 'lexaeterna') return !!t.lexAeterna;
@@ -14642,7 +14663,8 @@ function monsterDebuffStillUp(sk) {
     if (sk.effect === 'confine') { const d = MONSTERS[t.defId]; return (t.rootUntil || 0) > now || !d || d.isBoss; }
     if (sk.effect === 'charm') {
       const d = MONSTERS[t.defId];
-      return (t.charmUntil || 0) > now || !d || d.isBoss || !['humanoid', 'angel', 'demon'].includes(d.race) || (d.level || 0) > (state.baseLevel || 0);
+      // 迷惑一被打就解除，隊伍一直在打：解除後也等原本的時間過了才補，不然每次冷卻好就重放
+      return (t.charmLockEnd || 0) > now || !d || d.isBoss || !['humanoid', 'angel', 'demon'].includes(d.race) || (d.level || 0) > (state.baseLevel || 0);
     }
   }
   return false;
@@ -14687,6 +14709,7 @@ function tryAutoCastSupportSkills() {
       if (state.activeFieldEffects && state.activeFieldEffects.some(f => f.skillId === sk.id)) continue;
       // 要有怪才放得出效果的（減益、場域、範圍傷害）：空場放出去只是白扣 SP 與鋅幣
       if (skillNeedsMonster(sk) && (!state.monsters || state.monsters.length === 0)) continue;
+      if (skillNeedsMonster(sk) && !autoSkillInRange(sk, lv)) continue;   // 目標走進射程才放（以前不看距離，遠處的怪也照放）
       if (monsterDebuffStillUp(sk)) continue;
       if (sk.type === 'hp_convert' && state.sp >= state.maxSp) continue;   // 魔滿了還轉只是白扣血
       if (sk.type === 'resurrection' && !downedAllyToRevive()) continue;

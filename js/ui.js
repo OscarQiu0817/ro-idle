@@ -7265,6 +7265,10 @@ function abSkillSectionsHtml() {
               oninput="setAutoSkillSlot(${i}, 'selfHpPct', parseInt(this.value), true);document.getElementById('self-hp-val-${i}').textContent=this.value>0?this.value+'% 以下':'不限'">
             <span id="self-hp-val-${i}" class="ab-slider-val">${cur.selfHpPct > 0 ? cur.selfHpPct + '% 以下' : '不限'}</span>
           </div>
+          <div class="ab-config-row">
+            <label class="ab-config-label">最短間隔</label>
+            <select class="ab-select" onchange="setAutoSkillSlot(${i}, 'gapSec', parseInt(this.value) || null)">${autoSlotGapOptions(cur)}</select>
+          </div>
           ${autoSlotHasElement(SKILLS[cur.skillId]) ? `<div class="ab-config-row">
             <label class="auto-toggle"><input type="checkbox" ${cur.eleAdv ? 'checked' : ''} onchange="setAutoSkillSlot(${i}, 'eleAdv', this.checked)">
               屬性有利才放（${ELEMENT_NAMES[SKILLS[cur.skillId].element] || SKILLS[cur.skillId].element}屬性對目標傷害 &gt; 100%）</label>
@@ -7695,7 +7699,9 @@ function supportCondHtml(sk) {
         ${opt('', '不限', c.target)}${opt('boss', '只對首領', c.target)}${opt('normal', '只對一般怪', c.target)}</select></label>
       <label>目標 HP<select class="ab-select ab-select-sm" onchange="abSetSupportCond('${sk.id}', 'tgtHpOp', this.value)">
         ${opt('', '不限', c.tgtHpOp)}${opt('le', '以下', c.tgtHpOp)}${opt('ge', '以上', c.tgtHpOp)}</select>${c.tgtHpOp ? pct('tgtHpPct', c.tgtHpOp === 'le' ? '≤' : '≥') : ''}</label>
-      ${heal ? '' : `<label>自己 HP${pct('selfHpPct', '≤')}</label><label>自己 SP 至少${pct('spThreshold', '≥')}</label><label>自己 SP 低於${pct('selfSpMax', '≤')}</label>`}
+      ${heal ? '' : `<label>自己 HP${pct('selfHpPct', '≤')}</label><label>自己 SP 至少${pct('spThreshold', '≥')}</label><label>自己 SP 低於${pct('selfSpMax', '≤')}</label>
+      <label>最短間隔<select class="ab-select ab-select-sm" onchange="abSetSupportCond('${sk.id}', 'gapSec', parseInt(this.value) || 0)">
+        ${opt('', '不限', c.gapSec)}${[5, 10, 20, 30].map(n => opt(n, `${n} 秒`, c.gapSec)).join('')}</select></label>`}
       <div class="ab-info-text">條件全部成立才自動施放；「▶ 施放」不受限制。</div>
     </div>`;
 }
@@ -7717,6 +7723,13 @@ function clearAutoSkillSlot(i) {
   renderAutoBattleTab();
 }
 /* 一招的詠唱／後延遲／冷卻（毫秒），照目前的 DEX、INT 與普攻間隔算 */
+// 最短間隔選單；放完自己有加成的（怒爆、光獵）把加成秒數標出來
+function autoSlotGapOptions(sl) {
+  const buff = autoSelfBuffSec(SKILLS[sl.skillId], skillLv(sl.skillId));
+  const secs = [...new Set([5, 10, 15, 20, 30, 60, buff, sl.gapSec || 0])].filter(n => n > 0).sort((a, b) => a - b);
+  return `<option value="">不限</option>` + secs.map(n =>
+    `<option value="${n}" ${sl.gapSec === n ? 'selected' : ''}>${n} 秒${n === buff ? '（加成結束再放）' : ''}</option>`).join('');
+}
 /* 施放等級下拉（每格可選放低等級：詠唱短、SP 少）；空值＝最高等級，學了更高等級會跟著升 */
 function autoSlotLvOptions(sl, maxLv) {
   const sk = SKILLS[sl.skillId];
@@ -7772,7 +7785,7 @@ function setAutoSkillSlot(i, key, value, quiet) {
   const sl = o.autoSkillConfig.slots[i];
   if (!sl) return;
   sl[key] = value;
-  if (key === 'skillId') sl.lv = null;   // 換技能：施放等級回到最高
+  if (key === 'skillId') { sl.lv = null; sl.gapSec = null; }   // 換技能：施放等級回到最高、間隔回到不限
   if (key === 'tgtHpOp' && value && !sl.tgtHpPct) sl.tgtHpPct = value === 'le' ? 30 : 90;
   saveGame();
   if (!quiet) renderAutoBattleTab();
@@ -11473,9 +11486,13 @@ function wmPlan(id) {
   if (nt) {
     const inTown = (wmMapOf(cur) || {}).town;
     const home = inTown ? cur : nearestTownId(cur);
+    const sail = worldPath(nt, id) ? null : ferryHint(nt, id);   // 傳過去之後還要搭船
+    const after = nt === id ? '' : !sail ? '，再走過去'
+      : `，${sail.port === nt ? '' : `走到「${nm(sail.port)}」，`}搭${sail.via}到「${nm(sail.land)}」${sail.land === id ? '' : '，再走過去'}`;
     return {
-      kind: 'npc', summary: `先用城鎮的傳送 NPC 到「${nm(nt)}」${nt === id ? '' : '，再走過去'}`,
-      segs: [inTown ? null : worldPath(cur, home), worldPath(nt, id)],
+      kind: 'npc', summary: `先用城鎮的傳送 NPC 到「${nm(nt)}」${after}`,
+      segs: [inTown ? null : worldPath(cur, home)].concat(sail
+        ? [worldPath(nt, sail.port), { ids: [sail.port, sail.land], ferry: true }, worldPath(sail.land, id)] : [worldPath(nt, id)]),
       confirm: warpGoConfirm(nt, id, inTown ? null : home),
     };
   }
@@ -11524,7 +11541,7 @@ function wmShowRoute(id) {
   const c = plan.confirm;
   wmSheet(`<button class="wm-back" data-act="backsel" data-id="${id}">← 返回</button>
     <div class="wm-sheet-title">前往 ${shopEsc((wmMapOf(id) || {}).name || id)} <small>${shopEsc(plan.summary)}</small></div>
-    ${plan.kind === 'ferry' ? '<div class="wm-legend"><i class="walk"></i>走路　<i class="ferry"></i>坐船</div>' : ''}
+    ${plan.segs.some(sg => sg && sg.ferry) ? '<div class="wm-legend"><i class="walk"></i>走路　<i class="ferry"></i>坐船</div>' : ''}
     ${partyFollowHtml()}
     <button class="btn-small wm-go" data-act="${c.act}" data-id="${c.id || ''}" data-town="${c.town || ''}" ${c.why ? 'disabled' : ''}>${shopEsc(c.label)}</button>`);
   wmRefresh();

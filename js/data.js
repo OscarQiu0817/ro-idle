@@ -25154,8 +25154,13 @@ function ferryHint(from, to, again) {
 // 整組只能靠傳送 NPC 進去的地圖（灰狼村、無名島…）：回傳那組裡的 NPC 城鎮 id，走得到或不在任何一組回 null
 function npcTownHint(from, to) {
   if (worldPath(from, to)) return null;
-  const t = (WORLD.towns || []).find(x => worldPath(x.id, to));
-  return t ? t.id : null;
+  const towns = WORLD.towns || [];
+  const t = towns.find(x => worldPath(x.id, to));
+  if (t) return t.id;
+  // 傳過去還要搭船的（從主城去艾爾貝塔沈船、海盜地洞…）：優先傳到港口那座城
+  const byShip = towns.map(x => ({ id: x.id, fh: ferryHint(x.id, to) })).filter(x => x.fh);
+  const s = byShip.find(x => x.fh.port === x.id) || byShip[0];
+  return s ? s.id : null;
 }
 /* 世界地圖分區（WORLD.regions，使用者 2026-11-17）：這張圖畫在哪一區；不在任何一區（室內、沒底圖的地區）回 null */
 function worldMapRegion(id) {
