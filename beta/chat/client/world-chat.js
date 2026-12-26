@@ -176,6 +176,10 @@ export function createWorldChat(options) {
         case "history":
           addMessages(data.messages);
           break;
+        case "announce": // 全服公告：只有即時的，不在歷史訊息裡
+          addMessages([{ ...data, type: "chat", announce: data.kind, message: "" }]);
+          emit("announce", data);
+          break;
         case "presence":
           online = data.online;
           emit("presence", online);

@@ -139,6 +139,16 @@ async function shareToChat(path, what) {
     toast(cloudErr());
   }
 }
+/* 精煉 +9 以上的全服公告：跟分享一樣先上傳存檔，雲端查到真的有這件才發。失敗不吵玩家，回傳有沒有送出 */
+async function cloudAnnounceRefine(equipSlot) {
+  const c = cloudConf();
+  if (!c || !cloudInGame()) return false;
+  const slot = Number(currentSlot);
+  for (let i = 0; i < 20 && cloud.busy; i++) await new Promise(r => setTimeout(r, 250));
+  if (!(await cloudUpload({ reason: 'refine' }))) return false;
+  try { return (await cloudPost('/share/refine', { token: c.token, slot, equipSlot })).status === 200; }
+  catch (e) { return false; }
+}
 /* 雲端時鐘：記下跟本機的差，存起來；下次開遊戲還沒問到雲端前也先用上次的差 */
 /* 伺服器的時間落在送出與收到之間：目前的時差說得通就不動，不然雲端回得慢，遊戲時鐘會被往回撥好幾秒（使用者 2026-12-25） */
 function cloudNoteClock(serverNow, sentAt) {

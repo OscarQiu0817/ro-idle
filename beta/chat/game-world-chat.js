@@ -76,7 +76,7 @@ function renderChatLine(m) {
 
   const name = document.createElement('span');
   name.className = 'world-chat-name';
-  name.textContent = m.playerName;
+  name.textContent = m.announce ? '📢 公告' : m.playerName;   // 全服公告（精煉 +9 以上）
   if (m.playerId) name.title = `#${m.playerId.slice(0, 4).toUpperCase()}`;
 
   const body = document.createElement('span');
@@ -85,7 +85,7 @@ function renderChatLine(m) {
 
   /* 裝備分享（T21）：內容是 server 從雲端存檔讀的；名稱用自己的道具資料查，點了看詳細 */
   if (m.item && typeof window.sharedItemLabel === 'function') {
-    body.textContent = '：分享了 ';
+    body.textContent = m.announce ? `：恭喜 ${m.playerName} 精煉成功 ` : '：分享了 ';
     const link = document.createElement('a');
     link.href = '#';
     link.className = 'world-chat-item';
@@ -324,5 +324,6 @@ export function initWorldChatLog() {
   window._worldChat = chat;
   // 主城真人假人：連上就把目前角色的外觀送出去（js/fake_players.js）
   chat.on('welcome', () => { if (typeof window.hubSendLook === 'function') window.hubSendLook(); });
+  chat.on('announce', (a) => { if (typeof window.onServerAnnounce === 'function') window.onServerAnnounce(a); });   // js/announce.js
   window.syncWorldChatPlayer = syncWorldChatPlayer;
 }

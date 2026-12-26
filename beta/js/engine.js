@@ -16464,7 +16464,7 @@ function refineItem(slotKey, materialType, useBless) {
     // 成功
     inst.refine = currentLevel + 1;
     logMsg(`🔨 精煉成功！${item.name} 提升至 +${currentLevel + 1}！`);
-    if (typeof broadcastRefine === 'function') broadcastRefine(state.name || '冒險者', item.name, currentLevel + 1);   // +10 以上全服公告
+    if (typeof announceMyRefine === 'function') announceMyRefine(slotKey, item.name, currentLevel + 1);   // +9 以上全服公告
     if (typeof playEventSfx === 'function') playEventSfx('refine');
     recomputeDerived(false);
     saveGame();
@@ -16483,7 +16483,6 @@ function refineItem(slotKey, materialType, useBless) {
       const cards = (inst.cards || []).filter(id => CARDS[id]).map(id => CARDS[id].name);
       breakEquippedItem(slotKey);
       logMsg(`💥 精煉失敗！+${currentLevel} ${item.name} 爆掉了！${cards.length ? `插著的 ${cards.join('、')} 也一起消失。` : ''}`);
-      if (typeof broadcastRefineBreak === 'function') broadcastRefineBreak(state.name || '冒險者', item.name, currentLevel);
     } else if (currentLevel >= safeLevel) {
       // +10 以上沒爆：降 3 級
       inst.refine = Math.max(0, currentLevel - 3);

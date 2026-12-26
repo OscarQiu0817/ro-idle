@@ -6811,7 +6811,7 @@ function syncLiveEvents(scene, at) {
    都只出現在世界頻道沒連線時的單機模擬視窗 */
 setInterval(() => { if (typeof state !== 'undefined' && state && state.hp != null && Math.random() < 1 / 10 && typeof fakeShout === 'function') fakeShout(); }, 15000);
 setInterval(() => { if (typeof state !== 'undefined' && state && state.hp != null && Math.random() < 1 / 24 && typeof fakeTip === 'function') fakeTip(); }, 15000);
-// 假人精煉 +10 以上公告：約 30 分鐘一則（使用者 2026-11-21）
+// 假人精煉 +9 以上公告：約 30 分鐘一則（使用者 2026-11-21）
 setInterval(() => { if (typeof state !== 'undefined' && state && state.hp != null && !state.broadcastOff && Math.random() < 1 / 120 && typeof fakeRefineBroadcast === 'function') fakeRefineBroadcast(); }, 15000);
 
 /* 攤位面板（地圖分頁） */
