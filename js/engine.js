@@ -3357,7 +3357,7 @@ function offlinePotionSim(live, sec) {
     if (isAmmoItem(id)) return !!(state.autoBuyArrow || state.autoBuyAllyArrow);
     if (id === al.primary || id === (al.fallback || ALLY_POTION_FALLBACK)) return !!state.autoBuyAllyPotion;
     if (id === asp.primary || id === (asp.fallback || ALLY_SP_POTION_FALLBACK)) return !!state.autoBuyAllySpPotion;
-    return !!state.autoBuyMats;
+    return !!state.autoBuyMats && AUTO_BUY_MAT_IDS.includes(id);   // 跟線上 tryAutoBuyMats 同一份；有定價不代表商店有賣
   };
   Object.keys(use).forEach(id => { if (!covered.has(id)) addGroup([id], autoBuys(id) ? id : null, null); });
   /* 小補品：owe 記的是回復量。吃完就停；但一半以上靠它撐著（低於藥水門檻才吃到、或每秒補超過上限 2%）的，
@@ -5409,6 +5409,16 @@ function sagePay(ids, qty, goldFallback) {
     return { id: null, label: `${goldFallback} 鋅幣` };
   }
   return null;
+}
+/* 鍊金術師的瓶子（使用者 2026-12-27）：bottleItems 每種各 1 個、要湊齊才用，背包 → 倉庫；
+   湊不齊就整招改扣 zenyCost，掛機不會因為瓶子用完就停招 */
+function hasSkillBottles(sk) { return !!sk.bottleItems && sk.bottleItems.every(id => sageCanPay([id], 1)); }
+function paySkillBottles(sk) {
+  if (_offlineSampling) return;   // 離線結算的試打不能真的扣倉庫；離線用量照實測速度扣（offlinePotionSim）
+  sk.bottleItems.forEach(id => {
+    sagePay([id], 1);
+    if (!sageCanPay([id], 1)) logMsg(`🧪 ${getItemDisplayName(id)}用完了，「${sk.name}」接下來改扣鋅幣。`);
+  });
 }
 // 身上有沒有正在開著的元素領域（切換領域免礦石的判斷依據）
 function elementFieldActive() {
@@ -12737,7 +12747,8 @@ function castSkillInnerBody(skillId, opts) {
 
   // 金錢攻擊：消耗鋅幣才能施放
   let zenyCost = 0;
-  if (sk.zenyCost && !free) {
+  const useBottles = !free && hasSkillBottles(sk);
+  if (sk.zenyCost && !free && !useBottles) {
     zenyCost = Array.isArray(sk.zenyCost) ? sk.zenyCost[lv - 1] : sk.zenyCost;
     // 詭計的商術：降低指定技能的鋅幣消耗
     const zenyReductionPct = (state.zenyCostReductionPct && state.zenyCostReductionPct[sk.id]) || 0;
@@ -12817,6 +12828,7 @@ function castSkillInnerBody(skillId, opts) {
   if (!free) thirdSkillPay(sk, lv);
   if (sk.consumeAmmo) for (let i = 0; i < sk.consumeAmmo; i++) consumeAmmo();
   if (zenyCost > 0) state.gold -= zenyCost;
+  if (useBottles) paySkillBottles(sk);
   // 自動念咒不寫冷卻：那是玩家自己那份資源，不該被卡片的觸發吃掉
   if (!free) {
     state.cooldowns[skillId] = skillCooldownMs(sk, lv);
@@ -17716,7 +17728,8 @@ const MATERIAL_CRAFT_RECIPES = {
   },
   /* 技能耗材（使用者 2026-12-18）：配方照 rAthena db/re/produce_db.txt，不收鋅幣；正版要先買的製作說明書省略，
      學會 skill 就能做。rate：'pharmacy' 照配藥公式；'special' 必定成功、一次做好幾個（materialCraftQty） */
-  fire_bottle:           { skill: 'am_pharmacy', rate: 'pharmacy', zeny: 0, consume: [{ item: 'alchol', qty: 1 }, { item: 'transparent_cloth', qty: 1 }, { item: 'empty_bottle', qty: 1 }], result: 'fire_bottle' },
+  fire_bottle:           { skill: 'am_pharmacy', rate: 'pharmacy', zeny: 0, consume: [{ item: 'alchol', qty: 1 }, { item: 'transparent_cloth', qty: 1 }, { item: 'empty_bottle', qty: 1 }], result: 'fire_bottle', qty: 3 },
+  acid_bottle:           { skill: 'am_pharmacy', rate: 'pharmacy', zeny: 0, consume: [{ item: 'empty_bottle', qty: 1 }, { item: 'immortal_heart', qty: 1 }], result: 'acid_bottle', qty: 3 },
   meneater_plant_bottle: { skill: 'am_pharmacy', rate: 'pharmacy', zeny: 0, consume: [{ item: 'blossom_of_maneater', qty: 2 }, { item: 'empty_bottle', qty: 1 }], result: 'meneater_plant_bottle' },
   alchol:                { skill: 'am_pharmacy', rate: 'pharmacy', rateBonus: 10, zeny: 0, consume: [{ item: 'poison_spore', qty: 5 }, { item: 'stem', qty: 5 }, { item: 'empty_bottle', qty: 1 }, { item: 'empty_cylinder', qty: 1 }], result: 'alchol' },
   seed_of_horny_plant:   { skill: 'gn_s_pharmacy', rate: 'special', diff: 30, zeny: 0, consume: [{ item: 'prickly_fruit', qty: 10 }], result: 'seed_of_horny_plant' },
@@ -17730,7 +17743,7 @@ function materialCraftUnlocked(recipe) {
 const craftStat = k => { const t = state['_total' + k]; return t != null ? t : (state.stats[k.toLowerCase()] || 0); };
 /* 專門配藥一次做出的數量（rAthena skill.cpp GN_S_PHARMACY）。roll：公式裡 31～150 的亂數 */
 function materialCraftQty(recipe, roll) {
-  if (recipe.rate !== 'special') return 1;
+  if (recipe.rate !== 'special') return recipe.qty || 1;   // qty：官方一次 1 個，火煙瓶、鹽酸瓶改 3 個，不然比直接扣鋅幣還貴（使用者 2026-12-27）
   const lv = skillLv('gn_s_pharmacy');
   if (!lv) return 1;
   const fcp = skillLv('cr_fullprotection') * (roll < 90 ? 7 : 10);

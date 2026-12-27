@@ -1844,7 +1844,7 @@ function skillLevelTableHtml(sk) {
   for (const [k, [label, fmt]] of Object.entries(SKILL_LV_COLS)) {
     if (!Array.isArray(sk[k]) || typeof sk[k][0] !== 'number') continue;
     if ((k === 'mult' || k === 'mult2') && !isDamage) continue;
-    cols.push({ label, val: i => { const v = pick(sk[k], i); return v ? String(fmt ? fmt(v) : v) : ''; } });
+    cols.push({ label: k === 'zenyCost' && sk.bottleItems ? '沒瓶子時 Zeny' : label, val: i => { const v = pick(sk[k], i); return v ? String(fmt ? fmt(v) : v) : ''; } });
   }
   cols.push({ label: 'SP', val: i => String(pick(sk.spCost, i) || 0) });
   if (row) {
@@ -9664,7 +9664,7 @@ function itemUseSets() {
   Object.values(typeof PETS !== 'undefined' ? PETS : {}).forEach(p => { if (p.tame) pet.add(p.tame); if (p.food) pet.add(p.food); });
   Object.keys(typeof TAME_TO_PET !== 'undefined' ? TAME_TO_PET : {}).forEach(id => pet.add(id));
   Object.values(typeof PET_ACCESSORY !== 'undefined' ? PET_ACCESSORY : {}).forEach(id => pet.add(id));   // 寵物飾品（名字不一定有「寵物」）
-  Object.values(SKILLS).forEach(sk => { (sk.costItems || []).forEach(id => skill.add(id)); if (sk.catalyst) skill.add(sk.catalyst); });
+  Object.values(SKILLS).forEach(sk => { (sk.costItems || []).concat(sk.bottleItems || []).forEach(id => skill.add(id)); if (sk.catalyst) skill.add(sk.catalyst); });
   Object.values(typeof REFINEMENT_MATERIALS !== 'undefined' ? REFINEMENT_MATERIALS : {}).forEach(m => refine.add(m.id));
   Object.values(typeof ORE_SYNTHESIS !== 'undefined' ? ORE_SYNTHESIS : {}).forEach(o => refine.add(o.from));
   return (_itemUseSets = { pet, skill, refine });

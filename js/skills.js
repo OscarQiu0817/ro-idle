@@ -1867,7 +1867,7 @@ const SKILLS = {
     spCost: [0], cooldown: [0],
     mult: [0, 0, 0, 0, 0, 0, 0, 0, 30, 30],
     resistPotionLv: { 5: 'resist_fire', 6: 'resist_water', 7: 'resist_earth', 8: 'resist_wind' },
-    desc: '被動技能。學會後可在「鍛造」製作火煙瓶、噬人植物瓶、酒精，等級越高成功率越高。等級也決定你能用什麼：\n'
+    desc: '被動技能。學會後可在「鍛造」製作火煙瓶、鹽酸瓶、噬人植物瓶、酒精，等級越高成功率越高。等級也決定你能用什麼：\n'
         + 'Lv1 火煙瓶（火煙瓶投擲）／Lv2 鹽酸瓶（強酸攻擊）／Lv3 植物瓶（氣泡蟲召喚・生物調撥）／Lv4 護貝藥（化學保護）\n'
         + 'Lv5 烈火抵抗藥水／Lv6 寒冰抵抗藥水／Lv7 大地抵抗藥水／Lv8 暴風抵抗藥水（各 −20% 該屬性傷害 30 分鐘）\n'
         + 'Lv9 鍊金術技能的鋅幣消耗 −30%／Lv10 隊友也能使用四屬抵抗藥水（本作尚無隊伍系統）'
@@ -1896,22 +1896,24 @@ const SKILLS = {
     type: 'field_phys_aoe', element: 'fire',
     spCost: [10, 10, 10, 10, 10], cooldown: [5, 5, 5, 5, 5],
     requires: { skillId: 'am_pharmacy', level: 1 },
+    bottleItems: ['fire_bottle'],
     zenyCost: [10000, 10000, 10000, 10000, 10000], alchemyCost: true,
     mult: [0.6, 1.2, 1.8, 2.4, 3.0],
     tickSec: 0.5, duration: [40, 45, 50, 55, 60],
-    desc: '消耗 10,000 鋅幣布下火場：對場上全體每 0.5 秒造成 ATK 60%~300% 的火屬性傷害，'
-        + '持續 40~60 秒。（官方是消耗火煙瓶×1，本作改成鋅幣）'
+    desc: '消耗 1 個火煙瓶布下火場：對場上全體每 0.5 秒造成 ATK 60%~300% 的火屬性傷害，'
+        + '持續 40~60 秒。背包和倉庫都沒有火煙瓶時，改扣 10,000 鋅幣。'
   },
   am_acidterror: {
     id: 'am_acidterror', name: '強酸攻擊 Acid Terror', maxLv: 5,
     type: 'damage', element: 'neutral',
     spCost: [15, 15, 15, 15, 15], cooldown: [5, 5, 5, 5, 5],
     requires: { skillId: 'am_pharmacy', level: 2 },
+    bottleItems: ['acid_bottle'],
     zenyCost: [10000, 10000, 10000, 10000, 10000], alchemyCost: true,
     mult: [2, 4, 6, 8, 10],
     inflict: { type: 'bleed', chance: [3, 6, 9, 12, 15] },
-    desc: '消耗 10,000 鋅幣，對目標造成 ATK 200%~1000% 的傷害，並有 3%~15% 機率使其出血。'
-        + '（官方是消耗鹽酸瓶×1，本作改成鋅幣；破壞鎧甲那半本作沒有裝備損壞，不做）'
+    desc: '消耗 1 個鹽酸瓶，對目標造成 ATK 200%~1000% 的傷害，並有 3%~15% 機率使其出血。'
+        + '背包和倉庫都沒有鹽酸瓶時，改扣 10,000 鋅幣。（破壞鎧甲那半本作沒有裝備損壞，不做）'
   },
   am_spheremine: {
     id: 'am_spheremine', name: '氣泡蟲召喚 Sphere Mine', maxLv: 5,
@@ -2318,12 +2320,13 @@ const SKILLS = {
     spCost: [50, 50, 50, 50, 50, 50, 50, 50, 50, 50],
     cooldown: [5, 5, 5, 5, 5, 5, 5, 5, 5, 5],
     requires: [{ skillId: 'am_demonstration', level: 5 }, { skillId: 'am_acidterror', level: 5 }],
+    bottleItems: ['fire_bottle', 'acid_bottle'],
     zenyCost: [30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000],
     alchemyCost: true,
     // rAthena：每段 (200×Lv + INT + 目標 VIT)%，打 Lv 段（hitMult）
     mult: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20], hitMult: true,
     statPre: { int: 1 }, tgtVitPre: 1,
-    desc: '消耗 30,000 鋅幣，打 Lv 段，每段 ATK (200×Lv + INT + 目標 VIT)%。'
+    desc: '消耗火煙瓶、鹽酸瓶各 1 個，打 Lv 段，每段 ATK (200×Lv + INT + 目標 VIT)%。背包和倉庫湊不齊兩種時，改扣 30,000 鋅幣。'
   },
   /* 官方是四件裝備同時免於卸除與損壞——本作兩件事都不存在（#72 已確認）。
      所以做成「四個化學保護一次全掛」，代價是單樣的兩倍價錢。 */
