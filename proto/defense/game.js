@@ -10,7 +10,7 @@ let g = null, speed = 1, paused = false, auto = false, sel = null, spot = null, 
 /* ---- 圖 ---- */
 const imgs = {}; function img(src) { if (!imgs[src]) { const i = new Image(); i.src = src; imgs[src] = i; } return imgs[src]; }
 const ready = i => i && (i instanceof HTMLCanvasElement || (i.complete && i.naturalWidth > 0));
-const jobSprite = j => { const x = DATA.jobs[j]; return { im: img('../../images/player_anim/' + x.img + '.png'), an: x.an }; };
+const jobSprite = j => { const x = DATA.jobs[j]; return { im: img('art/player/' + x.img + '.webp'), an: x.an }; };
 const mobSprite = id => { const x = DATA.mobs[id]; return { im: img('../../images/mob_anim/' + x.img + '.png'), an: x.an }; };
 const unitSprite = u => u.hero && u.hero.sprite ? { im: u.hero.sprite.canvas, an: u.hero.sprite } : jobSprite(DATA.jobs[u.job] ? u.job : u.root);
 function frame(c, s, act, ms, x, y, k, once, turn) {
