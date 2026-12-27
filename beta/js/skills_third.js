@@ -47,7 +47,7 @@ const THIRD_SKILLS = {
         + '對地雷震標記的目標 (1500+550×Lv)%×BaseLv/120。點穴-反期間 +30%。',
   },
   sr_knucklearrow: {
-    id: 'sr_knucklearrow', name: '修羅身彈 Knuckle Arrow', maxLv: 10, type: 'damage',
+    id: 'sr_knucklearrow', name: '修羅身彈 Knuckle Arrow', maxLv: 10, type: 'damage', rush: true,
     spCost: thirdRange(10, l => 10 + 2 * l), cooldown: [0], spiritCost: thirdRange(10, l => (l <= 5 ? 1 : 0)),
     mult: thirdRange(10, l => 1.5 * l), tgtLvPre: 5, lvDiv: 150,
     boostBy: { skillId: 'sr_gentletouch_change', pct: 30 },
@@ -472,13 +472,13 @@ const THIRD_SKILLS = {
 
   /* ================= 十字斬首者 ================= */
   gc_crossimpact: {
-    id: 'gc_crossimpact', name: '十字斬 Cross Impact', maxLv: 5, type: 'damage',
+    id: 'gc_crossimpact', name: '十字斬 Cross Impact', maxLv: 5, type: 'damage', rush: true,
     spCost: [40], cooldown: [0.35],
     mult: [15.5, 17, 18.5, 20, 21.5], lvDiv: 100, critRateMult: 0.5, critDmgMult: 0.5,
     desc: '衝向目標斬擊：ATK (1400+150×Lv)%×BaseLv/100。用暴擊率的一半判定暴擊，暴擊加成也只算一半。',
   },
   gc_darkillusion: {
-    id: 'gc_darkillusion', name: '黑色幻影 Dark Illusion', maxLv: 5, type: 'damage',
+    id: 'gc_darkillusion', name: '黑色幻影 Dark Illusion', maxLv: 5, type: 'damage', rush: true,
     spCost: [40], cooldown: [0], mult: [1], chainCast: { id: 'gc_crossimpact', perLv: 4 },
     desc: '衝向目標打 ATK 100%，有 4×Lv% 機率接著發動同等級的十字斬。',
   },

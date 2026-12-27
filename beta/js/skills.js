@@ -1879,17 +1879,15 @@ const SKILLS = {
     mult: [3, 6, 9, 12, 15, 18, 21, 24, 27, 30],
     desc: '被動技能。以斧頭或單手劍攻擊時 ATK +3~30。'
   },
-  /* 藥水投擲：官方是「對目標投擲藥水」的主動技，本作沒有投擲對象（也沒有隊友），
-     所以改成「自己吃消耗品時回復更多」。之後開放隊友系統時，
-     使用消耗品要讓隊友也獲得 30% 的回復量（使用者 2026-08-10 備註）。 */
+  /* 藥水投擲：官方是「對目標投擲藥水」的主動技，本作改成「自己吃消耗品時回復更多」，
+     並把 allySharePct% 的回復量分給隊友（engine.js 的 sharePotionHeal）。 */
   am_potionpitcher: {
     id: 'am_potionpitcher', name: '藥水投擲 Potion Pitcher', maxLv: 5,
     type: 'passive', passiveStat: 'potionPitcher',
     spCost: [0], cooldown: [0],
     requires: { skillId: 'am_pharmacy', level: 3 },
-    mult: [10, 20, 30, 40, 50],
-    desc: '被動技能。使用消耗品時的回復量變成 110%~150%。'
-        + '（開放隊伍系統後，使用消耗品時隊友也會獲得 30% 的回復量）'
+    mult: [10, 20, 30, 40, 50], allySharePct: 30,
+    desc: '被動技能。使用回復HP的消耗品時，回復量變成 110%~150%，同地圖的隊友也回復其中的 30%。'
   },
   am_demonstration: {
     id: 'am_demonstration', name: '火煙瓶投擲 Demonstration', maxLv: 5,
@@ -1951,7 +1949,7 @@ const SKILLS = {
     zenyCost: [5000, 5000, 5000, 5000, 5000], alchemyCost: true,
     mult: [100, 100, 100, 100, 100], chemKind: 'def',
     duration: [120, 240, 360, 480, 600],
-    desc: '消耗 5,000 鋅幣，DEF +100，持續 2~10 分鐘；期間不會被破壞頭盔（迴避下降）。'
+    desc: '消耗 5,000 鋅幣，DEF +100，持續 2~10 分鐘；期間不會被破壞頭盔（迴避下降）。隊友也獲得相同效果。'
   },
   am_cp_shield: {
     id: 'am_cp_shield', name: '化學盾牌保護 Chemical Protection Shield', maxLv: 5,
@@ -1961,7 +1959,7 @@ const SKILLS = {
     zenyCost: [5000, 5000, 5000, 5000, 5000], alchemyCost: true,
     mult: [20, 20, 20, 20, 20], chemKind: 'block', internalCooldown: [10, 10, 10, 10, 10],
     duration: [120, 240, 360, 480, 600],
-    desc: '消耗 5,000 鋅幣，被攻擊時 20% 機率完全免除傷害（內部冷卻 10 秒），持續 2~10 分鐘。需裝備盾牌。期間不會被破壞盾牌（受傷加重）。'
+    desc: '消耗 5,000 鋅幣，被攻擊時 20% 機率完全免除傷害（內部冷卻 10 秒），持續 2~10 分鐘。需裝備盾牌。期間不會被破壞盾牌（受傷加重）。隊友也獲得相同效果。'
   },
   am_cp_armor: {
     id: 'am_cp_armor', name: '化學鎧甲保護 Chemical Protection Armor', maxLv: 5,
@@ -1971,7 +1969,7 @@ const SKILLS = {
     zenyCost: [5000, 5000, 5000, 5000, 5000], alchemyCost: true,
     mult: [10, 10, 10, 10, 10], chemKind: 'maxhp',
     duration: [120, 240, 360, 480, 600],
-    desc: '消耗 5,000 鋅幣，最大HP +10%，持續 2~10 分鐘；期間不會被破壞鎧甲（防禦下降）。'
+    desc: '消耗 5,000 鋅幣，最大HP +10%，持續 2~10 分鐘；期間不會被破壞鎧甲（防禦下降）。隊友也獲得相同效果。'
   },
   am_cp_weapon: {
     id: 'am_cp_weapon', name: '化學武器保護 Chemical Protection Weapon', maxLv: 5,
@@ -1981,7 +1979,7 @@ const SKILLS = {
     zenyCost: [5000, 5000, 5000, 5000, 5000], alchemyCost: true,
     mult: [20, 20, 20, 20, 20], chemKind: 'weaponatk',
     duration: [120, 240, 360, 480, 600],
-    desc: '消耗 5,000 鋅幣，武器 ATK +20%，持續 2~10 分鐘；期間不會被破壞武器（攻擊力下降）。'
+    desc: '消耗 5,000 鋅幣，武器 ATK +20%，持續 2~10 分鐘；期間不會被破壞武器（攻擊力下降）。隊友也獲得相同效果。'
   },
 
   /* 生命倫理：官方 maxLv 0，敘述直說「沒有任何效能，只是技能樹的起頭」。
@@ -2306,9 +2304,8 @@ const SKILLS = {
     type: 'passive', passiveStat: 'potionPitcher',
     spCost: [0], cooldown: [0],
     requires: { skillId: 'am_potionpitcher', level: 5 },
-    mult: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100],
-    desc: '被動技能。使用消耗品時的回復量變成 110%~200%（與藥水投擲取較高的那個，不疊加）。'
-        + '（開放隊伍系統後，隊友也會獲得 50% 的回復量）'
+    mult: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100], allySharePct: 50,
+    desc: '被動技能。使用回復HP的消耗品時，回復量變成 110%~200%，同地圖的隊友也回復其中的 50%（兩項都與藥水投擲取較高的那個，不疊加）。'
   },
   /* 官方 ATK 200%~2000%，傷害隨**目標的 VIT**、施展者的 INT 與基本等級增加。
      本作怪物沒有 vit 欄位，使用者 2026-08-15 指定用 `defSoft` 代替——
@@ -2341,7 +2338,7 @@ const SKILLS = {
     duration: [120, 240, 360, 480, 600],
     desc: '消耗 10,000 鋅幣（單樣的兩倍），一次掛滿四個化學保護：'
         + 'DEF +100／被攻擊時 20% 機率免傷（需裝盾，冷卻 10 秒）／最大HP +10%／武器ATK +20%，持續 2~10 分鐘；期間四種破壞裝備都擋得掉。'
-        + '（開放隊伍系統後，隊友也會獲得一半效果）'
+        + '隊友也獲得相同效果。'
   },
 
   /* ---------------- 神行太保 ST_（#79）----------------

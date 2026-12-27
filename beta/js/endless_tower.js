@@ -3,11 +3,11 @@
    照官方：Lv50、10,000z、總共 4 小時、進塔給 2 個黑暗之灰（出塔後可以再進去 2 次，從離開的那層接著打）、
            塔裡禁用冰牆／反射盾／易燃之網等技能、怪物照常給經驗與掉落（沒有另外的通關獎勵）。
    跟官方不同（放置遊戲）：
-     - 一個帳號一週一次，週一換（跟每週任務同一條線）；官方是 6 天 20 小時、各角色分開算。
+     - 一個帳號一天一次，每天 0 點換（跟每日任務同一條線，使用者 2026-12-27）；官方是 6 天 20 小時、各角色分開算。
      - 4 小時只算人在塔裡、遊戲開著的時間；不能離線打。不強制組隊，隊友可以一起進。
      - 開層時整層的怪一次擺好、散在整張圖上，跟野外一樣走到附近才會動（使用者 2026-12-27）；血量攻擊照官方原值。
      - 骨刺不用清，當骷髏觸角魔的護衛，王倒下就消失。
-   進度存在 state.tower；帳號那份（這週誰進過）存在錢包 wallet().tower。
+   進度存在 state.tower；帳號那份（今天誰進過）存在錢包 wallet().tower。
    這個檔案在 daily_quests.js 之後載入。 */
 const TOWER_MAP = 'endless_tower';
 const TOWER_NAME = '無盡之塔';
@@ -178,8 +178,8 @@ if (typeof MAP_BGM !== 'undefined') MAP_BGM[TOWER_MAP] = MAP_BGM.gl_cas01;   // 
 
 /* ---------------- 進出 ---------------- */
 function towerInside() { return !!(state && state.tower && state.mapId === TOWER_MAP && !state.tower.done); }
-// 這個角色這週的進度（上週的不算）
-function towerRun() { const d = state && state.tower; return d && d.week === questWeekKey() ? d : null; }
+// 這個角色今天的進度（昨天的不算；人還在塔裡跨過 0 點可以繼續打完）
+function towerRun() { const d = state && state.tower; return d && d.day === gmtToday() ? d : null; }
 function towerParse(row) { return row ? row.split(',').map(x => { const [id, n] = x.split(' '); return [id, +n]; }) : []; }
 function towerFloorMobs(floor) {
   if (floor !== 99) return towerParse(TOWER_FLOORS[floor - 1]);
@@ -191,12 +191,12 @@ function towerBlockReason() {
   const d = towerRun();
   if ((state.baseLevel || 1) < TOWER_MIN_LV) return `要基本等級 ${TOWER_MIN_LV} 以上。`;
   if (d) {
-    if (d.done) return '這週已經登頂了，下週一再來。';
-    if (d.usedMs >= TOWER_LIMIT_MS) return '這週的時間用完了，下週一再來。';
-    if (!(d.ashes > 0)) return '黑暗之灰用完了，下週一再來。';
+    if (d.done) return '今天已經登頂了，明天再來。';
+    if (d.usedMs >= TOWER_LIMIT_MS) return '今天的時間用完了，明天再來。';
+    if (!(d.ashes > 0)) return '黑暗之灰用完了，明天再來。';
   } else {
     const w = wallet().tower;
-    if (w && w.week === questWeekKey()) return `這個帳號這週已經用「${w.name}」進過塔了，下週一再來。`;
+    if (w && w.day === gmtToday()) return `這個帳號今天已經用「${w.name}」進過塔了，明天再來。`;
     if ((state.gold || 0) < TOWER_FEE) return `要捐 ${TOWER_FEE.toLocaleString()}z，鋅幣不足。`;
   }
   if (state.dojo || state.gmt || state.gvg || state.vDuel) return '正在進行其他挑戰。';
@@ -216,9 +216,9 @@ function towerEnter() {
     logMsg(`🗼 用掉 1 個黑暗之灰，回到${TOWER_NAME}第 ${old.floor} 層（還剩 ${old.ashes} 個）。`);
   } else {
     state.gold -= TOWER_FEE;
-    const week = questWeekKey();
-    state.tower = { week, floor: 1, left: towerFloorMobs(1), usedMs: 0, ashes: TOWER_ASHES };
-    wallet().tower = { week, name: state.name };
+    const day = gmtToday();
+    state.tower = { day, floor: 1, left: towerFloorMobs(1), usedMs: 0, ashes: TOWER_ASHES };
+    wallet().tower = { day, name: state.name };
     walletTouch();
     questCount('dungeon', 1);
     logMsg(`🗼 進入${TOWER_NAME}！拿到 ${TOWER_ASHES} 個黑暗之灰，出塔後可以用它再進來。`);
@@ -357,6 +357,8 @@ function tickTower(now) {
       if (typeof dojoNotify === 'function') dojoNotify(`🏆 登上${TOWER_NAME}頂層！`, `用時 ${towerClock(d.usedMs)}`);
       return towerLeave('');
     }
+    if (state.towerManual && !d.go) return;   // 手動上樓：清光後留在原地，等玩家按「上樓」
+    d.go = false;
     d.floor++;
     d.left = towerFloorMobs(d.floor);
     if (d.floor % 10 === 1 && typeof dojoNotify === 'function') dojoNotify(`🗼 突破第 ${d.floor - 1} 層！`, '');
@@ -368,6 +370,10 @@ function tickTower(now) {
   state.monsters.forEach(m => { if (m.tw && m.awake && m.hp > 0 && MONSTERS[m.defId].isMvp) tickBossSlaveRecall(m, now); });
   towerSpawn();
 }
+/* 清光後自動上樓或等玩家按（使用者 2026-12-27）。state.towerManual 跟著角色存，預設自動 */
+function towerWaiting() { return towerInside() && !!state.towerManual && !towerLeft(); }
+function towerNext() { if (towerWaiting()) { state.tower.go = true; tickTower(gameNow()); } }
+function towerSetManual(on) { state.towerManual = !!on; saveGame(); }
 function towerRecord(floor) {
   if (floor > (state.towerBest || 0)) state.towerBest = floor;
 }

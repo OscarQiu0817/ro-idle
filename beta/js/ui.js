@@ -4463,7 +4463,7 @@ function layoutBattlefieldInner() {
   const ps = document.getElementById('player-sprite');
   const mons = (state && state.monsters) || [];
   const scene = document.getElementById('battle-scene');
-  if (scene) scene.classList.toggle('mob-crowd', mons.length > MOB_ACTIVE_CAP);   // 怪太多：關掉每隻怪的陰影（濾鏡很吃效能）
+  if (scene) scene.classList.toggle('mob-crowd', mons.length > MOB_ACTIVE_CAP || towerInside());   // 怪太多、無盡之塔：關掉每隻怪的陰影（濾鏡很吃效能）
   let town = false;
   try { town = typeof isInTown === 'function' && isInTown(); } catch (e) { town = false; }
   const lead = mons[0];
@@ -14412,18 +14412,24 @@ function towerNpcPanelHtml(n, back) {
       <div class="dojo-info">
         <div><span>等級</span><b>Lv${TOWER_MIN_LV} 以上</b></div>
         <div><span>船資</span><b>${TOWER_FEE.toLocaleString()}z</b>　<small class="dim">整趟只收一次</small></div>
-        <div><span>次數</span><b>全帳號每週 1 趟（週一更新）</b></div>
+        <div><span>次數</span><b>全帳號每天 1 趟（凌晨 0 點更新）</b></div>
         <div><span>時間</span><b>在塔裡合計 4 小時</b>　<small class="dim">離開、關掉遊戲不算時間</small></div>
         <div><span>規則</span><b>共 ${TOWER_TOP} 層，清光一層才能往上，可以帶隊友</b></div>
-        <div><span>再進塔</span><b>黑暗之灰 ×${TOWER_ASHES}</b>　<small class="dim">離開或全隊倒下後，用 1 個回到同一層接著打</small></div>
+        <div><span>再進塔</span><b>黑暗之灰 ×${TOWER_ASHES}</b>　<small class="dim">出發時送，離開或全隊倒下後，用 1 個回到同一層接著打</small></div>
         <div><span>獎勵</span><b>魔物本身的經驗與掉落</b></div>
-        ${d ? `<div><span>這週</span><b>${d.done ? '✔ 已登頂' : `第 ${d.floor} 層・剩 ${towerClock(TOWER_LIMIT_MS - d.usedMs)}・黑暗之灰 ${d.ashes} 個`}</b></div>` : ''}
+        ${d ? `<div><span>今天</span><b>${d.done ? '✔ 已登頂' : `第 ${d.floor} 層・剩 ${towerClock(TOWER_LIMIT_MS - d.usedMs)}・黑暗之灰 ${d.ashes} 個`}</b></div>` : ''}
         ${state.towerBest ? `<div><span>紀錄</span><b class="gvg-st-alive">通過第 ${state.towerBest} 層</b></div>` : ''}
       </div>
+      ${towerModeHtml()}
       <button class="btn btn-primary dojo-go-btn" ${why ? 'disabled' : ''} onclick="towerEnter();renderMapTab()">🗼 ${d ? `回到第 ${d.floor} 層` : '出發'}</button>
       ${why ? `<div class="dojo-why">${shopEsc(why)}</div>` : ''}
       <h4 class="dojo-h">👑 各層的 MVP</h4><div class="dojo-mvps">${list}</div>
     </div></div>`;
+}
+// 清光一層之後：自動上樓／手動上樓（船長面板、塔裡的地圖分頁共用）
+function towerModeHtml() {
+  const b = (on, txt) => `<button class="btn-small${!!state.towerManual === on ? ' active' : ''}" aria-pressed="${!!state.towerManual === on}" onclick="towerSetManual(${on});renderMapTab()">${txt}</button>`;
+  return `<div class="tower-mode"><span>清光一層後</span>${b(false, '自動上樓')}${b(true, '手動上樓')}</div>`;
 }
 /* 人在塔裡時的地圖分頁：這一層有哪些怪、還剩幾隻（剩餘數由 syncTowerHud 更新） */
 function towerMapPanelHtml() {
@@ -14431,6 +14437,7 @@ function towerMapPanelHtml() {
   const mobs = d.left.map(([id, n]) => `<span class="dojo-mvp" title="${shopEsc(MONSTERS[id].name)}"><img src="${monsterImgSrc(id)}" alt="" onerror="this.style.visibility='hidden'"><span>${MONSTERS[id].isMvp ? '👑 ' : ''}${shopEsc(MONSTERS[id].name)}</span><small data-tw="${id}">剩 ${n} 隻</small></span>`).join('');
   return `<h3 class="panel-title">🗼 ${TOWER_NAME}　第 ${d.floor} 層</h3>
     <div class="map-actions"><button class="btn-small" onclick="towerAskLeave()">🚪 離開（黑暗之灰 ${d.ashes} 個）</button></div>
+    ${towerModeHtml()}
     <div class="dojo-mvps">${mobs}</div>`;
 }
 function syncTowerHud() {
@@ -14440,14 +14447,16 @@ function syncTowerHud() {
   if (!towerInside()) { if (el) el.remove(); return; }
   if (!el) {
     el = document.createElement('div'); el.id = 'bf-tower-hud'; el.className = 'bf-gmt-hud'; bfTopStack(scene).appendChild(el);
-    el.innerHTML = `<span></span><button class="bf-hud-btn" onclick="event.stopPropagation();towerAskLeave()">離開</button>`;
+    el.innerHTML = `<span></span><button class="bf-hud-btn dojo-go" hidden onclick="event.stopPropagation();towerNext()">⬆️ 上樓</button><button class="bf-hud-btn" onclick="event.stopPropagation();towerAskLeave()">離開</button>`;
   }
   const d = state.tower;
+  const wait = towerWaiting();
+  if (el.children[1].hidden === wait) el.children[1].hidden = !wait;
   const down = !(state.hp > 0) && d.downAt ? `　💀 倒下 ${Math.floor((gameNow() - d.downAt) / 1000)} 秒（${DOJO_REVIVE_WAIT_MS / 1000} 秒後隊友扶你）` : '';
   // 身邊沒怪：指出最近那隻的方向（手操的人才找得到）
   const t = state.monsters.some(m => m.hp > 0) ? null : towerNearest();
   const near = t ? `　${'→↘↓↙←↖↑↗'[Math.round(t.a / (Math.PI / 4) + 8) % 8]} ${Math.round(t.d)} 格` : '';
-  const txt = `🗼 ${d.floor}／${TOWER_TOP} 層　剩 ${towerLeft()} 隻　⏳ ${towerClock(TOWER_LIMIT_MS - d.usedMs)}${near}${down}`;
+  const txt = `🗼 ${d.floor}／${TOWER_TOP} 層　${wait ? '✔ 清光' : `剩 ${towerLeft()} 隻`}　⏳ ${towerClock(TOWER_LIMIT_MS - d.usedMs)}${near}${down}`;
   if (el.firstChild.textContent === txt) return;
   el.firstChild.textContent = txt;
   document.querySelectorAll('#tab-map [data-tw]').forEach(x => {
@@ -14457,7 +14466,7 @@ function syncTowerHud() {
 }
 async function towerAskLeave() {
   const n = state.tower ? state.tower.ashes : 0;
-  if (await uiConfirm(n > 0 ? `離開後，要用 1 個黑暗之灰才能回到這一層（還有 ${n} 個）。確定離開？` : '黑暗之灰用完了，離開後這週不能再進來。確定離開？')) { towerLeave('離開了塔。'); renderAll(); }
+  if (await uiConfirm(n > 0 ? `離開後，要用 1 個黑暗之灰才能回到這一層（還有 ${n} 個）。確定離開？` : '黑暗之灰用完了，離開後今天不能再進來。確定離開？')) { towerLeave('離開了塔。'); renderAll(); }
 }
 function syncDojoHud() {
   const scene = document.getElementById('battle-scene');

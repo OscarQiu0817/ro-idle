@@ -2866,6 +2866,10 @@ details.map-preview-box:not([open]) > summary.map-preview-title::after { content
 .bf-dojo-btns { margin-top: 6px; display: flex; gap: 6px; }
 .bf-gmt-hud { order: 1; padding: 3px 8px; border-radius: 8px; background: rgba(0,0,0,.65); color: #ffe7a0; font-size: 12px; font-weight: 700; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .bf-hud-btn.dojo-go { border-color: #f0c040; background: rgba(160,100,0,.8); color: #fff3c8; }
+.tower-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+.tower-mode .btn-small { min-height: 40px; }
+.tower-mode .btn-small.active { background: var(--gold); color: var(--bg-deep); border-color: var(--gold); }
+#bf-tower-hud [hidden] { display: none; }
 .gmt-rules { margin: 6px 0 6px 18px; padding: 0; font-size: 13px; line-height: 1.6; }
 .gmt-stat { margin: 6px 0; font-size: 13px; color: var(--ink-dim); }
 .gmt-price { font-weight: 700; color: #f0c040; }

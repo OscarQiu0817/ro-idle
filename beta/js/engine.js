@@ -1402,6 +1402,7 @@ function recomputeDerivedInner(fullHeal) {
   state.onHitStunCooldownSec2 = 10;
   state.hpItemEffectBonusPct = 0;
   state._pitcherPct = 0;        // 兩個藥水投擲取大值後才併進上面那個（#78）
+  state._pitcherSharePct = 0;   // 喝回血道具時分給隊友的比例，一樣取大值
   state.hasBashStunProc = false;
   state.bashStunProcChance = 0;
   state.bashStunProcSec = 1;
@@ -2052,6 +2053,7 @@ function recomputeDerivedInner(fullHeal) {
            快速恢復那條走 hpItemEffectBonusPct 的另一個入口，不受影響。 */
         case 'potionPitcher': {
           state._pitcherPct = Math.max(state._pitcherPct || 0, val);
+          state._pitcherSharePct = Math.max(state._pitcherSharePct || 0, sk.allySharePct || 0);
           break;
         }
         case 'homunDiscount': {
@@ -6490,6 +6492,10 @@ function fixClockBack() {
   if (typeof onGameClockBack === 'function') onGameClockBack(back);
 }
 function gameTick() {
+  _allyWrites = new Map();
+  try { gameTickInner(); } finally { flushAllyWrites(); }
+}
+function gameTickInner() {
   if (!state || tabSessionBlocked()) return;
   fixClockBack();
   liveRateTick(TICK_MS / 1000);
@@ -7704,7 +7710,16 @@ function monInRange(mon) {
 let VIEW_CELLS = null;
 function setViewCells(v) { VIEW_CELLS = v; }
 function viewCapVs(mon) {
-  if (!VIEW_CELLS || !mon || !Number.isFinite(mon.a) || _allyActing) return Infinity;
+  if (!VIEW_CELLS || !mon || !Number.isFinite(mon.a)) return Infinity;
+  /* 隊友：畫面以主角為中心，換身中怪的 d／a 是以隊友為原點，先換回主角的座標再看在不在畫面裡。
+     不在就等主角走近（主角自己也會停在看得到的距離），貼身的照打（玩家回報：神射手隊友打到畫面外的怪，2026-12-27） */
+  if (_allyActing) {
+    const P = _allyFrame;
+    if (!P || !Number.isFinite(mon.d)) return Infinity;
+    const x = mon.d * Math.cos(mon.a) + P.d * Math.cos(P.a), y = mon.d * Math.sin(mon.a) + P.d * Math.sin(P.a);
+    const seen = Math.abs(x) <= VIEW_CELLS.x + 0.2 && y <= VIEW_CELLS.down + 0.2 && -y <= VIEW_CELLS.up + 0.2;
+    return seen ? Infinity : 1;
+  }
   const dx = Math.abs(Math.cos(mon.a)), dy = Math.sin(mon.a);
   const cx = dx > 1e-6 ? VIEW_CELLS.x / dx : Infinity;
   const cy = Math.abs(dy) > 1e-6 ? (dy > 0 ? VIEW_CELLS.down : VIEW_CELLS.up) / Math.abs(dy) : Infinity;
@@ -10532,6 +10547,7 @@ const MERC_LEDGER_KEY = 'ro_idle_merc_ledger_v1';
 /* 換身期間指向正在行動的隊友，平時是 null。
    killMonster() / addItem() 靠它把獎勵導回主角。 */
 let _allyActing = null;
+let _allyFrame = null;   // 換身中這位隊友站的位置（以主角為原點），viewCapVs 用
 let _allyOwnerState = null;
 
 /* 整個戰場共用的資料（使用者 2026-12-13）：場上的怪、地圖族群、世界座標、趕路、討伐、攻城／道館等模式。
@@ -10752,6 +10768,8 @@ function withAlly(ally, fn) {
   linkAllyField(ally, savedOwner || saved);   // 戰場共用資料直接讀寫主角那份（見 FIELD_SHARED_KEYS）
   // 站位：最外層換身時，怪的 d／a 改成以這位隊友為原點（射程、技能範圍照他自己的位置算），結束再換回來
   const frameP = !savedActing && saved.monsters && saved.monsters.length ? memberPos(ally) : null;
+  const savedFrame = _allyFrame;
+  if (!savedActing) _allyFrame = frameP;
   if (frameP) shiftMonsters(saved.monsters, frameP, -1);
   _allyActing = ally;
   // 巢狀時「真正的玩家」還是最外層那個，不是上一層的隊友
@@ -10765,6 +10783,7 @@ function withAlly(ally, fn) {
   state = ally;
   try { return fn(); } finally {
     if (frameP) shiftMonsters(saved.monsters, frameP, 1);
+    _allyFrame = savedFrame;
     ally.mapId = homeMap;
     state = saved;
     _allyActing = savedActing;
@@ -10872,6 +10891,7 @@ function mapNameOf(id) {
 function allyAliveList() { return allyList().filter(a => a && !a._downed && allyOnThisMap(a)); }
 
 function readSaveSlot(slot) {
+  if (_allyWrites && _allyWrites.has(String(slot))) flushAllyWrites();   // 還有沒寫的先寫，讀到的才是最新的
   try { return renameSavedItems(JSON.parse(localStorage.getItem(getSlotKey(slot)) || 'null')); }
   catch (e) { return null; }
 }
@@ -10891,7 +10911,27 @@ function partySlotList(raw) {
    同圖只推進經驗時鐘。道具時鐘留著，他上線仍領得到這段的掉落與鋅幣。 */
 /* got：這次替他領的經驗（實得量）。累計在他自己的存檔 expPrepaid，他上線的冒險回顧才對得上總數
    （使用者 2026-12-20：以前只記「回到地圖」那一種，線上同圖打怪與代為離線結算的都沒記）。 */
+/* 同一拍打死好幾隻：每位隊友的進度合起來寫一次。以前每死一隻就把隊友整份存檔讀出、寫回，
+   範圍技一次清掉一群會停頓一下（玩家回報無盡之塔會卡，2026-12-27）。
+   gameTick 開始時開、結束時一定寫完；不在 gameTick 裡（手動施放）就照舊馬上寫 */
+let _allyWrites = null;
+function flushAllyWrites() {
+  const list = _allyWrites;
+  _allyWrites = null;
+  if (list) list.forEach(({ ally, got }) => writeAllyProgressNow(ally, got));
+}
 function writeAllyProgress(ally, got) {
+  if (!_allyWrites || !ally || ally._slot == null) { writeAllyProgressNow(ally, got); return; }
+  const k = String(ally._slot), e = _allyWrites.get(k);
+  if (!e || e.ally !== ally) {
+    if (e) { flushAllyWrites(); _allyWrites = new Map(); }
+    _allyWrites.set(k, { ally, got: got ? { base: got.base || 0, job: got.job || 0, lv: got.lv || 0, jlv: got.jlv || 0 } : null });
+  } else if (got) {
+    e.got = e.got || { base: 0, job: 0, lv: 0, jlv: 0 };
+    ['base', 'job', 'lv', 'jlv'].forEach(x => { e.got[x] += got[x] || 0; });
+  }
+}
+function writeAllyProgressNow(ally, got) {
   if (!ally || ally._slot == null) return;
   if (String(ally._slot) === String(currentSlot)) return;
   const raw = readSaveSlot(ally._slot);
@@ -12374,6 +12414,13 @@ function tryPassiveProcs(trigger, mon) {
     if (!(mon.hp > 0)) break;
   }
 }
+/* 衝到目標面前 keep 格：玩家真的移動；隊友不能 playerMoveBy（那會把整個場景平移），改成往前推進站位（_adv） */
+function rushToTarget(tgt, keep) {
+  const step = tgt && Number.isFinite(tgt.d) ? tgt.d - keep : 0;
+  if (!(step > 0)) return;
+  if (_allyActing) _allyActing._adv = Math.min(ALLY_ADV_MAX, (_allyActing._adv || 0) + step);
+  else if (!playerCantMove()) playerMoveBy(step, tgt.a || 0);
+}
 function tickPassiveProcs(now) {
   const ms = state.monsters;
   if (!ms || !ms.length) return;
@@ -12389,9 +12436,7 @@ function tickPassiveProcs(now) {
       markProc(sk, now);
       const cap = Array.isArray(sk.mult) ? sk.mult[lv - 1] : sk.mult;
       const m = Math.min(cap, 3 + Math.floor((d - 1) / 3));
-      // 隊友不能 playerMoveBy（那會把整個場景平移）：改成往前推進站位（_adv）
-      if (_allyActing) _allyActing._adv = Math.min(ALLY_ADV_MAX, (_allyActing._adv || 0) + Math.max(0, d - playerAttackRange()));
-      else if (!playerCantMove()) playerMoveBy(Math.max(0, d - playerAttackRange()), tgt.a || 0);
+      rushToTarget(tgt, playerAttackRange());
       logMsg(`🐎 ${sk.name.split(' ')[0]}！衝刺 ${d.toFixed(1)} 格`, 'skill');
       procCastSkill(sk, lv, tgt, { mult: [m] });
       break;
@@ -12992,6 +13037,7 @@ function castSkillInnerBody(skillId, opts) {
       if (!state.monsters || state.monsters.length === 0) break;
       const target = state.monsters[0];
       const def = MONSTERS[target.defId];
+      if (sk.rush) rushToTarget(target, 1);   // 十字斬這類：官方是衝到目標面前才打，沒打中也會衝過去
       // 命中判定：ATK 技能才需要，MATK 技能必中（#76）
       if (sk.type !== 'magic' && !skillHits(sk, lv, def, target)) {
         logMsg(`「${sk.name}」被 ${def.name} 閃避了！`);
@@ -16078,6 +16124,19 @@ const FOOD_STAT_SEC = 1200;
     if (it.desc) it.desc = it.desc.replace(/\s*（⚠本服未實作：敘述裡的\*\*素質加成沒有做\*\*[^）]*）/, '') + `（本服：${stat.toUpperCase()} +${n}，20 分鐘）`;
   }
 });
+/* 藥水投擲／纖細藥水投擲（使用者 2026-12-27）：自己喝回血道具時，同地圖沒倒下的隊友回 30%／50%（以加成後的量算）。
+   自己滿血溢出的部分照樣分；隊友喝藥不會再分出去 */
+function sharePotionHeal(amount) {
+  const pct = state._pitcherSharePct || 0;
+  if (!pct || !(amount > 0)) return;
+  const each = Math.round(amount * pct / 100), names = [];
+  allyAliveList().forEach(a => {
+    if (a.hp >= a.maxHp) return;
+    a.hp = Math.min(a.maxHp, a.hp + each);
+    names.push(a._allyName);
+  });
+  if (names.length) pushCombatLog(`  → 藥水投擲：${names.join('、')} 回復 ${each} 點HP。`, 'ally');
+}
 function useItem(itemId) {
   const def = ITEMS[itemId];
   const row = state.inventory.find(r => r.item === itemId && !r.instanceId);
@@ -16224,6 +16283,7 @@ function useItem(itemId) {
       const allItemPct = getCardBonus('itemHealPct') || 0;
       const boostedHeal = Math.round(def.heal * (1 + ((state.hpItemEffectBonusPct || 0) + perItemPct + allItemPct) / 100));
       state.hp = Math.min(state.maxHp, state.hp + boostedHeal);
+      sharePotionHeal(boostedHeal);
       healed = true;
     }
     if (def.restoreSp) {
@@ -18049,6 +18109,7 @@ function craftWeapon(itemId) {
 
 /* ---------------- 地圖切換 ---------------- */
 function changeMap(mapId, opt) {
+  if (_allyWrites && _allyWrites.size) { flushAllyWrites(); _allyWrites = new Map(); }   // 換圖前先把隊友的進度寫好
   const map = MAPS.find(m => m.id === mapId);
   if (!map || shipLocked()) return false;   // 沉船劇情中（js/ship_tutorial.js）
   if (towerInside() && !(opt && opt.tower)) { logMsg('⚠️ 在無盡之塔裡不能換地圖，要按「離開」。'); return false; }
