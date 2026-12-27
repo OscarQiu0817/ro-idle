@@ -37,9 +37,11 @@ function cloudSetConf(c) {
   if (!c) {
     localStorage.removeItem(CLOUD_KEY);
     if (typeof window !== 'undefined' && window._worldChat) window._worldChat.stop();   // 沒登入不能待在聊天室（使用者 2026-12-21）
+    if (typeof onlineCountSync === 'function') onlineCountSync();
     return;
   }
   localStorage.setItem(CLOUD_KEY, JSON.stringify(c));
+  if (typeof onlineCountSync === 'function') onlineCountSync();   // js/online_count.js
   if (c.username) localStorage.setItem(CLOUD_OWNER_KEY, JSON.stringify({ u: c.username, v: c.version || 0 }));
 }
 /* 本機存檔是雲端帳號的（登入失效時設定會清掉，這個還在） */
