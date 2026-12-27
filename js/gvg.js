@@ -523,6 +523,7 @@ function gvgSettle(live) {
     logMsg(`🏰 攻城結算：${d.name}城主獎勵 ${d.points} 商城點數＋${d.gold.toLocaleString()} 鋅幣。`);
     if (typeof openCastleChests === 'function') openCastleChests(d);   // 神器材料寶箱（js/godly_mats.js）
   });
+  if (gvgMyCastles().length && typeof questCount === 'function') questCount('siege', 1);   // 每週任務：結算時有城也算
   if (live && typeof broadcast === 'function') broadcast(`本日攻城結算：${parts.join('、')}`, 'gvg');
 }
 
@@ -610,6 +611,7 @@ function gvgExit(why, lost) {
   if (typeof questMark === 'function') {   // 支線：正式攻城輸贏都算，中途自己離開不算
     if (g.spar ? g.won : lost || g.captured) questMark(g.spar ? 'gvgSpar' : 'siege');
   }
+  if (!g.spar && (lost || g.captured) && typeof questCount === 'function') questCount('siege', 1);   // 每週任務
   if (g.shared && !g.captured) gvgSharedFail(g.lockId);
   if (state.vDuel) endVirtualDuel(false, '離開城堡');
   // 戰鬥統計表（使用者 2026-12-12）：打贏打輸都跳。守城隊伍那場對戰結束時已算好（js/actor_battle.js actorLastStats）

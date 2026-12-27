@@ -1,7 +1,7 @@
 /* 每日／每週任務（T19，使用者 2026-11-14）：鼓勵消費與玩法輪轉，獎勵發商城點數。
    計數由各系統呼叫 questCount(kind, n)；每日照台灣日期換，每週從週一換。
    kind：kill 擊殺、mvp 打倒 MVP、refine 精煉（成敗都算）、cashbuy 商城購買、dungeon 挑戰副本（道館／吉芬大賽／打王）、
-         enchant 附魔（隨機或裝石）、hunt 領討伐令獎勵、minigame 玩完小遊戲、box 開箱子／轉蛋／卡冊。
+         siege 攻城（打完不論輸贏、中途離開不算；或結算時有城，掛在 js/gvg.js）、hunt 領討伐令獎勵、minigame 玩完小遊戲、box 開箱子／轉蛋／卡冊。
    點數（使用者 2026-12-21）：每日每項 10、每週每項 30。改點數或項目要重產雲端規則（scripts/gen_cloud_rules.js），伺服器先部署。
    全帳號一份（使用者 2026-12-21）：存在錢包 pq（cash_shop.js），哪個角色做的都算，領一次就好。
    wallet().pq = { day, week, d: { kind: n }, w: { kind: n }, claimed: { 'd:id' | 'w:id': 1 } }
@@ -22,7 +22,7 @@ const WEEKLY_QUESTS = [
   { id: 'refine', kind: 'refine', goal: 10, name: '精煉 10 次', pts: 30 },
   { id: 'cashbuy', kind: 'cashbuy', goal: 5, name: '在商城購買 5 次', pts: 30 },
   { id: 'dungeon', kind: 'dungeon', goal: 5, name: '挑戰 5 次副本', pts: 30 },
-  { id: 'enchant', kind: 'enchant', goal: 3, name: '附魔 3 次', pts: 30 },
+  { id: 'siege', kind: 'siege', goal: 1, name: '參加 1 次攻城戰（進攻不論輸贏，或 22:00 結算時擁有城池）', pts: 30 },
 ];
 
 function questWeekKey() {
@@ -68,7 +68,7 @@ function claimPeriodQuest(type, id) {
 /* 「前往」按鈕：kind → 要去的主城 NPC（goToHubNpc）或要開的畫面；沒有的就不放按鈕 */
 const PERIOD_QUEST_GO = {
   refine: { npc: 'refiner', label: '前往精煉師' },
-  enchant: { npc: 'enchanter', label: '前往附魔師' },
+  siege: { npc: 'gvg', label: '前往攻城戰管理員' },
   dungeon: { npc: 'dojo', label: '前往道館' },
   cashbuy: { open: 'cash', label: '打開商城' },
   hunt: { open: 'hunt', label: '看討伐令' },
@@ -92,8 +92,6 @@ function periodQuestClaimable() {
     };
   };
   wrap('buyCashItem', 'cashbuy', r => r === true);
-  wrap('enchantRandom', 'enchant', r => !!r);
-  wrap('enchantInstall', 'enchant', r => r === true);
   wrap('huntClaim', 'hunt', r => r === true);
   wrap('huntClaimRepeat', 'hunt', r => r === true);
   wrap('dojoEnter', 'dungeon', r => r !== false && !!(state && state.dojo));
