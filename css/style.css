@@ -34,6 +34,12 @@ html, body { margin: 0; padding: 0; height: 100%; background: var(--bg-deep); co
 
 /* ---------------- 標題畫面 ---------------- */
 #screen-title.active { display: flex; align-items: center; justify-content: center; }
+/* 冬季背景（使用者 2026-12-27）：中間壓得比較暗，字才清楚；到期由 js/towns.js 的 applyWinter 收掉 */
+body.winter #screen-title::before { content: ''; position: fixed; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse 60% 75% at 50% 50%, rgba(14,16,26,.86) 40%, rgba(14,16,26,.38)), url('../images/ui/title_winter.jpg') center / cover no-repeat; }
+@media (max-aspect-ratio: 3/4) {   /* 直向手機：對齊左側，看得到攤棚和聖誕樹 */
+  body.winter #screen-title::before { background: linear-gradient(rgba(14,16,26,.5), rgba(14,16,26,.8) 24%, rgba(14,16,26,.8) 60%, rgba(14,16,26,.4)), url('../images/ui/title_winter.jpg') left center / cover no-repeat; }
+}
 .title-stage {
   position: relative;
   text-align: center;
@@ -416,6 +422,7 @@ body:has(> .cloud-banned) #feedback-modal { z-index: 9600; }
 .player-castbar .pcb-track i { display: block; height: 100%; width: 0; background: #e8c34b; }
 #map-bg-scroll { position: absolute; inset: 0; z-index: 1; background-repeat: repeat; background-size: auto 100%;
   opacity: 0.64; /* 原本兩層 0.4 疊起來約 0.64，下層 img 改成載得到就藏，亮度維持 */ filter: saturate(0.8) brightness(0.75); }
+#map-bg-scroll.winter-hub { opacity: 0.85; filter: saturate(0.95) brightness(0.85); }   /* 主城冬季地板亮一點，雪花彩紙才看得到（使用者 2026-12-27） */
 .battle-panel > .monster-area, .battle-panel > .combat-log { position: relative; z-index: 1; }
 .btn-mute {
   position: absolute; top: 10px; right: 12px; z-index: 2;
@@ -2837,6 +2844,8 @@ details.map-preview-box:not([open]) > summary.map-preview-title::after { content
 .bf-falcon { position: absolute; z-index: 12; pointer-events: none; image-rendering: pixelated; }
 /* 寵物跟隨：在 .player-area 裡排在玩家後面 */
 .bf-pet { position: absolute; z-index: 1; pointer-events: none; }
+#bf-hub-back, #bf-hub-front { position: absolute; inset: 0; pointer-events: none; z-index: 1; }   /* 主城鏡像：在玩家與 NPC（z-index 2）的後面、前面（ui.js hubDepthSort） */
+#bf-hub-front { z-index: 3; }
 .bf-hub-pet { z-index: 4; scale: var(--bf-zoom); }   /* 主城真人的寵物，跟主人同一層 */
 .bf-pet-img { position: absolute; inset: 0; image-rendering: pixelated; filter: var(--fig-shadow, drop-shadow(0 2px 2px rgba(0,0,0,.45))); }
 .bf-pet-name { position: absolute; transform: translateX(-50%); white-space: nowrap; font-size: 11px; color: #cfe8ff; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; }

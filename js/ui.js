@@ -6308,6 +6308,36 @@ function hubCanSit(w) {
   const res = drawPaperdollFrame(w.sitCv.getContext('2d'), cv._parts, act, 0, 0, 0);   // 圖片也先載好，坐下那一刻才不會空白
   return !!(res && res.ready);
 }
+/* 前後遮擋（使用者 2026-12-27）：站在下面的擋住上面的。鏡像之間照 y 排；
+   自己的角色和 NPC 在別的圖層，鏡像分成「在他們後面」（back）和「在他們前面」（front）兩層，靠近時照 y 決定待在哪層 */
+function hubDepthLayer(scene, id) {
+  let el = document.getElementById(id);
+  if (!el || el.parentNode !== scene) {
+    if (el) el.remove();
+    el = document.createElement('div');
+    el.id = id;
+    scene.appendChild(el);
+  }
+  return el;
+}
+function hubDepthZ(y) { return String(1000 + Math.round(y * 20)); }
+function hubDepthSort(scene, items) {
+  const { w: W, h: H } = bfClient(scene), z = bfZoomLevel().z;
+  const nearX = 60 * z / (W * BF_CELL_X / 100), nearY = ALLY_CHAR_H * z / (H * BF_CELL_Y / 100);   // 一個人在畫面上占幾格
+  const hit = (a, b) => Math.abs(a.x - b.x) < nearX && Math.abs(a.y - b.y) < nearY;
+  const front = hubDepthLayer(scene, 'bf-hub-front'), back = hubDepthLayer(scene, 'bf-hub-back');
+  const npcs = townNpcList(), behind = [];
+  items.slice().sort((a, b) => b.y - a.y).forEach(w => {   // 從最下面的人開始排：擋在他前面的人已經決定好了
+    let by = hit(w, _hubMe) ? _hubMe : null;   // 先看自己的角色，再看最近的 NPC
+    if (!by) npcs.forEach(n => { if (hit(w, n) && (!by || Math.abs(n.y - w.y) < Math.abs(by.y - w.y))) by = n; });
+    const isBack = by ? by.y > w.y : behind.some(o => hit(w, o));
+    if (isBack) behind.push(w);
+    const layer = isBack ? back : front;
+    [w.petEl, w.el].forEach(el => { if (el && el.parentNode !== layer) layer.appendChild(el); });
+    w.el.style.zIndex = hubDepthZ(w.y);
+    if (w.petEl) w.petEl.style.zIndex = hubDepthZ(w.pet.y);
+  });
+}
 function syncHubPlayers(scene, at) {
   const on = typeof isHubTown === 'function' && isHubTown() && typeof hubPlayers === 'function';
   const list = on ? hubPlayers() : [];
@@ -6360,6 +6390,7 @@ function syncHubPlayers(scene, at) {
     if (w.look && w.look.cart) cartAttach(cv, w.look.cart, w.face, walking, now, 0);
     syncHubPet(scene, at, w, dt, now);
   });
+  hubDepthSort(scene, _hubWalkers.items);
 }
 /* 主城真人的寵物（使用者 2026-12-23）：跟在主人身後，主人走遠了才跟上。
    只認寵物表裡有的圖編號（資料是別人傳上來的）；動畫圖集還沒載入就先不畫 */
@@ -6381,7 +6412,7 @@ function syncHubPet(scene, at, w, dt, now) {
     const el = document.createElement('div');
     el.className = 'bf-pet bf-hub-pet';
     el.innerHTML = '<div class="bf-pet-img"></div>';
-    scene.insertBefore(el, w.el);   // 排在主人後面
+    w.el.parentNode.insertBefore(el, w.el);   // 排在主人後面
     w.petEl = el;
     w.pet = { x: w.x - w.dir * HUB_PET_BACK, y: w.y + 0.2, right: w.dir > 0, act: '', t0: now };
   }
@@ -6692,8 +6723,9 @@ function eventNpcPanelHtml(n, back) {
   const fmt = ms => { const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()}（${'日一二三四五六'[d.getDay()]}）${String(d.getHours()).padStart(2, '0')}:00`; };
   const say = w.on
     ? `週末加倍活動進行中！打怪的經驗、掉寶都是 ×${WEEKEND_BOOST}，到 ${fmt(w.until)} 結束。`
-    : `目前沒有舉辦中的活動。下一場週末加倍從 ${fmt(w.from)} 開始。`;
+    : `${winterOn() ? '' : '目前沒有舉辦中的活動。'}下一場週末加倍從 ${fmt(w.from)} 開始。`;
   return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🎉 ${shopEsc(n.name)}</h3></div>
+    ${winterOn() ? `<div class="mg-event on"><b>🎄 迎接 2027</b><span>感謝所有玩家的遊玩！主城換上冬季地板，到 ${fmt(WINTER_UNTIL)} 結束。</span></div>` : ''}
     <div class="town-npc-say">${say}</div>
     <div class="mg-event ${w.on ? 'on' : ''}"><b>🎉 週末加倍</b><span>每週六、週日　經驗 ×${WEEKEND_BOOST}、掉寶 ×${WEEKEND_BOOST}</span></div>
     <div class="town-npc-hint">自動開始，不用報名；隊友、離線掛機也算（離線只算落在週末的那段）。可以跟經驗書、掉寶糖疊加。</div></div>`;
@@ -11297,6 +11329,7 @@ function renderMapBackground() {
   // 拼貼背景：載入失敗時這層沒有圖，露出下面那張 img（含預設圖）
   const scroll = document.getElementById('map-bg-scroll');
   if (scroll) {
+    scroll.classList.toggle('winter-hub', isHubTown() && winterOn());
     scroll.style.backgroundImage = `url("${mapImgSrc(state.mapId)}")`; bfBg.x = 0; bfBg.y = 0; scroll.style.backgroundPosition = '0px 0px';
     scroll.style.backgroundSize = mapGrfFloor(state.mapId) ? `calc(${MAP_GRF_TILE_PX}px * var(--bf-zoom, 1)) calc(${MAP_GRF_TILE_PX}px * var(--bf-zoom, 1))` : '';   // 官方材質是小塊平鋪，跟著視野縮放
   }

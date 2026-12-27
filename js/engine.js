@@ -1489,6 +1489,7 @@ function recomputeDerivedInner(fullHeal) {
   /* 武僧被動（#70）。氣球體本身（state.spirits）**不在這裡歸零**——
      那是跨 tick 的資源，跟冷卻時間戳同性質；這裡歸零的只有「技能給的設定值」。 */
   state.spiritsMax = 0;         // 蓄氣：氣球體上限（＝技能等級）
+  state.spiritsFromItem = false;
   state.spiritRefillSec = 5;    // 蓄氣：幾秒補 1 顆
   state.absorbSpirits = null;   // 吸氣：普攻回 SP
   state.explosionSpirits = null;// 爆氣：滿球自動啟動
@@ -2816,6 +2817,12 @@ function recomputeDerivedInner(fullHeal) {
      蓄氣上限照樣吃得到。 */
   if (state.spiritsMax > 0 && (state.jobId === 'champion' || state.jobId === 'sura')) state.spiritsMax = CHAMPION_SPIRITS_MAX;
   if (state.spiritsMax > 0) state.spiritsMax = Math.max(state.spiritsMax, thirdSpiritsMax());
+  else if (gameNow() < (state.itemSpiritsUntil || 0)) {   // 沒學蓄氣，球是裝備自動念咒給的
+    state.spiritsMax = ITEM_SPIRITS_MAX;
+    state.spiritsFromItem = true;
+    const ballAtk = SKILLS.mo_callspirits.atkPerSphere * Math.min(state.spirits || 0, ITEM_SPIRITS_MAX);
+    state.atk += ballAtk; state._atkMastery += ballAtk;
+  }
   dtMark('skill', '三轉被動技能');
   thirdRecompute();   // 三轉被動（遊俠主意的減傷、陷阱研究的 MaxSP）
   dtMark(null);
@@ -5076,13 +5083,35 @@ function monkStrike(target, monDef, mult, opts) {
   if (target.hp <= 0) { killMonster(monDef, target); return false; }
   return true;
 }
+function enterExplosion(e) {
+  state.buffs.push({ type: 'crit', mult: 1, flatBonus: e.critFlat, msRemaining: e.durSec * 1000, skillId: 'mo_explosionspirits' });
+  if (e.spRegenPct) {
+    state.buffs.push({ type: 'sprate', mult: Math.max(0, 1 + e.spRegenPct / 100), msRemaining: e.durSec * 1000, skillId: 'mo_explosionspirits' });
+  }
+  logMsg(`🔥 「${e.name}」發動！暴擊率 +${e.critFlat}，持續 ${e.durSec} 秒（SP 自然回復減半）。`);
+  tryChainSpells('mo_explosionspirits');   // 戰神龍爪拳套 +10：爆氣後自動念咒狂蓄氣
+}
+/* 裝備自動念咒給的氣球體：沒學蓄氣的職業也拿得到（上限 5、10 分鐘，照 rAthena），不會自己補球。
+   spiritsFromItem 由 recomputeDerived 依 itemSpiritsUntil 重設 */
+const ITEM_SPIRITS_MAX = 5, ITEM_SPIRITS_MS = 600000;
+function gainItemSpirits(n) {
+  if (!state.spiritsMax || state.spiritsFromItem) {
+    state.itemSpiritsUntil = gameNow() + ITEM_SPIRITS_MS;
+    state.spiritsMax = ITEM_SPIRITS_MAX;
+    state.spiritsFromItem = true;
+  }
+  const before = state.spirits || 0;
+  if (before >= state.spiritsMax) return false;
+  state.spirits = Math.min(state.spiritsMax, before + n);
+  return true;
+}
 function tickSpirits() {
   // 蓄氣沒點（或被退點）時，手上的球一律歸零／夾回上限
   if (!state.spiritsMax) { state.spirits = 0; state.spiritRefillAt = 0; return; }
   if ((state.spirits || 0) > state.spiritsMax) state.spirits = state.spiritsMax;
   const now = gameNow();
 
-  if ((state.spirits || 0) < state.spiritsMax) {
+  if ((state.spirits || 0) < state.spiritsMax && !state.spiritsFromItem) {
     if (!state.spiritRefillAt) state.spiritRefillAt = now + state.spiritRefillSec * 1000;
     if (now >= state.spiritRefillAt) {
       state.spirits = (state.spirits || 0) + 1;
@@ -5109,11 +5138,7 @@ function tickSpirits() {
   const e = state.explosionSpirits;
   if (e && (state.spirits || 0) >= e.cost && !monkExplosionActive()) {
     state.spirits -= e.cost;
-    state.buffs.push({ type: 'crit', mult: 1, flatBonus: e.critFlat, msRemaining: e.durSec * 1000, skillId: 'mo_explosionspirits' });
-    if (e.spRegenPct) {
-      state.buffs.push({ type: 'sprate', mult: Math.max(0, 1 + e.spRegenPct / 100), msRemaining: e.durSec * 1000, skillId: 'mo_explosionspirits' });
-    }
-    logMsg(`🔥 「${e.name}」發動！暴擊率 +${e.critFlat}，持續 ${e.durSec} 秒（SP 自然回復減半）。`);
+    enterExplosion(e);
   }
 
   /* 金剛不壞：爆氣中再湊滿 5 顆就自動開。
@@ -5266,10 +5291,10 @@ function asuraAllowed(target) {
   if (!autoTargetIsBoss(target)) return false;
   return state.sp / Math.max(1, state.maxSp) * 100 >= (state.asuraSpPct != null ? state.asuraSpPct : ASURA_SP_PCT_DEFAULT);
 }
-function fireAsura(target, monDef) {
-  const x = state.extremityFist;
+function fireAsura(target, monDef, byItem) {   // byItem：裝備自動念咒，不用球；SP 照樣歸零（rAthena）
+  const x = byItem || state.extremityFist;
   if (!x) return;
-  state.spirits -= x.cost;
+  if (!byItem) state.spirits -= x.cost;
   const spSpent = state.sp;
   state.sp = 0;
   const mult = x.mult + spSpent / x.spScale;
@@ -5351,6 +5376,8 @@ function tryChampionProcs(target, monDef) {
   const mult = ps.mult * (1 + state.stats.str / ps.strScale) * (1 + state.baseLevel / 198);
   if (!monkStrike(target, monDef, mult, { name: ps.name, icon: '🖐️' })) return;
   applyAilment(target, monDef, 'stun', { sec: ps.stunSec });
+  tryChainSpells('ch_palmstrike');   // 三角幼獅獸之角拳套：接浸透勁
+  if (!(target.hp > 0)) return;
 
   if (rng() * 100 < ps.chainChance) tryTigerFist(target, monDef);
 }
@@ -5869,9 +5896,28 @@ function tryTarotCard(target, monDef) {
   if (now < (state.songProcReadyAt.cg_tarotcard || 0)) return;
   if (rng() * 100 >= tc.chance) return;
   state.songProcReadyAt.cg_tarotcard = now + tc.cdSec * 1000;
+  playTarot(target, monDef);
+}
+function playTarot(target, monDef) {
   const msg = drawTarot(target, monDef, true);
   logMsg(msg ? `🃏 「命運的塔羅牌」${msg}！` : '🃏 「命運的塔羅牌」抽了一張，但什麼都沒發生。');
   if (target.hp <= 0) killMonster(monDef, target);
+}
+
+/* 毒性感染引爆：對全場造成 ATK×mult 的毒屬性傷害（被動觸發、裝備自動念咒共用） */
+function venomSplash(mult) {
+  logMsg(`💥 毒性感染引爆！`);
+  for (let i = state.monsters.length - 1; i >= 0; i--) {
+    const mon = state.monsters[i];
+    if (!mon || !(mon.hp > 0)) continue;
+    const mDef = MONSTERS[mon.defId];
+    const elemMult = getElementMultiplierVsMonster('poison', mDef, mon) * elementDmgMult('poison');
+    const dmg = mitigateDamage(skillBaseDamage(false, mDef, elemMult) * mult, ...defOf(mDef));
+    noteMonsterDamage(mon, dmg);
+    mon.hp -= dmg;
+    logMsg(`  → 對 ${mDef.name} 造成 ${dmg} 點傷害！`);
+    if (mon.hp <= 0) killMonster(mDef, mon);
+  }
 }
 
 /* 雙倍投擲（#76）：三系箭術施放後機率立刻再放一次。
@@ -8937,17 +8983,7 @@ function playerAttackInner() {
   // 毒性感染被動：攻擊已中毒的敵人時機率引爆全體（10秒冷卻）
   if (state.hasVenominfusionProc && target.poisonDotEnd && gameNow() >= (state.venominfusionReadyAt || 0) && rng() * 100 < state.venominfusionProcChance) {
     state.venominfusionReadyAt = gameNow() + state.venominfusionCooldownSec * 1000;
-    logMsg(`💥 毒性感染引爆！`);
-    for (let i = state.monsters.length - 1; i >= 0; i--) {
-      const mon = state.monsters[i];
-      const mDef = MONSTERS[mon.defId];
-      const elemMult = getElementMultiplierVsMonster('poison', mDef, mon) * elementDmgMult('poison');
-      const dmg = mitigateDamage(skillBaseDamage(false, mDef, elemMult) * state.venominfusionDmgMult, ...defOf(mDef));
-      noteMonsterDamage(mon, dmg);
-      mon.hp -= dmg;
-      logMsg(`  → 對 ${mDef.name} 造成 ${dmg} 點傷害！`);
-      if (mon.hp <= 0) killMonster(mDef, mon);
-    }
+    venomSplash(state.venominfusionDmgMult);
   }
 
   // 獵人陷阱被動：攻擊時各陷阱獨立判定觸發
@@ -9390,7 +9426,8 @@ function monsterMeleeHit(mon, monDef, pre) {
   }
 
   // 後退迴避被動：被攻擊時機率完全免傷
-  if (physical && state.hasBackslideDodge && rng() * 100 < state.backslideDodgeChance) {
+  if (physical && (state._backslideNext || (state.hasBackslideDodge && rng() * 100 < state.backslideDodgeChance))) {
+    state._backslideNext = false;
     logMsg(`💨 後退迴避發動！完全免疫了 ${monDef.name} 的攻擊！`);
     floatMonsterMiss(mon);
     return;
@@ -10199,7 +10236,8 @@ function killMonster(def, monObj) {
   // 製作箭：擊殺 10% 回收 1 支目前裝備的箭
   if (skillLv('ac_makingarrow') && getEquippedAmmoId() && rng() < 0.1) addItem(getEquippedAmmoId(), 1);
   // 偷竊被動：擊敗怪物時機率額外掉落一份道具（照掉落率加權，見 pickWeightedDrop）
-  if (state.stealChance && def.drops && def.drops.length > 0 && rng() * 100 < state.stealChance) {
+  const stealPct = (state.stealChance || 0) + ((monObj && monObj._stealMark) || 0);   // _stealMark／_greedMark：裝備自動念咒
+  if (stealPct && def.drops && def.drops.length > 0 && rng() * 100 < stealPct) {
     const stolen = pickWeightedDrop(def.drops);
     if (stolen) {
       addItem(stolen.item, 1);
@@ -10215,7 +10253,8 @@ function killMonster(def, monObj) {
     logMsg(`⛏️ 尋找礦石發動！額外獲得了 ${ITEMS[ore].name}！`, 'loot');
   }
   // 貪婪被動：擊敗怪物時機率多獲得一份戰利品（跟偷竊同一套加權）
-  if (state.hasGreedProc && def.drops && def.drops.length > 0 && rng() * 100 < state.greedChance) {
+  const greedPct = Math.max(state.hasGreedProc ? state.greedChance : 0, (monObj && monObj._greedMark) || 0);
+  if (greedPct && def.drops && def.drops.length > 0 && rng() * 100 < greedPct) {
     const bonus = pickWeightedDrop(def.drops);
     if (bonus) {
       addItem(bonus.item, 1);
@@ -12422,6 +12461,7 @@ function applyPassiveSkillOnce(sk, lv, trigger, mon) {
   const target = mon || (state.monsters && state.monsters[0]);
   const monDef = target ? MONSTERS[target.defId] : null;
   const pick = (f, d) => (Array.isArray(sk[f]) ? sk[f][lv - 1] : sk[f]) ?? d;
+  const alive = !!(target && monDef && target.hp > 0);
 
   switch (sk.passiveStat) {
     // 轉被動的攻擊技（狩獵之矛自動念咒巧打…）：照常放一次
@@ -12467,6 +12507,51 @@ function applyPassiveSkillOnce(sk, lv, trigger, mon) {
       state.hasAngelusProc = true;
       state.angelusReadyAt = 0;
       state.angelusCooldownSec = sk.angelusCooldownSec || 10;
+      return true;
+    }
+    /* 以下 2026-12-27 補：火焰國王／共鳴戒指等 20 件。效果直接放一次，不看被動平常的觸發條件 */
+    case 'callSpirits': return gainItemSpirits(1);
+    case 'soulCollect': return gainItemSpirits(5);
+    case 'explosionSpirits': {
+      if (monkExplosionActive()) return false;
+      enterExplosion({ name: sk.name, critFlat: pick('mult', 10), durSec: pick('duration', 180), spRegenPct: sk.spRegenPct });
+      return true;
+    }
+    case 'investigate': {
+      if (!alive) return false;
+      monkStrike(target, monDef, pick('mult', 1), { name: sk.name, icon: '✋', ignoreDef: true, defScale: sk.defScale, bladeStopBonus: true, suffix: '（無視防禦）' });
+      return true;
+    }
+    case 'extremityFist': {
+      if (!alive || !asuraAllowed(target)) return false;   // 「留給首領」模式不在一般怪身上燒 SP
+      fireAsura(target, monDef, { name: sk.name, mult: pick('mult', 8), spScale: sk.spScale, flat: pick('flatBonus', 0) });
+      return true;
+    }
+    case 'tarotCard': {
+      if (!alive) return false;
+      playTarot(target, monDef);
+      return true;
+    }
+    case 'venominfusionProc': {
+      if (!alive) return false;
+      venomSplash(pick('mult', 0.2));
+      return true;
+    }
+    case 'backslideDodge': state._backslideNext = true; return true;
+    // 同一隻怪只記一次，打再多下也不會疊
+    case 'snatcher': {
+      if (!alive || target._stealMark) return false;
+      target._stealMark = pick('mult', 0);
+      return true;
+    }
+    case 'greedProc': {
+      if (!alive || target._greedMark) return false;
+      target._greedMark = pick('procChance', 10);
+      return true;
+    }
+    case 'spellBreaker': return bossBreakCast(target, state, lv);
+    case 'landProtector': {
+      state._landProtect = { lv, until: gameNow() + LAND_PROTECT_ITEM_SEC[lv - 1] * 1000 };
       return true;
     }
     default:
@@ -17658,14 +17743,25 @@ function tryAutoSell() {
 
 /* ---------------- 露天商店（使用者 2026-12-24 改版）----------------
    玩家擺攤賣東西給其他玩家（畫面與連線在 js/market.js，攤位存在雲端）。以前每 60 秒自動用 10 倍價賣給系統的功能已移除。
-   商人系或超級初學者、學會露天商店才能擺；能擺幾種＝等級＋2（官方 MAX_VENDING）。雲端用同一份規則檢查（scripts/gen_cloud_rules.js）。 */
-const VEND_BASE_SLOTS = 2;
+   商人系或超級初學者、學會露天商店才能擺；只有 1 級，學會就能擺 12 種（玩家回饋 2026-12-27：10 級太吃技能點）。雲端用同一份規則檢查（scripts/gen_cloud_rules.js）。 */
+const VEND_BASE_SLOTS = 11;   // 格數＝這個＋技能等級
 function vendJob(jobId) { return jobLineHas(jobId, 'merchant') || jobLineHas(jobId, 'supernovice'); }
 function vendSlots() {
   const lv = (state && state.learnedSkills && state.learnedSkills.mc_vending) || 0;
   return lv > 0 && vendJob(state.jobId) ? VEND_BASE_SLOTS + Math.min(SKILLS.mc_vending.maxLv, lv) : 0;
 }
 function canVend() { return vendSlots() > 0; }
+/* 讀檔：以前點到 2～10 級的收回 1 級，多點的還到商人／超級初學者的技能點 */
+function refundVendingLevels() {
+  const lv = (state.learnedSkills || {}).mc_vending || 0, back = lv - SKILLS.mc_vending.maxLv;
+  if (!(back > 0)) return 0;
+  const j = findSkillJob('mc_vending') || state.jobId;
+  state.learnedSkills.mc_vending = SKILLS.mc_vending.maxLv;
+  state.jobSkillPoints[j] = (state.jobSkillPoints[j] || 0) + back;
+  state.skillPoints = Object.values(state.jobSkillPoints).reduce((a, b) => a + b, 0);
+  logMsg(`🏪 露天商店改成 1 級就能擺 12 種，還給你 ${back} 點技能點。`);
+  return back;
+}
 
 /* 這個職業算不算鐵匠。**不能只認 `blacksmith`**——轉職到神匠（whitesmith）之後
    jobId 就變了，同一個角色會突然不算鐵匠，鍛造出來的武器前綴掉回「鐵匠」。
@@ -18402,6 +18498,7 @@ function loadGame() {
     // 舊存檔補發轉職自帶的被動（技能是後來才加的，不補就永遠拿不到）
     if (typeof grantAutoSkills === 'function') grantAutoSkills(false);
     // 補回舊版重置 bug 吃掉的進階二轉／三轉技能點（#116）
+    refundVendingLevels();   // 要在補差額之前，才不會重複補
     repairSkillPointDeficit();
     // 補回被舊版重置刪掉的任務技能（轉職自帶 1 級，讀檔不會自己補）
     repairQuestSkills();

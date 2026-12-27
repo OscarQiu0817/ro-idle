@@ -187,7 +187,19 @@ if (typeof MAPS !== 'undefined' && !MAPS.some(m => m.id === HUB_TOWN)) {
 if (typeof WORLD !== 'undefined' && !WORLD.towns.some(t => t.id === HUB_TOWN)) {
   WORLD.towns.unshift({ id: HUB_TOWN, name: HUB_NAME, lv: 1, cost: 0 });
 }
-if (typeof MAP_FLOOR_TOWN !== 'undefined') MAP_FLOOR_TOWN[HUB_TOWN] = MAP_FLOOR_TOWN.prontera;
+/* 冬季佈置（使用者 2026-12-27）：主城節慶地板＋登入、選角畫面背景（css 的 body.winter）。
+   台灣時間 2027-01-03 00:00 自動收掉，開著遊戲的也會當場換回；要延長或提早就改這個時間 */
+const WINTER_UNTIL = Date.parse('2027-01-03T00:00:00+08:00');
+function winterOn() { return gameNow() < WINTER_UNTIL; }
+function applyWinter() {
+  const on = winterOn();
+  if (typeof MAP_FLOOR_TOWN !== 'undefined') MAP_FLOOR_TOWN[HUB_TOWN] = on ? 'town_hub' : MAP_FLOOR_TOWN.prontera;
+  if (typeof document === 'undefined' || !document.body) return;
+  document.body.classList.toggle('winter', on);
+  if (typeof renderMapBackground === 'function' && typeof state !== 'undefined' && state && isHubTown()) renderMapBackground();
+  if (on) setTimeout(applyWinter, Math.min(WINTER_UNTIL - gameNow() + 500, 3600000));   // 最多一小時再看一次，電腦睡過頭也收得掉
+}
+applyWinter();
 if (typeof MAP_BGM !== 'undefined') MAP_BGM[HUB_TOWN] = MAP_BGM.prontera;
 const HUB_LAYOUT = {
   spawn: [0, 3],

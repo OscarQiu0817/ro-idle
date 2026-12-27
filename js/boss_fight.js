@@ -99,9 +99,23 @@ function bossSpellBreak(def, sk, now) {
   }
   return false;
 }
+/* 裝備自動念咒的念咒拆除（三頭龍卡片）：首領正在畫紅圈才打得斷，跟上面共用每人 15 秒冷卻 */
+function bossBreakCast(mon, m, lv) {
+  const now = gameNow();
+  const c = mon && (state.bossCasts || []).find(x => x.monId === mon.id);
+  if (!c || now < (m._spellBreakAt || 0)) return false;
+  m._spellBreakAt = now + 15000;
+  state.bossCasts = state.bossCasts.filter(x => x !== c);
+  m.sp = Math.min(m.maxSp || 0, (m.sp || 0) + 20 * lv);
+  logMsg(`🚫 念咒拆除！打斷了 ${MONSTERS[mon.defId].name} 的「${c.name}」，回復 ${20 * lv} SP。`);
+  return true;
+}
 /* 地元素領域（官方 SA_LANDPROTECTOR 消除地面技能）：隊上最高等級者讓首領紅圈傷害 −10%~30% */
+const LAND_PROTECT_ITEM_SEC = [165, 210, 255, 300, 345];   // 裝備自動念咒放的持續秒數（rAthena）
 function landProtectorMult() {
-  const lv = Math.max(0, ...bossMembers().map(m => (m.learnedSkills || {}).sa_landprotector || 0));
+  const now = gameNow();
+  const byItem = m => (m._landProtect && now < m._landProtect.until ? m._landProtect.lv : 0);
+  const lv = Math.max(0, ...bossMembers().map(m => Math.max((m.learnedSkills || {}).sa_landprotector || 0, byItem(m))));
   return lv ? 1 - (5 + 5 * lv) / 100 : 1;
 }
 /* 自身行為（官方的回血、增益技，不畫紅圈）：現在能不能放——血夠多不補、同一種增益還在不重放 */
