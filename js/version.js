@@ -1,2 +1,2 @@
 /* 遊戲版本：提交前由本機 git hook 自動寫入（見 tools/README.md），不要手改 */
-const GAME_BUILD = '2026-12-27 14:54';
+const GAME_BUILD = '2026-12-27 15:19';

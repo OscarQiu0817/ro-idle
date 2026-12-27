@@ -6314,21 +6314,32 @@ function syncHubPlayers(scene, at) {
   const key = list.map(p => p.name).join('|');
   if (!on || !_hubWalkers || _hubWalkers.key !== key || !_hubWalkers.items.every(w => w.el.isConnected)) {
     const old = _hubWalkers ? _hubWalkers.items : [];
-    const names = new Set(list.map(p => p.name));
-    // 名單更新時還在的人照舊，只增減有變的
-    const kept = on ? old.filter(w => names.has(w.name) && w.el.isConnected) : [];
-    old.forEach(w => { if (!kept.includes(w)) { w.el.remove(); if (w.petEl) w.petEl.remove(); } });
+    // 名單更新時還在的人照舊，只增減有變的。名字會重複（沒取名的都叫無名冒險者），所以每個只能配一次，沒配到的都要移除
+    const left = old.filter(w => w.el.isConnected);
+    const take = f => { const i = left.findIndex(f); return i < 0 ? null : left.splice(i, 1)[0]; };
+    const sameLook = list.map(p => { const k = JSON.stringify(p.look); return take(w => w.name === p.name && JSON.stringify(w.look) === k); });   // 同名的先照外觀認
+    const had = list.map((p, i) => sameLook[i] || take(w => w.name === p.name));
+    old.forEach(w => { if (!had.includes(w)) { w.el.remove(); if (w.petEl) w.petEl.remove(); } });
     _hubWalkers = null;
     if (!on || !list.length) return;
-    _hubWalkers = { key, items: list.map(p => {
-      const had = kept.find(w => w.name === p.name);
-      if (had) return had;
+    _hubWalkers = { key, items: list.map((p, i) => {
+      if (had[i]) return had[i];
       const el = document.createElement('div');
       el.className = 'bf-passer bf-hubp';
       el.innerHTML = `<div class="bf-fake-body" style="height:${ALLY_CHAR_H}px"><canvas></canvas></div><em>${shopEsc(p.name)}</em>`;
       scene.appendChild(el);
       return Object.assign(hubWalkerNew(p), { el, t: performance.now() });
     }) };
+    // 同名的加編號（使用者 2026-12-27）：編號跟著人走，名單更新也不換號
+    const items = _hubWalkers.items;
+    items.forEach(w => {
+      const same = items.filter(x => x.name === w.name);
+      if (w.no || same.length < 2) return;
+      let no = 1;
+      while (same.some(x => x.no === no)) no++;
+      w.no = no;
+      w.el.querySelector('em').textContent = `${w.name} ${no}`;
+    });
   }
   const now = performance.now();
   _hubMe.x = state.worldX || 0; _hubMe.y = state.worldY || 0; _hubMe.sit = !!state.sitting;
