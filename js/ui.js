@@ -5572,7 +5572,7 @@ function questStepRow(i) {
       <div class="acv-icon">📖</div>
       <div class="acv-body">
         <div class="acv-name">${shopEsc(st.title)}${done ? ' <span class="acv-check">✔</span>' : ''}</div>
-        <div class="acv-desc">${shopEsc(st.desc)}</div>
+        <div class="acv-desc" style="white-space:pre-line">${shopEsc(st.desc)}</div>
         ${need > 1 ? `<div class="acv-desc">${have} / ${need}</div><div class="acv-bar"><div class="acv-bar-fill" style="width:${Math.min(100, have / need * 100)}%"></div></div>` : ''}
         <div class="acv-desc">獎勵：${questRewardText(i)}</div>
         ${!st.side && mainQuestAhead() ? `<div class="acv-desc dim">下一段劇情：${shopEsc(mainQuestAhead())}</div>` : ''}

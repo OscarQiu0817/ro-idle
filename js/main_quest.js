@@ -77,7 +77,7 @@ const MAIN_QUEST = [
   { ch: 3, title: '進階二轉', desc: '照原本那條路重新一轉、二轉，二轉會變成進階職業（騎士→騎士領主…）。',
     check: () => [(mqTier() >= 2 && (state.rebirthCount || 0) > 0) || mqSN() ? 1 : 0, 1], go: 'jobtree',
     reward: { points: 100, zeny: 100000 } },
-  { ch: 3, title: '三轉信物', desc: '三轉要交神器材料給朱諾女武神，每個三轉職業要的 3 種不同（道具說明有寫哪個職業要用）。攻城寶箱（城主每天結算）或打 MVP／迷你王有機會拿到，可以存倉、上交易所換，用不到的找攻城戰管理員 3 換 1。已經三轉的直接算過。',
+  { ch: 3, title: '三轉信物', desc: '三轉要交神器材料給朱諾女武神，每個三轉職業要的 3 種不同（道具說明有寫哪個職業要用）。已經三轉的直接算過。\n・支線「沒有名字的旗子」：送信物箱，自己挑 1 種。每個角色 1 個、全帳號最多 3 個，材料可以存倉集中給同一個角色\n・用不到的材料：找主城的攻城戰管理員，任 3 個換 1 個指定的\n・其他來源：攻城寶箱（城主每天結算）、打 MVP／迷你王、交易所',
     check: () => { const t = typeof thirdTargetOf === 'function' && thirdTargetOf(state.jobId); const need = (typeof THIRD_JOB_MATS !== 'undefined' && t && THIRD_JOB_MATS[t]) || [];
       return mqTier() >= 3 ? [1, 1] : [need.filter(id => getItemQty(id) > 0).length, need.length || 3]; }, go: 'map',
     reward: { points: 50, zeny: 100000 } },

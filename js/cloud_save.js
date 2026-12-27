@@ -214,7 +214,9 @@ function cloudWriteBackup(obj) {
   else localStorage.removeItem(MERC_LEDGER_KEY);
   applyBackupGuild(obj);
 }
+// 內容指紋：匯出時間（exportedAt）每次打包都不同，不算進去，不然沒變也會一直重傳
 function cloudHash(s) {
+  s = s.replace(/"exportedAt":\d+,/, '');
   let h = 0;
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
   return s.length + ':' + h;
