@@ -3314,6 +3314,39 @@ function layoutHuntBoss() {
   if (img._maDef && img._maAct !== 'die' && img._maAct !== 'idle') mobAnimPlay(img, 'idle', false);
 }
 
+/* 升級特效（使用者 2026-12-27）：原作的 .str，跟著角色走。基礎等級＝天使（angel.str）、職業等級＝鞭炮（joblvup.str）。
+   一口氣升好幾級只放一次；同一種播完前不再疊 */
+const LEVEL_FX = {
+  base: { str: 'angel', lift: 0, solid: true },   // 原檔是加亮，淺色地面上會糊成一團白，看不出天使
+  job: { str: 'joblvup', lift: 34 },              // 「JOB LV UP!!」抬到頭上，不被角色擋到
+};
+const LEVEL_FX_SCALE = 0.6;
+const _levelFxLive = {};
+function levelFxPoint(lift) {
+  const ps = document.getElementById('player-sprite');
+  const r = ps && !document.hidden && ps.getBoundingClientRect();
+  return r && r.width ? { x: r.left + r.width / 2, y: r.bottom - 6 - lift } : null;
+}
+function playLevelFx(kind) {
+  const F = LEVEL_FX[kind], p = levelFxPoint(F.lift);
+  if (!p || _levelFxLive[kind] || typeof StrPlayer === 'undefined') return;
+  _levelFxLive[kind] = true;
+  const h = StrPlayer.play(F.str, p.x, p.y, { scale: LEVEL_FX_SCALE, solid: F.solid, onDone: () => { _levelFxLive[kind] = false; } });
+  const follow = () => {
+    if (!_levelFxLive[kind]) return;
+    const q = levelFxPoint(F.lift);
+    if (!q) { h.stop(); _levelFxLive[kind] = false; return; }   // 離開畫面就收掉
+    if (h.e) { h.e.x = q.x; h.e.y = q.y; }
+    requestAnimationFrame(follow);
+  };
+  requestAnimationFrame(follow);
+}
+function showLevelUpFx(base, job) {
+  if (typeof _allyActing !== 'undefined' && _allyActing) return;   // 換身期間升級的是隊友（同 playEventSfx）
+  if (base) playLevelFx('base');
+  if (job) playLevelFx('job');
+}
+
 /* 打倒 MVP 的演出（使用者 2026-12-12）：原作的 mvp.str（grf 的 effect/mvp.str，scripts/gen_skill_fx.py 轉成
    images/effects/str/mvp.js），跟原作一樣播在取得 MVP 的人（玩家）身上；畫面中間再列首領名字、「取得 MVP 道具」與道具圖示，
    約 3.6 秒淡出。同一時間只放一個（離線結算一次打很多隻時不疊滿畫面） */

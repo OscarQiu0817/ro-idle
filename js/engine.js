@@ -10399,6 +10399,7 @@ function gainExp(baseExp, jobExp) {
   /* 升級音效（#146）**整支只放一次**，不是每升一級放一次：
      離線回來可能一口氣升十幾級，一級一聲會疊成一串爆音。 */
   let leveled = false;
+  const lv0 = state.baseLevel, jlv0 = state.jobLevel;
   state.baseExp += baseExp;
   const baseLevelCap = baseLevelCapOf();
   let need = expToNextBaseLevel(state.baseLevel);
@@ -10432,6 +10433,7 @@ function gainExp(baseExp, jobExp) {
     if (state.jobLevel >= job.jobLevelMax) { state.jobExp = 0; }
   }
   if (leveled && typeof playEventSfx === 'function') playEventSfx('levelup');
+  if (leveled && typeof showLevelUpFx === 'function') showLevelUpFx(state.baseLevel > lv0, state.jobLevel > jlv0);
   recomputeDerived(false);
   return { base: baseExp, job: jobExp };   // 乘完經驗書後的實得量（訊息顯示用）
 }
