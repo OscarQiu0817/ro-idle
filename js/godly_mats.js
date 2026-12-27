@@ -53,6 +53,34 @@ ITEMS.castle_chest = {
   id: 'castle_chest', imgId: 617, name: '攻城寶箱', type: 'consumable', icon: '🎁', weight: 1, sell: 0, boxOpen: 'castle_chest',
   desc: '攻城戰每天 22:00 結算時，每座佔領的城給 2 箱。打開隨機獲得：轉蛋碎片 ×1、轉蛋碎片 ×3、神器材料（三轉信物要用）其中一種，機率各 1/3。',
 };
+/* 信物箱（使用者 2026-12-27）：支線「沒有名字的旗子」每個角色送 1 個、全帳號最多 3 個，自己挑一種神器材料。挑選畫面在 js/ui.js 的 openRelicPick */
+ITEMS.relic_box = {
+  id: 'relic_box', imgId: 12674, name: '信物箱', type: 'consumable', icon: '🎁', weight: 1, sell: 0, relicPick: true,
+  desc: '舊公會最後一次守住城時拿到的箱子。打開可以自己挑 1 種神器材料（三轉信物要用）。不能交易，可以存倉。',
+};
+// 開箱：挑到的那一種放進背包
+function relicPick(id) {
+  if (!isGodlyMat(id) || getItemQty('relic_box') < 1) return false;
+  removeItem('relic_box', 1);
+  addItem(id, 1);
+  logMsg(`🎁 打開信物箱，拿到了 ${ITEMS[id].name}！`, 'loot');
+  saveGame();
+  return true;
+}
+/* 神器材料 3 換 1（使用者 2026-12-27）：任 3 個（可以混）換指定 1 種，在攻城戰管理員。give＝{ id: 數量 }，只算背包裡的 */
+const GODLY_EXCHANGE = 3;
+function godlyExchange(give, want) {
+  const rows = Object.entries(give || {}).filter(([, n]) => n);
+  if (!isGodlyMat(want) || give[want] || rows.reduce((t, [, n]) => t + n, 0) !== GODLY_EXCHANGE) return false;
+  if (rows.some(([id, n]) => !isGodlyMat(id) || !Number.isInteger(n) || n < 0 || getItemQty(id) < n)) return false;
+  rows.forEach(([id, n]) => removeItem(id, n));
+  addItem(want, 1);
+  logMsg(`🔁 用 ${rows.map(([id, n]) => `${ITEMS[id].name} ×${n}`).join('、')} 換到 ${ITEMS[want].name}！`, 'loot');
+  saveGame();
+  return true;
+}
+// 哪些三轉職業要交這種材料（職業名稱）
+function godlyMatJobs(id) { return Object.keys(THIRD_JOB_MATS).filter(j => THIRD_JOB_MATS[j].includes(id) && JOB_TREE[j]).map(j => JOB_TREE[j].name); }
 BOX_POOLS.castle_chest = {
   build: () => [GACHA_SHARD, ...GODLY_MATS.map(([id]) => id)],
   roll() {

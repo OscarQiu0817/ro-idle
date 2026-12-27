@@ -2521,6 +2521,7 @@ function recomputeDerivedInner(fullHeal) {
   if (hpPctBonus !== 0) {
     state.maxHp = Math.max(1, Math.round(state.maxHp * (1 + hpPctBonus)));
   }
+  if (state.npcHpMult > 1) state.maxHp = Math.round(state.maxHp * state.npcHpMult);   // 只有練習賽的新兵有（js/gvg.js）
   const spPctBonus = getCardBonus('spPct') / 100;
   if (spPctBonus !== 0) {
     state.maxSp = Math.max(1, Math.round(state.maxSp * (1 + spPctBonus)));
@@ -6703,7 +6704,7 @@ function getItemQty(itemId) {
    snackBlock 回不吃的原因（''＝會吃），設定畫面照這份列；沒被擋下的補品全部都吃 */
 const SNACK_PCT = 80;
 const SNACK_MAX_SELL = 500;
-const SNACK_OTHER_USE = ['aspdPct', 'foodStat', 'eleResist', 'boxOpen', 'hairPick', 'reviveAlly', 'warpToSave', 'converterEle', 'clearMapHate'];
+const SNACK_OTHER_USE = ['aspdPct', 'foodStat', 'eleResist', 'boxOpen', 'hairPick', 'relicPick', 'reviveAlly', 'warpToSave', 'converterEle', 'clearMapHate'];
 function snackBlock(id) {
   const d = ITEMS[id];
   if (!d || d.type !== 'consumable' || !(d.heal > 0 || d.restoreSp > 0 || d.healPct > 0 || d.restoreSpPct > 0)) return null;   // 不是補品
@@ -15973,6 +15974,10 @@ function useItem(itemId) {
   if (def.type === 'consumable' || def.type === 'material') {
     if (def.hairPick) {
       if (typeof openHairPick === 'function') openHairPick(itemId);
+      return true;
+    }
+    if (def.relicPick) {   // 信物箱：先挑再開（js/godly_mats.js）
+      if (typeof openRelicPick === 'function') openRelicPick();
       return true;
     }
     // 吉芬魔法大賽 12 精煉方塊（T51 第 6 期）

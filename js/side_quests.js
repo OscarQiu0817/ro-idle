@@ -9,6 +9,7 @@
      mark：做一次某件事（questMark 的旗標；item 有寫＝買這一種，要買滿 n 個）
      talk：去找這個人（主城的 NPC、普隆德拉的 SQ_PEOPLE、同伴 id）。say 的第三格是按鈕，按「下次再說」就還沒完成
      attach：說完要選一件身上的裝備附上去
+     when：條件成立就算完成（跟 mark 一起寫＝兩個有一個就行）　spar：攻城練習賽，door＝找誰進場（js/gvg.js）
    meet：這位同伴的支線，見過面（看過第一幕）才會出現。with：接下後他會陪你做，做完先回去。
    give／take：做完這一段拿到／交出去的任務道具（SQ_ITEMS）。任務道具放 mainQuest.bag，不能賣、不能交易。
    任務魔物只在線上打的時候出現，照原本那種魔物給經驗，不掉東西、不算圖鑑。
@@ -32,6 +33,7 @@ const SQ_ITEMS = {
   fang: { name: '灰背的斷牙', icon: 'claw_of_wolves', desc: '灰背退走時留下的。可以拿去給村子裡的人看。' },
   core: { name: '堅硬的核心', icon: 'very_hard_stone', desc: '還溫溫的。希爾妲說這種最硬。' },
   glow: { name: '水母的微光', icon: 'fluorescent_liquid', desc: '裝在瓶子裡，晃一下就亮一下。' },
+  emp_shard: { name: '華麗金屬碎片', icon: 'emperium', desc: '旗桿頂端敲下來的。拼起來剛好是一整塊。' },
   powder: { name: '潮濕的貝殼粉', icon: 'conch', desc: '聞起來像海邊的早晨。' },
   tide_stone: { name: '潮光石', icon: 'red_jewel', desc: '希爾妲做的第十二顆。應該是藍色的，結果是紅色的。' },
 };
@@ -45,6 +47,7 @@ const SQ_MOBS = {
   wolf: '逃出森林的狼', savage: '逃出森林的野豬', bigfoot: '逃出森林的大腳熊',
   golem: '胸口發燙的巨石怪', mimic: '咬著硬石的邪惡箱',
   marina: '發光的水母', plankton: '發光的漂浮蟲',
+  coco: '藏著亮片的松鼠', horn: '角上卡著亮片的鍬形蟲',
   vadon: '殼上沾潮的螃蟹', cornutus: '殼上沾潮的卡那多斯', kukre: '殼上沾潮的庫克雷',
 };
 // 任務首領：like＝外觀與屬性照這隻，數值自己定；guards＝身邊帶的任務魔物
@@ -244,6 +247,40 @@ const SIDE_STORY = {
         ['enchanter', '它在幫你照路。好好帶著。']] },
     ],
   },
+  // 公會戰（使用者 2026-12-27）：玩家到三轉才發現要攻城拿信物，所以二轉就帶他認識
+  '沒有名字的旗子': {
+    // 三轉要用的公會戰從這裡教起，所以沒見過葛蘭也看得到（使用者 2026-12-27）
+    meet: 'geland', teaser: '葛蘭抱著一面舊旗子，不知道該還給誰。', strangerTeaser: '普隆德拉有位騎士抱著一面舊旗子，不知道該還給誰。',
+    begin: [
+      ['geland', '整理倉庫的時候，我找到一面公會旗。上面的名字，被人用線剪拆掉了。'],
+      ['geland', '照規定，沒有主人的東西要燒掉。我把火點起來，又吹熄了。'],
+      ['geland', '拆線的人很小心，一針都沒有扯破布。……我想，他不是討厭這面旗子。'],
+      ['geland', '旗桿頂端少了一塊華麗金屬。附近的松鼠最近都亮亮的，可能有關係。'],
+    ],
+    stages: [
+      { kill: [{ mobs: ['coco', 'horn'], go: 'prt_fild10', n: 6, item: 'emp_shard' }], desc: '松鼠和鍬形蟲把旗桿上的華麗金屬敲碎分走了。打倒帶著亮片的那幾隻，把碎片找回來。' },
+      { when: () => !!guildData(), take: ['emp_shard'], lead: 'guild', name: '創建公會', desc: '碎片拼回一塊華麗金屬了。到「公會」分頁取個名字，用它創建公會，不用另外準備。已經有公會的話，直接算完成。' },
+      { spar: true, door: 'gvg', mark: 'gvgSpar', name: '贏一場練習賽', desc: '帶著旗子去找主城的攻城戰管理員，跟他的新兵打一場練習賽。你帶幾個人，他就派幾個人；輸了可以再來。', say: [
+        ['gvg', '這面旗子……你從哪裡找來的？'],
+        ['', '他伸手去摸布上的針孔，一個一個，像在數數。'],
+        ['geland', '請問，您認識它的主人嗎？'],
+        ['gvg', '……先不說這個。看你的樣子，還沒攻過城吧。'],
+        ['gvg', '三個人一隊，倒下就不能再站起來。所以別只顧著往前衝，回頭看看後面的人。'],
+        ['gvg', '你帶幾個人，我就派幾個新兵。他們比你還緊張，你輕一點。', '進場']] },
+      { mark: 'siege', when: () => gvgMyCastles().length > 0, lead: 'hub:gvg', name: '攻一次城', desc: '找攻城戰管理員挑一座城，正式攻一次。輸贏都算，打不贏也沒關係。同伴不能進城，可以帶自己的其他角色。' },
+      { talk: 'gvg', desc: '再去找攻城戰管理員說說話。', say: [
+        ['gvg', '回來啦。輸贏先放一邊，人有回來就好。'],
+        ['gvg', '當年我守到最後一個晚上，城還是丟了。大家說想回家看看，我就把名字拆下來收著。'],
+        ['gvg', '想說等人到齊了，再縫回去。'],
+        ['geland', '請問，線還留著嗎？'],
+        ['', '管理員從口袋裡掏出一小團線。本來是紅色的，已經褪成了粉紅。'],
+        ['gvg', '……等了十二年。布倒是還很牢。拿去，縫你們的名字吧。'],
+        ['', '葛蘭縫了一整個下午。字有點歪，針腳卻很密。'],
+        ['geland_smile', '表格上的「所屬單位」，我一直不知道要填什麼。今天可以填了。'],
+        ['gvg', '還有這個箱子，是我們最後一次守住城的時候拿到的。裡面的東西，朱諾那位女武神會想要。'],
+        ['gvg', '每天晚上十點，城在誰手上，誰就能拿到這樣的寶箱。她要的東西很難湊，早一點開始比較好。']] },
+    ],
+  },
 };
 /* 任務魔物的定義：複製原本的，換名字、不掉東西 */
 function sqMobDef(id, src, o) {
@@ -278,7 +315,9 @@ function sqProgress(k) {
   if (sg.kill) return sg.kill.map(p => ({ name: SQ_ITEMS[p.item].name, item: p.item, have: Math.min(p.n, sqBag()[p.item] || 0), need: p.n }));
   if (sg.foe) return [{ name: '打倒' + SQ_FOES[sg.foe].name, have: Math.min(1, r.n || 0), need: 1 }];
   if (sg.team) return [{ name: '一起打倒', have: Math.min(sg.n, r.n || 0), need: sg.n }];
-  if (sg.mark) return [{ name: sg.item ? ITEMS[sg.item].name : '', have: Math.min(sg.n || 1, r.n || 0), need: sg.n || 1 }];
+  if (sg.when && sg.when()) return [{ name: sg.name, have: 1, need: 1 }];
+  if (sg.when && !sg.mark) return [{ name: sg.name, have: 0, need: 1 }];
+  if (sg.mark) return [{ name: sg.item ? ITEMS[sg.item].name : sg.name || '', have: Math.min(sg.n || 1, r.n || 0), need: sg.n || 1 }];
   return [];
 }
 function sqTalkReady(k) { const sg = sqStage(k); return !!(sg && sg.talk); }
@@ -342,7 +381,7 @@ function sqSpawnTick() {
 let _sqOutAt = 0;
 function sqInDojo() { return state.mapId === DOJO_MAP && !state.dojo; }
 // 現在能跟館主進場的支線（第幾步），沒有就 -1
-function sqDoorAt(who) { const k = sideQuestSteps().find(x => { const sg = sqStage(x); return sg && sg.foe && SQ_FOES[sg.foe].door === who; }); return k == null ? -1 : k; }
+function sqDoorAt(who) { const k = sideQuestSteps().find(x => { const sg = sqStage(x); return sg && (sg.foe ? SQ_FOES[sg.foe].door : sg.door) === who; }); return k == null ? -1 : k; }
 function sqDojoEnter(k) {
   if (state.dojo || state.gmt || state.gvg || state.vDuel || state.bossChallenge || state.bossHunt || state.travel || !(state.hp > 0)) return false;
   if (!changeMap(DOJO_MAP, { party: true })) return false;
@@ -425,6 +464,8 @@ function sqMark(flag, args) {
   };
 })();
 // 找這個人說話時，輪到哪個支線（第幾步），沒有就 -1
+// 委託人還沒見過：要先去他那裡認識他
+function sqStranger(k) { const d = MAIN_QUEST[k].sq; return !!d && !!d.meet && !sqRow(k) && mateActsSeen(d.meet) < 1; }
 function sqTalkAt(who) { const k = sideQuestSteps().find(x => (sqStage(x) || {}).talk === who); return k == null ? -1 : k; }
 function sqTownNpcs(town) {
   if (town !== SQ_TOWN || state.tut) return [];

@@ -972,13 +972,14 @@ function sqLead(k) {
     if (goToJobGuildNpc({ town: SQ_TOWN, id: sg.talk, name: SQ_PEOPLE[sg.talk].name })) { showToast('出發，到了會自己走過去'); tabRedraw(); }
     return;
   }
-  const lead = sg.lead || (sg.talk ? 'hub:' + sg.talk : '');
+  const lead = sg.lead || (sg.talk || sg.door ? 'hub:' + (sg.talk || sg.door) : '');
   if (lead.startsWith('hub:')) {
     if (goToHubNpc(lead.slice(4))) { showToast('出發，到了會自己走過去'); tabRedraw(); }
     else showToast('現在去不了，請先離開這裡');
   } else if (lead === 'warehouse') openWarehouse();
   else if (lead === 'ally') toggleAllyPanel();
   else if (lead === 'hunt') setQuestSub('hunt');
+  else if (lead) switchTab(lead);
 }
 
 function enterGame() {
@@ -3100,13 +3101,14 @@ function setAllySfxRatio(val) {
 function setAllySfxOff(v) { allyOwner().allySfxOff = !!v; saveGame(); }
 
 /* url 直接播。minGapMs 是同一個音效的最短間隔，用來擋 AoE 的連珠炮。*/
-function playSfx(url, minGapMs) {
+function playSfx(url, minGapMs, own) {   // own＝主角自己的事，隊友換身中也照主角音量
   if (!url) return;
   /* 靜音看玩家本人：隊友出手時 state 換成隊友快照（它存檔裡的 muted 是 false），
      以前按了靜音隊友的打擊音效照響（使用者 2026-11-13 回報） */
   const owner = typeof allyOwnerState === 'function' ? allyOwnerState() : state;
   if (owner && owner.muted) return;
-  if (typeof _allyActing !== 'undefined' && _allyActing && allySfxVolume() <= 0) return;
+  const byAlly = !own && typeof _allyActing !== 'undefined' && !!_allyActing;
+  if (byAlly && allySfxVolume() <= 0) return;
   const now = gameNow();
   if (minGapMs && now - (_sfxLastPlayed[url] || 0) < minGapMs) return;
   _sfxLastPlayed[url] = now;
@@ -3119,7 +3121,7 @@ function playSfx(url, minGapMs) {
   const a = pool.list[pool.next];
   pool.next = (pool.next + 1) % SFX_POOL_SIZE;
   // 換身中（隊友在打）走隊友自己的音量
-  a.volume = (typeof _allyActing !== 'undefined' && _allyActing) ? allySfxVolume() : sfxVolume();
+  a.volume = byAlly ? allySfxVolume() : sfxVolume();
   try { a.currentTime = 0; } catch (e) { /* 還沒載完就不用倒帶 */ }
   a.play().catch(() => {});
 }
@@ -3143,12 +3145,17 @@ const SFX_EVENT = {
   mvp: { file: 'mvp_victory.ogg', gap: 2000 },
   login: { file: 'login.ogg', gap: 0 },
 };
+/* 現在的 state 是隊友：隊友換身中，而且沒有用 withOwner 換回主角。
+   隊友打出最後一擊時主角照樣拿經驗升級，只看 _allyActing 會誤判成隊友升級（使用者 2026-12-27 回報） */
+function stateIsAlly() {
+  return typeof _allyActing !== 'undefined' && !!_allyActing && state !== _allyOwnerState;
+}
 function playEventSfx(kind) {
   const e = SFX_EVENT[kind];
   if (!e) return;
   // 隊友換身期間不播：升級的是隊友的快照，玩家沒升級卻聽到升級聲會很莫名
-  if (typeof _allyActing !== 'undefined' && _allyActing) return;
-  playSfx('WAV/event/' + e.file, e.gap);
+  if (stateIsAlly()) return;
+  playSfx('WAV/event/' + e.file, e.gap, true);
 }
 
 function currentWeaponSfx() {
@@ -3317,10 +3324,11 @@ function layoutHuntBoss() {
 /* 升級特效（使用者 2026-12-27）：原作的 .str，跟著角色走。基礎等級＝天使（angel.str）、職業等級＝鞭炮（joblvup.str）。
    一口氣升好幾級只放一次；同一種播完前不再疊 */
 const LEVEL_FX = {
-  base: { str: 'angel', lift: 0, solid: true },   // 原檔是加亮，淺色地面上會糊成一團白，看不出天使
+  base: { str: 'angel', lift: 14, solid: true },  // 原檔是加亮，淺色地面上會糊成一團白，看不出天使
   job: { str: 'joblvup', lift: 34 },              // 「JOB LV UP!!」抬到頭上，不被角色擋到
 };
 const LEVEL_FX_SCALE = 0.6;
+const LEVEL_FX_MAX_MS = 4000;   // 載入最多 1.5 秒＋播放 1.7 秒；中途被 stopAll 清掉（回選角）也會自己解除
 const _levelFxLive = {};
 function levelFxPoint(lift) {
   const ps = document.getElementById('player-sprite');
@@ -3329,20 +3337,20 @@ function levelFxPoint(lift) {
 }
 function playLevelFx(kind) {
   const F = LEVEL_FX[kind], p = levelFxPoint(F.lift);
-  if (!p || _levelFxLive[kind] || typeof StrPlayer === 'undefined') return;
-  _levelFxLive[kind] = true;
-  const h = StrPlayer.play(F.str, p.x, p.y, { scale: LEVEL_FX_SCALE, solid: F.solid, onDone: () => { _levelFxLive[kind] = false; } });
+  if (!p || performance.now() < (_levelFxLive[kind] || 0) || typeof StrPlayer === 'undefined') return;
+  const until = _levelFxLive[kind] = performance.now() + LEVEL_FX_MAX_MS;
+  const h = StrPlayer.play(F.str, p.x, p.y, { scale: LEVEL_FX_SCALE, solid: F.solid, onDone: () => { _levelFxLive[kind] = 0; } });
   const follow = () => {
-    if (!_levelFxLive[kind]) return;
+    if (_levelFxLive[kind] !== until || performance.now() >= until) return;
     const q = levelFxPoint(F.lift);
-    if (!q) { h.stop(); _levelFxLive[kind] = false; return; }   // 離開畫面就收掉
+    if (!q) { h.stop(); _levelFxLive[kind] = 0; return; }   // 離開畫面就收掉
     if (h.e) { h.e.x = q.x; h.e.y = q.y; }
     requestAnimationFrame(follow);
   };
   requestAnimationFrame(follow);
 }
 function showLevelUpFx(base, job) {
-  if (typeof _allyActing !== 'undefined' && _allyActing) return;   // 換身期間升級的是隊友（同 playEventSfx）
+  if (stateIsAlly()) return;
   if (base) playLevelFx('base');
   if (job) playLevelFx('job');
 }
@@ -5535,6 +5543,8 @@ function questRewardText(i) {
   if (r.points && mqPointsLeft(i) > 0) bits.push(`💎 ${r.points} ${CASH_POINT_NAME}`);
   if (r.zeny) bits.push(`${r.zeny.toLocaleString()} 鋅幣`);
   (r.items || []).forEach(([id, n]) => { if (ITEMS[id]) bits.push(`${ITEMS[id].name} ×${n}`); });
+  const left = mqPointsLeft(i);
+  if (left > 0) (MAIN_QUEST[i].capped || []).forEach(([id, n]) => bits.push(`${ITEMS[id].name} ×${n}（全帳號還能領 ${left} 次）`));
   return bits.join('、') || '—';
 }
 // 做完這個支線，哪位見過面的同伴會更信任你
@@ -5545,11 +5555,11 @@ function sideQuestRow(k) {
       <div class="acv-icon">🧭</div>
       <div class="acv-body">
         <div class="acv-name">${shopEsc(st.title)}${sg ? ` <span class="dim">${sqRow(k).s + 1}／${st.sq.stages.length}</span>` : ''}</div>
-        <div class="acv-desc">${shopEsc(sg ? sg.desc : st.sq.teaser)}</div>
+        <div class="acv-desc">${shopEsc(sg ? sg.desc : sqStranger(k) ? st.sq.strangerTeaser : st.sq.teaser)}</div>
         ${sqProgress(k).map(p => `<div class="acv-desc">${p.item ? `<img class="sq-item" src="${itemImgSrc(SQ_ITEMS[p.item].icon)}" alt="">` : ''}${shopEsc(p.name)} ${p.have} / ${p.need}</div>${p.need > 1 ? `<div class="acv-bar"><div class="acv-bar-fill" style="width:${p.have / p.need * 100}%"></div></div>` : ''}`).join('')}
         <div class="acv-desc">獎勵：${questRewardText(k)}${sideTrustOf(k) ? `、${MATES[sideTrustOf(k)].name}的信任` : ''}</div>
       </div>
-      <div class="acv-side">${sg ? `<button class="btn-small" onclick="mainQuestLead(${k})">${with_ ? (MATES[sg.talk].look.gender === 'female' ? '和她說話' : '和他說話') : sg.foe && sqFoeMon() ? '戰鬥中' : sg.foe && sqFoeHere(k) ? '追上去' : '帶我去'}</button>` : `<button class="btn-small active" onclick="sqBegin(${k})">接下任務</button>`}</div>
+      <div class="acv-side">${sg ? `<button class="btn-small" onclick="mainQuestLead(${k})">${with_ ? (MATES[sg.talk].look.gender === 'female' ? '和她說話' : '和他說話') : sg.foe && sqFoeMon() ? '戰鬥中' : sg.foe && sqFoeHere(k) ? '追上去' : '帶我去'}</button>` : sqStranger(k) ? `<button class="btn-small active" onclick="sqMeetGo(${k})">帶我去</button>` : `<button class="btn-small active" onclick="sqBegin(${k})">接下任務</button>`}</div>
     </div>`;
 }
 function questStepRow(i) {
@@ -5714,9 +5724,9 @@ function renderGuildTab() {
   if (!el || !state) return;
   const g = guildData();
   if (!g) {
-    const have = getItemQty('emperium');
+    const quest = guildQuestEmperium(), have = getItemQty('emperium') + (quest ? 1 : 0);
     el.innerHTML = `<h3 class="panel-title">🏰 公會</h3>
-      <div class="guild-intro">用 <b>1 個華麗金屬</b>創建公會（巴風特、黃金蟲等魔物掉落；目前持有 ${have}）。<br>
+      <div class="guild-intro">用 <b>1 個華麗金屬</b>創建公會（${quest ? '支線拼回來的那一塊就能用，不會用掉背包裡的' : `巴風特、黃金蟲等魔物掉落；目前持有 ${have}`}）。<br>
         公會全帳號共用：你所有角色自動入會。成員打怪的經驗可以上繳給公會升級，升級拿公會技能點；
         也能用商城點數招募 NPC 冒險者，同職業抽到就升星，同系成員的星數給全公會加成。</div>
       <div class="guild-create"><input id="guild-name-input" maxlength="12" placeholder="公會名（12 字內）" value="${shopEsc(gvgLocal().guildName || '')}">
@@ -6653,6 +6663,7 @@ function introGuideHtml() {
     `<b>週末加倍</b>：週六、週日經驗和掉寶 ×${WEEKEND_BOOST}`,
     `<b>升級</b>：Lv.1～99 升級所需經驗是正式版的 ${expReqScale(EXP_REQ_SCALE.base, 1)} 倍，職業等級和三轉後照正式版`,
     `<b>等級</b>：三轉前上限 99，三轉後 ${BASE_LEVEL_CAP_ADVANCED}，素質上限 ${STAT_CAP_ADVANCED}`,
+    '<b>三轉信物</b>：三轉要交 3 種神器材料，每個職業不同；來源是攻城寶箱、首領和交易所，用不到的可以找攻城戰管理員 3 換 1；二轉後就可以先創公會打城慢慢存',
     `<b>Second Life</b>：三轉滿等後可以變回初心者、換職業再走一次，起始素質點變成 ${SECOND_LIFE_STAT_POINTS}`,
     '<b>首領</b>：練功時會隨機遇到，也可以到地圖上挑戰',
   ])}
@@ -10348,7 +10359,7 @@ function buyItemFromShop(itemId, shopId) {
 function bagUsable(itemId) {
   const def = ITEMS[itemId];
   return (def.type === 'consumable' &&
-      !!(def.heal || def.restoreSp || def.healPct || def.restoreSpPct || def.boxOpen || def.aspdPct || def.hairPick || def.reviveAlly || def.warpToSave))
+      !!(def.heal || def.restoreSp || def.healPct || def.restoreSpPct || def.boxOpen || def.aspdPct || def.hairPick || def.relicPick || def.reviveAlly || def.warpToSave))
     /* useItem() 認得、但不是 consumable 或沒有上面那些欄位的（玩家回報：12 精煉方塊按不到）：
        吉芬 12 精煉方塊、素質料理、屬性抵抗藥水 */
     || itemId === 'geffen_refine_cube' || !!def.foodStat || !!def.eleResist || !!def.converterEle || !!def.clearMapHate
@@ -10704,6 +10715,52 @@ function confirmHairPick(n) {
   const img = document.getElementById('player-img');
   if (img && typeof paperdollParts === 'function') syncPaperdoll(img, paperdollParts(), false);
   if (typeof paintEquipDoll === 'function') paintEquipDoll();
+}
+/* 信物箱：挑 1 種神器材料。缺材料的常常是別的角色，所以不看目前職業，每種直接寫哪些三轉要用（使用者 2026-12-27）。借用美容券那個視窗 */
+function openRelicPick() {
+  const m = document.getElementById('hair-modal');
+  if (!m) return;
+  document.getElementById('hair-modal-title').textContent = '信物箱：挑 1 種';
+  document.getElementById('hair-modal-body').innerHTML = `<p class="empty-hint">每種材料下面寫的是哪些三轉職業要交，挑之前先看要給哪個角色用。拿到的材料可以存倉給其他角色。</p>
+    <div class="relic-grid">${GODLY_MATS.map(([id]) => relicCell(id, false, `confirmRelicPick('${id}')`)).join('')}</div>`;
+  m.classList.remove('hidden');
+}
+// act 空的＝現在不能選
+function relicCell(id, on, act, tag) {
+  return `<button type="button" class="relic-cell${on ? ' on' : ''}" ${act ? `onclick="${act}"` : 'disabled'}>
+      <img src="${itemImgSrc(id)}" alt=""><span>${shopEsc(ITEMS[id].name)}<small><b>${shopEsc(godlyMatJobs(id).join('、'))}</b></small></span>${tag ? `<em>${tag}</em>` : ''}</button>`;
+}
+/* 神器材料 3 換 1（攻城戰管理員）：上面點要交出的，下面點要換的。借用美容券那個視窗 */
+let _matGive = {};
+const matGiveN = () => Object.values(_matGive).reduce((a, b) => a + b, 0);
+function openMatExchange(keep) {
+  if (!keep) _matGive = {};
+  const m = document.getElementById('hair-modal');
+  if (!m) return;
+  const ids = GODLY_MATS.map(([id]) => id), n = matGiveN(), full = n >= GODLY_EXCHANGE;
+  const own = ids.filter(id => getItemQty(id) > 0 && !isItemLocked(id));
+  document.getElementById('hair-modal-title').textContent = '神器材料 3 換 1';
+  document.getElementById('hair-modal-body').innerHTML = `<p class="empty-hint">任選 3 個交出（可以混不同種），換 1 個指定的。只算背包裡的，倉庫的要先拿出來。材料下面寫的是哪些三轉職業要交。</p>
+    <h4 class="relic-h">交出 <b>${n}／${GODLY_EXCHANGE}</b>${n ? ' <button type="button" class="relic-clear" onclick="openMatExchange()">重選</button>' : ''}</h4>
+    ${own.length ? `<div class="relic-grid give">${own.map(id => relicCell(id, !!_matGive[id], !full && (_matGive[id] || 0) < getItemQty(id) ? `matGiveAdd('${id}')` : '', `${_matGive[id] || 0}／${getItemQty(id)}`)).join('')}</div>` : '<p class="empty-hint">背包裡沒有神器材料。</p>'}
+    <h4 class="relic-h">換成${full ? '' : '<small>（先選滿 3 個）</small>'}</h4>
+    <div class="relic-grid want">${ids.map(id => relicCell(id, false, full && !_matGive[id] ? `confirmMatExchange('${id}')` : '')).join('')}</div>`;
+  m.classList.remove('hidden');
+}
+function matGiveAdd(id) { _matGive[id] = (_matGive[id] || 0) + 1; openMatExchange(true); }
+async function confirmMatExchange(want) {
+  const give = _matGive, rows = Object.entries(give);
+  closeHairPick();
+  if (!await uiConfirm(`用 ${rows.map(([id, n]) => `${ITEMS[id].name} ×${n}`).join('、')} 換 1 個「${ITEMS[want].name}」嗎？\n要用它的三轉職業：${godlyMatJobs(want).join('、')}。換了不能退。`)) { openMatExchange(true); return; }
+  if (godlyExchange(give, want)) showToast(`🔁 換到 ${ITEMS[want].name}`);
+  _matGive = {};
+  renderAll();
+}
+async function confirmRelicPick(id) {
+  closeHairPick();
+  if (!await uiConfirm(`要拿「${ITEMS[id].name}」嗎？\n要用它的三轉職業：${godlyMatJobs(id).join('、')}。拿了不能換。`)) { openRelicPick(); return; }
+  if (relicPick(id)) showToast(`🎁 獲得 ${ITEMS[id].name}`);
+  renderAll();
 }
 const delayPctText = v => (v ? `${v > 0 ? '+' : '−'}${Math.abs(+v.toFixed(1))}%` : '0%');
 function renderCharacterTab() {
@@ -13993,6 +14050,9 @@ function gvgNpcPanelHtml(n, back) {
     <div id="gvg-shared">${gvgSharedCardHtml()}</div>
     <h4 class="town-npc-title">🏰 單機城</h4>` : ''}
     ${rows}
+    <h4 class="town-npc-title">🔁 神器材料 3 換 1</h4>
+    <div class="town-npc-say">三轉要交的神器材料抽到用不到的，拿任 3 個來，換 1 個你指定的。</div>
+    <button class="btn-small" onclick="openMatExchange()">換神器材料</button>
     <ul class="gmt-rules">
       <li>先打城主的三人組（裝備、技能照城主的設定），打贏後華麗金屬出現；華麗金屬 HP 100，每下只扣 1</li>
       <li>角色互打的傷害 ×${GVG_DMG_RATE}；倒下就出局、沒有復活，三人全倒或 ${GVG_DEFENSE_LIMIT_MS / 60000} 分鐘到才算失敗</li>
@@ -14062,7 +14122,7 @@ function showGvgStats(st) {
   };
   // 道館也用這張（使用者 2026-12-13，js/dojo.js dojoStatEnd）
   const dojo = st.kind === 'dojo', boss = st.kind === 'boss';
-  const res = boss ? (st.win ? `✅ 打贏${st.note ? '：' + st.note : ''}` : '沒打贏') : dojo ? (st.win ? '✅ 過關' : '結束') : st.captured ? '🎉 攻城成功' : st.win ? '守城隊伍已擊敗，但沒打破華麗金屬' : '攻城失敗';
+  const res = boss ? (st.win ? `✅ 打贏${st.note ? '：' + st.note : ''}` : '沒打贏') : dojo ? (st.win ? '✅ 過關' : '結束') : st.spar ? (st.won ? '✅ 練習賽勝利' : '練習賽沒打贏，可以再找管理員挑戰') : st.captured ? '🎉 攻城成功' : st.win ? '守城隊伍已擊敗，但沒打破華麗金屬' : '攻城失敗';
   const m = document.createElement('div');
   m.id = 'gvg-stats';
   m.className = 'modal-overlay';
@@ -14105,8 +14165,8 @@ function bossReportHtml() {
 function gvgMapPanelHtml() {
   const g = state.gvg;
   const d = gvgCastleDef(g.castleId) || {};
-  const owner = g.shared ? g.ownerLabel : gvgGuildLabel(gvgLocal().castles[g.castleId].owner.guild);
-  const phase = g.phase === 'defenders' ? '打倒守城隊伍' : g.phase === 'emperium' ? '打破華麗金屬（HP 100，每下扣 1）' : g.phase === 'upload' ? '上傳守城隊伍中' : '';
+  const owner = g.spar ? '新兵們（練習賽，不佔城）' : g.shared ? g.ownerLabel : gvgGuildLabel(gvgLocal().castles[g.castleId].owner.guild);
+  const phase = g.spar ? '打贏新兵' : g.phase === 'defenders' ? '打倒守城隊伍' : g.phase === 'emperium' ? '打破華麗金屬（HP 100，每下扣 1）' : g.phase === 'upload' ? '上傳守城隊伍中' : '';
   return `<h3 class="panel-title">🏰 ${shopEsc(d.name || '城堡')} <span class="map-here-lv">（攻城中）</span></h3>
     <div class="gvg-castle">
       <div>城主：<b>${shopEsc(owner)}</b></div>
@@ -14415,7 +14475,7 @@ function syncGvgHud() {
   if (!g) { if (el) el.remove(); return; }
   if (!el) { el = document.createElement('div'); el.id = 'bf-gvg-hud'; el.className = 'bf-gmt-hud'; bfTopStack(scene).appendChild(el); }
   const v = state.vDuel;
-  const phase = g.phase === 'defenders' ? `打倒城主隊伍${v ? '　剩 ' + fmtMs(Math.max(0, v.startAt + v.limitMs - gameNow())) : ''}`
+  const phase = g.phase === 'defenders' ? `${g.spar ? '打贏新兵' : '打倒城主隊伍'}${v ? '　剩 ' + fmtMs(Math.max(0, v.startAt + v.limitMs - gameNow())) : ''}`
     : g.phase === 'emperium' ? `打破華麗金屬${g.shared ? '　剩 ' + fmtMs(Math.max(0, g.until - gameNow())) : ''}` : g.phase === 'upload' ? '上傳守城隊伍中…' : '';
   const html = `🏰 ${(gvgCastleDef(g.castleId) || {}).name || '攻城戰'}　${phase}
     <button class="bf-hud-btn" onclick="event.stopPropagation();uiConfirm('確定離開城堡？').then(ok=>{if(ok)gvgLeave()})">離開</button>`;

@@ -101,7 +101,10 @@ caps[0] = caps[1];
 const MQ = ev('MAIN_QUEST');
 const valueOfItems = list => (list || []).reduce((a, [id, n]) => a + ((ITEMS[id] && ITEMS[id].sell) || 0) * n, 0);
 const rarityOfItems = list => (list || []).reduce((a, [id, n]) => a + (isRare(id) ? n : 0), 0);
-const mainQuest = MQ.map(s => { const r = s.reward || {}; return [r.points || 0, (r.zeny || 0) + valueOfItems(r.items), rarityOfItems(r.items)]; });
+// capped＝全帳號最多給幾次的道具；信物箱開出來是 1 個神器材料，用最貴、最稀有的那種算
+const relic = ev('GODLY_MATS').map(([id]) => id), relicMax = f => Math.max(...relic.map(id => f([[id, 1]])));
+const cappedOf = (list, f) => (list || []).reduce((a, [id, n]) => a + (id === 'relic_box' ? relicMax(f) * n : f([[id, n]])), 0);
+const mainQuest = MQ.map(s => { const r = s.reward || {}; return [r.points || 0, (r.zeny || 0) + valueOfItems(r.items) + cappedOf(s.capped, valueOfItems), rarityOfItems(r.items) + cappedOf(s.capped, rarityOfItems)]; });
 const ATT = ev('ATTENDANCE_REWARDS');
 const DQ = ev('DAILY_QUESTS'), WQ = ev('WEEKLY_QUESTS');
 const GVG = ev('GVG_CASTLES');
