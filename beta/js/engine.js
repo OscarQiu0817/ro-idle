@@ -301,6 +301,7 @@ function withdrawInstanceFromWarehouse(whInstanceId) {
     enchSlots: row.enchSlots || 0, enchants: (row.enchants || []).slice() };
   state.inventory.push({ item: row.item, qty: 1, instanceId: id });
   codexKeepCount(row.item, () => codexRecordItem(row.item, 1));
+  returnMisfitCards(state.instances[id]);
   saveGame();
   logMsg(`📦 從倉庫領出 ${describeInstance(state.instances[id])}。`);
   return true;
@@ -1488,6 +1489,7 @@ function recomputeDerivedInner(fullHeal) {
   /* 武僧被動（#70）。氣球體本身（state.spirits）**不在這裡歸零**——
      那是跨 tick 的資源，跟冷卻時間戳同性質；這裡歸零的只有「技能給的設定值」。 */
   state.spiritsMax = 0;         // 蓄氣：氣球體上限（＝技能等級）
+  state.spiritsFromItem = false;
   state.spiritRefillSec = 5;    // 蓄氣：幾秒補 1 顆
   state.absorbSpirits = null;   // 吸氣：普攻回 SP
   state.explosionSpirits = null;// 爆氣：滿球自動啟動
@@ -2520,6 +2522,7 @@ function recomputeDerivedInner(fullHeal) {
   if (hpPctBonus !== 0) {
     state.maxHp = Math.max(1, Math.round(state.maxHp * (1 + hpPctBonus)));
   }
+  if (state.npcHpMult > 1) state.maxHp = Math.round(state.maxHp * state.npcHpMult);   // 只有練習賽的新兵有（js/gvg.js）
   const spPctBonus = getCardBonus('spPct') / 100;
   if (spPctBonus !== 0) {
     state.maxSp = Math.max(1, Math.round(state.maxSp * (1 + spPctBonus)));
@@ -2814,6 +2817,12 @@ function recomputeDerivedInner(fullHeal) {
      蓄氣上限照樣吃得到。 */
   if (state.spiritsMax > 0 && (state.jobId === 'champion' || state.jobId === 'sura')) state.spiritsMax = CHAMPION_SPIRITS_MAX;
   if (state.spiritsMax > 0) state.spiritsMax = Math.max(state.spiritsMax, thirdSpiritsMax());
+  else if (gameNow() < (state.itemSpiritsUntil || 0)) {   // 沒學蓄氣，球是裝備自動念咒給的
+    state.spiritsMax = ITEM_SPIRITS_MAX;
+    state.spiritsFromItem = true;
+    const ballAtk = SKILLS.mo_callspirits.atkPerSphere * Math.min(state.spirits || 0, ITEM_SPIRITS_MAX);
+    state.atk += ballAtk; state._atkMastery += ballAtk;
+  }
   dtMark('skill', '三轉被動技能');
   thirdRecompute();   // 三轉被動（遊俠主意的減傷、陷阱研究的 MaxSP）
   dtMark(null);
@@ -3355,7 +3364,7 @@ function offlinePotionSim(live, sec) {
     if (isAmmoItem(id)) return !!(state.autoBuyArrow || state.autoBuyAllyArrow);
     if (id === al.primary || id === (al.fallback || ALLY_POTION_FALLBACK)) return !!state.autoBuyAllyPotion;
     if (id === asp.primary || id === (asp.fallback || ALLY_SP_POTION_FALLBACK)) return !!state.autoBuyAllySpPotion;
-    return !!state.autoBuyMats;
+    return !!state.autoBuyMats && AUTO_BUY_MAT_IDS.includes(id);   // 跟線上 tryAutoBuyMats 同一份；有定價不代表商店有賣
   };
   Object.keys(use).forEach(id => { if (!covered.has(id)) addGroup([id], autoBuys(id) ? id : null, null); });
   /* 小補品：owe 記的是回復量。吃完就停；但一半以上靠它撐著（低於藥水門檻才吃到、或每秒補超過上限 2%）的，
@@ -3778,6 +3787,7 @@ function tickBleed() {
   const now = gameNow();
   for (let i = state.monsters.length - 1; i >= 0; i--) {
     const mon = state.monsters[i];
+    if (!mon) continue;
     if (!ailActive(mon, 'bleed')) { delete mon.bleedNextTick; continue; }
     if (now < (mon.bleedNextTick || 0)) continue;
     mon.bleedNextTick = now + 1000;
@@ -4452,7 +4462,7 @@ function monsterSkillFor(mon, monDef) {
   if (monDef && monDef.isBoss && typeof bossRule === 'function' && bossRule(mon) === 'official') {
     // 照官方：範圍技以外的全部照一般技能放；殘影是追擊用的，已經貼身就不放
     list = bossSkillRows(mon.defId).filter(e => !bossIsZoneSkill(e.s) && !(e.s === 'MO_BODYRELOCATION' && monTargetDist(mon) <= 2));
-  } else if (monDef && monDef.isBoss && typeof tickBossFight === 'function') {
+  } else if (monDef && isTrueBoss(mon) && typeof tickBossFight === 'function') {
     list = (list || []).filter(e => typeof BOSS_OFFICIAL_SKILLS !== 'undefined' && BOSS_OFFICIAL_SKILLS[e.s] && BOSS_OFFICIAL_SKILLS[e.s].normal);
   }
   if (!list || !list.length) return null;
@@ -4598,6 +4608,7 @@ function tryTrapProcs(target, monDef) {
       logMsg(`💥 「${sk.name}」觸發！範圍爆炸！`);
       for (let i = state.monsters.length - 1; i >= 0; i--) {
         const mon = state.monsters[i];
+        if (!mon) continue;
         const mDef = MONSTERS[mon.defId];
         const elemMult = getElementMultiplierVsMonster(sk.element || 'none', mDef, mon);
         const dmg = mitigateDamage(skillBaseDamage(false, mDef, elemMult) * mult, ...defOf(mDef));
@@ -4795,6 +4806,7 @@ function tryPhysAoeStrikes(monDef) {
     logMsg(`🌑 「${e.name.split(' ')[0]}」發動！`);
     for (let i = state.monsters.length - 1; i >= 0; i--) {
       const mon = state.monsters[i];
+      if (!mon) continue;
       const md = MONSTERS[mon.defId];
       if (!md) continue;
       const elemMult = getElementMultiplierVsMonster(e.element, md, mon) * elementDmgMult(e.element);
@@ -4869,6 +4881,7 @@ function trySongProcs(target, monDef) {
     logMsg(`🎵 「${p.name}」發動！`);
     for (let i = state.monsters.length - 1; i >= 0; i--) {
       const mon = state.monsters[i];
+      if (!mon) continue;
       const md = MONSTERS[mon.defId];
       if (!md) continue;
       const em = getElementMultiplierVsMonster(p.element, md, mon);
@@ -4959,6 +4972,7 @@ function tryRogueProcs(target, monDef) {
       logMsg(`🌑 「${p.name}」發動！`);
       for (let i = state.monsters.length - 1; i >= 0; i--) {
         const mon = state.monsters[i];
+        if (!mon) continue;
         const md = MONSTERS[mon.defId];
         if (!md) continue;
         const em = getElementMultiplierVsMonster('neutral', md, mon);
@@ -5074,13 +5088,35 @@ function monkStrike(target, monDef, mult, opts) {
   if (target.hp <= 0) { killMonster(monDef, target); return false; }
   return true;
 }
+function enterExplosion(e) {
+  state.buffs.push({ type: 'crit', mult: 1, flatBonus: e.critFlat, msRemaining: e.durSec * 1000, skillId: 'mo_explosionspirits' });
+  if (e.spRegenPct) {
+    state.buffs.push({ type: 'sprate', mult: Math.max(0, 1 + e.spRegenPct / 100), msRemaining: e.durSec * 1000, skillId: 'mo_explosionspirits' });
+  }
+  logMsg(`🔥 「${e.name}」發動！暴擊率 +${e.critFlat}，持續 ${e.durSec} 秒（SP 自然回復減半）。`);
+  tryChainSpells('mo_explosionspirits');   // 戰神龍爪拳套 +10：爆氣後自動念咒狂蓄氣
+}
+/* 裝備自動念咒給的氣球體：沒學蓄氣的職業也拿得到（上限 5、10 分鐘，照 rAthena），不會自己補球。
+   spiritsFromItem 由 recomputeDerived 依 itemSpiritsUntil 重設 */
+const ITEM_SPIRITS_MAX = 5, ITEM_SPIRITS_MS = 600000;
+function gainItemSpirits(n) {
+  if (!state.spiritsMax || state.spiritsFromItem) {
+    state.itemSpiritsUntil = gameNow() + ITEM_SPIRITS_MS;
+    state.spiritsMax = ITEM_SPIRITS_MAX;
+    state.spiritsFromItem = true;
+  }
+  const before = state.spirits || 0;
+  if (before >= state.spiritsMax) return false;
+  state.spirits = Math.min(state.spiritsMax, before + n);
+  return true;
+}
 function tickSpirits() {
   // 蓄氣沒點（或被退點）時，手上的球一律歸零／夾回上限
   if (!state.spiritsMax) { state.spirits = 0; state.spiritRefillAt = 0; return; }
   if ((state.spirits || 0) > state.spiritsMax) state.spirits = state.spiritsMax;
   const now = gameNow();
 
-  if ((state.spirits || 0) < state.spiritsMax) {
+  if ((state.spirits || 0) < state.spiritsMax && !state.spiritsFromItem) {
     if (!state.spiritRefillAt) state.spiritRefillAt = now + state.spiritRefillSec * 1000;
     if (now >= state.spiritRefillAt) {
       state.spirits = (state.spirits || 0) + 1;
@@ -5107,11 +5143,7 @@ function tickSpirits() {
   const e = state.explosionSpirits;
   if (e && (state.spirits || 0) >= e.cost && !monkExplosionActive()) {
     state.spirits -= e.cost;
-    state.buffs.push({ type: 'crit', mult: 1, flatBonus: e.critFlat, msRemaining: e.durSec * 1000, skillId: 'mo_explosionspirits' });
-    if (e.spRegenPct) {
-      state.buffs.push({ type: 'sprate', mult: Math.max(0, 1 + e.spRegenPct / 100), msRemaining: e.durSec * 1000, skillId: 'mo_explosionspirits' });
-    }
-    logMsg(`🔥 「${e.name}」發動！暴擊率 +${e.critFlat}，持續 ${e.durSec} 秒（SP 自然回復減半）。`);
+    enterExplosion(e);
   }
 
   /* 金剛不壞：爆氣中再湊滿 5 顆就自動開。
@@ -5264,10 +5296,10 @@ function asuraAllowed(target) {
   if (!autoTargetIsBoss(target)) return false;
   return state.sp / Math.max(1, state.maxSp) * 100 >= (state.asuraSpPct != null ? state.asuraSpPct : ASURA_SP_PCT_DEFAULT);
 }
-function fireAsura(target, monDef) {
-  const x = state.extremityFist;
+function fireAsura(target, monDef, byItem) {   // byItem：裝備自動念咒，不用球；SP 照樣歸零（rAthena）
+  const x = byItem || state.extremityFist;
   if (!x) return;
-  state.spirits -= x.cost;
+  if (!byItem) state.spirits -= x.cost;
   const spSpent = state.sp;
   state.sp = 0;
   const mult = x.mult + spSpent / x.spScale;
@@ -5349,6 +5381,8 @@ function tryChampionProcs(target, monDef) {
   const mult = ps.mult * (1 + state.stats.str / ps.strScale) * (1 + state.baseLevel / 198);
   if (!monkStrike(target, monDef, mult, { name: ps.name, icon: '🖐️' })) return;
   applyAilment(target, monDef, 'stun', { sec: ps.stunSec });
+  tryChainSpells('ch_palmstrike');   // 三角幼獅獸之角拳套：接浸透勁
+  if (!(target.hp > 0)) return;
 
   if (rng() * 100 < ps.chainChance) tryTigerFist(target, monDef);
 }
@@ -5407,6 +5441,16 @@ function sagePay(ids, qty, goldFallback) {
     return { id: null, label: `${goldFallback} 鋅幣` };
   }
   return null;
+}
+/* 鍊金術師的瓶子（使用者 2026-12-27）：bottleItems 每種各 1 個、要湊齊才用，背包 → 倉庫；
+   湊不齊就整招改扣 zenyCost，掛機不會因為瓶子用完就停招 */
+function hasSkillBottles(sk) { return !!sk.bottleItems && sk.bottleItems.every(id => sageCanPay([id], 1)); }
+function paySkillBottles(sk) {
+  if (_offlineSampling) return;   // 離線結算的試打不能真的扣倉庫；離線用量照實測速度扣（offlinePotionSim）
+  sk.bottleItems.forEach(id => {
+    sagePay([id], 1);
+    if (!sageCanPay([id], 1)) logMsg(`🧪 ${getItemDisplayName(id)}用完了，「${sk.name}」接下來改扣鋅幣。`);
+  });
 }
 // 身上有沒有正在開著的元素領域（切換領域免礦石的判斷依據）
 function elementFieldActive() {
@@ -5857,9 +5901,28 @@ function tryTarotCard(target, monDef) {
   if (now < (state.songProcReadyAt.cg_tarotcard || 0)) return;
   if (rng() * 100 >= tc.chance) return;
   state.songProcReadyAt.cg_tarotcard = now + tc.cdSec * 1000;
+  playTarot(target, monDef);
+}
+function playTarot(target, monDef) {
   const msg = drawTarot(target, monDef, true);
   logMsg(msg ? `🃏 「命運的塔羅牌」${msg}！` : '🃏 「命運的塔羅牌」抽了一張，但什麼都沒發生。');
   if (target.hp <= 0) killMonster(monDef, target);
+}
+
+/* 毒性感染引爆：對全場造成 ATK×mult 的毒屬性傷害（被動觸發、裝備自動念咒共用） */
+function venomSplash(mult) {
+  logMsg(`💥 毒性感染引爆！`);
+  for (let i = state.monsters.length - 1; i >= 0; i--) {
+    const mon = state.monsters[i];
+    if (!mon || !(mon.hp > 0)) continue;
+    const mDef = MONSTERS[mon.defId];
+    const elemMult = getElementMultiplierVsMonster('poison', mDef, mon) * elementDmgMult('poison');
+    const dmg = mitigateDamage(skillBaseDamage(false, mDef, elemMult) * mult, ...defOf(mDef));
+    noteMonsterDamage(mon, dmg);
+    mon.hp -= dmg;
+    logMsg(`  → 對 ${mDef.name} 造成 ${dmg} 點傷害！`);
+    if (mon.hp <= 0) killMonster(mDef, mon);
+  }
 }
 
 /* 雙倍投擲（#76）：三系箭術施放後機率立刻再放一次。
@@ -5906,7 +5969,7 @@ function gospelTick(f) {
     const msg = e.run(mons);
     logMsg(msg ? `${e.icon} 「${f.name}」${e.name}：${msg}。` : `${e.icon} 「${f.name}」……無事發生。`);
     for (let i = state.monsters.length - 1; i >= 0; i--) {
-      if (state.monsters[i].hp <= 0) killMonster(MONSTERS[state.monsters[i].defId], state.monsters[i]);
+      if (state.monsters[i] && state.monsters[i].hp <= 0) killMonster(MONSTERS[state.monsters[i].defId], state.monsters[i]);
     }
   }
 }
@@ -6030,6 +6093,7 @@ function tryOnHitAoeProc() {
   logMsg('🔥 火之獵殺發動！');
   for (let i = state.monsters.length - 1; i >= 0; i--) {
     const mon = state.monsters[i];
+    if (!mon) continue;
     const monDef = MONSTERS[mon.defId];
     const elemMult = getElementMultiplierVsMonster(state.onHitAoeProcElement, monDef, mon);
     const dmg = mitigateDamage(state.matk * state.onHitAoeProcMult * elemMult, ...defOf(monDef, 1, true));
@@ -6052,6 +6116,7 @@ function tryOnAttackAoeProc() {
   logMsg('🔥 火柱攻擊發動！');
   for (let i = state.monsters.length - 1; i >= 0; i--) {
     const mon = state.monsters[i];
+    if (!mon) continue;
     const monDef = MONSTERS[mon.defId];
     const elemMult = getElementMultiplierVsMonster(state.onAttackAoeElement, monDef, mon);
     const dmg = mitigateDamage((state.onAttackAoeFlatDmg + state.matk * state.onAttackAoeMult) * elemMult, ...defOf(monDef, 1, true));
@@ -6085,6 +6150,7 @@ function tryOnHitAoeStunProc() {
   logMsg('❄️ 霜凍之術發動！');
   for (let i = state.monsters.length - 1; i >= 0; i--) {
     const mon = state.monsters[i];
+    if (!mon) continue;
     const monDef = MONSTERS[mon.defId];
     const elemMult = getElementMultiplierVsMonster(state.onHitAoeStunElement, monDef, mon);
     const dmg = mitigateDamage(state.matk * state.onHitAoeStunMult * elemMult, ...defOf(monDef, 1, true));
@@ -6226,7 +6292,7 @@ function tickFieldEffects() {
           });
           for (let i = state.monsters.length - 1; i >= 0; i--) {
             const mon = state.monsters[i];
-            if (mon.hp <= 0) killMonster(MONSTERS[mon.defId], mon);
+            if (mon && mon.hp <= 0) killMonster(MONSTERS[mon.defId], mon);
           }
           if (typeof renderLog === 'function') renderLog();
         }
@@ -6259,7 +6325,7 @@ function tickFieldEffects() {
           });
           for (let i = state.monsters.length - 1; i >= 0; i--) {
             const mon = state.monsters[i];
-            if (mon.hp <= 0) killMonster(MONSTERS[mon.defId], mon);
+            if (mon && mon.hp <= 0) killMonster(MONSTERS[mon.defId], mon);
           }
           if (typeof renderLog === 'function') renderLog();
         }
@@ -6286,6 +6352,7 @@ function tickFieldEffects() {
           });
           for (let i = state.monsters.length - 1; i >= 0; i--) {
             const mon = state.monsters[i];
+            if (!mon) continue;
             if (f.targetIds.includes(mon.id) && mon.hp <= 0) killMonster(MONSTERS[mon.defId], mon);
           }
           if (typeof renderLog === 'function') renderLog();
@@ -6336,7 +6403,8 @@ function playerCombatStep(moveDt) {
       if (!playerCantMove() && !manualHold && !castHold) playerMoveBy(walkStep, tgt.a || 0);
       // 這一拍就追進普攻射程（目標慢慢退、例如節慶怪被隊友打到在逃）：攻擊計時不清，
       // 不然隊友一直打、怪一直退，玩家永遠在走（使用者 2026-11-26）
-      if (!(tgt.d <= engage + DIST_EPS && targetInAttackRange(tgt))) state.attackAccumulator = 0;
+      // 為了短射程技能往前走、或走不動時，普攻打得到就照打
+      if (state.autoAttack === false || !targetInAttackRange(tgt)) state.attackAccumulator = 0;
     } else if (tgt && Number.isFinite(tgt.d) && !targetInAttackRange(tgt)) {
       state.attackAccumulator = 0;   // 站在技能射程上，普攻打不到
     }
@@ -6437,7 +6505,7 @@ function gameTick() {
 
   if (state.hp <= 0) {   // 等待復活流程；攻城中玩家倒下、隊友繼續打（js/gvg.js）
     if (state.gvg && typeof gvgDownedTick === 'function') gvgDownedTick();
-    else if (state.dojo && typeof dojoDownedTick === 'function') dojoDownedTick();   // 道館：隊友繼續打、撐 15 秒扶主角
+    else if ((state.dojo || towerInside()) && typeof dojoDownedTick === 'function') dojoDownedTick();   // 無盡之塔、道館：隊友繼續打、撐 15 秒扶主角
     return;
   }
 
@@ -6701,7 +6769,7 @@ function getItemQty(itemId) {
    snackBlock 回不吃的原因（''＝會吃），設定畫面照這份列；沒被擋下的補品全部都吃 */
 const SNACK_PCT = 80;
 const SNACK_MAX_SELL = 500;
-const SNACK_OTHER_USE = ['aspdPct', 'foodStat', 'eleResist', 'boxOpen', 'hairPick', 'reviveAlly', 'warpToSave', 'converterEle', 'clearMapHate'];
+const SNACK_OTHER_USE = ['aspdPct', 'foodStat', 'eleResist', 'boxOpen', 'hairPick', 'relicPick', 'reviveAlly', 'warpToSave', 'converterEle', 'clearMapHate'];
 function snackBlock(id) {
   const d = ITEMS[id];
   if (!d || d.type !== 'consumable' || !(d.heal > 0 || d.restoreSp > 0 || d.healPct > 0 || d.restoreSpPct > 0)) return null;   // 不是補品
@@ -7215,6 +7283,32 @@ function currentMap() { return MAPS.find(m => m.id === state.mapId); }
 
    兩份名單都從同一張表推導，不另外維護第二份資料——
    多一份就會有一份忘了更新，而那種錯只會表現成「某隻王再也不出現」。 */
+/* 首領級體質、但這張圖滿地都是的怪（托爾火山的火蜥蝪、次元裂縫的夢羅克邪靈；使用者 2026-12-26）：
+   體質照首領算（增傷卡、異常減半、免疫），出現方式、招式、掉落照一般怪。挑戰與討伐的那隻仍是首領 */
+function mapRoamsBoss(mapId, defId) {
+  const d = MONSTERS[defId];
+  if (!d || !d.isBoss) return false;
+  const map = MAPS.find(m => m.id === mapId);
+  return !!map && (map.monsters || []).some(m => m.id === defId);
+}
+function isRoamingBoss(mon) {
+  return !!mon && !mon.challenge && !mon.huntSettled && mapRoamsBoss(allyOwnerState().mapId, mon.defId);
+}
+// 真正的首領（場上有牠就不再擲首領、會放紅圈）
+function isTrueBoss(mon) {
+  const d = mon && MONSTERS[mon.defId];
+  return !!(d && d.isBoss) && !isRoamingBoss(mon);
+}
+// 有哪張圖把牠當一般怪放（圖鑑標示、成就用）
+let _roamBossIds = null;
+function roamsAnywhere(defId) {
+  if (!_roamBossIds) {
+    _roamBossIds = new Set();
+    MAPS.forEach(m => (m.monsters || []).forEach(o => { if (MONSTERS[o.id] && MONSTERS[o.id].isBoss) _roamBossIds.add(o.id); }));
+  }
+  return _roamBossIds.has(defId);
+}
+const mapHasBoss = mapId => bossListOf(mapId, 'mvp').length + bossListOf(mapId, 'mini').length > 0;
 function bossListOf(mapId, kind) {
   const list = (typeof MVP_MAP_DATA !== 'undefined' && MVP_MAP_DATA[mapId]) || [];
   return list.filter(id => {
@@ -7238,7 +7332,7 @@ function activeBossLists(mapId) {
    同一級（MVP／迷你王）有勾出現的幾隻平分。defId 省略＝整級的機率 */
 function bossSpawnChancePct(mapId, tier, defId) {
   const map = MAPS.find(m => m.id === mapId);
-  const scale = mobFieldOn(map) ? MOB_FIELD_BOSS_SCALE : 1;
+  const scale = mobFieldOn(map) || !map.monsters.length ? MOB_FIELD_BOSS_SCALE : 1;
   const base = (tier === 'mvp' ? MVP_SPAWN_CHANCE_PCT : MINIBOSS_SPAWN_CHANCE_PCT) * scale;
   if (!defId) return base;
   const on = bossListOf(mapId, tier).filter(id => typeof bossEnabled === 'function' && bossEnabled(id));
@@ -7341,6 +7435,7 @@ function playerMoveBy(step, ang) {
 /* 沒怪可打時漫遊：照 roamDir 走，隔一段時間換方向。城鎮、無法行動、詠唱中不走 */
 function tickRoam(dt, now) {
   if (isInTown() || playerImmobile() || state.casting) return;
+  if (towerSeek(dt)) return;   // 無盡之塔：走去找最近的怪
   const map = currentMap();
   if (map && map.arena) return;   // 競技場（道館、吉芬大賽）：關卡之間站著等，不漫遊（使用者 2026-11-18）
   if (mobFieldSeek(dt)) return;   // 地圖族群：朝最近想打的怪走
@@ -7466,6 +7561,7 @@ function placeTravelPortal() {
 }
 function startTravel(destId, opt) {
   if (state.gvg) { logMsg('⚠️ 攻城中不能離開城堡，要按「離開」。'); return false; }
+  if (towerInside()) { logMsg('⚠️ 在無盡之塔裡不能趕路，要按「離開」。'); return false; }
   const path = worldPath(state.mapId, destId);
   const dest = MAPS.find(m => m.id === destId);
   if (!dest) return false;
@@ -7516,6 +7612,7 @@ function travelRedraw() {
 const WARP_PORTAL_CELLS = 2.5;
 function startWarpPortal(dest) {
   if (state.gvg) { logMsg('⚠️ 攻城中不能離開城堡，要按「離開」。'); return false; }
+  if (towerInside()) { logMsg('⚠️ 在無盡之塔裡不能趕路，要按「離開」。'); return false; }
   const ang = Number.isFinite(state._walkDir) ? state._walkDir : 0;
   state.travel = {
     dest, path: [state.mapId, dest], flee: true, warp: true,
@@ -7623,7 +7720,7 @@ function playerAttackRange() {
   return r;
 }
 /* 玩家要走到多近才停（交戰距離）。只看技能欄裡「會造成傷害」的技能（挑釁這類減益不算）：
-     自動普攻開（預設）：技能現在放得出來才停在技能射程，否則走到普攻距離打普攻
+     自動普攻開（預設）：技能現在放得出來就走到技能射程（比武器短也走進去），否則走到普攻距離打普攻
      自動普攻關：停在技能射程只放技能；沒有可放的傷害技能時才退回普攻距離（但不會普攻） */
 // SKILL_ATTACK_TYPES 宣告在檔案後段，這裡不能在載入時就引用（const 暫時性死區），放進函式裡
 const DAMAGE_FIELD_TYPES = ['field_phys_aoe', 'field_aoe_magic', 'multi_dot_stun', 'stun_field'];
@@ -7672,12 +7769,13 @@ function playerEngageRange() {
     const sk = sl && sl.skillId && findSkillForUse(sl.skillId);
     const lv = sk && autoSlotLv(sl, sk);
     if (!lv || !skillDealsDamage(sk) || state.sp < skillSpCost(sk, lv)) continue;
-    const r = skillRangeCells(sk, lv);
+    const r = skillReachCells(sk, lv);
     idle = Math.max(idle, r);
     if (!autoSlotReady(sl, sk, lv) || (autoAttack && !autoSkillCastableNow(sk, lv))) continue;
     best = Math.max(best, r);
   }
-  return autoAttack ? Math.max(weapon, best) : (best || idle || Infinity);
+  // 技能射程比武器短（矛 3 格、聖十字攻擊 2 格）也要走進去：怪被打到會停頓、不會自己靠過來
+  return autoAttack ? (best || weapon) : (best || idle || Infinity);
 }
 /* ---------------- 場地物件（工作 4）----------------
    放在地上、有位置的技能：火牆（wall）、陷阱（trap）、減速區（zone）。
@@ -7755,7 +7853,7 @@ function ensureNearestTarget() {
   if (!ms || !ms.length) { state._targetId = null; return; }
   const cur = ms[0];
   const locked = cur.id === state._targetId;
-  if (locked && Number.isFinite(cur.d) && cur.d <= partyEngageRange() + DIST_EPS && (!state.travel || isTravelThreat(cur))) return;
+  if (locked && Number.isFinite(cur.d) && (cur.d <= partyEngageRange() + DIST_EPS || (state.autoAttack !== false && targetInAttackRange(cur))) && (!state.travel || isTravelThreat(cur))) return;
   let best = null;
   for (const m of ms) if (m.hp > 0 && Number.isFinite(m.d) && (!state.travel || isTravelThreat(m)) && isHuntWanted(m) && (!best || m.d < best.d)) best = m;
   /* 優先目標（使用者 2026-11-05）：場上有勾選的怪就先打牠，即使比較遠——
@@ -7902,6 +8000,7 @@ function tickMonsterMovement(dtMs, now) {
     }
     if (mv.immobile || monInRange(mon) || mon._bossCast) continue;   // 打王：蓄力紅圈時不走
     if (!mv.aggressive && mon.hp >= mon.maxHp) continue;
+    if (towerIdle(mon)) continue;   // 無盡之塔：還沒走近的先站著
     if ((mon.stunnedUntil && now < mon.stunnedUntil) || (mon.flinchUntil && now < mon.flinchUntil)) continue;
     if (mon.rootUntil && now < mon.rootUntil) continue;   // 定位陷阱
     // 走向最前排那個人（站位系統）：走到牠的射程就停
@@ -8028,12 +8127,14 @@ function mobFieldSpawnMon(F, e) {
 }
 // 重生時擲首領；中了就照以前的規則（討伐中結算，或直接生在身邊帶護衛）
 function mobFieldRollBoss(map) {
-  const bossAlive = state.monsters.some(m => m.hp > 0 && MONSTERS[m.defId] && MONSTERS[m.defId].isBoss);
+  const bossAlive = state.monsters.some(m => m.hp > 0 && isTrueBoss(m));
   if (bossAlive || (typeof gameUpdateRequired === 'function' && gameUpdateRequired())) return false;   // 等著強制更新：不再開新的討伐
   const hit = activeBossLists(map.id).filter(l => rng() * 100 < l.pct * MOB_FIELD_BOSS_SCALE);
   if (!hit.length) return false;
   const l = hit[Math.floor(rng() * hit.length)];
   const defId = l[Math.floor(rng() * l.length)];
+  // 勾了「首領實際開打」（state.bossFightReal，使用者 2026-12-26）：不讀秒討伐，本尊出場、吃地圖仇恨。離線照舊用最佳紀錄結算
+  if (state.bossFightReal && typeof startFieldBoss === 'function' && startFieldBoss(defId)) return true;
   if (typeof startBossHunt === 'function' && startBossHunt(defId)) return true;
   const def = MONSTERS[defId];
   if (!def) return false;
@@ -8084,27 +8185,39 @@ function tickMobField(map) {
   for (const c of cand) {
     if (room-- <= 0) break;
     const m = mobFieldSpawnMon(F, c.e);
-    if (m && MONSTERS[m.defId] && MONSTERS[m.defId].isBoss) summonBossSlaves(MONSTERS[m.defId], m);
+    if (isTrueBoss(m)) summonBossSlaves(MONSTERS[m.defId], m);
   }
 }
+/* 稀有怪：權重太低、族群裡分不到一隻（跟 buildMobField 同一條算式），只有別的怪重生時才有機率換成牠。
+   回傳每次重生換成牠的機率 %，不是稀有怪回 0 */
+function rareSpawnPct(map, id) {
+  const list = ((map && map.monsters) || []).filter(m => MONSTERS[m.id] && m.weight > 0);
+  const me = list.find(m => m.id === id), W = list.reduce((t, m) => t + m.weight, 0);
+  return me && Math.round(MOB_FIELD_POP * me.weight / W) < 1 ? me.weight / W * 100 : 0;
+}
 /* 只打勾選的怪（使用者 2026-12-12，自動與手操都能用）：state.huntOnly 開著、這張圖又有勾選的怪才生效。
-   主動怪、已經打過來的照樣反擊（isTravelThreat） */
+   主動怪、已經打過來的照樣反擊（isTravelThreat）。
+   只勾了稀有怪：牠要靠別的怪重生才會出現，還沒出現時照常打別的（不然永遠等不到，使用者 2026-12-26） */
 function huntFilterOn(map) {
   const pri = state && state.huntOnly && state.priorityMonsters;
   if (!pri) return false;
   map = map || currentMap();
-  return !!map && (map.monsters || []).some(m => pri[m.id]);
+  const picks = ((map && map.monsters) || []).filter(m => pri[m.id]);
+  if (!picks.length) return false;
+  if (picks.some(m => !rareSpawnPct(map, m.id))) return true;
+  const F = state.mobField;
+  return !!F && F.mapId === map.id && F.mobs.some(e => e.alive && pri[e.defId]);
 }
 function isHuntWanted(mon) {
   if (!mon || !huntFilterOn()) return true;
   return !!(state.priorityMonsters[mon.defId] || mon.eventPri || isTravelThreat(mon));
 }
-// 離線結算用：只打勾選的怪時，怪物池只算勾選的
+// 離線結算用：只打勾選的怪時，怪物池只算勾選的；只勾稀有怪就算整池（跟線上一樣，照常打別的等牠出現）
 function huntPoolOf(map) {
   const pool = (map && map.monsters) || [];
-  if (!huntFilterOn(map)) return pool;
-  const f = pool.filter(m => state.priorityMonsters[m.id]);
-  return f.length ? f : pool;
+  const pri = state && state.huntOnly && state.priorityMonsters;
+  const f = pri ? pool.filter(m => pri[m.id]) : [];
+  return f.some(m => !rareSpawnPct(map, m.id)) ? f : pool;
 }
 /* 附近沒得打：朝最近、活著、想打的那隻走過去（地圖族群模式）。都還在重生就走回地圖中間等。回傳 true＝這拍有在走 */
 function mobFieldSeek(dt) {
@@ -8134,7 +8247,19 @@ function mobFieldSeek(dt) {
   playerMoveBy(Math.min(d, dt / PLAYER_WALK_MS), ang);
   return true;
 }
+/* 只有首領的圖（水晶龍那間、次元裂縫 1）：沒有小怪重生可以擲，改成定時擲一次，
+   間隔抓一般地圖打死一隻怪的時間，不會比在別張圖等首領快 */
+const BOSS_ONLY_ROLL_MS = 4000;
+function tickBossOnlyMap(map) {
+  const now = gameNow();
+  if (!state.lastSpawnTime) state.lastSpawnTime = now;
+  if (state.monsters.length || now - state.lastSpawnTime < BOSS_ONLY_ROLL_MS) return;
+  state.lastSpawnTime = now;
+  mobFieldRollBoss(map);
+}
 function spawnMonster() {
+  if (typeof bossResultHeld === 'function' && bossResultHeld()) return;   // 首領挑戰的結算表還沒關
+  if (state.mapId === TOWER_MAP) return;   // 無盡之塔自己生怪（js/endless_tower.js）
   if (state.bossChallenge || state.bossHunt || state.vDuel || state.gvg || state.dojo || (typeof sqInDojo === 'function' && sqInDojo())) return;   // 攻城中（js/gvg.js）、道館中（js/dojo.js）、挑戰首領中（只有王與小弟）、討伐中（停下來結算）、虛擬對手對戰中不生怪
   const map = currentMap();
   if (state.encounterMode === 'off') {
@@ -8149,6 +8274,7 @@ function spawnMonster() {
   if (!state.monsters) state.monsters = [];
   if (!state.encounterMode) state.encounterMode = 'melee';
   if (mobFieldOn(map) && !state.travel) { tickMobField(map); state.monster = state.monsters[0] || null; return; }
+  if (!map.monsters.length && !state.travel) { tickBossOnlyMap(map); return; }
   if (!state.lastSpawnTime) state.lastSpawnTime = gameNow();
 
   const maxMonsters = state.maxMonsters || MELEE_MAX_MONSTERS;
@@ -8176,7 +8302,7 @@ function spawnMonster() {
 
   /* 首領每批只擲一次（使用者 2026-11-26），中了就當這批的第一隻。
      場上已經有首領（MVP 或迷你王，任何一隻）就不擲（使用者 2026-11-08）。 */
-  const bossAlive = state.monsters.some(m => m.hp > 0 && MONSTERS[m.defId] && MONSTERS[m.defId].isBoss);
+  const bossAlive = state.monsters.some(m => m.hp > 0 && isTrueBoss(m));
   const bossHit = (bossAlive || !batch || (typeof gameUpdateRequired === 'function' && gameUpdateRequired())) ? [] : bossLists.filter(l => rng() * 100 < l.pct);
 
   for (let i = 0; i < batch; i++) {
@@ -8801,7 +8927,7 @@ function playerAttackInner() {
     if (state.hasBerserk && state.hp < state.maxHp * 0.25) leftRaw *= 1.32;
     if (isCrit) leftRaw *= 1.5 * (1 + (state.cardCritDmgPct || 0) / 100);
     leftRaw *= rangeDmgMult(atkWeaponId);
-    leftRaw *= cardTargetDmgMult(monDef);
+    leftRaw *= cardTargetDmgMult(monDef);   // 左右手武器卡相加、兩手都吃（台服，使用者 2026-12-27；rAthena 左手那一擊不吃）
     leftRaw *= elementDmgMult(leftElement);
     leftRaw *= ailDmgTakenMult(target);
     const leftDmg = isCrit ? Math.max(1, Math.round(leftRaw)) : mitigateDamage(leftRaw, monDefVal, Math.round(softBase * handPct('left')));
@@ -8871,17 +8997,7 @@ function playerAttackInner() {
   // 毒性感染被動：攻擊已中毒的敵人時機率引爆全體（10秒冷卻）
   if (state.hasVenominfusionProc && target.poisonDotEnd && gameNow() >= (state.venominfusionReadyAt || 0) && rng() * 100 < state.venominfusionProcChance) {
     state.venominfusionReadyAt = gameNow() + state.venominfusionCooldownSec * 1000;
-    logMsg(`💥 毒性感染引爆！`);
-    for (let i = state.monsters.length - 1; i >= 0; i--) {
-      const mon = state.monsters[i];
-      const mDef = MONSTERS[mon.defId];
-      const elemMult = getElementMultiplierVsMonster('poison', mDef, mon) * elementDmgMult('poison');
-      const dmg = mitigateDamage(skillBaseDamage(false, mDef, elemMult) * state.venominfusionDmgMult, ...defOf(mDef));
-      noteMonsterDamage(mon, dmg);
-      mon.hp -= dmg;
-      logMsg(`  → 對 ${mDef.name} 造成 ${dmg} 點傷害！`);
-      if (mon.hp <= 0) killMonster(mDef, mon);
-    }
+    venomSplash(state.venominfusionDmgMult);
   }
 
   // 獵人陷阱被動：攻擊時各陷阱獨立判定觸發
@@ -8932,6 +9048,11 @@ function monsterCastSkill(mon, monDef, sk, ally) {
   _logCasterName = monDef.name;
   try { return withLogLane('skill', () => monsterCastSkillInner(mon, monDef, sk)); } finally { _logCasterName = prevCaster; }
 }
+/* 不會被解除的增益。rAthena db/re/status.yml 標 NoDispell 的：Expboost／Jexpboost／Itemboost（經驗書、掉寶糖）、
+   Strfood～Lukfood（素質料理）、Armor_Element_*（屬性抵抗藥水）。
+   攻速藥水（Aspdpotion0～3）沒有這個標記，照樣會被解除 */
+const DISPELL_KEEP_TYPES = ['expboost', 'jobexpboost', 'dropboost', 'foodstat', 'eleresist'];
+function buffKeptOnDispell(b) { return !!b && DISPELL_KEEP_TYPES.includes(b.type); }
 function monsterCastSkillInner(mon, monDef, sk) {
   const nameOf = () => `${monDef.name} 的「${MOB_SKILL_NAMES[sk.s] || sk.s}」`;
 
@@ -8967,12 +9088,13 @@ function monsterCastSkillInner(mon, monDef, sk) {
     return;
   }
 
-  /* 解除增益（SA_DISPELL）：把玩家身上的 buff 清掉。
+  /* 解除增益（SA_DISPELL）：把玩家身上的 buff 清掉，經驗書、料理這些留著（buffKeptOnDispell）。
      護盾與異常狀態不動——前者是另一套資源、後者是負面效果，清掉等於幫玩家。 */
   if (sk.dispell) {
-    const n = (state.buffs || []).length;
+    const kept = (state.buffs || []).filter(buffKeptOnDispell);
+    const n = (state.buffs || []).length - kept.length;
     if (n > 0) {
-      state.buffs = [];
+      state.buffs = kept;
       recomputeDerived(false);
       logMsg(`🌀 ${nameOf()}：你身上的 ${n} 個增益被解除了！`);
     }
@@ -9318,7 +9440,8 @@ function monsterMeleeHit(mon, monDef, pre) {
   }
 
   // 後退迴避被動：被攻擊時機率完全免傷
-  if (physical && state.hasBackslideDodge && rng() * 100 < state.backslideDodgeChance) {
+  if (physical && (state._backslideNext || (state.hasBackslideDodge && rng() * 100 < state.backslideDodgeChance))) {
+    state._backslideNext = false;
     logMsg(`💨 後退迴避發動！完全免疫了 ${monDef.name} 的攻擊！`);
     floatMonsterMiss(mon);
     return;
@@ -9707,10 +9830,10 @@ function getMonsterMaps(monId) {
         const list = MVP_MAP_DATA[mapId] || [];
         if (!list.length) return;
         list.forEach(id => {
-          if (!MONSTERS[id]) return;
+          if (!MONSTERS[id] || (m.monsters || []).some(o => o.id === id)) return;   // 同一張圖也當一般怪的，上面那圈已經列過
           (_codexMapCache[id] = _codexMapCache[id] || []).push({
             id: m.id, name: m.name, weight: 0,
-            pct: (MONSTERS[id].isMvp ? MVP_SPAWN_CHANCE_PCT : MINIBOSS_SPAWN_CHANCE_PCT) * (mobFieldOn(m) ? MOB_FIELD_BOSS_SCALE : 1) / list.filter(x => MONSTERS[x] && !!MONSTERS[x].isMvp === !!MONSTERS[id].isMvp).length,
+            pct: (MONSTERS[id].isMvp ? MVP_SPAWN_CHANCE_PCT : MINIBOSS_SPAWN_CHANCE_PCT) * (mobFieldOn(m) || !m.monsters.length ? MOB_FIELD_BOSS_SCALE : 1) / list.filter(x => MONSTERS[x] && !!MONSTERS[x].isMvp === !!MONSTERS[id].isMvp).length,
             mvp: true,
           });
         });
@@ -9842,7 +9965,9 @@ function recordBossKillTime(owner, monKey, def, monObj) {
   if (!owner || !def || !def.isBoss) return;
   const at = monObj && monObj.spawnedAt;
   if (!at) return;                      // 舊存檔留在場上的怪沒有這一格，跳過
-  const ms = gameNow() - at;
+  let ms = gameNow() - at;
+  // 挑戰不到 1 秒打贏記成 1 秒：以前整筆不記，解鎖了卻不能討伐、離線也沒有（使用者 2026-12-26）
+  if (monObj.challenge && !monObj.fieldBoss) ms = Math.max(BOSS_KILL_MIN_MS, ms);
   /* 下限擋掉不合理的紀錄：GM 秒殺、測試造出來的假怪、以及同一拍連續結算。
      沒有下限的話一次 0ms 的紀錄會讓離線變成無限刷。 */
   if (!(ms >= BOSS_KILL_MIN_MS)) return;
@@ -9856,6 +9981,15 @@ function recordBossKillTime(owner, monKey, def, monObj) {
   per[0] = cur;
 }
 const BOSS_KILL_MIN_MS = 1000;
+/* 讀檔：已解鎖卻沒有擊殺時間的補成 1 秒。解鎖只來自打贏挑戰，沒紀錄就是以前不到 1 秒打贏被丟掉的 */
+function backfillBossKills(st) {
+  Object.keys(st.bossUnlocked || {}).forEach(id => {
+    if (!st.bossUnlocked[id] || !MONSTERS[id]) return;
+    const per = ensureBossKills(st)[id];
+    if (per && Object.values(per).some(x => x && x.bestMs > 0)) return;
+    st.bossKills[id] = { 0: { n: 1, lastMs: BOSS_KILL_MIN_MS, bestMs: BOSS_KILL_MIN_MS, at: gameNow() } };
+  });
+}
 
 /* 等級差 = 怪物等級 − 自己的 Base 等級。只乘經驗，不乘掉落。
    16 以上 40%；10 等是 140%，往上每等少 5% 直到 15 等 115%；
@@ -10025,6 +10159,7 @@ function killMonster(def, monObj) {
     if (monObj._killed) return;
     monObj._killed = true;
     mobFieldOnKill(monObj);   // 地圖族群：排重生
+    if (monObj.tw) towerKill(monObj);   // 無盡之塔：扣這一層剩幾隻
     // 挑戰首領（T51）：結算挑戰；重複挑戰不給獎勵，直接結束
     if (typeof bossChallengeKill === 'function' && bossChallengeKill(def, monObj)) return;
     noteTravelKill();
@@ -10044,7 +10179,7 @@ function killMonster(def, monObj) {
      經驗改走 distributeKillExp：同圖均分或依傷害比例，各自乘自己的等級差。 */
   const acting = _allyActing;
   const owner = acting ? allyOwnerState() : state;
-  recordBossKillTime(owner, monKey, def, monObj);
+  if (!(monObj && monObj.fieldBoss)) recordBossKillTime(owner, monKey, def, monObj);   // 實際開打的不記：離線的基礎時間只認挑戰
   const ownerGot = distributeKillExp(def, monObj);
   const gotExp = ownerGot.base;
   const gotJobExp = ownerGot.job;
@@ -10109,14 +10244,15 @@ function killMonster(def, monObj) {
   (def.drops || []).forEach(d => {
     if (rng() < Math.min(1, d.chance * dropMult)) { addItem(d.item, 1); logDrop(def, d.item, d.chance, !!mvpGot); if (mvpGot) mvpGot.push(d.item); }
   });
-  rollEtherDrop(def, mvpGot);
+  if (!isRoamingBoss(monObj)) rollEtherDrop(def, mvpGot);
   // 脅持：擊殺 5%~25% 立刻生下一隻（跳過生怪等待）
   const intim = skillLv('rg_intimidate');
   if (intim && rng() * 100 < 5 * intim) owner.lastSpawnTime = 0;
   // 製作箭：擊殺 10% 回收 1 支目前裝備的箭
   if (skillLv('ac_makingarrow') && getEquippedAmmoId() && rng() < 0.1) addItem(getEquippedAmmoId(), 1);
   // 偷竊被動：擊敗怪物時機率額外掉落一份道具（照掉落率加權，見 pickWeightedDrop）
-  if (state.stealChance && def.drops && def.drops.length > 0 && rng() * 100 < state.stealChance) {
+  const stealPct = (state.stealChance || 0) + ((monObj && monObj._stealMark) || 0);   // _stealMark／_greedMark：裝備自動念咒
+  if (stealPct && def.drops && def.drops.length > 0 && rng() * 100 < stealPct) {
     const stolen = pickWeightedDrop(def.drops);
     if (stolen) {
       addItem(stolen.item, 1);
@@ -10132,7 +10268,8 @@ function killMonster(def, monObj) {
     logMsg(`⛏️ 尋找礦石發動！額外獲得了 ${ITEMS[ore].name}！`, 'loot');
   }
   // 貪婪被動：擊敗怪物時機率多獲得一份戰利品（跟偷竊同一套加權）
-  if (state.hasGreedProc && def.drops && def.drops.length > 0 && rng() * 100 < state.greedChance) {
+  const greedPct = Math.max(state.hasGreedProc ? state.greedChance : 0, (monObj && monObj._greedMark) || 0);
+  if (greedPct && def.drops && def.drops.length > 0 && rng() * 100 < greedPct) {
     const bonus = pickWeightedDrop(def.drops);
     if (bonus) {
       addItem(bonus.item, 1);
@@ -10156,7 +10293,7 @@ function killMonster(def, monObj) {
     if (typeof showMvpBanner === 'function') showMvpBanner(def, mvpGot);
   }
   if (typeof rollGachaShard === 'function') rollGachaShard(def);   // 轉蛋碎片（js/cash_shop.js）
-  if (typeof rollGodlyMat === 'function') rollGodlyMat(def);   // 神器材料（js/godly_mats.js）
+  if (typeof rollGodlyMat === 'function' && !isRoamingBoss(monObj)) rollGodlyMat(def);   // 神器材料（js/godly_mats.js）
   removeKilledFromField(monObj);
 }
 
@@ -10238,17 +10375,20 @@ function offlineDownToTown() {
 }
 /* 主城副本區報名的場地：沒有連到任何城鎮，倒下一律回主城 */
 function instanceArena(mapId) {
-  return [typeof GMT_ARENA !== 'undefined' && GMT_ARENA, typeof DOJO_MAP !== 'undefined' && DOJO_MAP,
+  return [typeof GMT_ARENA !== 'undefined' && GMT_ARENA, typeof DOJO_MAP !== 'undefined' && DOJO_MAP, typeof TOWER_MAP !== 'undefined' && TOWER_MAP,
     typeof GVG_MAP !== 'undefined' && GVG_MAP].includes(mapId)
     || (typeof gldCastleOf === 'function' && !!gldCastleOf(mapId));   // 公會地城也不接世界地圖
 }
 function onPlayerDown() {
   if (shipOn()) { state.hp = state.maxHp; return; }   // 沉船劇情中不會倒地
   if (state.gvg && typeof gvgOnPlayerDown === 'function' && gvgOnPlayerDown()) return;   // 攻城中：留在城裡，隊友繼續
-  if (state.dojo && typeof dojoOnPlayerDown === 'function' && dojoOnPlayerDown()) return;   // 道館：隊友還站著就繼續
+  if ((state.dojo || towerInside()) && typeof dojoOnPlayerDown === 'function' && dojoOnPlayerDown()) return;   // 道館：隊友還站著就繼續
   // 單挑、魔法大賽：先用「倒下了」收尾，不然下面送回城會被當成「離開了地圖」（盤查 V1）
   if (state.vDuel && typeof endVirtualDuel === 'function') endVirtualDuel(false, '倒下了');
   else mapHateOnDown();
+  // 首領戰先用「倒下了」收尾，不然下面送回城會被當成離開地圖，結算表也看不出誰倒了
+  const wasBoss = !!state.bossChallenge && typeof endBossChallenge === 'function';
+  if (wasBoss) endBossChallenge(false, '倒下了');
   state.deaths = (state.deaths || 0) + 1;
   logMsg(`⚠️ 你被擊倒了！正在返回安全地帶療傷……`);
   state.monster = null;
@@ -10273,6 +10413,7 @@ function onPlayerDown() {
   state.lastAttackTime = gameNow();
   recomputeDerived(false);
   logMsg('你恢復了意識，HP/SP 已全滿。');
+  if (wasBoss) saveGame();   // 收尾那次存到的是倒下的血量
   onTickUI();
   renderMapBackground();
   playMapMusic();
@@ -10323,6 +10464,7 @@ function gainExp(baseExp, jobExp) {
   /* 升級音效（#146）**整支只放一次**，不是每升一級放一次：
      離線回來可能一口氣升十幾級，一級一聲會疊成一串爆音。 */
   let leveled = false;
+  const lv0 = state.baseLevel, jlv0 = state.jobLevel;
   state.baseExp += baseExp;
   const baseLevelCap = baseLevelCapOf();
   let need = expToNextBaseLevel(state.baseLevel);
@@ -10356,6 +10498,7 @@ function gainExp(baseExp, jobExp) {
     if (state.jobLevel >= job.jobLevelMax) { state.jobExp = 0; }
   }
   if (leveled && typeof playEventSfx === 'function') playEventSfx('levelup');
+  if (leveled && typeof showLevelUpFx === 'function') showLevelUpFx(state.baseLevel > lv0, state.jobLevel > jlv0);
   recomputeDerived(false);
   return { base: baseExp, job: jobExp };   // 乘完經驗書後的實得量（訊息顯示用）
 }
@@ -10427,11 +10570,26 @@ function linkAllyField(ally, owner) {
 const FORMATION_GAP = 2;        // 相鄰兩排差幾格
 const ALLY_WALK_MS = 150;       // 隊員走一格（跟玩家一樣）
 const ALLY_ADV_MAX = 20;
-function allyFid(a) { return a._fid || (a._fid = 'a' + rng().toString(36).slice(2, 9)); }
+/* 代號照角色欄位／同伴 id 固定。以前是亂數，隊友快照一重建就換掉，站位重新整理後失效、主控跑到最前排（使用者 2026-12-26） */
+function allyFid(a) {
+  const id = a._npc ? 'n' + a._npc : a._slot != null ? 's' + a._slot : null;
+  return id ? (a._fid = id) : a._fid || (a._fid = 'a' + rng().toString(36).slice(2, 9));
+}
+const OLD_FID = /^a[0-9a-z]+$/;
+/* 讀檔：舊的亂數代號，隊友快照還在的換成固定代號 */
+function upgradeFormationKeys() {
+  state.allies.forEach(a => {
+    const old = a && a._fid, id = a && allyFid(a);
+    if (old && old !== id && Array.isArray(state.formation)) state.formation = state.formation.map(k => (k === old ? id : k));
+  });
+}
 function formationOrder() {
   const owner = allyOwnerState();
   const keys = ['p'].concat((owner.allies || []).filter(Boolean).map(allyFid));
-  const order = Array.isArray(owner.formation) ? owner.formation.filter(k => keys.includes(k)) : [];
+  const saved = Array.isArray(owner.formation) ? owner.formation : [];
+  // 對不回來的舊代號：照隊伍順序補上，至少自己站第幾排不變
+  const left = keys.filter(k => k !== 'p' && !saved.includes(k));
+  const order = [...new Set(saved)].map(k => (OLD_FID.test(k) && !keys.includes(k) ? left.shift() : k)).filter(k => keys.includes(k));
   keys.forEach(k => { if (!order.includes(k)) order.push(k); });
   return order;
 }
@@ -10628,7 +10786,7 @@ function withOwner(fn) {
 const ALLY_SNAPSHOT_DROP = ['inventory', 'warehouse', 'codex', 'achievements', 'log',
   'monsters', 'monster', 'dpsTracker', 'allies', 'autoSellItems', 'vendingItems', 'partySlots', 'gvgLocal',
   // 戰鬥用不到、每份 0.4～4 千字（使用者 2026-12-16 存檔瘦身）：地圖族群（戰場共用主角的）、速率實測與離線紀錄（記在主角）、背包鎖定、素質明細暫存
-  'mobField', 'liveRate', 'offlineLog', 'lockedItems', '_statBreakdown', 'expPrepaid', 'mapHate'];
+  'mobField', 'liveRate', 'offlineLog', 'bossReport', 'lockedItems', '_statBreakdown', 'expPrepaid', 'mapHate'];
 /* 攻城資料（gvgLocal）只該在角色自己身上：城主快照、隊友快照裡帶著它，下次佔城又把整份包進新快照，
    一層包一層（每佔一次約 ×6），存檔衝到上百萬字、雲端擋下（使用者 2026-12-16 存檔太大無法分享）。
    讀檔與上傳前把巢狀的那些拿掉；頂層的保留 */
@@ -10793,51 +10951,8 @@ function pullAllyLevels(ally) {
   try { recomputeDerived(false); } catch (e) { /* 沿用快照上已經算過的數 */ }
   state = saved;
 }
-/* A 回到隊友的地圖時，用隊友上線那支結算，只發經驗。
-   這段時間 A 人不在圖上，所以不算進人數。道具時鐘不動，他自己上線仍領掉落。 */
 let _suppressSave = false;
-function prepaidAllyFieldExp(ally) {
-  if (!ally || ally._slot == null || String(ally._slot) === String(currentSlot)) return null;
-  const raw = readSaveSlot(ally._slot);
-  if (!raw || !raw.jobId) return null;
-  const clock = (typeof raw.lastExpAt === 'number' && raw.lastExpAt > 0) ? raw.lastExpAt : (raw.lastActiveAt || gameNow());
-  if (gameNow() - clock < OFFLINE_MIN_MS) return null;
-  const ownerSlot = currentSlot;
-  const saved = state;
-  const savedActing = _allyActing;
-  const savedOwner = _allyOwnerState;
-  const savedSuppress = _suppressSave;
-  let off = null;
-  try {
-    _suppressSave = true;
-    _allyActing = null;
-    _allyOwnerState = null;
-    currentSlot = ally._slot;
-    state = JSON.parse(JSON.stringify(raw));
-    if (!state.lastExpAt) state.lastExpAt = state.lastActiveAt || gameNow();
-    if (!state.lastLootAt) state.lastLootAt = state.lastActiveAt || gameNow();
-    recomputeDerived(false);
-    syncPartyOnLoad();
-    off = computeOfflineProgress(OFFLINE_MIN_MS, { expOnly: true, excludeSlots: [String(ownerSlot)] });
-    if (off && (off.expGained > 0 || off.jobExpGained > 0)) {
-      ['baseLevel', 'baseExp', 'jobLevel', 'jobExp', 'statPoints', 'jobSkillPoints', 'skillPoints', 'lastExpAt', 'expPrepaid'].forEach(k => {
-        if (state[k] != null) raw[k] = state[k];
-      });
-      writeSaveSlot(currentSlot, raw);
-    }
-  } catch (e) {
-    console.error('隊友經驗提前結算失敗', e);
-    off = null;
-  } finally {
-    state = saved;
-    currentSlot = ownerSlot;
-    _allyActing = savedActing;
-    _allyOwnerState = savedOwner;
-    _suppressSave = savedSuppress;
-  }
-  return off;
-}
-/* 隊伍跟著換圖前，先把隊友在舊圖累積的離線收益結算進他自己的存檔（使用者 2026-11-17）。
+/* 把隊友在他那張圖累積的離線收益結算進他自己的存檔：隊伍跟著換圖前（使用者 2026-11-17）、玩家走到他的圖時。
    不先結算的話，movePartyWith 把他存檔的 mapId 改成新圖，他上線時整段道具時鐘都照新圖算。
    結果記進他自己的掛機收益紀錄（offlineLog），上線打開紀錄看得到。 */
 let _settlingMove = false;
@@ -10884,17 +10999,25 @@ function settleAllyBeforeMove(ally) {
   }
   return off;
 }
-function prepaidArrivingAllies(prevMapId) {
+/* A 走到隊友的地圖：他之前自己練的那段，經驗和掉落一起用他自己的速度結清，之後才算隊伍的時間（使用者 2026-12-26）。
+   以前只先發經驗、掉落留到他上線，那時隊伍組成已經變了：單人實測不採用變 ×0.1，或整段套成隊伍速度 */
+function settleArrivingAllies(prevMapId) {
   if (!state) return;
   const arrived = state.mapId;
+  const field = ((currentMap() || {}).monsters || []).length > 0;
   (state.allies || []).forEach(ally => {
     if (!ally || ally._downed) return;
     const home = ally._homeMapId || ally.mapId;
     if (home !== arrived || home === prevMapId) return;
-    const off = prepaidAllyFieldExp(ally);
+    const off = field ? settleAllyBeforeMove(ally) : null;
     pullAllyLevels(ally);
-    if (off && (off.expGained > 0 || off.jobExpGained > 0)) {
-      logMsg(`${ally._allyName} 這段不在隊伍裡的經驗已結算，基礎等級 ${ally.baseLevel}。`);
+    if (!off) return;
+    logMsg(`${ally._allyName} 自己練的這段已結算，掉落放進他的背包，基礎等級 ${ally.baseLevel}。`);
+    // 藥水用完倒地：人已經回城，不在這張圖上
+    const raw = readSaveSlot(ally._slot);
+    if (raw && raw.mapId !== arrived) {
+      ally._homeMapId = raw.mapId;
+      logMsg(`⚠️ ${ally._allyName} 藥水用完倒下，已經回到「${mapNameOf(raw.mapId)}」。`);
     }
   });
   (state.allies || []).forEach(ally => {
@@ -12353,6 +12476,7 @@ function applyPassiveSkillOnce(sk, lv, trigger, mon) {
   const target = mon || (state.monsters && state.monsters[0]);
   const monDef = target ? MONSTERS[target.defId] : null;
   const pick = (f, d) => (Array.isArray(sk[f]) ? sk[f][lv - 1] : sk[f]) ?? d;
+  const alive = !!(target && monDef && target.hp > 0);
 
   switch (sk.passiveStat) {
     // 轉被動的攻擊技（狩獵之矛自動念咒巧打…）：照常放一次
@@ -12398,6 +12522,51 @@ function applyPassiveSkillOnce(sk, lv, trigger, mon) {
       state.hasAngelusProc = true;
       state.angelusReadyAt = 0;
       state.angelusCooldownSec = sk.angelusCooldownSec || 10;
+      return true;
+    }
+    /* 以下 2026-12-27 補：火焰國王／共鳴戒指等 20 件。效果直接放一次，不看被動平常的觸發條件 */
+    case 'callSpirits': return gainItemSpirits(1);
+    case 'soulCollect': return gainItemSpirits(5);
+    case 'explosionSpirits': {
+      if (monkExplosionActive()) return false;
+      enterExplosion({ name: sk.name, critFlat: pick('mult', 10), durSec: pick('duration', 180), spRegenPct: sk.spRegenPct });
+      return true;
+    }
+    case 'investigate': {
+      if (!alive) return false;
+      monkStrike(target, monDef, pick('mult', 1), { name: sk.name, icon: '✋', ignoreDef: true, defScale: sk.defScale, bladeStopBonus: true, suffix: '（無視防禦）' });
+      return true;
+    }
+    case 'extremityFist': {
+      if (!alive || !asuraAllowed(target)) return false;   // 「留給首領」模式不在一般怪身上燒 SP
+      fireAsura(target, monDef, { name: sk.name, mult: pick('mult', 8), spScale: sk.spScale, flat: pick('flatBonus', 0) });
+      return true;
+    }
+    case 'tarotCard': {
+      if (!alive) return false;
+      playTarot(target, monDef);
+      return true;
+    }
+    case 'venominfusionProc': {
+      if (!alive) return false;
+      venomSplash(pick('mult', 0.2));
+      return true;
+    }
+    case 'backslideDodge': state._backslideNext = true; return true;
+    // 同一隻怪只記一次，打再多下也不會疊
+    case 'snatcher': {
+      if (!alive || target._stealMark) return false;
+      target._stealMark = pick('mult', 0);
+      return true;
+    }
+    case 'greedProc': {
+      if (!alive || target._greedMark) return false;
+      target._greedMark = pick('procChance', 10);
+      return true;
+    }
+    case 'spellBreaker': return bossBreakCast(target, state, lv);
+    case 'landProtector': {
+      state._landProtect = { lv, until: gameNow() + LAND_PROTECT_ITEM_SEC[lv - 1] * 1000 };
       return true;
     }
     default:
@@ -12560,6 +12729,15 @@ function skillRangeCells(sk, lv) {
   const r = Math.abs(castLv(row.range, lv));
   return r && VULTURE_RANGE_SKILLS.has(sk.id) ? r + (skillLv('ac_vulture') || 0) : r;
 }
+/* 要離目標多近才打得到（格）：有射程看射程；以自己為中心的範圍攻擊（光獵、怒爆）射程是 0，看作用範圍。
+   以前 0 一律當成不限距離，怪還在遠處就一直空放、關掉自動普攻還站著不走近（玩家回報 2026-12-26）。0＝真的不限 */
+function skillReachCells(sk, lv) {
+  const r = skillRangeCells(sk, lv);
+  if (r || !['damage_aoe', 'magic_aoe', 'debuff_def', 'debuff_single'].includes(sk.type)) return r;
+  const row = skillCastRow(sk.id);
+  const area = row && row.target === 'Self' ? skillAoeArea(sk, lv) : null;
+  return area ? area.r : 0;
+}
 /* 技能後延遲的增減 %（負的是縮短）：裝備／卡片＋增益 */
 function skillDelayPct() { return getCardBonus('acdPct') - buffMult('acdcut').flatBonus; }
 function applyAfterCastDelay(skillId, lv) {
@@ -12630,6 +12808,7 @@ function castSkillInnerBody(skillId, opts) {
   // 轉被動的攻擊技（procCast）觸發時借回原本的類型與倍率（見 procCastSkill）
   const sk = (free && opts.override) ? Object.assign({}, sk0, opts.override) : sk0;
   if (sk.type === 'passive' && sk.passiveStat === 'procCast') return false;   // 轉被動的攻擊技只走 procCastSkill
+  if (towerSkillBlocked(skillId)) return false;   // 無盡之塔禁用的技能
   // 沉默：完全不能施放技能（連卡片的自動念咒也一起擋，官方沉默就是這樣）
   if (playerSilenced()) { if (!free) logMsg(`🤐 沉默中，無法施放「${sk.name}」！`); return false; }
   /* 黃金蟲卡片：官方「可避免被施任何魔法（包括治癒術在內）」——
@@ -12669,7 +12848,8 @@ function castSkillInnerBody(skillId, opts) {
 
   // 金錢攻擊：消耗鋅幣才能施放
   let zenyCost = 0;
-  if (sk.zenyCost && !free) {
+  const useBottles = !free && hasSkillBottles(sk);
+  if (sk.zenyCost && !free && !useBottles) {
     zenyCost = Array.isArray(sk.zenyCost) ? sk.zenyCost[lv - 1] : sk.zenyCost;
     // 詭計的商術：降低指定技能的鋅幣消耗
     const zenyReductionPct = (state.zenyCostReductionPct && state.zenyCostReductionPct[sk.id]) || 0;
@@ -12749,9 +12929,12 @@ function castSkillInnerBody(skillId, opts) {
   if (!free) thirdSkillPay(sk, lv);
   if (sk.consumeAmmo) for (let i = 0; i < sk.consumeAmmo; i++) consumeAmmo();
   if (zenyCost > 0) state.gold -= zenyCost;
+  if (useBottles) paySkillBottles(sk);
   // 自動念咒不寫冷卻：那是玩家自己那份資源，不該被卡片的觸發吃掉
   if (!free) {
     state.cooldowns[skillId] = skillCooldownMs(sk, lv);
+    const gap = autoGapSecMax(skillId);
+    if (gap > 0) state.cooldowns['gap:' + skillId] = gap * 1000;   // 自動施放的最短間隔，跟冷卻一起倒數
   }
   /* 技能音效與特效：確定放得出來（SP/鋅幣/冷卻都過了）才出聲、才播圖。
      **特效**換身中不播（不該讓玩家的立繪擺出施放姿勢），**音效**照播。 */
@@ -12965,6 +13148,7 @@ function castSkillInnerBody(skillId, opts) {
       const aoeHit = [];
       for (let i = state.monsters.length - 1; i >= 0; i--) {
         const mon = state.monsters[i];
+        if (!mon) continue;   // 前一隻是首領：打死牠時護衛一起消失、場上清空
         const monDef = MONSTERS[mon.defId];
         if (aoeArea && !inAoeArea(aoeArea, mon)) continue;
         aoeHit.push(mon);
@@ -13120,7 +13304,7 @@ function castSkillInnerBody(skillId, opts) {
         if (def.isBoss || !['humanoid', 'angel', 'demon'].includes(def.race) || (def.level || 0) > (state.baseLevel || 0)) {
           logMsg(`「${sk.name}」對 ${def.name} 無效。`); break;
         }
-        target.charmUntil = gameNow() + dur * 1000;
+        target.charmUntil = target.charmLockEnd = gameNow() + dur * 1000;
         logMsg(`💗 ${def.name} 被迷惑了，${dur} 秒內不會攻擊你（受到傷害會解除）。`);
       } else if (sk.effect === 'oratio') {
         // 祈禱文（大主教）：畫面內的怪各自擲成功率，聖屬性耐性 −2×Lv%
@@ -13413,7 +13597,7 @@ function castSkillInnerBody(skillId, opts) {
       });
       for (let i = state.monsters.length - 1; i >= 0; i--) {
         const mon = state.monsters[i];
-        if (mon.hp <= 0) killMonster(MONSTERS[mon.defId], mon);
+        if (mon && mon.hp <= 0) killMonster(MONSTERS[mon.defId], mon);
       }
       break;
     }
@@ -14466,13 +14650,15 @@ function tryAutoCastSkill(skipSupport) {
      selfHpPct  自己 HP ≤ 幾 % 才放（保命技）
      eleAdv     技能屬性對目標有利（倍率 > 100%）才放
      skipAil    目標已經中了這招會附帶的異常就不放（2026-12-18）
-   輔助技能（2026-12-18）用同一套：state.autoSupportCond[技能 id] = { target, tgtHpOp, tgtHpPct, selfHpPct, minMobs, spThreshold（SP ≥）, selfSpMax（SP ≤） }。
+     gapSec     同一招最短間隔秒數（2026-12-27，怒爆等加成過了再放）
+   輔助技能（2026-12-18）用同一套：state.autoSupportCond[技能 id] = { target, tgtHpOp, tgtHpPct, selfHpPct, minMobs, spThreshold（SP ≥）, selfSpMax（SP ≤）, gapSec }。
    都是選填，沒設就不限制；同一格的條件全部成立才放。 */
 function autoTargetIsBoss(mon) {
   const d = mon && MONSTERS[mon.defId];
-  return !!d && !!(d.isBoss || d.isMvp);
+  return !!d && !!(d.isBoss || d.isMvp) && !isRoamingBoss(mon);
 }
 function autoSlotCondOk(sl, sk) {
+  if (autoGapWaiting(sl.gapSec, sk.id)) return false;
   const tgt = state.monsters && state.monsters[0];
   if (sl.target === 'boss' && !autoTargetIsBoss(tgt)) return false;
   if (sl.target === 'normal' && (!tgt || autoTargetIsBoss(tgt))) return false;
@@ -14488,6 +14674,20 @@ function autoSlotCondOk(sl, sk) {
   }
   if (sl.skipAil && tgt && autoSlotAilments(sk).some(a => ailActive(tgt, a))) return false;
   return true;
+}
+/* 同一招最短間隔（gapSec）：放出時記一筆「最長的那個間隔」一起倒數。
+   同一招可能放在兩格、秒數不同，所以各格用「已經過了幾秒」比自己的設定 */
+function autoGapSecMax(id) {
+  const c = (state.autoSupportCond || {})[id];
+  return Math.max((c && c.gapSec) || 0, ...autoSkillSlots(state.autoSkillConfig).map(sl => (sl && sl.skillId === id && sl.gapSec) || 0));
+}
+function autoGapWaiting(sec, id) {
+  const left = state.cooldowns['gap:' + id] || 0;
+  return sec > 0 && left > 0 && autoGapSecMax(id) * 1000 - left < sec * 1000;
+}
+// 這招放完留在自己身上的加成秒數（怒爆 10 秒、光獵 20 秒），沒有回 0；間隔選單會列出來
+function autoSelfBuffSec(sk, lv) {
+  return sk ? lvArr(sk.buffPct ? sk.buffDurationSec : sk.bonusHitBuff ? sk.bonusHitDuration : 0, lv) || 0 : 0;
 }
 // 這招會附帶的異常（沒有就回空陣列）
 function autoSlotAilments(sk) {
@@ -14519,6 +14719,7 @@ function autoCondParts(sl, minShow) {
   if (sl.selfHpPct > 0) out.push(`自身HP≤${sl.selfHpPct}%`);
   if (sl.eleAdv) out.push('屬性有利');
   if (sl.skipAil) out.push('未中異常');
+  if (sl.gapSec > 0) out.push(`間隔${sl.gapSec}秒`);
   return out;
 }
 
@@ -14529,10 +14730,10 @@ function autoSkillWasted(sk) {
   const def = MONSTERS[tgt.defId];
   return !def || def.isBoss || monElementOf(def, tgt) === sk.element;
 }
-/* 攻擊技能的目標（monsters[0]）要在技能射程內；射程 0＝以自己為中心，不看距離 */
+/* 攻擊技能的目標（monsters[0]）要在打得到的距離內；0＝不限距離 */
 function autoSkillInRange(sk, lv) {
   const tgt = state.monsters && state.monsters[0];
-  const r = skillRangeCells(sk, lv);
+  const r = skillReachCells(sk, lv);
   return !tgt || !r || !Number.isFinite(tgt.d) || tgt.d <= Math.min(r, viewCapVs(tgt)) + DIST_EPS;
 }
 // 隊上（含自己、不含倒地）有沒有人身上帶著 types 其中一種異常
@@ -14555,6 +14756,7 @@ function orderedSupportEntries() {
 function monsterDebuffStillUp(sk) {
   const ms = state.monsters || [];
   const now = gameNow();
+  if (sk.type === 'debuff_web') return !!ms[0] && ((ms[0].webUntil || 0) > now || !!(MONSTERS[ms[0].defId] || {}).isBoss);   // 對首領無效
   if (sk.type === 'debuff_def') return !!ms[0] && (ms[0].debuffDefEnd || 0) > now;
   if (sk.type === 'debuff_def_aoe') return ms.length > 0 && ms.every(m => (m.debuffDefEnd || 0) > now);
   /* 範圍異常（絕望之歌、混沌恐慌、電擊陷阱）：範圍內沒有「沒免疫又還沒中招」的怪就不放。
@@ -14570,6 +14772,7 @@ function monsterDebuffStillUp(sk) {
     if (sk.effect === 'dispel') return monBuffList(t).length === 0;
     if (sk.effect === 'oratio') return ((t.eleCut && t.eleCut[sk.cutElement]) || {}).end > gameNow();
     if (sk.effect === 'ailment') return ailActive(t, sk.ailment);
+    if (sk.effect === 'ailments') return (sk.ailments || []).every(a => ailActive(t, a.type) || ailImmune(MONSTERS[t.defId], a.type));
     if (sk.effect === 'elementChange') return autoSkillWasted(sk);
     if (sk.effect === 'strip') return (sk.strips || []).every(st => { const x = t.strip && t.strip[st.key || sk.id]; return x && x.end > now; });
     if (sk.effect === 'lexaeterna') return !!t.lexAeterna;
@@ -14577,7 +14780,8 @@ function monsterDebuffStillUp(sk) {
     if (sk.effect === 'confine') { const d = MONSTERS[t.defId]; return (t.rootUntil || 0) > now || !d || d.isBoss; }
     if (sk.effect === 'charm') {
       const d = MONSTERS[t.defId];
-      return (t.charmUntil || 0) > now || !d || d.isBoss || !['humanoid', 'angel', 'demon'].includes(d.race) || (d.level || 0) > (state.baseLevel || 0);
+      // 迷惑一被打就解除，隊伍一直在打：解除後也等原本的時間過了才補，不然每次冷卻好就重放
+      return (t.charmLockEnd || 0) > now || !d || d.isBoss || !['humanoid', 'angel', 'demon'].includes(d.race) || (d.level || 0) > (state.baseLevel || 0);
     }
   }
   return false;
@@ -14622,6 +14826,7 @@ function tryAutoCastSupportSkills() {
       if (state.activeFieldEffects && state.activeFieldEffects.some(f => f.skillId === sk.id)) continue;
       // 要有怪才放得出效果的（減益、場域、範圍傷害）：空場放出去只是白扣 SP 與鋅幣
       if (skillNeedsMonster(sk) && (!state.monsters || state.monsters.length === 0)) continue;
+      if (skillNeedsMonster(sk) && !autoSkillInRange(sk, lv)) continue;   // 目標走進射程才放（以前不看距離，遠處的怪也照放）
       if (monsterDebuffStillUp(sk)) continue;
       if (sk.type === 'hp_convert' && state.sp >= state.maxSp) continue;   // 魔滿了還轉只是白扣血
       if (sk.type === 'resurrection' && !downedAllyToRevive()) continue;
@@ -15277,12 +15482,29 @@ function tickPetFeed() {
   if (!def || rec.intim >= PET_INTIM_MAX) return;
   const now = gameNow();
   if (now - (rec.feedAt || 0) < PET_FEED_INTERVAL_MS) return;
-  if (getItemQty(def.food) < 1) return;
-  removeItem(def.food, 1);
-  rec.feedAt = now;
+  petEat(rec, def, 1, now);
+}
+/* 切到別的分頁再切回來：照離開的時間補餵，飼料照扣（使用者 2026-12-26）。
+   hiddenAt 只記在記憶體（ui.js），關掉遊戲就沒了，所以離線時間不算 */
+function petFeedCatchUp(hiddenAt) {
+  const ps = state.pets;
+  if (!hiddenAt || !ps || !ps.active || typeof PETS_BY_ID === 'undefined') return;
+  const rec = ps.list.find(x => x.id === ps.active);
+  const def = rec && PETS_BY_ID[rec.id];
+  if (!def || rec.intim >= PET_INTIM_MAX) return;
+  const first = Math.max(hiddenAt, (rec.feedAt || 0) + PET_FEED_INTERVAL_MS), now = gameNow();
+  if (first > now) return;
+  const due = 1 + Math.floor((now - first) / PET_FEED_INTERVAL_MS);
+  petEat(rec, def, due, first + (due - 1) * PET_FEED_INTERVAL_MS);
+}
+function petEat(rec, def, due, at) {
+  const n = Math.min(due, getItemQty(def.food), Math.ceil((PET_INTIM_MAX - rec.intim) / PET_FEED_INTIM));
+  if (n < 1) return;
+  removeItem(def.food, n);
+  rec.feedAt = at;
   const before = petTier(rec);
-  rec.intim = Math.min(PET_INTIM_MAX, rec.intim + PET_FEED_INTIM);
-  logMsg(`🍽️ ${def.name}吃了${ITEMS[def.food] ? ITEMS[def.food].name : def.food}，親密度 ${rec.intim}/${PET_INTIM_MAX}。`);
+  rec.intim = Math.min(PET_INTIM_MAX, rec.intim + n * PET_FEED_INTIM);
+  logMsg(`🍽️ ${def.name}吃了${ITEMS[def.food] ? ITEMS[def.food].name : def.food}${n > 1 ? ` ×${n}` : ''}，親密度 ${rec.intim}/${PET_INTIM_MAX}。`);
   if (before !== petTier(rec)) {
     logMsg(`💖 ${def.name}${petTier(rec) === 'loyal' ? '對你完全忠誠' : '和你越來越親密'}了，能力加成提升！`);
     recomputeDerived(false);
@@ -15624,7 +15846,7 @@ function openNpcShop(shopId) {
    不然會被當成城裡每秒回滿 HP／SP（使用者 2026-11-13 回報） */
 function isInTown() {
   const map = currentMap();
-  return !!map && map.monsters.length === 0 && !map.arena;
+  return !!map && map.monsters.length === 0 && !map.arena && !mapHasBoss(map.id);
 }
 
 /* ---- 回最近的城鎮（#120）----
@@ -15865,6 +16087,10 @@ function useItem(itemId) {
   if (def.type === 'consumable' || def.type === 'material') {
     if (def.hairPick) {
       if (typeof openHairPick === 'function') openHairPick(itemId);
+      return true;
+    }
+    if (def.relicPick) {   // 信物箱：先挑再開（js/godly_mats.js）
+      if (typeof openRelicPick === 'function') openRelicPick();
       return true;
     }
     // 吉芬魔法大賽 12 精煉方塊（T51 第 6 期）
@@ -16527,15 +16753,33 @@ const EQUIP_SLOT_NAMES = {
   shield: '左手', garment: '披風', footgear: '鞋子', accessory1: '飾品1', accessory2: '飾品2'
 };
 
-function cardFitsSlot(card, equipSlot) {
+/* 武器只能插武器卡，不管拿在哪一手；左手那格放盾牌才能插盾牌卡（使用者 2026-12-27）。
+   itemId 不給就看身上那格現在裝的 */
+function cardFitsSlot(card, equipSlot, itemId) {
   if (card.slot === 'enchant') return false;   // 附魔石只能找附魔師裝（D7）
+  const it = ITEMS[itemId || getEquipBaseItemId(equipSlot)];
+  if (it && it.type === 'weapon') return card.slot === 'weapon' || card.slot === 'any';
   const targets = CARD_SLOT_TARGETS[card.slot] || CARD_SLOT_TARGETS.any;
   return targets.includes(equipSlot);
 }
 function cardSlotLabel(card) {
   const targets = CARD_SLOT_TARGETS[card.slot] || CARD_SLOT_TARGETS.any;
   if (card.slot === 'any') return '任意部位';
+  if (card.slot === 'shield') return '盾牌';
   return targets.map(t => EQUIP_SLOT_NAMES[t] || t).join('／');
+}
+// 以前左手武器插得進盾牌卡：這種卡不算效果，讀檔或從倉庫領出時退回背包
+function cardMisfitsWeapon(cardId, itemId) {
+  const c = CARDS[cardId], it = ITEMS[itemId];
+  return !!(c && it && it.type === 'weapon' && c.slot !== 'enchant' && !cardFitsSlot(c, 'weapon', itemId));
+}
+function returnMisfitCards(inst) {
+  const bad = ((inst && inst.cards) || []).filter(id => cardMisfitsWeapon(id, inst.item));
+  if (!bad.length) return 0;
+  inst.cards = inst.cards.filter(id => !bad.includes(id));
+  bad.forEach(id => codexKeepCount(id, () => addItem(id, 1)));
+  logMsg(`🃏 ${ITEMS[inst.item].name} 是武器，不能插${bad.map(id => CARDS[id].name).join('、')}，已退回背包。`);
+  return bad.length;
 }
 
 // 取得某欄位已插的卡片陣列（卡片存在該件裝備的個體紀錄裡，跟著裝備走）
@@ -16811,7 +17055,8 @@ function buildLoadout() {
     const inst = getEquipInstance(slot);
     const refine = (inst && inst.refine) || 0;
     // 附魔石跟卡片走同一條加成流程（D7）
-    const list = ((inst && inst.cards) || []).concat((inst && inst.enchants) || []).filter(Boolean);
+    const list = ((inst && inst.cards) || []).filter(id => !cardMisfitsWeapon(id, itemId))
+      .concat((inst && inst.enchants) || []).filter(Boolean);
     slots[slot] = { itemId, refine, cards: list };
     items.add(itemId);
     list.forEach(cid => {
@@ -17514,14 +17759,25 @@ function tryAutoSell() {
 
 /* ---------------- 露天商店（使用者 2026-12-24 改版）----------------
    玩家擺攤賣東西給其他玩家（畫面與連線在 js/market.js，攤位存在雲端）。以前每 60 秒自動用 10 倍價賣給系統的功能已移除。
-   商人系或超級初學者、學會露天商店才能擺；能擺幾種＝等級＋2（官方 MAX_VENDING）。雲端用同一份規則檢查（scripts/gen_cloud_rules.js）。 */
-const VEND_BASE_SLOTS = 2;
+   商人系或超級初學者、學會露天商店才能擺；只有 1 級，學會就能擺 12 種（玩家回饋 2026-12-27：10 級太吃技能點）。雲端用同一份規則檢查（scripts/gen_cloud_rules.js）。 */
+const VEND_BASE_SLOTS = 11;   // 格數＝這個＋技能等級
 function vendJob(jobId) { return jobLineHas(jobId, 'merchant') || jobLineHas(jobId, 'supernovice'); }
 function vendSlots() {
   const lv = (state && state.learnedSkills && state.learnedSkills.mc_vending) || 0;
   return lv > 0 && vendJob(state.jobId) ? VEND_BASE_SLOTS + Math.min(SKILLS.mc_vending.maxLv, lv) : 0;
 }
 function canVend() { return vendSlots() > 0; }
+/* 讀檔：以前點到 2～10 級的收回 1 級，多點的還到商人／超級初學者的技能點 */
+function refundVendingLevels() {
+  const lv = (state.learnedSkills || {}).mc_vending || 0, back = lv - SKILLS.mc_vending.maxLv;
+  if (!(back > 0)) return 0;
+  const j = findSkillJob('mc_vending') || state.jobId;
+  state.learnedSkills.mc_vending = SKILLS.mc_vending.maxLv;
+  state.jobSkillPoints[j] = (state.jobSkillPoints[j] || 0) + back;
+  state.skillPoints = Object.values(state.jobSkillPoints).reduce((a, b) => a + b, 0);
+  logMsg(`🏪 露天商店改成 1 級就能擺 12 種，還給你 ${back} 點技能點。`);
+  return back;
+}
 
 /* 這個職業算不算鐵匠。**不能只認 `blacksmith`**——轉職到神匠（whitesmith）之後
    jobId 就變了，同一個角色會突然不算鐵匠，鍛造出來的武器前綴掉回「鐵匠」。
@@ -17584,7 +17840,8 @@ const MATERIAL_CRAFT_RECIPES = {
   },
   /* 技能耗材（使用者 2026-12-18）：配方照 rAthena db/re/produce_db.txt，不收鋅幣；正版要先買的製作說明書省略，
      學會 skill 就能做。rate：'pharmacy' 照配藥公式；'special' 必定成功、一次做好幾個（materialCraftQty） */
-  fire_bottle:           { skill: 'am_pharmacy', rate: 'pharmacy', zeny: 0, consume: [{ item: 'alchol', qty: 1 }, { item: 'transparent_cloth', qty: 1 }, { item: 'empty_bottle', qty: 1 }], result: 'fire_bottle' },
+  fire_bottle:           { skill: 'am_pharmacy', rate: 'pharmacy', zeny: 0, consume: [{ item: 'alchol', qty: 1 }, { item: 'transparent_cloth', qty: 1 }, { item: 'empty_bottle', qty: 1 }], result: 'fire_bottle', qty: 3 },
+  acid_bottle:           { skill: 'am_pharmacy', rate: 'pharmacy', zeny: 0, consume: [{ item: 'empty_bottle', qty: 1 }, { item: 'immortal_heart', qty: 1 }], result: 'acid_bottle', qty: 3 },
   meneater_plant_bottle: { skill: 'am_pharmacy', rate: 'pharmacy', zeny: 0, consume: [{ item: 'blossom_of_maneater', qty: 2 }, { item: 'empty_bottle', qty: 1 }], result: 'meneater_plant_bottle' },
   alchol:                { skill: 'am_pharmacy', rate: 'pharmacy', rateBonus: 10, zeny: 0, consume: [{ item: 'poison_spore', qty: 5 }, { item: 'stem', qty: 5 }, { item: 'empty_bottle', qty: 1 }, { item: 'empty_cylinder', qty: 1 }], result: 'alchol' },
   seed_of_horny_plant:   { skill: 'gn_s_pharmacy', rate: 'special', diff: 30, zeny: 0, consume: [{ item: 'prickly_fruit', qty: 10 }], result: 'seed_of_horny_plant' },
@@ -17598,7 +17855,7 @@ function materialCraftUnlocked(recipe) {
 const craftStat = k => { const t = state['_total' + k]; return t != null ? t : (state.stats[k.toLowerCase()] || 0); };
 /* 專門配藥一次做出的數量（rAthena skill.cpp GN_S_PHARMACY）。roll：公式裡 31～150 的亂數 */
 function materialCraftQty(recipe, roll) {
-  if (recipe.rate !== 'special') return 1;
+  if (recipe.rate !== 'special') return recipe.qty || 1;   // qty：官方一次 1 個，火煙瓶、鹽酸瓶改 3 個，不然比直接扣鋅幣還貴（使用者 2026-12-27）
   const lv = skillLv('gn_s_pharmacy');
   if (!lv) return 1;
   const fcp = skillLv('cr_fullprotection') * (roll < 90 ? 7 : 10);
@@ -17794,6 +18051,7 @@ function craftWeapon(itemId) {
 function changeMap(mapId, opt) {
   const map = MAPS.find(m => m.id === mapId);
   if (!map || shipLocked()) return false;   // 沉船劇情中（js/ship_tutorial.js）
+  if (towerInside() && !(opt && opt.tower)) { logMsg('⚠️ 在無盡之塔裡不能換地圖，要按「離開」。'); return false; }
   if (!(opt && opt.travel)) cancelTravel(true);   // 手動換圖就不趕路了
   state.sitting = false;   // 換圖就站起來
   const prevMapId = state.mapId;
@@ -17807,7 +18065,7 @@ function changeMap(mapId, opt) {
   state._enterFrom = prevMapId;   // 地圖族群照「回上一張圖的傳點」擺，人就站在那個傳點上（buildMobField）
   logMsg(`前往「${map.name}」。`);
   spawnMonster();
-  prepaidArrivingAllies(prevMapId);
+  settleArrivingAllies(prevMapId);
   if (opt && opt.party) movePartyWith(prevMapId);
   saveGame();
   return true;
@@ -17826,7 +18084,7 @@ function relocatePartyOnLoad(prevMapId) {
 }
 /* 隊伍一起換圖（D1b）：趕路、傳送 NPC、坐船時，原本跟玩家同一張圖的隊友一起過去，
    連他們自己存檔裡的位置也改掉。state.partyFollow＝false（世界地圖可關）就只有玩家走。
-   要在 prepaidArrivingAllies 之後：那支是給「本來就在新地圖等的人」結算經驗，跟著走的不算 */
+   要在 settleArrivingAllies 之後：那支是給「本來就在新地圖等的人」結算經驗，跟著走的不算 */
 function movePartyWith(prevMapId) {
   if (state.partyFollow === false || _settlingMove) return [];
   const moved = [];
@@ -18057,6 +18315,7 @@ function loadGame() {
     // 隊友（#83）：舊存檔沒有這些欄位
     if (!Array.isArray(state.allies)) state.allies = [];
     state.allies.forEach(a => { if (a) a._lastAttackAt = 0; });
+    upgradeFormationKeys();
     if (typeof state.autoBuyReviveLeaf !== 'boolean') state.autoBuyReviveLeaf = true;
     if (typeof state.autoReviveAlly !== 'boolean') state.autoReviveAlly = true;
     if (!state.allyPotion) state.allyPotion = { enabled: true, primary: '', fallback: ALLY_POTION_FALLBACK, hpThreshold: 50 };
@@ -18084,6 +18343,7 @@ function loadGame() {
     if (typeof gmtOnLoad === 'function') gmtOnLoad();   // 吉芬魔法大賽中斷：照打贏的輪數結算
     if (typeof gvgOnLoad === 'function') gvgOnLoad();   // 攻城中斷：放回主城
     if (typeof dojoOnLoad === 'function') dojoOnLoad();   // 道館中斷：照打完的關數給代幣
+    if (typeof towerOnLoad === 'function') towerOnLoad();   // 無盡之塔：接著打這一層
     // 走不到的地圖已刪除（2026-12-06）：停在那裡的存檔放回主城
     if (!currentMap()) { state.mapId = HUB_TOWN; state.travel = null; }
     shipOnLoad();
@@ -18118,6 +18378,7 @@ function loadGame() {
     if (!state.lastSpawnTime) state.lastSpawnTime = 0;
     if (!state.bossKills) state.bossKills = {};   // 頭目擊殺紀錄（#137）：舊存檔沒有這格
     migrateBossKills(state);                      // 初版平鋪紀錄搬進 [0]
+    backfillBossKills(state);
     // 如果舊存檔有 state.monster 但沒有 state.monsters，遷移過來
     if (state.monster && state.monsters.length === 0) {
       state.monsters = [state.monster];
@@ -18225,6 +18486,8 @@ function loadGame() {
       });
     })();
 
+    Object.values(state.instances).forEach(returnMisfitCards);
+
     fixHeadgearSlots();
 
     // Migration: convert old boolean learnedSkills to level format
@@ -18253,6 +18516,7 @@ function loadGame() {
     // 舊存檔補發轉職自帶的被動（技能是後來才加的，不補就永遠拿不到）
     if (typeof grantAutoSkills === 'function') grantAutoSkills(false);
     // 補回舊版重置 bug 吃掉的進階二轉／三轉技能點（#116）
+    refundVendingLevels();   // 要在補差額之前，才不會重複補
     repairSkillPointDeficit();
     // 補回被舊版重置刪掉的任務技能（轉職自帶 1 級，讀檔不會自己補）
     repairQuestSkills();
@@ -18506,7 +18770,7 @@ function computeOfflineProgress(minMs, opts) {
   if (!pool.length) {
     // 城鎮安全區：沒有怪物可打，離線期間只是安穩休息，沒有戰鬥收穫
     if (!expOnly) { stampPlayedClocks(); saveGame(); }
-    return { elapsedMs, elapsedSec, expGained: 0, jobExpGained: 0, goldGained: 0, itemsGained: [], baseLevelUps: 0, jobLevelUps: 0, kills: 0, safeTown: true, allyCount: 0, mapName: map.name, bossKills: 0, bossList: [] };
+    return { elapsedMs, elapsedSec, expGained: 0, jobExpGained: 0, goldGained: 0, itemsGained: [], baseLevelUps: 0, jobLevelUps: 0, kills: 0, safeTown: true, bossOnly: mapHasBoss(map.id), allyCount: 0, mapName: map.name, bossKills: 0, bossList: [] };
   }
 
   const totalWeight = pool.reduce((s, m) => s + m.weight, 0);
@@ -19069,7 +19333,7 @@ function pushOfflineLog(off) {
   state.offlineLog.unshift({
     at: gameNow(),
     elapsedMs: off.elapsedMs,
-    safeTown: !!off.safeTown,
+    safeTown: !!off.safeTown, bossOnly: !!off.bossOnly,
     mapName: off.mapName || '',
     kills: off.kills || 0,
     expGained: off.expGained || 0,

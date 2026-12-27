@@ -1,7 +1,27 @@
 /* 手動轉換的道具效果（2026-11-07）：rAthena 腳本 scripts/gen_item_effects.js 轉不了、但本作機制做得到的。
    在 item_effects.js、sealed_cards.js 之後載入；整欄覆蓋（bonus／condBonus／autoSpell 寫了就取代該欄）。
    每筆註明官方腳本與近似之處；重新產生 item_effects.js 不會蓋掉這裡。 */
+/* 火焰國王＋共鳴戒指（rAthena item_combos 2678+2679、2957+2958）：套裝效果掛在火焰國王這邊。
+   千分比換成 %：阿修羅 0.3、天使之怒 2、音速投擲 5、浸透勁 2、黑暗瞬間 5 */
+const flameLordSpells = pair => [
+  { on: 'attack', skill: 'ch_soulcollect', lv: 1, chance: 3 },
+  { on: 'attack', skill: 'mo_explosionspirits', lv: 1, chance: 1 },
+  { on: 'attack', skill: 'pa_pressure', lv: 2, chance: 3 },
+  { on: 'attack', skill: 'mg_fireball', lv: 1, chance: 15 },
+  { on: 'attack', skill: 'kn_bowlingbash', lv: 5, chance: 2 },
+  ...[['mo_extremityfist', 1, 0.3], ['pr_lexaeterna', 1, 2], ['as_sonicblow', 5, 5], ['mo_investigate', 5, 2], ['asc_meteorassault', 2, 5]]
+    .map(([skill, lv, chance]) => ({ on: 'attack', skill, lv, chance, when: { withAnyItem: [pair] } })),
+];
 const ITEM_EFFECTS_MANUAL = {
+  ring_of_flame_lord: { autoSpell: flameLordSpells('ring_of_resonance') },
+  ring_of_flame_lord_i: { autoSpell: flameLordSpells('ring_of_resonance_i') },
+  good_ring_of_flame_lord: { autoSpell: flameLordSpells('good_ring_of_resonance') },
+  /* 下級精靈的戒指：物品鑑定在自動戰鬥沒有用處，拿掉（使用者 2026-12-27） */
+  lesser_elemental_ring: { autoSpell: [
+    { on: 'attack', skill: 'wz_estimation', lv: 1, chance: 8 },
+    { on: 'attack', skill: 'bs_greed', lv: 1, chance: 1 },
+    { on: 'hit', skill: 'nv_firstaid', lv: 1, chance: 10 },
+    { on: 'hit', skill: 'tf_backsliding', lv: 1, chance: 5 }] },
   /* 深淵之耳／怨靈之耳：(AGI+INT)/30 → MATK%，(AGI+INT) 達 250 再 +15%。SPL／POW 是四轉素質，本作沒有。
      兩項素質相加後才取整，拆不成「每 N 點」，用 statSumMin 門檻（看加點素質）。 */
   ear_of_abyss: { condBonus: [

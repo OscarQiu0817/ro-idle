@@ -80,16 +80,20 @@ function guildSave() {
 }
 function guildReload() { _guild = undefined; return guildData(); }
 
+// 支線「沒有名字的旗子」拼回來的那塊：走到創建公會那一段就能用，不必另外準備
+function guildQuestEmperium() {
+  return typeof sideQuestSteps === 'function' && sideQuestSteps().some(k => (sqStage(k) || {}).lead === 'guild');
+}
 function guildCreateReason(name) {
   if (guildData()) return '已經有公會了。';
   if (!String(name || '').trim()) return '公會名不能空白。';
-  if (!(getItemQty('emperium') > 0)) return '創建公會要 1 個華麗金屬（巴風特、黃金蟲等魔物掉落）。';
+  if (!guildQuestEmperium() && !(getItemQty('emperium') > 0)) return '創建公會要 1 個華麗金屬（巴風特、黃金蟲等魔物掉落）。';
   return '';
 }
 function guildCreate(name) {
   const why = guildCreateReason(name);
   if (why) return why;
-  removeItem('emperium', 1);
+  if (!guildQuestEmperium()) removeItem('emperium', 1);
   const n = String(name).trim().slice(0, 12);
   _guild = { name: n, lv: 1, exp: 0, skills: {}, recruits: {}, emblem: 0, master: state.name || '', createdAt: gameNow(), passiveAt: gameNow() };
   guildSave();

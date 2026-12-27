@@ -10,6 +10,7 @@ const SHIP_WHO = {
   refiner: { name: '精煉師', spr: '4_m_03' },
   dojo: { name: '道館館主', spr: '2_m_swordmaster' },
   enchanter: { name: '附魔師', spr: '4_m_sage_a' },
+  gvg: { name: '攻城戰管理員', spr: '1_m_knightmaster' },
   valkyrie: { name: '女武神', art: 'valkyrie' },
   // 沒有立繪的先用城裡的站立圖（spr）；有了就加 art
   geland: { name: MATES.geland.name, art: 'geland' },
@@ -129,10 +130,19 @@ async function storyTalk(lines, noIntro) {
   }
   return true;
 }
+let _sqMeet = -1;
+function sqMeetGo(k) { _sqMeet = k; mateGo(MAIN_QUEST[k].sq.meet); }
 /* 找同伴說話：有新的一幕先演；不然聊一句，能一起走的順便問 */
 async function mateTalk(id) {
   if (document.getElementById('ship-dlg')) return;
   if (sqTalk(id)) return;
+  const want = _sqMeet;   // 為了哪條支線來認識他的：見面後直接接著講
+  if (want >= 0 && MAIN_QUEST[want].sq.meet === id && sideQuestSteps().includes(want) && !sqRow(want)) {
+    _sqMeet = -1;
+    if (sqStranger(want)) await mateActPlay(id, 0);
+    if (!sqStranger(want)) await sqBegin(want);
+    return;
+  }
   if (mateActReady(id) >= 0) { await mateActPlay(id, mateActReady(id)); return; }
   if (mateAskAt(id) >= 0) { await sqBegin(mateAskAt(id)); return; }
   const m = MATES[id];
@@ -206,10 +216,13 @@ async function sqFoeMeet(k) {
   if (sqFoeSpawn(k)) showToast('⚔️ ' + SQ_FOES[sqStage(k).foe].name);
   else showToast('先回到那張地圖再挑戰');
 }
-// 找館主進場打陪練；按「下次再說」就照平常打開他的視窗
+// 找館主進場打陪練、找攻城戰管理員打練習賽；按「下次再說」就照平常打開他的視窗
 async function sqDoorPlay(k, who) {
   if (!await storyTalk(sqStage(k).say, true)) return openTownNpc(who, true);
-  if (sqDojoEnter(k)) showToast('⚔️ ' + SQ_FOES[sqStage(k).foe].name);
+  if (sqStage(k).spar) {
+    if (gvgSparEnter()) window.scrollTo(0, 0);
+    else showToast('先結束正在進行的事，再來找他');
+  } else if (sqDojoEnter(k)) showToast('⚔️ ' + SQ_FOES[sqStage(k).foe].name);
   else showToast('先結束正在進行的事，再來找館主');
   renderAll();
 }

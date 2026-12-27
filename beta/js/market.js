@@ -17,7 +17,7 @@ const MARKET_LOCK_TEXT = '商城物品無法上架交易所';
 let _marketLocked = null;
 function marketLockedIds() {
   if (_marketLocked) return _marketLocked;
-  const lock = new Set([GACHA_SHARD]), shop = CASH_SHOP.flatMap(c => c.items.map(([id]) => id));
+  const lock = new Set([GACHA_SHARD, 'relic_box']), shop = CASH_SHOP.flatMap(c => c.items.map(([id]) => id));
   const cards = new Set();
   reachableLootMonsters().forEach(k => { if (MONSTER_CARD_DROPS[k]) cards.add(MONSTER_CARD_DROPS[k].card); });
   const other = id => gearHasOtherSource(id) || cards.has(id);

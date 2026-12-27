@@ -100,27 +100,6 @@ function renderChatLine(m) {
   return row;
 }
 
-function updateHudWorldOnline(chat) {
-  const el = document.getElementById('hud-world-online');
-  if (!el) return;
-  const st = chat.status;
-  if (st === 'connected' && chat.online != null) {
-    el.hidden = false;
-    el.textContent = `線上 ${chat.online} 人`;
-    el.dataset.status = 'connected';
-    return;
-  }
-  if (st === 'connecting' || st === 'reconnecting' || st === 'paused') {
-    el.hidden = false;
-    el.textContent = STATUS_TEXT[st] || st;
-    el.dataset.status = st;
-    return;
-  }
-  el.hidden = true;
-  el.textContent = '';
-  el.dataset.status = '';
-}
-
 function mountWorldChatLog(root, chat) {
   let msgStuck = true;
   let lastMessages = [];
@@ -273,10 +252,8 @@ function mountWorldChatLog(root, chat) {
     if (st === 'connected' || st === 'idle') phaseHint = '';
     syncPhaseOverlay(st);
     paintMessages(lastMessages.length ? lastMessages : (chat.messages || []), true);   // 換成真訊息／單機模擬
-    updateHudWorldOnline(chat);
   });
 
-  chat.on('presence', () => updateHudWorldOnline(chat));
 
   chat.on('notice', ({ text }) => {
     noticeEl.textContent = text;
@@ -290,7 +267,6 @@ function mountWorldChatLog(root, chat) {
   });
 
   syncPhaseOverlay(chat.status);
-  updateHudWorldOnline(chat);
   paintMessages([], false);
 
   window._worldChatOnTabShown = () => {};

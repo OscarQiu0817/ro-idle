@@ -77,7 +77,7 @@ const MAIN_QUEST = [
   { ch: 3, title: '進階二轉', desc: '照原本那條路重新一轉、二轉，二轉會變成進階職業（騎士→騎士領主…）。',
     check: () => [(mqTier() >= 2 && (state.rebirthCount || 0) > 0) || mqSN() ? 1 : 0, 1], go: 'jobtree',
     reward: { points: 100, zeny: 100000 } },
-  { ch: 3, title: '三轉信物', desc: '三轉要交神器材料給朱諾女武神，每個三轉職業要的 3 種不同（道具說明有寫哪個職業要用）。攻城寶箱（城主每天結算）或打 MVP／迷你王有機會拿到，可以存倉、上交易所換。已經三轉的直接算過。',
+  { ch: 3, title: '三轉信物', desc: '三轉要交神器材料給朱諾女武神，每個三轉職業要的 3 種不同（道具說明有寫哪個職業要用）。已經三轉的直接算過。\n・支線「沒有名字的旗子」：送信物箱，自己挑 1 種。每個角色 1 個、全帳號最多 3 個，材料可以存倉集中給同一個角色\n・用不到的材料：找主城的攻城戰管理員，任 3 個換 1 個指定的\n・其他來源：攻城寶箱（城主每天結算）、打 MVP／迷你王、交易所',
     check: () => { const t = typeof thirdTargetOf === 'function' && thirdTargetOf(state.jobId); const need = (typeof THIRD_JOB_MATS !== 'undefined' && t && THIRD_JOB_MATS[t]) || [];
       return mqTier() >= 3 ? [1, 1] : [need.filter(id => getItemQty(id) > 0).length, need.length || 3]; }, go: 'map',
     reward: { points: 50, zeny: 100000 } },
@@ -107,6 +107,9 @@ const MAIN_QUEST = [
   { ch: 4, title: '第二次巔峰', desc: '交齊新職業的三轉信物，再次三轉。',
     check: () => [mqTier() >= 3 ? 1 : 0, 1], go: 'jobtree',
     reward: { points: 300, zeny: 1000000 } },
+  // ---- 後來加的支線：步驟順序不能動，一律接在最後面 ----
+  { ch: 3, title: '沒有名字的旗子', side: true, need: '二轉',
+    reward: { points: 30, zeny: 50000 }, capped: [['relic_box', 1]] },   // capped：每個角色 1 次、全帳號最多 MQ_POINT_CLAIMS 次，跟商城點數同一個計數（使用者 2026-12-27：夠一個角色湊齊三轉的 3 種）
 ];
 /* 主線劇情：步驟名稱 → 領獎後的對話 [誰, 話, '', 同伴]，空字串＝旁白；有寫同伴的句子，看完他的同伴篇才會出現。
    主線不提其他同伴，沒遇過也看得懂；同伴的故事在 js/companions.js。
@@ -271,13 +274,13 @@ function mqReach(title) {
   if ((state.rebirthCount || 0) > 0 && k < MAIN_QUEST.findIndex(s => s.title === '轉生')) return true;
   return mainQuestDone(MAIN_QUEST[k]) || (mqSN() && title === '選擇你的道路');
 }
-// 已經出現、還沒領的支線（第幾步）。同伴的支線要先見過他（meet）
+// 已經出現、還沒領的支線（第幾步）。同伴的支線要先見過他（meet）；有寫 strangerTeaser 的沒見過也出現，按了先去認識他
 function sideQuestSteps() {
   const q = mainQuestState();
   return MAIN_QUEST.map((s, k) => k).filter(k => {
     const s = MAIN_QUEST[k];
     if (!s.side || q.side[k] || !(k < q.i || (!state.tut && (!s.need || mqReach(s.need))))) return false;
-    return !s.sq || !s.sq.meet || !!(q.sq || {})[k] || mateActsSeen(s.sq.meet) > 0;
+    return !s.sq || !s.sq.meet || !!s.sq.strangerTeaser || !!(q.sq || {})[k] || mateActsSeen(s.sq.meet) > 0;
   });
 }
 function mainQuestStep() { return MAIN_QUEST[mainQuestState().i] || null; }
@@ -326,7 +329,7 @@ function claimSideQuest(k) {
   return true;
 }
 function payQuestStep(step0, kind) {
-  const step = MAIN_QUEST[step0], r = step.reward, got = [];
+  const step = MAIN_QUEST[step0], r = step.reward, got = [], capped = mqPointsLeft(step0) > 0 && step.capped || [];   // 要在下面記次數之前先看
   if (r.points && mqPointsLeft(step0) > 0) {
     const paid = mqPaidCounts();
     paid[step0] = (paid[step0] || 0) + 1;
@@ -334,7 +337,7 @@ function payQuestStep(step0, kind) {
     got.push(`${r.points} ${CASH_POINT_NAME}`);
   }
   if (r.zeny) { state.gold += r.zeny; got.push(`${r.zeny.toLocaleString()} 鋅幣`); }
-  (r.items || []).forEach(([id, n]) => {
+  (r.items || []).concat(capped).forEach(([id, n]) => {
     if (!ITEMS[id]) return;
     addItem(id, n);
     got.push(`${ITEMS[id].name} ×${n}`);

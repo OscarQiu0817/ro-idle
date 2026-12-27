@@ -158,7 +158,7 @@ function manualCombatStep(moveDt) {
   if (state._manualQueued != null) {
     const sl = autoSkillSlots(state.autoSkillConfig)[state._manualQueued];
     const sk = sl && findSkillForUse(sl.skillId);
-    const r = sk ? skillRangeCells(sk, autoSlotLv(sl, sk)) : 0;
+    const r = sk ? skillReachCells(sk, autoSlotLv(sl, sk)) : 0;
     if (r > 0) reach = r;
   }
   const far = Number.isFinite(tgt.d) && tgt.d > reach + DIST_EPS;

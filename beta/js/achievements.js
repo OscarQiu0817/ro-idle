@@ -36,7 +36,7 @@ function acvTotalKills() {
 function acvMvpKills() {
   const mon = (state.codex && state.codex.mon) || {};
   let n = 0;
-  for (const k in mon) if (MONSTERS[k] && MONSTERS[k].isBoss) n += mon[k];
+  for (const k in mon) if (MONSTERS[k] && MONSTERS[k].isBoss && !roamsAnywhere(k)) n += mon[k];
   return n;
 }
 function acvMaxSingleKill() {

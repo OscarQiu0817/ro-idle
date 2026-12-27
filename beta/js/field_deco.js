@@ -292,7 +292,8 @@ function syncMiniMap(F, view) {
       const star = !!pri[e.defId];
       const aggro = typeof monMove === 'function' && monMove({ defId: e.defId }).aggressive;
       g.globalAlpha = filt && !star && !aggro ? 0.35 : 1;
-      dot(mx(x), my(y), def.isBoss ? 5 : star ? 4 : 3, def.isBoss ? '#e05cff' : star ? '#ffd54a' : aggro ? '#ff5a4a' : '#eef0f4');
+      const boss = def.isBoss && !mapRoamsBoss(state.mapId, e.defId);
+      dot(mx(x), my(y), boss ? 5 : star ? 4 : 3, boss ? '#e05cff' : star ? '#ffd54a' : aggro ? '#ff5a4a' : '#eef0f4');
     });
     g.globalAlpha = 1;
   }

@@ -119,7 +119,11 @@ function applyProbNotes() {
   function notes(o) {
     const groups = new Map();
     const put = (key, text, chance) => { if (!groups.has(key)) groups.set(key, { text, xs: [] }); groups.get(key).xs.push(chance); };
-    (o.autoSpell || []).forEach(e => put('as|' + e.on + e.skill, `${ON[e.on] || '攻擊時'}自動念咒 ${skN(e.skill)}`, e.chance));
+    (o.autoSpell || []).forEach(e => {
+      const w = e.when && e.when.withAnyItem;   // 套裝才有的那幾條要寫出搭檔
+      const pair = w ? `搭配${[...new Set(w.map(i => (ITEMS[i] || {}).name || i))].join('／')}，` : '';
+      put('as|' + e.on + e.skill + pair, `${pair}${ON[e.on] || '攻擊時'}自動念咒 ${skN(e.skill)}`, e.chance);
+    });
     (o.ailment || []).forEach(e => put('ai|' + e.on + e.type, `${ON[e.on] || '攻擊時'}${String(e.type).split('+').map(t => AIL[t] || t).join('／')}`, e.chance));
     (o.autoBonus || []).forEach(e => put('ab|' + e.on + (e.skill || ''), `${e.on === 'skill' ? `施放${skN(e.skill)}時` : (ON[e.on] || '攻擊時')}觸發 ${e.durMs / 1000} 秒加成`, e.chance));
     (o.onAttackBuff || []).forEach(e => put('ob|' + e.on, `${ON[e.on] || '攻擊時'}觸發 ${e.durSec} 秒加成`, e.chance));

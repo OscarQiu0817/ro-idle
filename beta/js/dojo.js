@@ -169,22 +169,30 @@ function dojoStatFloorDown() {
     if (r._last.row) actorStatSkill(r._last.row, r._last.what).kills++;
   });
 }
+/* 統計列整理成可以存、可以畫的樣子（首領戰也用，js/boss_fight.js bossStatEnd） */
+function dojoStatRows() {
+  const B = _dojoStatB;
+  if (!B) return [];
+  dojoStatFloorDown();
+  const alive = r => r.side === 'foe' ? r.ref.hp > 0 : r.ref.hp > 0 && !r.ref._downed;
+  return B.stats.map(r => ({
+    side: r.side, name: r.name, job: r.job, dmg: Math.round(r.dmg), taken: Math.round(r.taken),
+    heal: Math.round(r.heal), potion: Math.round(r.potion), alive: alive(r), downs: r.downs.slice(),
+    skills: Object.keys(r.skills).map(name => ({ name, dmg: Math.round(r.skills[name].dmg), hits: r.skills[name].hits,
+      kills: r.skills[name].kills, heal: Math.round(r.skills[name].heal) })).sort((x, y) => (y.dmg + y.heal) - (x.dmg + x.heal)) }));
+}
+function dojoStatClear() { _dojoStatB = null; }
 function dojoStatEnd(clear, why, tierName) {
   const B = _dojoStatB;
   if (!B) return null;
-  dojoStatFloorDown();
+  const rows = dojoStatRows();
   _dojoStatB = null;
   const ms = Math.max(0, gameNow() - (B.startAt || gameNow()));
   if (B.floor === 1) _dojoFloorTimes = [];
   _dojoFloorTimes.push({ floor: B.floor, ms, clear: !!clear });
   const last = !clear || B.floor >= DOJO_FLOORS;   // 最後一關或中途結束：附上每關用時
-  const alive = r => r.side === 'foe' ? r.ref.hp > 0 : r.ref.hp > 0 && !r.ref._downed;
   dojoLastStats = { kind: 'dojo', title: `道館（${tierName}）第 ${B.floor || '?'} 關`, win: !!clear, why: why || '', ms,
-    floorTimes: last ? _dojoFloorTimes.slice() : null, rows: B.stats.map(r => ({
-    side: r.side, name: r.name, job: r.job, dmg: Math.round(r.dmg), taken: Math.round(r.taken),
-    heal: Math.round(r.heal), potion: Math.round(r.potion), alive: alive(r), downs: r.downs.slice(),
-    skills: Object.keys(r.skills).map(name => ({ name, dmg: Math.round(r.skills[name].dmg), hits: r.skills[name].hits,
-      kills: r.skills[name].kills, heal: Math.round(r.skills[name].heal) })).sort((x, y) => (y.dmg + y.heal) - (x.dmg + x.heal)) })) };
+    floorTimes: last ? _dojoFloorTimes.slice() : null, rows };
   if (typeof showGvgStats === 'function') showGvgStats(dojoLastStats);
   return dojoLastStats;
 }
@@ -349,11 +357,14 @@ function tickDojo(now) {
 }
 
 /* 主角倒下（onPlayerDown 先問這裡）：隊友還站著就留在場上繼續打 */
+// 無盡之塔（js/endless_tower.js）倒下時也走這一套
+function dojoWiped() { if (state.dojo) dojoFinish(false, '全隊倒下'); else towerLeave('全隊倒下，被送出了塔。'); }
 function dojoOnPlayerDown() {
   state.hp = 0;
-  if (!allyAliveList().length) { dojoFinish(false, '全隊倒下'); return true; }
-  if (state.dojo.downAt) return true;   // 已經倒著（紅圈又打到一次）不重算 15 秒
-  state.dojo.downAt = gameNow();
+  const d = state.dojo || state.tower;
+  if (!allyAliveList().length) { dojoWiped(); return true; }
+  if (d.downAt) return true;   // 已經倒著（紅圈又打到一次）不重算 15 秒
+  d.downAt = gameNow();
   logMsg(`💀 你倒下了！隊友撐過 ${DOJO_REVIVE_WAIT_MS / 1000} 秒就能把你扶起來。`);
   return true;
 }
@@ -387,8 +398,8 @@ function allyRevivePlayer() {
 /* 主角倒下時的每拍（gameTick 的倒地分支）：隊友、怪物、王的紅圈照跑，撐過 15 秒試著扶主角 */
 function dojoDownedTick() {
   const now = gameNow();
-  const d = state.dojo;
-  if (!allyAliveList().length) return dojoFinish(false, '全隊倒下');
+  const d = state.dojo || state.tower, on = () => !!state.dojo || towerInside();
+  if (!allyAliveList().length) return dojoWiped();
   // 毒、出血、地面技能、隊友異常照跳；怪物攻速吃增減益（盤查 G6）
   if (now - (state._lastSlowTick || 0) >= 1000) { state._lastSlowTick = now; tickAllyRegen(); combatDotTick(); alliesTick(); }
   tickSongDrainAll();
@@ -398,10 +409,10 @@ function dojoDownedTick() {
   tickMonsterMovement(dt, now);
   tickAllyFormation(dt);
   tickBossFight(dt, now);
-  if (!state.dojo) return;
+  if (!on()) return;
   alliesCastTick(now);
   downedMonstersAttack(now);
-  if (!state.dojo || !allyAliveList().length) return;
+  if (!on() || !allyAliveList().length) return;
   if (now - (d.downAt || now) >= DOJO_REVIVE_WAIT_MS && now >= (d.reviveTryAt || 0)) {
     d.reviveTryAt = now + 3000;   // 沒葉子、沒 SP 時每 3 秒再試
     if (allyRevivePlayer()) {

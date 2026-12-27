@@ -14,7 +14,7 @@ const SKILLS = {
   sm_fatalblow: {"id":"sm_fatalblow","name":"攻擊弱點 Fatal Blow","maxLv":1,"isQuest":true,"type":"passive","passiveStat":"bashStunProc","element":"neutral","spCost":[0],"cooldown":[0],"procChance":[50],"stunSec":[1],"mult":[1],"desc":"被動技能，狂擊命中時有50%機率使敵人暈眩1秒。"},
   sm_movingrecovery: {"id":"sm_movingrecovery","name":"移動時恢復HP","maxLv":1,"isQuest":true,"type":"passive","passiveStat":"hpMoveRegen","element":"neutral","spCost":[0],"cooldown":[0],"mult":[1],"desc":"每10秒自動回復HP（戰鬥中也有效）。"},
   sm_bash: {"id":"sm_bash","name":"狂擊 Bash","maxLv":10,"type":"damage","element":"neutral","spCost":[8,8,8,8,8,15,15,15,15,15],"cooldown":[3,3,3,3,3,3,3,3,3,3],"mult":[1.3,1.6,1.9,2.2,2.5,2.8,3.1,3.4,3.7,4],"hitBonus":[5,10,15,20,25,30,35,40,45,50],"desc":"強力一擊，造成ATK×130%~400%傷害，命中+5~50。"},
-  sm_magnum: {"id":"sm_magnum","name":"怒爆 Magnum Break","maxLv":10,"type":"damage_aoe","element":"fire","spCost":[30,30,30,30,30,30,30,30,30,30],"cooldown":[2,2,2,2,2,2,2,2,2,2],"mult":[1.2,1.4,1.6,1.8,2,2.2,2.4,2.6,2.8,3],"buffPct":20,"buffDurationSec":10,"desc":"以火焰之力對全部敵人造成火屬性ATK×120%~300%傷害，並使自身10秒內武器攻擊力的20%追加為火屬性傷害，普攻與物理技能都有效（只算武器本體與精煉）。"},
+  sm_magnum: {"id":"sm_magnum","name":"怒爆 Magnum Break","maxLv":10,"type":"damage_aoe","element":"fire","spCost":[30,30,30,30,30,30,30,30,30,30],"cooldown":[2,2,2,2,2,2,2,2,2,2],"mult":[1.2,1.4,1.6,1.8,2,2.2,2.4,2.6,2.8,3],"buffPct":20,"buffDurationSec":10,"desc":"以火焰之力對周圍 2 格內的敵人造成火屬性ATK×120%~300%傷害，並使自身10秒內武器攻擊力的20%追加為火屬性傷害，普攻與物理技能都有效（只算武器本體與精煉）。"},
   sm_provoke: {"id":"sm_provoke","name":"挑釁 Provoke","maxLv":10,"type":"debuff_def","element":"neutral","spCost":[3,3,4,4,5,5,6,6,7,8],"cooldown":[10,10,10,10,10,10,10,10,10,10],"mult":[0.9,0.85,0.8,0.75,0.7,0.65,0.6,0.55,0.5,0.45],"duration":[10,10,10,10,10,10,10,10,10,10],"desc":"激怒敵人，使其DEF降低10%~55%，必定成功。"},
   sm_endure: {"id":"sm_endure","name":"霸體 Endure","maxLv":10,"type":"buff_endure","element":"neutral","spCost":[10,10,10,10,10,10,10,10,10,10],"cooldown":[20,20,20,20,20,20,20,20,20,20],"duration":[10,13,16,19,22,25,28,31,34,37],"desc":"MDEF +1~10，持續10~37秒。（官方另有受擊不硬直，本作玩家沒有受擊硬直）"},
   sm_recovery: {"id":"sm_recovery","name":"快速恢復 Increase HP Recovery","maxLv":10,"type":"passive","passiveStat":"hpRegenMult","element":"neutral","spCost":[0],"cooldown":[0],"mult":[1.1,1.2,1.3,1.4,1.5,1.6,1.7,1.8,1.9,2],"itemEffectBonus":[10,20,30,40,50,60,70,80,90,100],"desc":"HP自然恢復+10%~100%，並使HP恢復道具效果+10%~100%。"},
@@ -61,7 +61,7 @@ const SKILLS = {
   ac_concentration: {"id":"ac_concentration","name":"心神凝聚","maxLv":10,"type":"buff_statpct","spCost":[8,8,8,8,8,8,8,8,8,8],"cooldown":[18,18,18,18,18,18,18,18,18,18],"mult":[0.03,0.04,0.05,0.06,0.07,0.08,0.09,0.1,0.11,0.12],"duration":[60,80,100,120,140,160,180,200,220,240],"desc":"短暫提升DEX與AGI 3%~12%（依等級），持續60秒~240秒。"},
   ac_double: {"id":"ac_double","name":"二連矢","maxLv":10,"type":"damage","element":"neutral","spCost":[10,10,10,10,10,12,12,12,12,12],"cooldown":[3,3,3,3,3,3,3,3,3,3],"mult":[1,1.1,1.2,1.3,1.4,1.5,1.6,1.7,1.8,1.9],"hitMult":true,"desc":"連射兩箭，每箭 ATK 100%~190%（rAthena）。"},
   ac_shower: {"id":"ac_shower","name":"箭雨","maxLv":10,"type":"damage_aoe","element":"neutral","spCost":[15,15,15,15,15,18,18,18,18,18],"cooldown":[4,4,4,4,4,4,4,4,4,4],"mult":[1,1.2,1.4,1.6,1.8,2,2.2,2.4,2.6,2.8],"desc":"向天空射出箭雨，造成範圍物理傷害。"},
-  mc_vending: {"id":"mc_vending","name":"露天商店","maxLv":10,"type":"passive","passiveStat":"vending","spCost":[0],"cooldown":[0],"mult":[3,4,5,6,7,8,9,10,11,12],"desc":"被動技能。可以在主城的露天市集擺攤，把道具賣給其他玩家，能擺 3~12 種道具（依等級）。攤位最多擺 3 天，擺著的時候可以繼續打怪或離線。"},
+  mc_vending: {"id":"mc_vending","name":"露天商店","maxLv":1,"type":"passive","passiveStat":"vending","spCost":[0],"cooldown":[0],"mult":[12],"desc":"被動技能。可以在主城的露天市集擺攤，把道具賣給其他玩家，最多擺 12 種道具。攤位最多擺 3 天，擺著的時候可以繼續打怪或離線。"},
   mc_identify: {"id":"mc_identify","name":"物品鑑定","maxLv":1,"isQuest":true,"type":"passive","passiveStat":"triStatBonus","spCost":[0],"cooldown":[0],"mult":[5],"desc":"被動技能，永久提升STR+5、INT+5、DEX+5。"},
   mc_changecart: {"id":"mc_changecart","name":"手推車改裝","maxLv":1,"isQuest":true,"type":"passive","passiveStat":"cartStyle","spCost":[0],"cooldown":[0],"mult":[0],"desc":"轉職自動習得。租了手推車後可以換外觀，基本等級越高，能選的款式越多。在主城租借服務員或裝備欄的手推車按鈕更換。"},
   mc_loud: {"id":"mc_loud","name":"大聲吶喊","maxLv":1,"isQuest":true,"type":"buff_flatstat","party":true,"spCost":[0],"cooldown":[30],"strBonus":[4],"mult":[30],"duration":[300],"desc":"使**全體**STR+4、ATK+30，持續300秒。"},
@@ -101,7 +101,7 @@ const SKILLS = {
     spCost: [35, 32, 29, 26], cooldown: [0, 0, 0, 0], memoSlots: [1, 2, 3, 4], costItems: ['blue_gemstone'],
     desc: '傳送到記錄過的地圖（地圖分頁按「記錄此地」，Lv1~4 可記 1~4 個，記滿擠掉最舊的）。消耗藍色魔力礦石×1，同一張圖的隊友可以一起過去。'
   },
-  al_ruwach: {"id":"al_ruwach","name":"光獵","maxLv":1,"type":"magic_aoe","element":"holy","spCost":[10],"cooldown":[20],"mult":[1.45],"bonusHitBuff":[10],"bonusHitDuration":[20],"desc":"召喚聖靈，使自身HIT+10（持續20秒），並對場上所有敵人造成145%聖屬性魔法傷害。"},
+  al_ruwach: {"id":"al_ruwach","name":"光獵","maxLv":1,"type":"magic_aoe","element":"holy","spCost":[10],"cooldown":[20],"mult":[1.45],"bonusHitBuff":[10],"bonusHitDuration":[20],"desc":"召喚聖靈，使自身HIT+10（持續20秒），並對周圍 2 格內的敵人造成145%聖屬性魔法傷害。"},
   al_pneuma: {"id":"al_pneuma","name":"光之障壁","maxLv":1,"type":"buff_shield","party":true,"shieldShared":true,"shieldBlocks":"ranged","cdFromDuration":true,"spCost":[10],"cooldown":[10],"shieldCapacityFlat":[999999],"shieldCharges":[10],"duration":[10],"desc":"全隊共用一道光之障壁：10秒內合計抵擋10次遠程攻擊（射程4格以上）；冷卻＝持續時間。（官方為10秒內擋下所有遠程攻擊，本作改成次數制）"},
   al_dp: {"id":"al_dp","name":"天使之護","maxLv":10,"type":"passive","passiveStat":"defFlat","spCost":[0],"cooldown":[0],"mult":[3,6,9,12,15,18,21,24,27,30],"desc":"被惡魔/不死種族攻擊時，物理防禦力+3~30（依等級）。"},
   /* 治療術：官方 AL_CURE 主動單體解沉默／混亂／黑暗（SP 15、後延遲 1 秒）。T9 還原成主動，
@@ -1867,7 +1867,7 @@ const SKILLS = {
     spCost: [0], cooldown: [0],
     mult: [0, 0, 0, 0, 0, 0, 0, 0, 30, 30],
     resistPotionLv: { 5: 'resist_fire', 6: 'resist_water', 7: 'resist_earth', 8: 'resist_wind' },
-    desc: '被動技能。學會後可在「鍛造」製作火煙瓶、噬人植物瓶、酒精，等級越高成功率越高。等級也決定你能用什麼：\n'
+    desc: '被動技能。學會後可在「鍛造」製作火煙瓶、鹽酸瓶、噬人植物瓶、酒精，等級越高成功率越高。等級也決定你能用什麼：\n'
         + 'Lv1 火煙瓶（火煙瓶投擲）／Lv2 鹽酸瓶（強酸攻擊）／Lv3 植物瓶（氣泡蟲召喚・生物調撥）／Lv4 護貝藥（化學保護）\n'
         + 'Lv5 烈火抵抗藥水／Lv6 寒冰抵抗藥水／Lv7 大地抵抗藥水／Lv8 暴風抵抗藥水（各 −20% 該屬性傷害 30 分鐘）\n'
         + 'Lv9 鍊金術技能的鋅幣消耗 −30%／Lv10 隊友也能使用四屬抵抗藥水（本作尚無隊伍系統）'
@@ -1896,22 +1896,24 @@ const SKILLS = {
     type: 'field_phys_aoe', element: 'fire',
     spCost: [10, 10, 10, 10, 10], cooldown: [5, 5, 5, 5, 5],
     requires: { skillId: 'am_pharmacy', level: 1 },
+    bottleItems: ['fire_bottle'],
     zenyCost: [10000, 10000, 10000, 10000, 10000], alchemyCost: true,
     mult: [0.6, 1.2, 1.8, 2.4, 3.0],
     tickSec: 0.5, duration: [40, 45, 50, 55, 60],
-    desc: '消耗 10,000 鋅幣布下火場：對場上全體每 0.5 秒造成 ATK 60%~300% 的火屬性傷害，'
-        + '持續 40~60 秒。（官方是消耗火煙瓶×1，本作改成鋅幣）'
+    desc: '消耗 1 個火煙瓶布下火場：對場上全體每 0.5 秒造成 ATK 60%~300% 的火屬性傷害，'
+        + '持續 40~60 秒。背包和倉庫都沒有火煙瓶時，改扣 10,000 鋅幣。'
   },
   am_acidterror: {
     id: 'am_acidterror', name: '強酸攻擊 Acid Terror', maxLv: 5,
     type: 'damage', element: 'neutral',
     spCost: [15, 15, 15, 15, 15], cooldown: [5, 5, 5, 5, 5],
     requires: { skillId: 'am_pharmacy', level: 2 },
+    bottleItems: ['acid_bottle'],
     zenyCost: [10000, 10000, 10000, 10000, 10000], alchemyCost: true,
     mult: [2, 4, 6, 8, 10],
     inflict: { type: 'bleed', chance: [3, 6, 9, 12, 15] },
-    desc: '消耗 10,000 鋅幣，對目標造成 ATK 200%~1000% 的傷害，並有 3%~15% 機率使其出血。'
-        + '（官方是消耗鹽酸瓶×1，本作改成鋅幣；破壞鎧甲那半本作沒有裝備損壞，不做）'
+    desc: '消耗 1 個鹽酸瓶，對目標造成 ATK 200%~1000% 的傷害，並有 3%~15% 機率使其出血。'
+        + '背包和倉庫都沒有鹽酸瓶時，改扣 10,000 鋅幣。（破壞鎧甲那半本作沒有裝備損壞，不做）'
   },
   am_spheremine: {
     id: 'am_spheremine', name: '氣泡蟲召喚 Sphere Mine', maxLv: 5,
@@ -2318,12 +2320,13 @@ const SKILLS = {
     spCost: [50, 50, 50, 50, 50, 50, 50, 50, 50, 50],
     cooldown: [5, 5, 5, 5, 5, 5, 5, 5, 5, 5],
     requires: [{ skillId: 'am_demonstration', level: 5 }, { skillId: 'am_acidterror', level: 5 }],
+    bottleItems: ['fire_bottle', 'acid_bottle'],
     zenyCost: [30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000],
     alchemyCost: true,
     // rAthena：每段 (200×Lv + INT + 目標 VIT)%，打 Lv 段（hitMult）
     mult: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20], hitMult: true,
     statPre: { int: 1 }, tgtVitPre: 1,
-    desc: '消耗 30,000 鋅幣，打 Lv 段，每段 ATK (200×Lv + INT + 目標 VIT)%。'
+    desc: '消耗火煙瓶、鹽酸瓶各 1 個，打 Lv 段，每段 ATK (200×Lv + INT + 目標 VIT)%。背包和倉庫湊不齊兩種時，改扣 30,000 鋅幣。'
   },
   /* 官方是四件裝備同時免於卸除與損壞——本作兩件事都不存在（#72 已確認）。
      所以做成「四個化學保護一次全掛」，代價是單樣的兩倍價錢。 */

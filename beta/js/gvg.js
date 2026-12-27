@@ -26,6 +26,8 @@ const GVG_CASTLES = [
   { id: 'castle_2', name: '斯瓦希爾德城', lv: 85, refine: 7, trans: false, points: 15, gold: 50000 },
   { id: 'castle_3', name: '菲德格里德城', lv: 99, refine: 9, trans: true, points: 20, gold: 100000 },
 ];
+/* 支線「沒有名字的旗子」的練習賽（使用者 2026-12-27）：同一套攻城流程，守軍是一轉新兵、只穿商店裝、不先上增益、不帶藥水、血量 3 倍（不然一下就倒）；打贏就結束，不出華麗金屬、不佔城 */
+const GVG_SPAR = { id: 'spar', name: '練習場', lv: 30, refine: 0, trans: false, plain: true, hpMult: 3, team: ['swordsman', 'archer', 'acolyte'] };
 const GVG_NPC_GUILDS = ['烈焰之翼', '星辰騎士團', '月影', '白銀之盾', '風暴旅團', '暗夜同盟'];
 // 守城三人組：近戰／遠程／支援各一
 const GVG_NPC_ROLES = {
@@ -43,8 +45,8 @@ const GVG_STAT_WEIGHTS = {
 };
 function gvgStatKind(job) {
   if (['wizard', 'sage', 'highwizard', 'professor'].includes(job)) return 'magic';
-  if (['hunter', 'sniper'].includes(job)) return 'bow';
-  if (['priest', 'highpriest'].includes(job)) return 'priest';
+  if (['archer', 'hunter', 'sniper'].includes(job)) return 'bow';
+  if (['acolyte', 'priest', 'highpriest'].includes(job)) return 'priest';
   if (['assassin', 'assassincross', 'rogue'].includes(job)) return 'assassin';
   return 'melee';
 }
@@ -54,7 +56,7 @@ if (typeof MAPS !== 'undefined' && !MAPS.some(m => m.id === GVG_MAP)) {
 }
 // 攻城配樂（使用者 2026-12-12）：攻城地圖是本作自己加的，官方對照表沒有，補在這裡
 if (typeof MAP_BGM !== 'undefined') MAP_BGM[GVG_MAP] = GVG_BGM;
-function gvgCastleDef(id) { return GVG_CASTLES.find(c => c.id === id) || (typeof GVG_SHARED !== 'undefined' && GVG_SHARED.id === id ? GVG_SHARED : null); }
+function gvgCastleDef(id) { return id === GVG_SPAR.id ? GVG_SPAR : GVG_CASTLES.find(c => c.id === id) || (typeof GVG_SHARED !== 'undefined' && GVG_SHARED.id === id ? GVG_SHARED : null); }
 function gvgHash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function gvgGuildLabel(name) { return /公會$/.test(name) ? name : name + ' 公會'; }
 
@@ -145,7 +147,7 @@ function gvgApplyPvpGear(st, job, refine) {
     const fam = /^head_/.test(slot) ? (ITEMS[id].armorType === 'headgear' ? slot : null) : resolveEquipSlotFor(id);
     if (!fam || (fam.replace(/\d$/, '') !== slot.replace(/\d$/, ''))) return false;
     const max = ITEMS[id].slots || 0;
-    const cs = (cards || []).filter(c => CARDS[c] && cardFitsSlot(CARDS[c], ITEMS[id].type === 'weapon' ? 'weapon' : slot)).slice(0, max);
+    const cs = (cards || []).filter(c => CARDS[c] && cardFitsSlot(CARDS[c], slot, id)).slice(0, max);
     const iid = 'pvp_' + slot;
     st.instances[iid] = { item: id, refine: REFINE_SLOTS.includes(slot) ? refine : 0, cards: cs };
     st.equip[slot] = iid;
@@ -162,7 +164,7 @@ function gvgApplyPvpGear(st, job, refine) {
   });
   return n;
 }
-function gvgBuildNpcActor(job, level, refine, r) {
+function gvgBuildNpcActor(job, level, refine, r, plain, hpMult) {   // plain＝不套對人配裝
   const saved = state, sa = typeof _allyActing !== 'undefined' ? _allyActing : null;
   const muted = {};
   GVG_BUILD_MUTE.forEach(k => { if (typeof globalThis[k] === 'function') { muted[k] = globalThis[k]; globalThis[k] = () => {}; } });
@@ -202,7 +204,7 @@ function gvgBuildNpcActor(job, level, refine, r) {
       st.instances[iid] = { item: id, refine: ITEMS[id].type === 'weapon' || ['armor', 'shield', 'garment', 'footgear', 'headgear'].includes(t) ? refine : 0, cards: [] };
       st.equip[slot] = iid;
     });
-    gvgApplyPvpGear(st, job, refine);   // 對人配裝蓋在商店裝上（穿不上的格子留商店裝）
+    if (!plain) gvgApplyPvpGear(st, job, refine);   // 對人配裝蓋在商店裝上（穿不上的格子留商店裝）
     /* 自動戰鬥：攻擊技照 GVG_NPC_SKILLS 挑（武器不合的拿掉）；沒列的職業挑後面職業的 4 招。
        輔助技全勾，但 GVG_NPC_SUPPORT_SKIP 那些不勾（躲起來、急救這類只會拖慢出手） */
     const atk = [], sup = {};
@@ -218,6 +220,7 @@ function gvgBuildNpcActor(job, level, refine, r) {
     st.autoSkill = true; st.autoAttack = true;
     st.autoSkillConfig = { slots: Array.from({ length: AUTO_SKILL_SLOTS }, (_, i) => Object.assign(emptyAutoSkillSlot(), { skillId: atk[i] || null, spThreshold: 0 })) };
     st.autoSupportSkills = sup;
+    if (hpMult) st.npcHpMult = hpMult;
     recomputeDerived(true);
     st.hp = st.maxHp; st.sp = st.maxSp;
     return snapshotOfActor(st);
@@ -282,12 +285,12 @@ function gvgNpcSnap(castleId, guild, era) {
   const c = gvgCastleDef(castleId);
   const r = fakeRandSafe(gvgHash(key));
   const pool = c.trans ? 'trans' : 'second';
-  const members = ['melee', 'ranged', 'support'].map(role => {
-    const list = GVG_NPC_ROLES[role][pool];
-    return gvgBuildNpcActor(list[Math.floor(r() * list.length)], c.lv, c.refine, r);
+  const members = ['melee', 'ranged', 'support'].map((role, i) => {
+    const list = c.team ? [c.team[i]] : GVG_NPC_ROLES[role][pool];
+    return gvgBuildNpcActor(list[Math.floor(r() * list.length)], c.lv, c.refine, r, c.plain, c.hpMult);
   });
   const mats = [['red_potion', 200], ['white_potion', 100], ['blue_potion', 100], ['blue_gemstone', 100], ['arrow', 2000], ['silver_arrow', 2000]]
-    .filter(([id]) => ITEMS[id]).map(([item, qty]) => ({ item, qty }));
+    .filter(([id]) => ITEMS[id] && !(c.plain && /potion/.test(id))).map(([item, qty]) => ({ item, qty }));
   return (_gvgSnapCache[key] = { v: PARTY_SNAPSHOT_VERSION, takenAt: 0, leader: members[0].name, guild, members, mats });
 }
 function fakeRandSafe(seed) {
@@ -520,6 +523,7 @@ function gvgSettle(live) {
     logMsg(`🏰 攻城結算：${d.name}城主獎勵 ${d.points} 商城點數＋${d.gold.toLocaleString()} 鋅幣。`);
     if (typeof openCastleChests === 'function') openCastleChests(d);   // 神器材料寶箱（js/godly_mats.js）
   });
+  if (gvgMyCastles().length && typeof questCount === 'function') questCount('siege', 1);   // 每週任務：結算時有城也算
   if (live && typeof broadcast === 'function') broadcast(`本日攻城結算：${parts.join('、')}`, 'gvg');
 }
 
@@ -566,6 +570,13 @@ function gvgEnter(castleId) {
   const c = gvgLocal().castles[castleId];
   return gvgBegin(d, gvgNpcSnap(castleId, c.owner.guild, c.era), { era: c.era }, `🏰 ${d.name}：${gvgGuildLabel(c.owner.guild)}的隊伍守著城！`);
 }
+function gvgSparEnter() {
+  const why = gvgBlockReason(GVG_SPAR.id);
+  if (why) { logMsg('⚠️ ' + why); return false; }
+  // 我方幾個人就派幾個（同伴不能進場，不算）：一個人來的不用一打三
+  const n = 1 + allyAliveList().filter(a => !isCompanion(a)).length, snap = gvgNpcSnap(GVG_SPAR.id, '新兵', 0);
+  return gvgBegin(GVG_SPAR, Object.assign({}, snap, { members: snap.members.slice(0, n) }), { spar: true }, '🏰 練習賽開始！新兵們握緊了武器。');
+}
 /* 進城開打（單機城與共有城 js/gvg_shared.js 共用）。extra 併進 state.gvg */
 function gvgBegin(d, snap, extra, text) {
   const m = MAPS.find(x => x.id === GVG_MAP);
@@ -578,13 +589,14 @@ function gvgBegin(d, snap, extra, text) {
     gvgExit('進城失敗。');
     return false;
   }
-  if (typeof _actorBattle !== 'undefined' && _actorBattle) gvgPrebuffWorld(_actorBattle.world);
+  if (typeof _actorBattle !== 'undefined' && _actorBattle && !d.plain) gvgPrebuffWorld(_actorBattle.world);
   if (typeof playMapMusic === 'function') playMapMusic();   // changeMap 不換配樂
   saveGame();
   return true;
 }
 function gvgDefendersEnd(win, info) {
   if (!state.gvg) return;
+  if (win && state.gvg.spar) { state.gvg.won = true; gvgExit('練習賽贏了！'); return; }
   if (win) { gvgSpawnEmperium(); return; }
   gvgExit(`攻城失敗（${info && info.why ? info.why : '敗北'}）`, true);
 }
@@ -596,12 +608,16 @@ function gvgExit(why, lost) {
   if (lost || !(state.hp > 0)) clearPlayerBadStatus();
   allyList().forEach(a => { if (a && (lost || a._downed)) withAlly(a, clearPlayerBadStatus); });
   state.gvg = null;
+  if (typeof questMark === 'function') {   // 支線：正式攻城輸贏都算，中途自己離開不算
+    if (g.spar ? g.won : lost || g.captured) questMark(g.spar ? 'gvgSpar' : 'siege');
+  }
+  if (!g.spar && (lost || g.captured) && typeof questCount === 'function') questCount('siege', 1);   // 每週任務
   if (g.shared && !g.captured) gvgSharedFail(g.lockId);
   if (state.vDuel) endVirtualDuel(false, '離開城堡');
   // 戰鬥統計表（使用者 2026-12-12）：打贏打輸都跳。守城隊伍那場對戰結束時已算好（js/actor_battle.js actorLastStats）
   if (typeof actorLastStats !== 'undefined' && actorLastStats) {
     const d = gvgCastleDef(g.castleId);
-    gvgLastStats = Object.assign({ castle: d ? d.name : '', captured: !!g.captured, why: why || '' }, actorLastStats);
+    gvgLastStats = Object.assign({ castle: d ? d.name : '', captured: !!g.captured, won: !!g.won, spar: !!g.spar, why: why || '' }, actorLastStats);
     actorLastStats = null;
     if (typeof showGvgStats === 'function') showGvgStats(gvgLastStats);
   }

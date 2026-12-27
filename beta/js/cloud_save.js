@@ -37,9 +37,11 @@ function cloudSetConf(c) {
   if (!c) {
     localStorage.removeItem(CLOUD_KEY);
     if (typeof window !== 'undefined' && window._worldChat) window._worldChat.stop();   // 沒登入不能待在聊天室（使用者 2026-12-21）
+    if (typeof onlineCountSync === 'function') onlineCountSync();
     return;
   }
   localStorage.setItem(CLOUD_KEY, JSON.stringify(c));
+  if (typeof onlineCountSync === 'function') onlineCountSync();   // js/online_count.js
   if (c.username) localStorage.setItem(CLOUD_OWNER_KEY, JSON.stringify({ u: c.username, v: c.version || 0 }));
 }
 /* 本機存檔是雲端帳號的（登入失效時設定會清掉，這個還在） */
@@ -165,7 +167,7 @@ function cloudLocalHasData() {
 /* 上傳分兩包（使用者 2026-12-19）：伺服器的合理性檢查要拆解整包 JSON，太大就跳過不檢查。
    檢查用不到又很大的這幾個欄位放進 extra，伺服器只存、不拆解。
    讀回時只認這裡列的欄位：鋅幣、裝備這些要檢查的東西藏在 extra 裡不會生效 */
-const CLOUD_EXTRA_FIELDS = ['allies', 'codex', 'mobField', 'liveRate', 'offlineLog', '_statBreakdown', 'gvgLocal'];
+const CLOUD_EXTRA_FIELDS = ['allies', 'codex', 'mobField', 'liveRate', 'offlineLog', 'bossReport', '_statBreakdown', 'gvgLocal'];
 const CLOUD_EXTRA_TOP = ['gvg', 'codex'];
 function cloudSplitSave(backup) {
   const main = Object.assign({}, backup, { slots: {} }), extra = { slots: {} };
@@ -212,7 +214,9 @@ function cloudWriteBackup(obj) {
   else localStorage.removeItem(MERC_LEDGER_KEY);
   applyBackupGuild(obj);
 }
+// 內容指紋：匯出時間（exportedAt）每次打包都不同，不算進去，不然沒變也會一直重傳
 function cloudHash(s) {
+  s = s.replace(/"exportedAt":\d+,/, '');
   let h = 0;
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
   return s.length + ':' + h;
