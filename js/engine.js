@@ -1402,6 +1402,7 @@ function recomputeDerivedInner(fullHeal) {
   state.onHitStunCooldownSec2 = 10;
   state.hpItemEffectBonusPct = 0;
   state._pitcherPct = 0;        // 兩個藥水投擲取大值後才併進上面那個（#78）
+  state._pitcherSharePct = 0;   // 喝回血道具時分給隊友的比例，一樣取大值
   state.hasBashStunProc = false;
   state.bashStunProcChance = 0;
   state.bashStunProcSec = 1;
@@ -2052,6 +2053,7 @@ function recomputeDerivedInner(fullHeal) {
            快速恢復那條走 hpItemEffectBonusPct 的另一個入口，不受影響。 */
         case 'potionPitcher': {
           state._pitcherPct = Math.max(state._pitcherPct || 0, val);
+          state._pitcherSharePct = Math.max(state._pitcherSharePct || 0, sk.allySharePct || 0);
           break;
         }
         case 'homunDiscount': {
@@ -16062,6 +16064,19 @@ const FOOD_STAT_SEC = 1200;
     if (it.desc) it.desc = it.desc.replace(/\s*（⚠本服未實作：敘述裡的\*\*素質加成沒有做\*\*[^）]*）/, '') + `（本服：${stat.toUpperCase()} +${n}，20 分鐘）`;
   }
 });
+/* 藥水投擲／纖細藥水投擲（使用者 2026-12-27）：自己喝回血道具時，同地圖沒倒下的隊友回 30%／50%（以加成後的量算）。
+   自己滿血溢出的部分照樣分；隊友喝藥不會再分出去 */
+function sharePotionHeal(amount) {
+  const pct = state._pitcherSharePct || 0;
+  if (!pct || !(amount > 0)) return;
+  const each = Math.round(amount * pct / 100), names = [];
+  allyAliveList().forEach(a => {
+    if (a.hp >= a.maxHp) return;
+    a.hp = Math.min(a.maxHp, a.hp + each);
+    names.push(a._allyName);
+  });
+  if (names.length) pushCombatLog(`  → 藥水投擲：${names.join('、')} 回復 ${each} 點HP。`, 'ally');
+}
 function useItem(itemId) {
   const def = ITEMS[itemId];
   const row = state.inventory.find(r => r.item === itemId && !r.instanceId);
@@ -16208,6 +16223,7 @@ function useItem(itemId) {
       const allItemPct = getCardBonus('itemHealPct') || 0;
       const boostedHeal = Math.round(def.heal * (1 + ((state.hpItemEffectBonusPct || 0) + perItemPct + allItemPct) / 100));
       state.hp = Math.min(state.maxHp, state.hp + boostedHeal);
+      sharePotionHeal(boostedHeal);
       healed = true;
     }
     if (def.restoreSp) {

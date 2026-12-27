@@ -11350,10 +11350,10 @@ function renderMapBackground() {
 let bgmAudio = null;
 let bgmToken = 0;
 
-function playMapMusic() {
+function playMapMusic(preview) {   // preview：試聽的曲子（js/hub_music.js）
   bgmToken++;
   const myToken = bgmToken;
-  const url = state.muted ? null : mapMusicUrl(state.mapId);
+  const url = state.muted ? null : preview || mapMusicUrl(state.mapId);
   // 換到同一首曲目的地圖（城鎮與附近原野常共用）就接著播，不從頭開始
   if (url && bgmAudio && !bgmAudio.paused && bgmAudio.src.endsWith(url)) return;
   stopMusic();

@@ -22,8 +22,11 @@ node tools/pack_release.js v1.1
 ```sh
 #!/bin/sh
 # 每次提交前把時間寫進 js/version.js，選角畫面用它比對網站上的最新版（見 tools/README.md）
-# 只動測試站、圖片、工具的提交不換版本，正式版玩家才不會跳更新
-if ! git diff --cached --name-only | grep -qvE '^(beta/|images/|scripts/|tools/|docs/)'; then exit 0; fi
+# 只動測試站、原型、圖片、工具的提交不換版本，正式版玩家才不會跳更新
+# index.html 只增減「原型試玩」連結（整行都是 <a href="proto/…">）也算原型
+SKIP='^(beta/|proto/|images/|scripts/|tools/|docs/)'
+if ! git diff --cached -U0 -- index.html | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' | grep -qvE '^[+-] *<a href="proto/[^"]*">[^<]*</a>.?$'; then SKIP="$SKIP|^index\.html\$"; fi
+if ! git diff --cached --name-only | grep -qvE "$SKIP"; then exit 0; fi
 NOW=$(date '+%Y-%m-%d %H:%M')
 # 最低版本晚於這次的遊戲版本會把所有玩家擋在更新畫面：擋下提交（看要提交的內容，不是工作區）
 MIN=$(git show :js/min_build.js | sed -n "s/^const GAME_MIN_BUILD = '\([0-9: -]*\)'.*/\1/p")

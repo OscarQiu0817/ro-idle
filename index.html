@@ -222,6 +222,7 @@
             <label class="volume-label">🔊 <input type="range" id="vol-sfx" min="0" max="100" value="50" oninput="setSfxVolume(this.value)"><span id="vol-sfx-text">50%</span></label>
           </div>
           <button id="btn-mute" class="hud-menu-row" onclick="toggleMute()" title="靜音/取消靜音">🔊 靜音</button>
+          <button id="btn-hub-bgm" class="hud-menu-row" onclick="openHubBgm();closeHudMenu()" title="把主城的音樂換成其他城市的主題曲">🎶 主城音樂</button>
           <button id="btn-power-save" class="hud-menu-row" onclick="togglePowerSave()" title="掛機時降低畫面更新、不顯示傷害數字與陰影；收益不變">🔋 省電模式：關</button>
           <button id="btn-idle-report" class="hud-menu-row" onclick="toggleIdleReport()" title="最近 3 筆離線／切分頁的結算、最近一次首領實際開打">掛機收益</button>
           <button class="hud-menu-row cloud-status" onclick="openCloudModal();closeHudMenu()">☁ 雲端存檔</button>
@@ -399,6 +400,14 @@
   </div>
 </div>
 
+<div id="hub-bgm-modal" class="modal-overlay hidden">
+  <div class="modal-box modal-box-tall">
+    <h3 class="modal-title">🎶 主城音樂</h3>
+    <div id="hub-bgm-body"></div>
+    <button class="btn btn-primary modal-confirm" onclick="closeHubBgm()">完成</button>
+  </div>
+</div>
+
 <div id="about-modal" class="modal-overlay hidden">
   <div class="modal-box modal-box-tall">
     <h3 class="modal-title">ⓘ 關於本作</h3>
@@ -482,6 +491,7 @@
 <script src="js/gvg_shared.js"></script>
 <script src="js/dojo.js"></script>
 <script src="js/towns.js"></script>
+<script src="js/hub_music.js"></script>
 <script src="js/training.js"></script>
 <script src="js/job_quiz.js"></script>
 <script src="js/fake_players.js"></script>
