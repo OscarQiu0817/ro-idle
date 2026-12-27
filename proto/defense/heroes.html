@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="zh-TW"><head><meta charset="UTF-8"><title>讀取角色</title></head><body>
+<script>
+/* 保衛戰的隱藏框架：載入主遊戲（存檔換成記憶體複本、不連外），讀完角色就由外層關掉。 */
+(async () => {
+  try {
+    const r = await fetch('../../index.html', { cache: 'no-store' }); if (!r.ok) throw new Error(r.status);
+    let html = await r.text();
+    const cut = (re, to) => { if (!re.test(html)) throw new Error('主遊戲的 index.html 變了'); html = html.replace(re, () => to); };
+    cut(/<head>/, '<head>\n<base href="../../">\n<script src="proto/defense/guard.js"><\/script>');
+    cut(/<script type="module">[\s\S]*?<\/script>/, '');
+    cut(/<\/body>/, ['defense/samples', 'defense/core', 'defense/hero_read'].map(f => `<script src="proto/${f}.js"><\/script>`).join('\n') + '\n</body>');
+    document.open(); document.write(html); document.close();
+  } catch (e) { window.HEROES = []; window.parent.postMessage({ defenseHeroes: 1, error: String(e.message) }, location.origin); }
+})();
+</script></body></html>
