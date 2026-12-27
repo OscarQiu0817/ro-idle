@@ -145,7 +145,7 @@ function gvgApplyPvpGear(st, job, refine) {
     const fam = /^head_/.test(slot) ? (ITEMS[id].armorType === 'headgear' ? slot : null) : resolveEquipSlotFor(id);
     if (!fam || (fam.replace(/\d$/, '') !== slot.replace(/\d$/, ''))) return false;
     const max = ITEMS[id].slots || 0;
-    const cs = (cards || []).filter(c => CARDS[c] && cardFitsSlot(CARDS[c], ITEMS[id].type === 'weapon' ? 'weapon' : slot)).slice(0, max);
+    const cs = (cards || []).filter(c => CARDS[c] && cardFitsSlot(CARDS[c], slot, id)).slice(0, max);
     const iid = 'pvp_' + slot;
     st.instances[iid] = { item: id, refine: REFINE_SLOTS.includes(slot) ? refine : 0, cards: cs };
     st.equip[slot] = iid;

@@ -332,3 +332,92 @@ function hubPlayers() {
   }
   return _hubPlayers.list;
 }
+
+/* 主城真人假人的行動（使用者 2026-12-27 加坐下）：站 → 走 → 站，偶爾坐下；看到附近有人坐著（含玩家自己）有機率走過去坐旁邊。
+   坐下前先停一下、一步步轉到面向下方，起身後也先站一會才走；起身後有冷卻，不會坐坐站站。
+   只算位置與動作，畫面在 js/ui.js syncHubPlayers。w.mode：stand｜walk｜settle（準備坐）｜sit */
+const HUB_WALK_RANGE = { x: 12, y: 10 };
+const HUB_WALK_CPS = 1.6;         // 每秒走幾格
+const HUB_SIT = {
+  solo: 0.06, join: 0.3,          // 每次決定下一步時：自己坐下、去別人旁邊坐的機率
+  see: 7, group: 4, maxPct: 0.4,  // 看得到幾格內的人；一群最多幾人；全場最多幾成的人坐著
+  dur: [45, 150], cd: [90, 240],  // 坐多久、起身後多久才會再坐（秒）
+  turn: 0.13,                     // 轉一個方向幾秒
+};
+const HUB_TURN_DOWN = { N: 'NE', NE: 'E', E: 'SE', SE: 'S' };
+function hubRand([a, b]) { return a + Math.random() * (b - a); }
+function hubWalkerNew(p) {
+  const r = Math.random, right = r() < 0.5;
+  return { name: p.name, look: p.look, x: (r() * 2 - 1) * HUB_WALK_RANGE.x, y: (r() * 2 - 1) * HUB_WALK_RANGE.y,
+    mode: 'stand', wait: r() * 6, sitCd: r() * 60, face: { dir: 'S', right }, dir: right ? 1 : -1 };
+}
+/* 坐在這裡會不會跟 NPC（含擺攤的）疊到：人物圖往上長，坐在 NPC 下方要離得更遠，上方要讓開泡泡（使用者 2026-12-27） */
+const HUB_NPC_GAP = { x: 1.8, up: 3.2, down: 3 };
+function hubNpcBlocks(x, y) {
+  const npcs = (typeof HUB_LAYOUT !== 'undefined' ? HUB_LAYOUT.npcs : []).concat(typeof fakeHubNpcs === 'function' ? fakeHubNpcs() : []);
+  return npcs.some(n => Math.abs(x - n.x) < HUB_NPC_GAP.x && y - n.y < HUB_NPC_GAP.down && n.y - y < HUB_NPC_GAP.up);
+}
+// 這個位置能不能坐：在範圍內、不壓到 NPC、不跟別人（含正要過去坐的）疊在一起
+function hubSeatFree(w, x, y, all, me) {
+  if (Math.abs(x) > HUB_WALK_RANGE.x || Math.abs(y) > HUB_WALK_RANGE.y) return false;
+  const near = (px, py, d) => Math.hypot(px - x, py - y) < d;
+  if (hubNpcBlocks(x, y)) return false;
+  if (me && near(me.x, me.y, 1.1)) return false;
+  return !all.some(o => o !== w && (o.mode === 'walk' ? o.seat && near(o.tx, o.ty, 1.1) : near(o.x, o.y, 1.1)));
+}
+function hubWalkerGo(w, x, y, seat) { w.mode = 'walk'; w.tx = x; w.ty = y; w.seat = seat || null; }
+/* 去別人旁邊坐：挑看得到的一個坐著的人，左右或斜前後的空位。me＝玩家自己 { x, y, sit } */
+function hubJoinSeat(w, all, me) {
+  const sit = all.filter(o => o !== w && o.mode === 'sit').concat(me && me.sit ? [me] : [])
+    .filter(o => Math.hypot(o.x - w.x, o.y - w.y) <= HUB_SIT.see);
+  if (!sit.length) return null;
+  const o = sit[Math.floor(Math.random() * sit.length)];
+  const with0 = all.filter(a => a !== w && (a.mode === 'sit' || a.mode === 'settle' || a.seat)
+    && Math.hypot((a.seat ? a.tx : a.x) - o.x, (a.seat ? a.ty : a.y) - o.y) < 2.6).length + (o === me ? 1 : 0);
+  if (with0 >= HUB_SIT.group) return null;
+  const spots = [[1.4, 0], [-1.4, 0], [1.2, 0.8], [-1.2, 0.8], [1.2, -0.8], [-1.2, -0.8]]
+    .map(([dx, dy]) => ({ x: o.x + dx + (Math.random() - 0.5) * 0.2, y: o.y + dy + (Math.random() - 0.5) * 0.2, by: o }))
+    .filter(p => hubSeatFree(w, p.x, p.y, all, me))
+    .sort((a, b) => Math.hypot(a.x - w.x, a.y - w.y) - Math.hypot(b.x - w.x, b.y - w.y));
+  return spots[0] || null;
+}
+function hubWalkerDecide(w, all, me, canSit) {
+  if (w.sitCd <= 0 && canSit(w) && all.filter(o => o.mode === 'sit' || o.mode === 'settle' || o.seat).length < Math.max(1, Math.floor(all.length * HUB_SIT.maxPct))) {
+    const spot = Math.random() < HUB_SIT.join ? hubJoinSeat(w, all, me) : null;
+    if (spot) return hubWalkerGo(w, spot.x, spot.y, spot.by);
+    if (Math.random() < HUB_SIT.solo && hubSeatFree(w, w.x, w.y, all, me)) { w.mode = 'settle'; w.wait = HUB_SIT.turn; return; }
+  }
+  const clamp = (v, m) => Math.max(-m, Math.min(m, v));
+  for (let i = 0; i < 5; i++) {   // 盡量不停在坐著的人身上
+    const x = clamp(w.x + (Math.random() * 2 - 1) * 6, HUB_WALK_RANGE.x), y = clamp(w.y + (Math.random() * 2 - 1) * 5, HUB_WALK_RANGE.y);
+    if (i === 4 || !all.some(o => o !== w && o.mode === 'sit' && Math.hypot(o.x - x, o.y - y) < 1.1)) return hubWalkerGo(w, x, y);
+  }
+}
+/* 走一步。dirOf＝角度 → { dir, right }（js/ui.js dir8Of）；canSit＝這個人的坐下圖能不能畫 */
+function hubWalkerStep(w, dt, all, me, dirOf, canSit) {
+  if (w.mode !== 'sit') w.sitCd -= dt;
+  if (w.mode === 'walk') {
+    const dx = w.tx - w.x, dy = w.ty - w.y, d = Math.hypot(dx, dy);
+    if (d >= 0.1) {
+      const s = Math.min(d, HUB_WALK_CPS * dt);
+      w.x += dx / d * s; w.y += dy / d * s;
+      w.face = dirOf(Math.atan2(dy, dx));   // 八方向；停下來維持最後的方向
+      return;
+    }
+    const by = w.seat;
+    w.seat = null;
+    // 走到了，人還坐著、位子也還空著才坐
+    if (by && (by.mode === 'sit' || by.sit) && hubSeatFree(w, w.x, w.y, all, me)) { w.mode = 'settle'; w.wait = hubRand([0.5, 1.4]); }
+    else { w.mode = 'stand'; w.wait = hubRand([3, 11]); }
+    return;
+  }
+  w.wait -= dt;
+  if (w.wait > 0) return;
+  if (w.mode === 'settle') {
+    const next = HUB_TURN_DOWN[w.face.dir];
+    if (next) { w.face = { dir: next, right: w.face.right }; w.wait = next === 'S' ? hubRand([0.3, 0.7]) : HUB_SIT.turn; return; }
+    w.mode = 'sit'; w.wait = hubRand(HUB_SIT.dur);
+  } else if (w.mode === 'sit') {
+    w.mode = 'stand'; w.wait = hubRand([1.5, 4]); w.sitCd = hubRand(HUB_SIT.cd);
+  } else hubWalkerDecide(w, all, me, canSit);
+}

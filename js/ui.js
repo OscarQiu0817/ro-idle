@@ -6253,53 +6253,54 @@ function drawFakeDoll(cv, look, act, frame, flip) {
   applyPaperTransform(cv, flip);
 }
 /* 主城真人假人（使用者 2026-12-17）：最近進過世界頻道的玩家（js/fake_players.js hubPlayers），
-   在主城中央一帶隨機走走停停。純畫面，名字用另一個顏色跟系統假人分開 */
-const HUB_WALK_RANGE = { x: 12, y: 10 };
-let _hubWalkers = null;
+   在主城中央一帶隨機走走停停、偶爾坐下（行動：js/fake_players.js hubWalkerStep）。純畫面，名字用另一個顏色跟系統假人分開 */
+let _hubWalkers = null;   // { key, items }
+const _hubMe = { x: 0, y: 0, sit: false };   // 玩家自己：坐下時別人也會來旁邊坐
+// 坐下圖用到才下載：第一次問就開始載，載好之前先不坐
+function hubCanSit(w) {
+  const cv = w.el.querySelector('canvas');
+  const act = cv._parts && faceActFor(cv._parts, 'sit', 'S');
+  if (!act) return false;
+  if (!w.sitCv) { w.sitCv = document.createElement('canvas'); w.sitCv.width = w.sitCv.height = 1; }
+  const res = drawPaperdollFrame(w.sitCv.getContext('2d'), cv._parts, act, 0, 0, 0);   // 圖片也先載好，坐下那一刻才不會空白
+  return !!(res && res.ready);
+}
 function syncHubPlayers(scene, at) {
   const on = typeof isHubTown === 'function' && isHubTown() && typeof hubPlayers === 'function';
   const list = on ? hubPlayers() : [];
   const key = list.map(p => p.name).join('|');
   if (!on || !_hubWalkers || _hubWalkers.key !== key || !_hubWalkers.items.every(w => w.el.isConnected)) {
-    if (_hubWalkers) _hubWalkers.items.forEach(w => { w.el.remove(); if (w.petEl) w.petEl.remove(); });
+    const old = _hubWalkers ? _hubWalkers.items : [];
+    const names = new Set(list.map(p => p.name));
+    // 名單更新時還在的人照舊，只增減有變的
+    const kept = on ? old.filter(w => names.has(w.name) && w.el.isConnected) : [];
+    old.forEach(w => { if (!kept.includes(w)) { w.el.remove(); if (w.petEl) w.petEl.remove(); } });
     _hubWalkers = null;
     if (!on || !list.length) return;
-    const r = Math.random;
     _hubWalkers = { key, items: list.map(p => {
+      const had = kept.find(w => w.name === p.name);
+      if (had) return had;
       const el = document.createElement('div');
       el.className = 'bf-passer bf-hubp';
       el.innerHTML = `<div class="bf-fake-body" style="height:${ALLY_CHAR_H}px"><canvas></canvas></div><em>${shopEsc(p.name)}</em>`;
       scene.appendChild(el);
-      return { el, look: p.look, x: (r() * 2 - 1) * HUB_WALK_RANGE.x, y: (r() * 2 - 1) * HUB_WALK_RANGE.y, tx: null, ty: null, wait: r() * 6, dir: r() < 0.5 ? 1 : -1, t: performance.now() };
+      return Object.assign(hubWalkerNew(p), { el, t: performance.now() });
     }) };
   }
   const now = performance.now();
-  const clamp = (v, m) => Math.max(-m, Math.min(m, v));
+  _hubMe.x = state.worldX || 0; _hubMe.y = state.worldY || 0; _hubMe.sit = !!state.sitting;
   _hubWalkers.items.forEach(w => {
     const dt = Math.min(0.1, (now - w.t) / 1000);
     w.t = now;
-    let walking = false;
-    if (!w.face) w.face = { dir: 'S', right: w.dir > 0 };
-    if (w.tx == null) {
-      w.wait -= dt;
-      if (w.wait <= 0) { w.tx = clamp(w.x + (Math.random() * 2 - 1) * 6, HUB_WALK_RANGE.x); w.ty = clamp(w.y + (Math.random() * 2 - 1) * 5, HUB_WALK_RANGE.y); }
-    } else {
-      const dx = w.tx - w.x, dy = w.ty - w.y, d = Math.hypot(dx, dy);
-      if (d < 0.1) { w.tx = null; w.wait = 3 + Math.random() * 8; }
-      else {
-        const s = Math.min(d, PASSER_WALK_CPS * dt);
-        w.x += dx / d * s; w.y += dy / d * s;
-        w.face = dir8Of(Math.atan2(dy, dx));   // 八方向；停下來維持最後的方向
-        walking = true;
-      }
-    }
+    hubWalkerStep(w, dt, _hubWalkers.items, _hubMe, dir8Of, hubCanSit);
+    const walking = w.mode === 'walk';
     const ddx = w.x - (state.worldX || 0), ddy = w.y - (state.worldY || 0);
     const pt = at(Math.hypot(ddx, ddy), Math.atan2(ddy, ddx));
     w.el.style.display = pt.off ? 'none' : '';
     w.el.style.left = pt.x + '%';
     w.el.style.top = pt.y + '%';
     const cv = w.el.querySelector('canvas');
-    const act = (cv._parts && faceActFor(cv._parts, walking ? 'walk' : 'idle', w.face.dir)) || (walking ? 'walk_s' : 'idle');
+    const act = (cv._parts && faceActFor(cv._parts, walking ? 'walk' : w.mode === 'sit' ? 'sit' : 'idle', w.face.dir)) || (walking ? 'walk_s' : 'idle');
     const n = cv._parts ? (paperdollFrameCount(cv._parts[0], act) || paperdollFrameCount(cv._parts[0], 'idle') || 1) : 1;
     drawFakeDoll(cv, w.look, act, walking ? Math.floor(now / 75) % n : 0, facingFlip(act, w.face.right));
     if (w.look && w.look.cart) cartAttach(cv, w.look.cart, w.face, walking, now, 0);
@@ -6706,9 +6707,10 @@ function mgRaceGo() {
 }
 function mgFlipHtml(q) {
   const f = flipCurrent() || flipNew();
+  f.deck.forEach(mgArtLoad);   // 開局就先抓圖，翻開時不用等
   const cells = f.deck.map((id, i) => {
     const up = f.matched[i] || f.open.indexOf(i) >= 0;
-    return `<div class="mg-card ${up ? 'up' : ''} ${f.matched[i] ? 'ok' : ''}" onclick="mgFlip(${i})">${up ? `<img src="${cardArtSrc(id)}" alt="">` : '<span>?</span>'}</div>`;
+    return `<div class="mg-card ${up ? 'up' : ''} ${f.matched[i] ? 'ok' : ''}" onclick="mgFlip(${i})">${up ? `<img src="${cardArtSrc(id)}" alt="${shopEsc(ITEMS[id].name)}">` : '<span>?</span>'}</div>`;
   }).join('');
   let foot = `<div class="town-npc-say">步數：<b>${f.moves}</b>　${f.paid ? '轉蛋碎片：' + FLIP_REWARDS.map(([m, n]) => `${m} 步內 ×${n}`).join('、') : '今天的獎勵次數用完了，這局只是練習'}</div>`;
   if (f.done) {
@@ -6719,14 +6721,31 @@ function mgFlipHtml(q) {
   return `<div class="mg-flip">${cells}</div>${foot}
     <div class="town-npc-hint">翻兩張一樣的就配對成功；翻開兩張算一步。每天前 ${FLIP_DAILY} 局有獎（開局就算），超過 ${FLIP_REWARDS[FLIP_REWARDS.length - 1][0]} 步給 ${FLIP_ZENY.toLocaleString()}z。</div>`;
 }
-let _mgFlipHide = null;
+const _mgArt = {};   // 卡片id → 載入完成（或失敗）的 Promise
+function mgArtLoad(id) {
+  return _mgArt[id] || (_mgArt[id] = new Promise(done => {
+    const im = new Image();
+    im.onload = done;
+    im.onerror = () => { delete _mgArt[id]; done(); };   // 失敗的下次再抓
+    im.src = cardArtSrc(id);
+  }));
+}
+const MG_FLIP_SHOW_MS = 1000, MG_FLIP_WAIT_MS = 8000;   // 兩張圖都出來後再亮多久；圖一直載不到最多等多久
+let _mgFlipHide = null, _mgFlipWait = null;
 function mgFlip(i) {
   const f = flipCurrent();
-  if (!f) return;
+  if (!f || _mgFlipWait === f) return;   // 沒配到的兩張圖還沒出來，先不能翻下一張
   if (_mgFlipHide) { clearTimeout(_mgFlipHide); _mgFlipHide = null; if (f.open.length >= 2) f.open = []; }
   const r = flipPick(i);
   if (!r.ok) return;
-  if (r.state === 'miss') _mgFlipHide = setTimeout(() => { _mgFlipHide = null; if (f.open.length >= 2) f.open = []; if (_mgView === 'flip') openTownNpc('minigame'); }, 700);
+  if (r.state === 'miss') {
+    _mgFlipWait = f;
+    Promise.race([Promise.all([r.a, r.b].map(k => mgArtLoad(f.deck[k]))), new Promise(ok => setTimeout(ok, MG_FLIP_WAIT_MS))]).then(() => {
+      if (_mgFlipWait === f) _mgFlipWait = null;
+      if (flipCurrent() !== f) return;
+      _mgFlipHide = setTimeout(() => { _mgFlipHide = null; if (f.open.length >= 2) f.open = []; if (_mgView === 'flip') openTownNpc('minigame'); }, MG_FLIP_SHOW_MS);
+    });
+  }
   if (r.state === 'done') renderAll();
   openTownNpc('minigame');
 }

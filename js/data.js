@@ -25989,6 +25989,9 @@ const WEAPON_REQ_NAMES = {
   instrument: '樂器', whip: '鞭子', knuckle: '拳套', book: '書本', dagger_katar: '短劍或拳刃', blade_spear: '短劍、劍或矛', bow_instrument_whip: '弓、樂器或鞭子',
   barefist: '空手或拳套', axesword: '斧頭或單手劍',
   bow_instrument_whip: '弓、樂器或鞭子', book_mace: '書本或鈍器',
+  // 單一武器分類（裝備、卡片條件 when.weaponCat 用）
+  sword1: '單手劍', axe1: '單手斧', axe2: '雙手斧', spear1: '單手矛', spear2: '雙手矛', rod1: '單手杖', rod2: '雙手杖', bare: '空手',
+  pistol: '左輪手槍', rifle: '來福槍', gatling: '格林機關槍', shotgun: '散彈槍', grenade: '榴彈發射器',
 };
 function weaponReqName(req) { return WEAPON_REQ_NAMES[req] || req; }
 // 目前手上的武器符不符合這個限定；沒寫限定的技能一律通過

@@ -301,6 +301,7 @@ function withdrawInstanceFromWarehouse(whInstanceId) {
     enchSlots: row.enchSlots || 0, enchants: (row.enchants || []).slice() };
   state.inventory.push({ item: row.item, qty: 1, instanceId: id });
   codexKeepCount(row.item, () => codexRecordItem(row.item, 1));
+  returnMisfitCards(state.instances[id]);
   saveGame();
   logMsg(`📦 從倉庫領出 ${describeInstance(state.instances[id])}。`);
   return true;
@@ -8855,7 +8856,7 @@ function playerAttackInner() {
     if (state.hasBerserk && state.hp < state.maxHp * 0.25) leftRaw *= 1.32;
     if (isCrit) leftRaw *= 1.5 * (1 + (state.cardCritDmgPct || 0) / 100);
     leftRaw *= rangeDmgMult(atkWeaponId);
-    leftRaw *= cardTargetDmgMult(monDef);
+    leftRaw *= cardTargetDmgMult(monDef);   // 左右手武器卡相加、兩手都吃（台服，使用者 2026-12-27；rAthena 左手那一擊不吃）
     leftRaw *= elementDmgMult(leftElement);
     leftRaw *= ailDmgTakenMult(target);
     const leftDmg = isCrit ? Math.max(1, Math.round(leftRaw)) : mitigateDamage(leftRaw, monDefVal, Math.round(softBase * handPct('left')));
@@ -16632,15 +16633,33 @@ const EQUIP_SLOT_NAMES = {
   shield: '左手', garment: '披風', footgear: '鞋子', accessory1: '飾品1', accessory2: '飾品2'
 };
 
-function cardFitsSlot(card, equipSlot) {
+/* 武器只能插武器卡，不管拿在哪一手；左手那格放盾牌才能插盾牌卡（使用者 2026-12-27）。
+   itemId 不給就看身上那格現在裝的 */
+function cardFitsSlot(card, equipSlot, itemId) {
   if (card.slot === 'enchant') return false;   // 附魔石只能找附魔師裝（D7）
+  const it = ITEMS[itemId || getEquipBaseItemId(equipSlot)];
+  if (it && it.type === 'weapon') return card.slot === 'weapon' || card.slot === 'any';
   const targets = CARD_SLOT_TARGETS[card.slot] || CARD_SLOT_TARGETS.any;
   return targets.includes(equipSlot);
 }
 function cardSlotLabel(card) {
   const targets = CARD_SLOT_TARGETS[card.slot] || CARD_SLOT_TARGETS.any;
   if (card.slot === 'any') return '任意部位';
+  if (card.slot === 'shield') return '盾牌';
   return targets.map(t => EQUIP_SLOT_NAMES[t] || t).join('／');
+}
+// 以前左手武器插得進盾牌卡：這種卡不算效果，讀檔或從倉庫領出時退回背包
+function cardMisfitsWeapon(cardId, itemId) {
+  const c = CARDS[cardId], it = ITEMS[itemId];
+  return !!(c && it && it.type === 'weapon' && c.slot !== 'enchant' && !cardFitsSlot(c, 'weapon', itemId));
+}
+function returnMisfitCards(inst) {
+  const bad = ((inst && inst.cards) || []).filter(id => cardMisfitsWeapon(id, inst.item));
+  if (!bad.length) return 0;
+  inst.cards = inst.cards.filter(id => !bad.includes(id));
+  bad.forEach(id => codexKeepCount(id, () => addItem(id, 1)));
+  logMsg(`🃏 ${ITEMS[inst.item].name} 是武器，不能插${bad.map(id => CARDS[id].name).join('、')}，已退回背包。`);
+  return bad.length;
 }
 
 // 取得某欄位已插的卡片陣列（卡片存在該件裝備的個體紀錄裡，跟著裝備走）
@@ -16916,7 +16935,8 @@ function buildLoadout() {
     const inst = getEquipInstance(slot);
     const refine = (inst && inst.refine) || 0;
     // 附魔石跟卡片走同一條加成流程（D7）
-    const list = ((inst && inst.cards) || []).concat((inst && inst.enchants) || []).filter(Boolean);
+    const list = ((inst && inst.cards) || []).filter(id => !cardMisfitsWeapon(id, itemId))
+      .concat((inst && inst.enchants) || []).filter(Boolean);
     slots[slot] = { itemId, refine, cards: list };
     items.add(itemId);
     list.forEach(cid => {
@@ -18331,6 +18351,8 @@ function loadGame() {
         }
       });
     })();
+
+    Object.values(state.instances).forEach(returnMisfitCards);
 
     fixHeadgearSlots();
 
