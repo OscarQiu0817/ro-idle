@@ -169,6 +169,20 @@ function cloudLocalHasData() {
    讀回時只認這裡列的欄位：鋅幣、裝備這些要檢查的東西藏在 extra 裡不會生效 */
 const CLOUD_EXTRA_FIELDS = ['allies', 'codex', 'mobField', 'liveRate', 'offlineLog', 'bossReport', '_statBreakdown', 'gvgLocal'];
 const CLOUD_EXTRA_TOP = ['gvg', 'codex'];
+/* 隊友快照只上傳這些：讀檔時照那隻角色自己的存檔重建（engine syncPartyOnLoad），舊的那份只拿來接血量、增益、隊伍裡改過的設定（keepAllyCombat），
+   整份上傳是重複的（11 個角色的帳號光這裡就 32 萬字，使用者 2026-12-28）。那隻角色不在存檔裡、或是劇情同伴就整份留著 */
+const CLOUD_ALLY_KEEP = ['name', 'jobId', '_slot', '_allyName', '_homeMapId', '_fid', '_downed', '_reviveAt', '_atkAccum', '_lastAttackAt', 'hp', 'sp', 'buffs', 'cooldowns',
+  'autoSkill', 'autoAttack', 'autoSkillConfig', 'autoSupportSkills', 'autoHealConfig', 'autoSupportCond', 'autoSupportOrder'];
+function cloudThinAllies(allies, slots) {
+  if (!Array.isArray(allies)) return allies;
+  return allies.map(a => {
+    const own = a && !a._npc && a._slot != null && slots[a._slot];
+    if (!own || !own.jobId) return a;
+    const o = {};
+    CLOUD_ALLY_KEEP.forEach(k => { if (k in a) o[k] = a[k]; });
+    return o;
+  });
+}
 function cloudSplitSave(backup) {
   const main = Object.assign({}, backup, { slots: {} }), extra = { slots: {} };
   const move = (from, to, keys) => keys.forEach(k => { if (k in from) { to[k] = from[k]; delete from[k]; } });
@@ -178,6 +192,7 @@ function cloudSplitSave(backup) {
     if (!s) { main.slots[i] = s; return; }
     main.slots[i] = Object.assign({}, s);
     move(main.slots[i], extra.slots[i] = {}, CLOUD_EXTRA_FIELDS);
+    if (extra.slots[i].allies) extra.slots[i].allies = cloudThinAllies(extra.slots[i].allies, backup.slots);
   });
   return { data: JSON.stringify(main), extra: JSON.stringify(extra) };
 }
