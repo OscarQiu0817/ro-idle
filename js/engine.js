@@ -11453,9 +11453,15 @@ function allyNeedsAmmo(ally) {
   const saved = state;
   state = ally;
   let need = false;
-  try { need = needsAmmo(); } catch (e) { need = false; }
+  try { need = needsAmmo() || ammoSkillInUse(); } catch (e) { need = false; }
   state = saved;
   return need;
+}
+/* 樂器、鞭的普攻不吃箭，但放在自動戰鬥的樂器攻擊、奧義箭亂舞、殘響這類技能會吃（使用者 2026-12-28） */
+function ammoSkillInUse() {
+  const ids = new Set(autoSkillSlots(state.autoSkillConfig).map(x => x && x.skillId).filter(Boolean));
+  const sup = state.autoSupportSkills || {};
+  return usableSkillEntries().some(({ sk }) => sk.consumeAmmo && (ids.has(sk.id) || sup[sk.id]) && weaponReqMet(sk.requiresWeapon));
 }
 
 /* ---------------- 全體輔助技（#95）----------------
@@ -11685,6 +11691,29 @@ function tryAutoBuyAllyArrow() {
   });
 }
 function setAutoBuyAllyArrow(v) { state.autoBuyAllyArrow = !!v; saveGame(); }
+/* 主控直接選隊友的箭種（使用者 2026-12-28）：背包有的，加上商店有賣的。
+   背包沒有的要靠自動購買補，沒開就不能選（選了也會馬上被 ensureAllyAmmo 換掉） */
+function allyArrowChoices() {
+  const sold = new Set(Object.values(NPC_SHOPS).flatMap(s => s.items || []));
+  return Object.keys(ITEMS).filter(id => isAmmoItem(id) && (getItemQty(id) > 0 || sold.has(id)))
+    .map(id => ({ id, qty: getItemQty(id), ok: getItemQty(id) > 0 || !!state.autoBuyAllyArrow }));
+}
+function setAllyAmmo(slot, id) {
+  const ally = allyList().find(a => a && String(a._slot) === String(slot));
+  const c = ally && ally.equip && allyArrowChoices().find(x => x.id === id);
+  if (!c) return false;
+  if (!c.ok) { logMsg(`⚠️ 背包沒有${ITEMS[id].name}，要先買或打開隊友箭矢的自動購買。`); return false; }
+  if (!c.qty && autoArrowBuyQty(ITEMS[id], 1) < 1) { logMsg(`⚠️ 鋅幣不足，買不起${ITEMS[id].name}。`); return false; }
+  ally.equip.ammo = id;
+  tryAutoBuyAllyArrow();
+  withAlly(ally, () => recomputeDerived(false));
+  // 存回那隻角色自己的存檔，重新整理、切過去都還是這種箭
+  const raw = isCompanion(ally) ? null : readSaveSlot(slot);
+  if (raw && raw.equip) { raw.equip.ammo = id; writeSaveSlot(slot, raw); }
+  logMsg(`🏹 ${ally._allyName} 改用${ITEMS[id].name}（剩 ${getItemQty(id)} 支）。`);
+  saveGame();
+  return true;
+}
 
 /* 隊友承傷。倒地的不列入分配，那 20% 要退回玩家——
    不然隊友一死怪的攻擊就憑空少掉，變成「死光反而安全」。

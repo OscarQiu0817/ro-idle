@@ -1423,6 +1423,20 @@ function formationHtml() {
 function formationAction(key, dir) {
   if (moveFormation(key, dir)) renderAllyPanel();
 }
+/* 隊友箭種選單：背包有的寫支數；背包沒有、商店有賣的要開自動購買才能選 */
+function allyArrowSelectHtml(a) {
+  const cur = allyAmmoId(a), list = allyArrowChoices();
+  if (!list.some(c => c.id === cur)) list.unshift({ id: cur, qty: 0, ok: true });
+  const opt = c => {
+    const d = ITEMS[c.id];
+    return `<option value="${c.id}" ${c.id === cur ? 'selected' : ''} ${c.ok || c.id === cur ? '' : 'disabled'}>${d.name}｜ATK ${d.atk || 0}${d.element && d.element !== 'none' ? '・' + ELEMENT_NAMES[d.element] : ''}｜${c.qty ? c.qty.toLocaleString() + ' 支' : c.ok ? '自動購買' : '沒有'}</option>`;
+  };
+  const has = list.filter(c => c.qty), buy = list.filter(c => !c.qty);
+  return `<label>${shopEsc(a._allyName)}用
+    <select class="ally-sel ally-arrow-sel" data-slot="${a._slot}" onchange="allyAction(s => setAllyAmmo(s, this.value), '${a._slot}')">
+      ${has.length ? `<optgroup label="背包裡有">${has.map(opt).join('')}</optgroup>` : ''}${buy.length ? `<optgroup label="商店有賣">${buy.map(opt).join('')}</optgroup>` : ''}
+    </select></label>`;
+}
 function renderAllyPanel() {
   const el = document.getElementById('ally-panel-body');
   if (!el) return;
@@ -1541,8 +1555,9 @@ function renderAllyPanel() {
      玩家自己那支自動補箭只在玩家拿弓時才會動，補不到隊友。 */
   html += `<div class="ally-sec">隊友箭矢<span class="codex-sec-hint">射的是玩家背包裡的箭</span></div>
     <div class="ally-opt">
-      <label><input type="checkbox" ${state.autoBuyAllyArrow ? 'checked' : ''} onchange="setAutoBuyAllyArrow(this.checked)">
+      <label><input type="checkbox" ${state.autoBuyAllyArrow ? 'checked' : ''} onchange="setAutoBuyAllyArrow(this.checked);renderAllyPanel()">
         箭矢少於 ${AUTO_BUY_ALLY_ARROW_THRESHOLD + 1} 支時自動購買（一次 ${AUTO_BUY_ALLY_ARROW_QTY} 支）</label>
+      ${allyArrowUsers().map(allyArrowSelectHtml).join('')}
       <div class="ally-stock" id="ally-arrow-stock"></div>
     </div>`;
 
@@ -1674,6 +1689,11 @@ function updateAllyPanelLive() {
         return `${a._allyName}：${ITEMS[id].name} ${getItemQty(id)} 支`;
       }).join('　·　');
     if (arrow.textContent !== t) arrow.textContent = t;
+    // 箭用完自動換了別種：選單跟著改（正在選的不動）
+    users.forEach(a => {
+      const s = document.querySelector(`.ally-arrow-sel[data-slot="${a._slot}"]`), id = allyAmmoId(a);
+      if (s && s !== document.activeElement && s.value !== id) s.value = id;
+    });
   }
 }
 
