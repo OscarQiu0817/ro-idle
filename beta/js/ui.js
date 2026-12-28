@@ -14466,10 +14466,20 @@ function towerNpcPanelHtml(n, back) {
       <h4 class="dojo-h">👑 各層的 MVP</h4><div class="dojo-mvps">${list}</div>
     </div></div>`;
 }
-// 清光一層之後：自動上樓／手動上樓（船長面板、塔裡的地圖分頁共用）
+// 清光一層之後：自動上樓／手動上樓（船長面板、塔裡的地圖分頁共用；戰鬥畫面的樓層列也有一顆）
 function towerModeHtml() {
-  const b = (on, txt) => `<button class="btn-small${!!state.towerManual === on ? ' active' : ''}" aria-pressed="${!!state.towerManual === on}" onclick="towerSetManual(${on});renderMapTab()">${txt}</button>`;
+  const b = (on, txt) => `<button class="btn-small${!!state.towerManual === on ? ' active' : ''}" aria-pressed="${!!state.towerManual === on}" data-manual="${on ? 1 : 0}" onclick="pickTowerManual(${on})">${txt}</button>`;
   return `<div class="tower-mode"><span>清光一層後</span>${b(false, '自動上樓')}${b(true, '手動上樓')}</div>`;
+}
+// 只改按鈕樣子、不重畫分頁：在主城重畫會把船長面板換回地圖
+function pickTowerManual(on) {
+  towerSetManual(on);
+  document.querySelectorAll('.tower-mode [data-manual]').forEach(b => {
+    const cur = (b.dataset.manual === '1') === !!on;
+    b.classList.toggle('active', cur);
+    b.setAttribute('aria-pressed', cur);
+  });
+  syncTowerHud();
 }
 /* 人在塔裡時的地圖分頁：這一層有哪些怪、還剩幾隻（剩餘數由 syncTowerHud 更新） */
 function towerMapPanelHtml() {
@@ -14487,11 +14497,13 @@ function syncTowerHud() {
   if (!towerInside()) { if (el) el.remove(); return; }
   if (!el) {
     el = document.createElement('div'); el.id = 'bf-tower-hud'; el.className = 'bf-gmt-hud'; bfTopStack(scene).appendChild(el);
-    el.innerHTML = `<span></span><button class="bf-hud-btn dojo-go" hidden onclick="event.stopPropagation();towerNext()">⬆️ 上樓</button><button class="bf-hud-btn" onclick="event.stopPropagation();towerAskLeave()">離開</button>`;
+    el.innerHTML = `<span></span><button class="bf-hud-btn" title="清光一層後自動上樓，或等你按「上樓」" onclick="event.stopPropagation();pickTowerManual(!state.towerManual)"></button><button class="bf-hud-btn" onclick="event.stopPropagation();towerAskLeave()">離開</button><button class="bf-hud-btn dojo-go" hidden onclick="event.stopPropagation();towerNext()">⬆️ 上樓</button>`;
   }
   const d = state.tower;
   const wait = towerWaiting();
-  if (el.children[1].hidden === wait) el.children[1].hidden = !wait;
+  if (el.children[3].hidden === wait) el.children[3].hidden = !wait;   // 排最後：冒出來時別的按鈕不移位
+  const mode = state.towerManual ? '手動' : '自動';
+  if (el.children[1].textContent !== mode) el.children[1].textContent = mode;
   const down = !(state.hp > 0) && d.downAt ? `　💀 倒下 ${Math.floor((gameNow() - d.downAt) / 1000)} 秒（等隊友復活術，或滿 ${DOJO_REVIVE_WAIT_MS / 1000} 秒用葉子）` : '';
   // 身邊沒怪：指出最近那隻的方向（手操的人才找得到）
   const t = state.monsters.some(m => m.hp > 0) ? null : towerNearest();
