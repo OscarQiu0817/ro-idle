@@ -7,10 +7,17 @@
      - 4 小時只算人在塔裡、遊戲開著的時間；不能離線打。不強制組隊，隊友可以一起進。
      - 開層時整層的怪一次擺好、散在整張圖上，跟野外一樣走到附近才會動（使用者 2026-12-27）；血量攻擊照官方原值。
      - 骨刺不用清，當骷髏觸角魔的護衛，王倒下就消失。
-   進度存在 state.tower；帳號那份（今天誰進過）存在錢包 wallet().tower。
+   無盡噩夢之塔（使用者 2026-12-28）：同一座塔，怪物血量 ×5、攻擊 ×3；這個帳號登頂過普通塔才能進，每天另外算一趟。
+     首領的紅圈傷害照我方最大 HP 的比例算，不放大。
+   進度存在 state.tower（正在爬或最近爬的那座，nm＝噩夢），另一座放 state.towerAlt；
+   帳號那份存在錢包：tower／towerNm＝今天誰進過、towerTop＝登頂過普通塔。
    這個檔案在 daily_quests.js 之後載入。 */
 const TOWER_MAP = 'endless_tower';
 const TOWER_NAME = '無盡之塔';
+const TOWER_NM_NAME = '無盡噩夢之塔';
+const TOWER_NM_HP = 5, TOWER_NM_ATK = 3;
+/* 普通塔後段的首領樓層：攻擊打折（含護衛），數字減不掉的單隻首領才用（使用者 2026-12-28）；噩夢塔不打折 */
+const TOWER_EASE = { 80: 0.7, 85: 0.7, 90: 0.35, 95: 0.6, 99: 0.7, 100: 0.2, 101: 0.5 };
 const TOWER_MIN_LV = 50;
 const TOWER_FEE = 10000;
 const TOWER_LIMIT_MS = 4 * 3600 * 1000;
@@ -102,7 +109,7 @@ const TOWER_FLOORS = [
   'banshee 30,evil_druid 10,wind_ghost 10,wraith_dead 10,wraith 10',
   'raydric 20,bloody_knight 10,dullahan 10,sword_guardian 5,knight_of_abyss 5',
   'ferus_ 10,ferus 10,hydro 10,deleter_ 5,petit 5',
-  'necromancer 15,fallingbishop 1',   // 80
+  'necromancer 8,fallingbishop 1',   // 80
   'mysteltainn 20,tirfing 20,executioner 20',
   'agav 10,bloody_knight 10,bloody_murderer 10,injustice 10,skogul 10',
   'chimera 10,dark_illusion 10,gryphon 10,skeggiold_ 10',
@@ -113,20 +120,20 @@ const TOWER_FLOORS = [
   'anubis 15,necromancer 15,ancient_mummy 10,khalitzburg 10,wraith_dead 10',
   'tha_odium 6,tha_despero 6,tha_maero 6,tha_dolor 6',
   'retribution 10,fake_angel 10,solace 10,randgris 1',   // 90
-  'kavac 30,bow_guardian 10,shecil 10',
-  'katrinn 15,elder 10,rawrel 10,marduk 10,wind_ghost 10',
-  'seyren 15,knight_of_abyss 10,bloody_knight 10,wander_man 10',
-  'sword_guardian 15,bow_guardian 15',
+  'kavac 10,bow_guardian 3,shecil 2',   // 91：官方 30＋10＋10；80、91～94、96、98、99 層的三轉怪與守護者都減量（使用者 2026-12-28：中度玩家勉強過得了）
+  'katrinn 6,elder 10,rawrel 6,marduk 10,wind_ghost 10',
+  'seyren 5,knight_of_abyss 10,bloody_knight 10,wander_man 10',
+  'sword_guardian 10,bow_guardian 6',
   'hunter_fly 30,chonchon 5,dragon_fly 5,steel_chonchon 5,beelzebub_ 1',
-  'tower_valkyrie 5,skeggiold 5,skeggiold_ 5',
+  'tower_valkyrie 2,skeggiold 5,skeggiold_ 5',
   'morocc_4 5,morocc_2 5,morocc_1 5,morocc_3 5',
-  'seyren 2,eremes 2,harword 2,magaleta 2,shecil 2,katrinn 2',
+  'seyren 1,eremes 1,harword 1,magaleta 1,shecil 1,katrinn 1',
   '',   // 99：進場時從 TOWER_F99 抽 7 組
   'entweihen 1',   // 100（骨刺當護衛，見下面 BOSS_SLAVES.entweihen）
   'naght_sieger 1',   // 101：官方另有 210 隻小怪，太多會卡，只留首領（使用者 2026-12-27）
 ];
 const TOWER_F99 = [
-  'katrinn 2', 'seyren 2', 'magaleta 2', 'eremes 2', 'harword 2', 'shecil 2', 'morocc_1 5', 'morocc_4 5', 'morocc_2 5', 'morocc_3 5', 'tower_valkyrie 5', 'skeggiold 10', 'skeggiold_ 10', 'seyren 15', 'bloody_knight 10', 'knight_of_abyss 10', 'wander_man 10', 'sword_guardian 15', 'bow_guardian 10', 'katrinn 15', 'elder 10', 'rawrel 10', 'wind_ghost 10', 'shecil 10', 'bow_guardian 10', 'kavac 30', 'retribution 10', 'solace 10', 'fake_angel 10',
+  'katrinn 2', 'seyren 2', 'magaleta 2', 'eremes 2', 'harword 2', 'shecil 2', 'morocc_1 5', 'morocc_4 5', 'morocc_2 5', 'morocc_3 5', 'tower_valkyrie 2', 'skeggiold 10', 'skeggiold_ 10', 'seyren 5', 'bloody_knight 10', 'knight_of_abyss 10', 'wander_man 10', 'sword_guardian 10', 'bow_guardian 6', 'katrinn 6', 'elder 10', 'rawrel 6', 'wind_ghost 10', 'shecil 2', 'bow_guardian 6', 'kavac 10', 'retribution 10', 'solace 10', 'fake_angel 10',
 ];
 const TOWER_TOP = TOWER_FLOORS.length;
 
@@ -179,7 +186,12 @@ if (typeof MAP_BGM !== 'undefined') MAP_BGM[TOWER_MAP] = MAP_BGM.gl_cas01;   // 
 /* ---------------- 進出 ---------------- */
 function towerInside() { return !!(state && state.tower && state.mapId === TOWER_MAP && !state.tower.done); }
 // 這個角色今天的進度（昨天的不算；人還在塔裡跨過 0 點可以繼續打完）
-function towerRun() { const d = state && state.tower; return d && d.day === gmtToday() ? d : null; }
+function towerRun(nm) { return (state && [state.tower, state.towerAlt].find(d => d && d.day === gmtToday() && !!d.nm === !!nm)) || null; }
+function towerName(nm) { return nm ? TOWER_NM_NAME : TOWER_NAME; }
+// 噩夢塔的怪（召喚的護衛跟著首領）：血量與攻擊倍率
+function towerNmHp(mon) { return mon && mon.nm ? TOWER_NM_HP : 1; }
+function towerNmAtk(mon) { return mon ? (mon.nm ? TOWER_NM_ATK : mon.ease || 1) : 1; }
+function towerNmOpen() { return !!wallet().towerTop || (state.towerBest || 0) >= TOWER_TOP; }
 function towerParse(row) { return row ? row.split(',').map(x => { const [id, n] = x.split(' '); return [id, +n]; }) : []; }
 function towerFloorMobs(floor) {
   if (floor !== 99) return towerParse(TOWER_FLOORS[floor - 1]);
@@ -187,16 +199,17 @@ function towerFloorMobs(floor) {
   for (let i = 0; i < 7; i++) towerParse(TOWER_F99[Math.floor(rng() * TOWER_F99.length)]).forEach(([id, n]) => { sum[id] = (sum[id] || 0) + n; });
   return Object.entries(sum);
 }
-function towerBlockReason() {
-  const d = towerRun();
+function towerBlockReason(nm) {
+  const d = towerRun(nm);
   if ((state.baseLevel || 1) < TOWER_MIN_LV) return `要基本等級 ${TOWER_MIN_LV} 以上。`;
+  if (nm && !towerNmOpen()) return `要先登上${TOWER_NAME}頂層（這個帳號任一角色都算）。`;
   if (d) {
     if (d.done) return '今天已經登頂了，明天再來。';
     if (d.usedMs >= TOWER_LIMIT_MS) return '今天的時間用完了，明天再來。';
     if (!(d.ashes > 0)) return '黑暗之灰用完了，明天再來。';
   } else {
-    const w = wallet().tower;
-    if (w && w.day === gmtToday()) return `這個帳號今天已經用「${w.name}」進過塔了，明天再來。`;
+    const w = wallet()[nm ? 'towerNm' : 'tower'];
+    if (w && w.day === gmtToday()) return `這個帳號今天已經用「${w.name}」進過${towerName(nm)}了，明天再來。`;
     if ((state.gold || 0) < TOWER_FEE) return `要捐 ${TOWER_FEE.toLocaleString()}z，鋅幣不足。`;
   }
   if (state.dojo || state.gmt || state.gvg || state.vDuel) return '正在進行其他挑戰。';
@@ -205,23 +218,28 @@ function towerBlockReason() {
   if (!(state.hp > 0)) return '倒下時不能進塔。';
   return null;
 }
-function towerEnter() {
-  const why = towerBlockReason();
+function towerEnter(nm) {
+  nm = !!nm;
+  const why = towerBlockReason(nm);
   if (why) { logMsg('⚠️ ' + why); return false; }
-  const old = towerRun();
+  const old = towerRun(nm);
   if (!changeMap(TOWER_MAP, { party: true })) return false;
+  const last = state.tower;   // 換另一座：手上這座收起來，今天還能回去
+  if (last && last !== old && !!last.nm !== nm) state.towerAlt = last;
+  if (old) state.tower = old;
   towerRefresh();
   if (old) {
     old.ashes--;
-    logMsg(`🗼 用掉 1 個黑暗之灰，回到${TOWER_NAME}第 ${old.floor} 層（還剩 ${old.ashes} 個）。`);
+    logMsg(`🗼 用掉 1 個黑暗之灰，回到${towerName(nm)}第 ${old.floor} 層（還剩 ${old.ashes} 個）。`);
   } else {
     state.gold -= TOWER_FEE;
     const day = gmtToday();
     state.tower = { day, floor: 1, left: towerFloorMobs(1), usedMs: 0, ashes: TOWER_ASHES };
-    wallet().tower = { day, name: state.name };
+    if (nm) state.tower.nm = true;
+    wallet()[nm ? 'towerNm' : 'tower'] = { day, name: state.name };
     walletTouch();
     questCount('dungeon', 1);
-    logMsg(`🗼 進入${TOWER_NAME}！拿到 ${TOWER_ASHES} 個黑暗之灰，出塔後可以用它再進來。`);
+    logMsg(`🗼 進入${towerName(nm)}！拿到 ${TOWER_ASHES} 個黑暗之灰，出塔後可以用它再進來。`);
   }
   towerStartFloor();
   saveGame();
@@ -314,8 +332,11 @@ function towerSpawn() {
     if (dist > mobActiveDist()) return;
     const def = MONSTERS[e.id];
     state.monsterIdCounter = (state.monsterIdCounter || 0) + 1;
-    const mon = Object.assign({ defId: e.id, hp: def.hp, maxHp: def.hp, id: state.monsterIdCounter, spawnedAt: gameNow(), tw: e.id, tk: e.k }, rollMonsterSpot());
+    const nm = !!state.tower.nm, hp = def.hp * towerNmHp({ nm });
+    const mon = Object.assign({ defId: e.id, hp, maxHp: hp, id: state.monsterIdCounter, spawnedAt: gameNow(), tw: e.id, tk: e.k }, rollMonsterSpot());
     mon.d = dist; mon.a = Math.atan2(y, x);
+    if (nm) mon.nm = true;
+    else if (TOWER_EASE[state.tower.floor]) mon.ease = TOWER_EASE[state.tower.floor];
     if (def.towerOnly) mon.noLoot = true;
     if (def.isBoss) mon.fieldBoss = true;   // 不當成離線的首領擊殺時間
     state.monsters.push(mon);
@@ -353,8 +374,8 @@ function tickTower(now) {
     towerRecord(d.floor);
     if (d.floor >= TOWER_TOP) {
       d.done = true;
-      logMsg(`🏆 登上${TOWER_NAME}頂層！用時 ${towerClock(d.usedMs)}。`, 'loot');
-      if (typeof dojoNotify === 'function') dojoNotify(`🏆 登上${TOWER_NAME}頂層！`, `用時 ${towerClock(d.usedMs)}`);
+      logMsg(`🏆 登上${towerName(d.nm)}頂層！用時 ${towerClock(d.usedMs)}。`, 'loot');
+      if (typeof dojoNotify === 'function') dojoNotify(`🏆 登上${towerName(d.nm)}頂層！`, `用時 ${towerClock(d.usedMs)}`);
       return towerLeave('');
     }
     if (state.towerManual && !d.go) return;   // 手動上樓：清光後留在原地，等玩家按「上樓」
@@ -375,7 +396,9 @@ function towerWaiting() { return towerInside() && !!state.towerManual && !towerL
 function towerNext() { if (towerWaiting()) { state.tower.go = true; tickTower(gameNow()); } }
 function towerSetManual(on) { state.towerManual = !!on; saveGame(); }
 function towerRecord(floor) {
-  if (floor > (state.towerBest || 0)) state.towerBest = floor;
+  const key = state.tower.nm ? 'towerBestNm' : 'towerBest';
+  if (floor > (state[key] || 0)) state[key] = floor;
+  if (key === 'towerBest' && floor >= TOWER_TOP) { wallet().towerTop = true; walletTouch(); }
 }
 function towerClock(ms) {
   const s = Math.max(0, Math.floor(ms / 1000)), p = n => String(n).padStart(2, '0');

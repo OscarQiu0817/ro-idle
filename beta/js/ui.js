@@ -1189,6 +1189,7 @@ function renderAllySprites() {
     if (bar) bar.style.width = Math.max(0, Math.min(100, (a.hp / Math.max(1, a.maxHp)) * 100)) + '%';
     const spBar = fig.querySelector('.ally-sp-fill');
     if (spBar) spBar.style.width = Math.max(0, Math.min(100, (a.sp / Math.max(1, a.maxSp)) * 100)) + '%';
+    if (tag) syncAilBubble(fig, away ? { hp: 0 } : a, tag.offsetTop - ALLY_CHAR_H);
     // 隊友的詠唱條（跟玩家同一套 casting 欄位）
     const castEl = fig.querySelector('.ally-cast');
     if (castEl) {
@@ -4327,6 +4328,39 @@ function syncTravelPortal(scene, at) {
   const em = el.querySelector('em');
   if (em.textContent !== label) em.textContent = label;
 }
+/* 頭上的異常狀態（比照 RO），主角與隊友共用。
+   官方有動畫的五種用圖集（scripts/gen_ail_emotes.py 產生，寬高／格數／每格毫秒照它印的）；其他用圖示泡泡；石化、冰凍直接變色 */
+const AIL_EMOTE = {
+  silence: { w: 27, h: 24, n: 22, ms: 50 },
+  confusion: { w: 27, h: 24, n: 22, ms: 50 },
+  stun: { w: 35, h: 23, n: 6, ms: 100 },
+  sleep: { w: 26, h: 37, n: 33, ms: 100 },
+  curse: { w: 31, h: 55, n: 10, ms: 100 },
+};
+function ailEmoteHtml(t) {
+  const e = AIL_EMOTE[t];
+  if (!e) return `<span class="ail-chip">${PLAYER_AILMENTS[t].icon}</span>`;
+  return `<i class="ail-emote" style="width:${e.w}px;height:${e.h}px;background-image:url(images/effects/ail/${t}.png);--end:${-e.w * e.n}px;--still:${-e.w * (e.n >> 1)}px;animation-duration:${e.n * e.ms}ms;animation-timing-function:steps(${e.n})"></i>`;
+}
+/* host：立繪容器，o：角色，headTop：頭頂在容器裡的高度（像素） */
+function syncAilBubble(host, o, headTop) {
+  const now = gameNow(), ail = o.playerAil || {};
+  const list = o._downed || !(o.hp > 0) ? [] : Object.keys(PLAYER_AILMENTS).filter(t => ail[t] > now);
+  host.classList.toggle('ail-stone', list.includes('stone'));
+  host.classList.toggle('ail-freeze', list.includes('freeze'));
+  const shown = list.filter(t => t !== 'stone' && t !== 'freeze');   // 這兩種看變色
+  let el = host.querySelector(':scope > .ail-bubble');
+  if (!shown.length) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.className = 'ail-bubble'; host.appendChild(el); }
+  const key = shown.join();
+  if (el.dataset.key !== key) {
+    el.dataset.key = key;
+    el.innerHTML = shown.slice(0, 3).map(ailEmoteHtml).join('');
+    el.title = shown.map(t => PLAYER_AILMENTS[t].name).join('、');
+  }
+  const top = Math.round(headTop - (o.casting ? 26 : 2)) + 'px';   // 詠唱條出現時往上讓
+  if (el.style.top !== top) el.style.top = top;
+}
 /* 詠唱條：掛在玩家立繪上方 */
 function syncCastBar(ps) {
   if (!ps) return;
@@ -4498,6 +4532,7 @@ function layoutBattlefieldInner() {
   }
   const faceRight = bfFace.right;   // 沒走也沒打怪：維持最後的面向
   syncCastBar(ps);
+  if (ps) syncAilBubble(ps, state, ps.offsetHeight - BATTLE_CHAR_H);
   bfScrollBackground();   // 先算補間落差，場地物件要用
   if (typeof syncFieldDeco === 'function') syncFieldDeco(bfWorldView, bfPlayer);
   syncGroundUnits();
@@ -14402,26 +14437,31 @@ function dojoNpcPanelHtml(n, back) {
     ${shop}</div>`;
 }
 /* 無盡之塔（js/endless_tower.js）：詹森船長的面板＋戰鬥畫面上的樓層列 */
+let towerNmSel = false;
+function setTowerNmSel(on) { towerNmSel = on; openTownNpc('tower', true); }
 function towerNpcPanelHtml(n, back) {
-  const d = towerRun(), why = towerBlockReason();
+  const nm = towerNmSel, d = towerRun(nm), why = towerBlockReason(nm), best = state[nm ? 'towerBestNm' : 'towerBest'];
+  const tabs = [false, true].map(x => `<button class="btn-small ${x === nm ? 'active' : ''}" onclick="setTowerNmSel(${x})">${x && !towerNmOpen() ? '🔒 ' : ''}${towerName(x)}</button>`).join('');
   const mvps = TOWER_FLOORS.map((row, i) => [i + 1, towerParse(row).map(([id]) => id).filter(id => MONSTERS[id].isMvp)]).filter(x => x[1].length);
   const list = mvps.map(([f, ids]) => ids.map(id => `<span class="dojo-mvp" title="第 ${f} 層　${shopEsc(MONSTERS[id].name)}"><img src="${monsterImgSrc(id)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span>${shopEsc(MONSTERS[id].name)}</span><small>${f} 層</small></span>`).join('')).join('');
   return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🗼 ${shopEsc(n.name)}</h3></div>
-    <div class="town-npc-say">霧裡那座島上有座塔，沒有人說得清它有多高。捐一點船資，我就載你過去。</div>
+    <div class="town-npc-say">霧裡那座島上有座塔，${nm ? '沒有人說得清它有多高。起霧的夜裡，同一座塔會變成另一副樣子……你確定要去？' : '沒有人說得清它有多高。捐一點船資，我就載你過去。'}</div>
+    <div class="pet-filter dojo-tabs">${tabs}</div>
     <div class="dojo-tier">
       <div class="dojo-info">
-        <div><span>等級</span><b>Lv${TOWER_MIN_LV} 以上</b></div>
+        <div><span>${nm ? '條件' : '等級'}</span><b>${nm ? `這個帳號登頂過${TOWER_NAME}` : `Lv${TOWER_MIN_LV} 以上`}</b></div>
+        ${nm ? `<div><span>強度</span><b>魔物的血量 ${TOWER_NM_HP} 倍、攻擊 ${TOWER_NM_ATK} 倍</b></div>` : ''}
         <div><span>船資</span><b>${TOWER_FEE.toLocaleString()}z</b>　<small class="dim">整趟只收一次</small></div>
-        <div><span>次數</span><b>全帳號每天 1 趟（凌晨 0 點更新）</b></div>
+        <div><span>次數</span><b>全帳號每天 1 趟（凌晨 0 點更新）</b>　<small class="dim">兩座塔分開算</small></div>
         <div><span>時間</span><b>在塔裡合計 4 小時</b>　<small class="dim">離開、關掉遊戲不算時間</small></div>
         <div><span>規則</span><b>共 ${TOWER_TOP} 層，清光一層才能往上，可以帶隊友</b></div>
         <div><span>再進塔</span><b>黑暗之灰 ×${TOWER_ASHES}</b>　<small class="dim">出發時送，離開或全隊倒下後，用 1 個回到同一層接著打</small></div>
         <div><span>獎勵</span><b>魔物本身的經驗與掉落</b></div>
         ${d ? `<div><span>今天</span><b>${d.done ? '✔ 已登頂' : `第 ${d.floor} 層・剩 ${towerClock(TOWER_LIMIT_MS - d.usedMs)}・黑暗之灰 ${d.ashes} 個`}</b></div>` : ''}
-        ${state.towerBest ? `<div><span>紀錄</span><b class="gvg-st-alive">通過第 ${state.towerBest} 層</b></div>` : ''}
+        ${best ? `<div><span>紀錄</span><b class="gvg-st-alive">通過第 ${best} 層</b></div>` : ''}
       </div>
       ${towerModeHtml()}
-      <button class="btn btn-primary dojo-go-btn" ${why ? 'disabled' : ''} onclick="towerEnter();renderMapTab()">🗼 ${d ? `回到第 ${d.floor} 層` : '出發'}</button>
+      <button class="btn btn-primary dojo-go-btn" ${why ? 'disabled' : ''} onclick="towerEnter(${nm});renderMapTab()">🗼 ${d ? `回到第 ${d.floor} 層` : '出發'}</button>
       ${why ? `<div class="dojo-why">${shopEsc(why)}</div>` : ''}
       <h4 class="dojo-h">👑 各層的 MVP</h4><div class="dojo-mvps">${list}</div>
     </div></div>`;
@@ -14435,7 +14475,7 @@ function towerModeHtml() {
 function towerMapPanelHtml() {
   const d = state.tower;
   const mobs = d.left.map(([id, n]) => `<span class="dojo-mvp" title="${shopEsc(MONSTERS[id].name)}"><img src="${monsterImgSrc(id)}" alt="" onerror="this.style.visibility='hidden'"><span>${MONSTERS[id].isMvp ? '👑 ' : ''}${shopEsc(MONSTERS[id].name)}</span><small data-tw="${id}">剩 ${n} 隻</small></span>`).join('');
-  return `<h3 class="panel-title">🗼 ${TOWER_NAME}　第 ${d.floor} 層</h3>
+  return `<h3 class="panel-title">🗼 ${towerName(d.nm)}　第 ${d.floor} 層</h3>
     <div class="map-actions"><button class="btn-small" onclick="towerAskLeave()">🚪 離開（黑暗之灰 ${d.ashes} 個）</button></div>
     ${towerModeHtml()}
     <div class="dojo-mvps">${mobs}</div>`;
@@ -14452,11 +14492,11 @@ function syncTowerHud() {
   const d = state.tower;
   const wait = towerWaiting();
   if (el.children[1].hidden === wait) el.children[1].hidden = !wait;
-  const down = !(state.hp > 0) && d.downAt ? `　💀 倒下 ${Math.floor((gameNow() - d.downAt) / 1000)} 秒（${DOJO_REVIVE_WAIT_MS / 1000} 秒後隊友扶你）` : '';
+  const down = !(state.hp > 0) && d.downAt ? `　💀 倒下 ${Math.floor((gameNow() - d.downAt) / 1000)} 秒（等隊友復活術，或滿 ${DOJO_REVIVE_WAIT_MS / 1000} 秒用葉子）` : '';
   // 身邊沒怪：指出最近那隻的方向（手操的人才找得到）
   const t = state.monsters.some(m => m.hp > 0) ? null : towerNearest();
   const near = t ? `　${'→↘↓↙←↖↑↗'[Math.round(t.a / (Math.PI / 4) + 8) % 8]} ${Math.round(t.d)} 格` : '';
-  const txt = `🗼 ${d.floor}／${TOWER_TOP} 層　${wait ? '✔ 清光' : `剩 ${towerLeft()} 隻`}　⏳ ${towerClock(TOWER_LIMIT_MS - d.usedMs)}${near}${down}`;
+  const txt = `🗼 ${d.nm ? '噩夢 ' : ''}${d.floor}／${TOWER_TOP} 層　${wait ? '✔ 清光' : `剩 ${towerLeft()} 隻`}　⏳ ${towerClock(TOWER_LIMIT_MS - d.usedMs)}${near}${down}`;
   if (el.firstChild.textContent === txt) return;
   el.firstChild.textContent = txt;
   document.querySelectorAll('#tab-map [data-tw]').forEach(x => {
@@ -14483,7 +14523,7 @@ function syncDojoHud() {
     return;
   }
   const t = dojoTier(d.tier);
-  const down = !(state.hp > 0) && d.downAt ? `　💀 倒下 ${Math.floor((gameNow() - d.downAt) / 1000)} 秒（${DOJO_REVIVE_WAIT_MS / 1000} 秒後隊友扶你）` : '';
+  const down = !(state.hp > 0) && d.downAt ? `　💀 倒下 ${Math.floor((gameNow() - d.downAt) / 1000)} 秒（等隊友復活術，或滿 ${DOJO_REVIVE_WAIT_MS / 1000} 秒用葉子）` : '';
   /* 館主 NPC 拿掉（使用者 2026-11-18）：關卡之間 HUD 上直接一顆「挑戰」，先看王的介紹再開打 */
   const go = d.phase === 'talk'
     ? `<button class="bf-hud-btn dojo-go" ${state.hp > 0 ? '' : 'disabled'} onclick="event.stopPropagation();openDojoIntro()">⚔️ 挑戰第 ${d.floor + 1} 關</button>` : '';

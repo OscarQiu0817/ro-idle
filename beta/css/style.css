@@ -2627,6 +2627,14 @@ img.shop-item-icon { object-fit: contain; image-rendering: pixelated; }
 .ally-sp { height: 3px; margin-top: 1px; border-radius: 2px; background: rgba(0,0,0,0.55); overflow: hidden; }
 .ally-sp-fill { height: 100%; background: linear-gradient(90deg, #3a6fd9, #6fa8ff); }
 .ally-cast { visibility: hidden; position: absolute; left: 50%; transform: translateX(-50%); width: 70px; text-align: center; z-index: 3; }
+/* 頭上的異常狀態泡泡（主角、隊友共用，js/ui.js syncAilBubble） */
+.ail-bubble { position: absolute; left: 50%; transform: translate(-50%, -100%); display: flex; align-items: flex-end; gap: 2px; pointer-events: none; z-index: 6; }
+.ail-emote { display: block; flex: none; background-repeat: no-repeat; image-rendering: pixelated; animation: ailEmote 1s infinite; }
+@keyframes ailEmote { from { background-position-x: 0; } to { background-position-x: var(--end); } }
+body.power-save .ail-emote { animation: none; background-position-x: var(--still); }
+.ail-chip { flex: none; padding: 1px 6px; border-radius: 10px; background: rgba(255,255,255,.94); color: #333; font-size: 13px; line-height: 18px; }
+.ally-figure.ail-stone .ally-paper, .ally-figure.ail-stone > img, #player-sprite.ail-stone > canvas, #player-sprite.ail-stone > img { filter: grayscale(1) contrast(.85) brightness(.95); }
+.ally-figure.ail-freeze .ally-paper, .ally-figure.ail-freeze > img, #player-sprite.ail-freeze > canvas, #player-sprite.ail-freeze > img { filter: grayscale(1) sepia(1) hue-rotate(165deg) saturate(3.2) brightness(1.15); }
 .ally-cast-name { display: block; font-size: 10px; color: #cfe6ff; text-shadow: 0 0 3px #000, 0 0 3px #000; white-space: nowrap; }
 .ally-cast-track { height: 4px; background: rgba(0,0,0,0.6); border: 1px solid #000; }
 .ally-cast-track i { display: block; height: 100%; width: 0; background: #7fd0ff; }

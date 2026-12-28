@@ -267,13 +267,13 @@ const SKILLS = {
   pr_aspersio: {"id":"pr_aspersio","name":"撒水祈福","maxLv":5,"type":"buff_holyweapon","party":true,"spCost":[14,18,22,26,30],"zenyCost":[1500,1500,1500,1500,1500],"cooldown":[15,15,15,15,15],"duration":[60,90,120,150,180],"desc":"消耗1500鋅幣，使全體武器附加聖屬性，持續60~180秒（依等級）。"},
   pr_slowpoison: {"id":"pr_slowpoison","name":"緩毒術","maxLv":4,"type":"buff_ailimmune","ailType":"poison","party":true,"spCost":[6,8,10,12],"cooldown":[10,10,10,10],"duration":[10,20,30,40],"desc":"使全體免疫中毒異常，持續10~40秒（依等級）。"},
   /* 復活術：官方 ALL_RESURRECTION 對倒地隊友施放（SP 60、藍色魔力礦石、詠唱 4.8~0 秒），
-     不能復活自己。T9 還原成主動；玩家倒下時沒有倒地狀態，改由站著的隊友當場扶起。 */
+     不能復活自己。主角倒下時由勾了自動施放的隊友照詠唱、延遲扶（js/engine.js fallenTick、js/dojo.js）。 */
   all_resurrection: {
     id: 'all_resurrection', name: '復活術', maxLv: 4, type: 'resurrection',
     spCost: [60, 60, 60, 60], cooldown: [0, 0, 0, 0], revivePct: [10, 30, 50, 80],
     costItems: ['blue_gemstone'],
     desc: '扶起倒地的隊友，恢復 10%~80% HP。消耗藍色魔力礦石×1。不能復活自己。'
-        + '勾選自動施放時，隊友倒地才會施放；你倒下時，勾了這招的隊友會當場扶起你。'
+        + '勾選自動施放時，隊友倒地才會施放；你倒下時，勾了這招的隊友會詠唱扶起你（4 級不用詠唱）。'
   },
   pr_lexdivina: {
     id: 'pr_lexdivina', name: '沉默之術', maxLv: 10, type: 'debuff_single', autoSlot: 'support', effect: 'ailment', ailment: 'silence',
