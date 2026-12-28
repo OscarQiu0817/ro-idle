@@ -1830,6 +1830,17 @@ const SKILL_MULT_AS = {
   mc_discount: ['折扣', v => Math.round((1 - v) * 100) + '%'], mc_overcharge: ['加價', v => Math.round((v - 1) * 100) + '%'],
   ht_steelcrow: ['獵鷹傷害', v => '+' + v], al_heal: ['治癒倍率', v => Math.round(v * 100) + '%'], nv_firstaid: ['回復倍率', v => Math.round(v * 100) + '%'],
 };
+/* 增益（buffList）每級不同的效果：label「物理傷害 +{v}%」拆成欄名「物理傷害」、數值「+100%」。
+   只列基礎值；素質、課程的加成寫在技能說明 */
+function skillBuffCols(sk) {
+  return (sk.buffList || []).filter(e => e.label && Array.isArray(e.val) && (e.lv || new Set(e.val).size > 1)).map(e => {
+    const m = e.label.match(/^(.*?)（?(?:基礎 )?([+−]?)\{v\}([^\s）]*)）?(.*)$/);
+    if (!m) return null;
+    const [, pre, sign, unit, post] = m;
+    return { label: [pre.trim(), post.replace(/^ 顆/, '').trim()].filter(Boolean).join(' ').replace(' 、', '、'), eff: true,
+      val: i => e.lv && e.lv !== i + 1 ? '' : sign + Math.round(e.val[Math.min(i, e.val.length - 1)] * 10) / 10 + unit };
+  }).filter(Boolean);
+}
 function skillLevelTableHtml(sk) {
   const n = sk.maxLv || 1;
   if (n < 2) return '';
@@ -1848,6 +1859,7 @@ function skillLevelTableHtml(sk) {
     if ((k === 'mult' || k === 'mult2') && !isDamage) continue;
     cols.push({ label: k === 'zenyCost' && sk.bottleItems ? '沒瓶子時 Zeny' : label, val: i => { const v = pick(sk[k], i); return v ? String(fmt ? fmt(v) : v) : ''; } });
   }
+  cols.push(...skillBuffCols(sk));
   cols.push({ label: 'SP', val: i => String(pick(sk.spCost, i) || 0) });
   if (row) {
     cols.push({ label: '詠唱', val: i => {
@@ -1860,7 +1872,7 @@ function skillLevelTableHtml(sk) {
   const shown = cols.filter(c => Array.from({ length: n }, (_, i) => c.val(i)).some(Boolean));
   if (!shown.length) return '';
   const cur = (state.learnedSkills || {})[sk.id] || 0;
-  const head = `<tr><th>Lv</th>${shown.map(c => `<th>${c.label}</th>`).join('')}</tr>`;
+  const head = `<tr><th>Lv</th>${shown.map(c => `<th${c.eff ? ' class="eff"' : ''}>${c.label}</th>`).join('')}</tr>`;
   const body = Array.from({ length: n }, (_, i) =>
     `<tr${i + 1 === cur ? ' class="cur"' : ''}><td>${i + 1}</td>${shown.map(c => `<td>${c.val(i) || '-'}</td>`).join('')}</tr>`).join('');
   return `<details class="skill-lv-table"><summary>各級數值</summary><table>${head}${body}</table></details>`;
@@ -12005,7 +12017,8 @@ function showOfflineModal(off) {
   const downHtml = off.downed
     ? `<p class="offline-duration yield-warn">💀 打了 ${formatDuration((off.survSec || 0) * 1000)}後紅水用完又買不起，倒地；收益只算到這裡，全隊已回 ${shopEsc((currentMap() || {}).name || '城鎮')}。</p>` : '';
   const potionHtml = (off.potionUse || []).length
-    ? `<p class="offline-duration">🧪 喝掉：${off.potionUse.map(u => `${shopEsc(u.name)} ×${u.used}${u.bought ? `（買 ${u.bought}）` : ''}`).join('、')}${off.potionSpent ? `，花 ${off.potionSpent.toLocaleString()}z` : ''}</p>` : '';
+    ? `<div class="offline-duration">🧪 用掉${off.potionSpent ? `，共花 ${off.potionSpent.toLocaleString()}z` : ''}：<div class="offline-use">${off.potionUse.slice().sort((a, b) => (b.cost || 0) - (a.cost || 0)).map(u =>
+        `<span>${shopEsc(u.name)} ×${u.used.toLocaleString()}${u.bought ? `<small class="dim" style="white-space:nowrap">（買 ${u.bought.toLocaleString()}）</small>` : ''}</span><span>${u.cost ? `${u.cost.toLocaleString()}z` : '沒花錢'}</span>`).join('')}</div></div>` : '';
   const candyHtml = (off.candyUse || []).length
     ? `<p class="offline-duration">🍬 吃掉：${off.candyUse.map(u => `${shopEsc(u.name)} ×${u.used}`).join('、')}</p>` : '';
   const bossHtml = (off.bossList || []).length

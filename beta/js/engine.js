@@ -3383,7 +3383,7 @@ function offlinePotionSim(live, sec) {
       rate: rate / ((ITEMS[cfg.fallback] || {})[f] || (hp ? 45 : 50)) } });
   });
   if (!groups.length) return null;
-  const stock = {}, used = {}, bought = {};
+  const stock = {}, used = {}, bought = {}, cost = {};
   groups.concat(groups.map(g => g.next).filter(Boolean)).forEach(g => g.ids.forEach(id => { stock[id] = getItemQty(id); }));
   const goldRate = live.gold / live.sec;
   let gold = state.gold || 0, spent = 0, t = 0, downed = false, spDrySec = null;
@@ -3405,7 +3405,7 @@ function offlinePotionSim(live, sec) {
         const id = g.ids.find(x => stock[x] > 0);
         if (id) { stock[id]--; used[id] = (used[id] || 0) + 1; g.owe--; continue; }
         const buyId = g.buyIds.find(b => price(b) && gold >= price(b));
-        if (buyId) { const p = price(buyId); gold -= p; spent += p; bought[buyId] = (bought[buyId] || 0) + 1; used[buyId] = (used[buyId] || 0) + 1; g.owe--; continue; }
+        if (buyId) { const p = price(buyId); gold -= p; spent += p; cost[buyId] = (cost[buyId] || 0) + p; bought[buyId] = (bought[buyId] || 0) + 1; used[buyId] = (used[buyId] || 0) + 1; g.owe--; continue; }
         if (g.critical) downed = true; else g.dry = true;
         if (g.kind === 'sp' && spDrySec == null) spDrySec = Math.floor(t + dt);
         break;
@@ -3414,7 +3414,7 @@ function offlinePotionSim(live, sec) {
     }
     t += dt;
   }
-  return { survSec: Math.floor(t), downed, spDrySec, used, bought, spent: Math.round(spent) };
+  return { survSec: Math.floor(t), downed, spDrySec, used, bought, cost, spent: Math.round(spent) };
 }
 /* 右側「離線預估」：現在離線的話，每 10 分鐘會拿到多少。
    滿 1 分鐘用實測速度；未滿用原地估算 ×0.1（跟離線結算同一條規則） */
@@ -19398,7 +19398,7 @@ function computeOfflineProgress(minMs, opts) {
     rateFromLive,        // 照線上實測結算（false＝實測未滿 1 分鐘，原地估算 ×0.1）
     downed: !!(potion && potion.downed),   // 紅水用完倒地，收益只算到 survSec
     survSec: potion ? potion.survSec : elapsedSec,
-    potionUse: potion ? Object.keys(potion.used).map(id => ({ id, name: (ITEMS[id] || {}).name || id, used: potion.used[id], bought: potion.bought[id] || 0 })) : [],
+    potionUse: potion ? Object.keys(potion.used).map(id => ({ id, name: (ITEMS[id] || {}).name || id, used: potion.used[id], bought: potion.bought[id] || 0, cost: Math.round(potion.cost[id] || 0) })) : [],
     potionSpent: potion ? potion.spent : 0,
     candyUse: candyPlan ? Object.keys(candyPlan.used).map(id => ({ id, name: ITEMS[id].name, used: candyPlan.used[id] })) : [],
     // 頭目那份分開回報：玩家最想知道的就是「這一晚有沒有打到頭目」（#137）

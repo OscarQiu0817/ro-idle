@@ -1662,6 +1662,8 @@ body.power-save { --fig-shadow: none; }   /* 省電模式：人物、怪物不�
 }
 .modal-title, .modal-confirm, .consent-row { flex: 0 0 auto; }
 .modal-title { font-family: var(--font-display); color: var(--gold-soft); margin: 0 0 14px; text-align: center; }
+.offline-use { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding-left: 8px; }
+.offline-use > :nth-child(even) { text-align: right; }
 .offline-duration { font-size: 14px; line-height: 1.7; color: var(--ink); margin: 0 0 10px; }
 .offline-levelup { color: var(--gold-soft); font-weight: 700; margin-bottom: 10px; }
 .offline-stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: var(--bg-panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 12px; font-size: 13px; margin-bottom: 12px; }
@@ -2743,6 +2745,7 @@ body.power-save .ail-emote { animation: none; background-position-x: var(--still
 .skill-lv-table table { border-collapse: collapse; margin-top: 4px; width: 100%; }
 .skill-lv-table th, .skill-lv-table td { border: 1px solid rgba(255,255,255,0.12); padding: 2px 5px; text-align: center; white-space: nowrap; }
 .skill-lv-table th { color: var(--gold-soft); font-weight: normal; }
+.skill-lv-table th.eff { white-space: normal; min-width: 4.5em; }
 .skill-lv-table tr.cur td { background: rgba(232,195,75,0.15); }
 .skill-lv-table { overflow-x: auto; }
 /* T24：場地魔法範圍圈、怪物石化／冰凍 */
