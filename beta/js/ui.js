@@ -14469,6 +14469,7 @@ function towerNpcPanelHtml(n, back) {
         <div><span>時間</span><b>在塔裡合計 4 小時</b>　<small class="dim">離開、關掉遊戲不算時間</small></div>
         <div><span>規則</span><b>共 ${TOWER_TOP} 層，清光一層才能往上，可以帶隊友</b></div>
         <div><span>再進塔</span><b>黑暗之灰 ×${TOWER_ASHES}</b>　<small class="dim">出發時送，離開或全隊倒下後，用 1 個回到同一層接著打</small></div>
+        <div><span>跨日</span><b>過了凌晨 0 點，人在塔外就回不去這趟了</b>　<small class="dim">進度與黑暗之灰不留到隔天，隔天從第 1 層重新開始；人在塔裡可以繼續打，關掉遊戲再開也還在同一層</small></div>
         <div><span>獎勵</span><b>魔物本身的經驗與掉落</b></div>
         ${d ? `<div><span>今天</span><b>${d.done ? '✔ 已登頂' : `第 ${d.floor} 層・剩 ${towerClock(TOWER_LIMIT_MS - d.usedMs)}・黑暗之灰 ${d.ashes} 個`}</b></div>` : ''}
         ${best ? `<div><span>紀錄</span><b class="gvg-st-alive">通過第 ${best} 層</b></div>` : ''}
@@ -14499,7 +14500,7 @@ function towerMapPanelHtml() {
   const d = state.tower;
   const mobs = d.left.map(([id, n]) => `<span class="dojo-mvp" title="${shopEsc(MONSTERS[id].name)}"><img src="${monsterImgSrc(id)}" alt="" onerror="this.style.visibility='hidden'"><span>${MONSTERS[id].isMvp ? '👑 ' : ''}${shopEsc(MONSTERS[id].name)}</span><small data-tw="${id}">剩 ${n} 隻</small></span>`).join('');
   return `<h3 class="panel-title">🗼 ${towerName(d.nm)}　第 ${d.floor} 層</h3>
-    <div class="map-actions"><button class="btn-small" onclick="towerAskLeave()">🚪 離開（黑暗之灰 ${d.ashes} 個）</button></div>
+    <div class="map-actions"><button class="btn-small" onclick="towerAskLeave()">🚪 離開（${towerRun(d.nm) ? `黑暗之灰 ${d.ashes} 個` : '已換日'}）</button></div>
     ${towerModeHtml()}
     <div class="dojo-mvps">${mobs}</div>`;
 }
@@ -14530,8 +14531,9 @@ function syncTowerHud() {
   });
 }
 async function towerAskLeave() {
-  const n = state.tower ? state.tower.ashes : 0;
-  if (await uiConfirm(n > 0 ? `離開後，要用 1 個黑暗之灰才能回到這一層（還有 ${n} 個）。確定離開？` : '黑暗之灰用完了，離開後今天不能再進來。確定離開？')) { towerLeave('離開了塔。'); renderAll(); }
+  const d = state.tower, n = d ? d.ashes : 0;
+  const over = d && !towerRun(d.nm);   // 在塔裡跨日：出塔就回不來
+  if (await uiConfirm(over ? '已經換日，離開後這趟就結束，不能再回到這一層（黑暗之灰也不能用）；今天的新一趟要從第 1 層開始。確定離開？' : n > 0 ? `離開後，要用 1 個黑暗之灰才能回到這一層（還有 ${n} 個）。確定離開？` : '黑暗之灰用完了，離開後今天不能再進來。確定離開？')) { towerLeave('離開了塔。'); renderAll(); }
 }
 function syncDojoHud() {
   const scene = document.getElementById('battle-scene');
