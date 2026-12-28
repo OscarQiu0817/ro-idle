@@ -177,7 +177,7 @@ function buildFullBackup() {
   // 全帳號點數錢包（js/cash_shop.js）：先寫進本機再打包，剛賺的點數才不會漏
   if (typeof walletSave === 'function') { try { walletSave(); } catch (e) { /* 略過 */ } }
   try { const w = JSON.parse(localStorage.getItem('ro_idle_wallet') || 'null'); if (w) out.wallet = w; } catch (e) { /* 損壞就略過 */ }
-  if (gvg) out.gvg = gvg;   // 還沒合併過就不帶，城池還在各角色的 gvgLocal 裡
+  if (gvg) out.gvg = slimSaveSnapshots({ gvgLocal: gvg }).gvgLocal;   // 還沒合併過就不帶，城池還在各角色的 gvgLocal 裡
   return out;
 }
 /* 備份裡的公會寫回本機。舊備份沒有 guild 欄位就不動本機的公會 */
@@ -10844,7 +10844,9 @@ function withOwner(fn) {
 const ALLY_SNAPSHOT_DROP = ['inventory', 'warehouse', 'codex', 'achievements', 'log',
   'monsters', 'monster', 'dpsTracker', 'allies', 'autoSellItems', 'vendingItems', 'partySlots', 'gvgLocal',
   // 戰鬥用不到、每份 0.4～4 千字（使用者 2026-12-16 存檔瘦身）：地圖族群（戰場共用主角的）、速率實測與離線紀錄（記在主角）、背包鎖定、素質明細暫存
-  'mobField', 'liveRate', 'offlineLog', 'bossReport', 'lockedItems', '_statBreakdown', 'expPrepaid', 'mapHate'];
+  'mobField', 'liveRate', 'offlineLog', 'bossReport', 'lockedItems', '_statBreakdown', 'expPrepaid', 'mapHate',
+  // 都只讀主角的；11 個角色的帳號光自動販賣清單就佔 18 萬字，頂到雲端上限（玩家回報 2026-12-28）
+  'autoSellConfig', 'bossKills', 'bossUnlocked', 'huntBoard', 'periodQuests'];
 /* 攻城資料（gvgLocal）只該在角色自己身上：城主快照、隊友快照裡帶著它，下次佔城又把整份包進新快照，
    一層包一層（每佔一次約 ×6），存檔衝到上百萬字、雲端擋下（使用者 2026-12-16 存檔太大無法分享）。
    讀檔與上傳前把巢狀的那些拿掉；頂層的保留 */

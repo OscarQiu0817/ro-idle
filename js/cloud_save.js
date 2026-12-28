@@ -287,7 +287,16 @@ function cloudHandleError(code, data) {
     if (typeof showTitleLogin === 'function') showTitleLogin();
   } else {
     cloud.msg = cloudErr(code);
+    if (code === 'TOO_LARGE') cloudWarnTooLarge();
   }
+}
+/* 存檔太大：伺服器有回應，遊戲不會暫停，玩家不會發現進度一直沒存上去（玩家回報 2026-12-28）。每次開遊戲提醒一次 */
+let _cloudTooLargeWarned = false;
+function cloudWarnTooLarge() {
+  if (_cloudTooLargeWarned) return;
+  _cloudTooLargeWarned = true;
+  const at = (cloudConf() || {}).lastSyncAt;
+  uiAlert(`⚠️ 存檔太大，沒有存上雲端\n${at ? `上次成功：${new Date(at).toLocaleString('zh-TW')}\n` : ''}之後的進度只在這台裝置上。請先不要清除瀏覽器資料、登出或換裝置，並用「意見回饋」告訴作者。`);
 }
 
 /* 開遊戲時：雲端版本比這台新就下載（標題畫面還沒進角色，可以直接換） */
