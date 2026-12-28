@@ -14213,7 +14213,8 @@ function gvgSharedEnterUi() {
 function showGvgStats(st) {
   closeGvgStats();
   if (!st || !st.rows) return;
-  const n = v => (v || 0).toLocaleString();
+  // 塔一層打掉上千萬，手機的欄位放不下：滿百萬寫成萬、滿億寫成億
+  const n = v => st.kind !== 'tower' || !(v >= 1e6) ? (v || 0).toLocaleString() : v >= 1e8 ? (v / 1e8).toFixed(1) + '億' : Math.round(v / 1e4).toLocaleString() + '萬';
   const fate = r => {
     // 無盡之塔的怪：同一種併一列，寫剩幾隻
     if (r.guard) return '<span class="dim">護衛</span>';
@@ -14253,7 +14254,7 @@ function showGvgStats(st) {
   m.innerHTML = `<div class="modal-box gvg-stats">
     <h3 class="modal-title">${tower ? '🗼' : boss ? '👑' : dojo ? '🥋' : '🏰'} ${shopEsc(tower || dojo || boss ? st.title : (st.castle || '攻城戰'))} 戰鬥統計<small>${res}${st.why ? `：${shopEsc(st.why.replace(/^攻城失敗/, '').replace(/^（(.*)）。?$/, '$1'))}` : ''}</small></h3>
     ${boss ? `<div class="dojo-st-time">⏱ 用時 <b>${fmtMs(st.ms)}</b>${st.win || st.hpPct == null ? '' : `　首領剩 <b>${st.hpPct}%</b> 血`}${st.partial ? '<br><span class="dim">中途重新整理過，只算到之後的傷害</span>' : ''}</div>` : ''}
-    ${tower ? `<div class="dojo-st-time">⏱ 這層用時 <b>${fmtMs(st.ms)}</b>　還剩 <b>${st.left}</b> 隻<br><span class="dim">塔裡共用 ${towerClock(st.usedMs)}・最高通過第 ${st.best} 層${st.partial ? '<br>這層中途離開或重新整理過，只算回來之後的' : ''}</span>
+    ${tower ? `<div class="dojo-st-time">⏱ 這層用時 <b>${fmtMs(st.ms)}</b>　還剩 <b>${st.left}</b> 隻<br><span class="dim">塔裡合計 ${towerClock(st.usedMs)}・最高通過第 ${st.best} 層${st.partial ? '<br>這層中途離開或重新整理過，只算回來之後的' : ''}</span>
       <div>${st.back ? `找詹森船長用 1 個黑暗之灰（剩 ${st.ashes} 個），可以從第 ${st.floor} 層接著打` : st.over ? '已經換日，這趟結束了，新的一趟從第 1 層開始' : '這趟結束了，明天再來'}</div></div>` : ''}
     ${dojo && st.ms != null ? `<div class="dojo-st-time">⏱ 這關用時 <b>${fmtMs(st.ms)}</b></div>` : ''}
     ${dojo && st.floorTimes && st.floorTimes.length > 1 ? `<div class="dojo-st-times">${st.floorTimes.map(f => `<span>第 ${f.floor} 關 ${fmtMs(f.ms)}${f.clear ? '' : '（未過）'}</span>`).join('')}<span class="dojo-st-total">合計 ${fmtMs(st.floorTimes.reduce((a, f) => a + f.ms, 0))}</span></div>` : ''}
