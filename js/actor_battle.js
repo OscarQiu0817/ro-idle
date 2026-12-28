@@ -521,6 +521,7 @@ function actorSyncAil(mon, run) {
 /* 敵方世界跑一拍戰鬥 */
 function runActorWorldTick(B, now) {
   const W = B.world;
+  if (B.foes.some(f => f.down && f.actor === W)) { W.hp = 0; W.casting = null; }   // 隊長倒下就出局，不管哪條路補到血都不再出手
   actorRunIn(B, 'world', () => {
     try {
       tickCooldowns(); tickBuffs(); tickAllyBuffs(); tickAllyCooldowns();

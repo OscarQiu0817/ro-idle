@@ -97,11 +97,13 @@ function marketQueryIds(q) {
 async function marketBrowse() {
   market.msg = '';
   const ids = marketQueryIds(market.query);
-  if (ids && !ids.length) { market.listings = []; market.msg = '沒有符合的道具。'; renderMarket(); return; }
+  if (ids && !ids.length) { market.listings = []; market.found = []; market.msg = '沒有符合的道具。'; renderMarket(); return; }
   market.busy = true; renderMarket();
   try {
-    const r = await cloudPost('/market/browse', ids ? { items: ids } : {});
-    if (r.status === 200) market.listings = (r.data.listings || []).filter(l => !marketLocked(l.item, l.detail));
+    const buy = market.findBuy;   // 有人在收（js/buy_stall.js）
+    const r = await cloudPost(buy ? '/market/buystall/browse' : '/market/browse', ids ? { items: ids } : {});
+    if (r.status === 200 && buy) market.found = r.data.orders || [];
+    else if (r.status === 200) market.listings = (r.data.listings || []).filter(l => !marketLocked(l.item, l.detail));
     else market.msg = marketErr(r.data.error);
   } catch (e) { market.msg = cloudErr(); }
   market.busy = false; renderMarket();
@@ -112,7 +114,7 @@ async function marketMine() {
   market.busy = true; renderMarket();
   try {
     const r = await cloudPost('/market/mine', { token: c.token });
-    if (r.status === 200) Object.assign(market, { mine: r.data.listings || [], mail: r.data.mail || { gold: 0, count: 0 }, log: r.data.log || [], myStall: r.data.stall || null });
+    if (r.status === 200) Object.assign(market, { mine: r.data.listings || [], mail: r.data.mail || { gold: 0, count: 0 }, log: r.data.log || [], myStall: r.data.stall || null, buyStall: r.data.buyStall || null, orders: r.data.orders || [] });
     else market.msg = marketErr(r.data.error);
   } catch (e) { market.msg = cloudErr(); }
   market.busy = false; renderMarket();
@@ -182,14 +184,13 @@ async function marketCancel(id) {
   marketAct('/market/cancel', { id }, '已下架，道具退回背包。').then(r => { if (r) marketMine(); });
 }
 function marketCollect() {
-  marketAct('/market/collect', {}, d => d.gold || d.returned
-    ? `領到 ${(d.gold || 0).toLocaleString()} 鋅幣${d.returned ? `、退回 ${d.returned} 件過期道具` : ''}。` : '沒有可以領的。')
+  marketAct('/market/collect', {}, marketCollectText)
     .then(r => { if (r) marketMine(); });
 }
 /* ---- 擺攤 ---- */
 async function openMyStall(spot) {
   openMarketModal('mine');
-  if (state && spot) stallDraft().spot = spot;
+  if (state && spot) stallDraft().spot = buyDraft().spot = spot;
   await hubStallFetch();
   renderMarket();
 }
@@ -240,7 +241,7 @@ async function stallOpenSubmit() {
 }
 async function stallClose() {
   if (!await uiConfirm('收攤？沒賣完的道具會退回這個角色的背包，賣出的錢一起領取。')) return;
-  const r = await marketAct('/market/stall/close', {}, d => `已收攤，退回 ${d.returned || 0} 種道具${d.gold ? `、領到 ${d.gold.toLocaleString()} 鋅幣` : ''}。`);
+  const r = await marketAct('/market/stall/close', {}, marketCollectText);
   if (r) { hubStallFetch(); marketMine(); }
 }
 
@@ -257,7 +258,7 @@ async function openStall(id) {
   renderMarket();
   try {
     const r = await cloudPost('/market/stall/view', { id });
-    if (r.status === 200) market.stall = { ...r.data.stall, listings: (r.data.listings || []).filter(l => !marketLocked(l.item, l.detail)) };
+    if (r.status === 200) market.stall = { ...r.data.stall, orders: r.data.orders || [], listings: (r.data.listings || []).filter(l => !marketLocked(l.item, l.detail)) };
     else market.msg = marketErr(r.data.error);
   } catch (e) { market.msg = cloudErr(); }
   market.busy = false; renderMarket();
@@ -282,7 +283,7 @@ function hubStallGo(d) { const n = hubStallPages(); hubStallState.page = (hubSta
 function hubStallFetch() {
   const h = hubStallState;
   if (h.busy) return h.busy;
-  return (h.busy = cloudPost('/market/stall/list', {}).then(r => {
+  return (h.busy = cloudPost('/market/stall/list', { buy: true }).then(r => {
     if (r.status !== 200) return false;
     h.stalls = r.data.stalls || []; h.spots = r.data.spots || h.spots;
     return true;
@@ -298,7 +299,7 @@ function hubStallNpcs() {
   if (typeof cloudPost === 'function' && CLOUD_HAS_DOM && Date.now() - hubStallState.at > (here && here.id === 'stalls' ? 60000 : 300000)) hubStallFetch();
   return hubStallGrid().filter(g => g.stall).map(({ x, y, stall: s }) => ({
     id: 'stall:' + s.id, stallId: s.id, name: s.name, role: 'stall', district: 'stalls', x, y,
-    fake: { id: 'stall:' + s.id, kind: 'sell', name: s.name, no: s.spot, title: s.title, look: s.look || HUB_STALL_LOOK },
+    fake: { id: 'stall:' + s.id, kind: s.kind === 'buy' ? 'buy' : 'sell', name: s.name, no: s.spot, title: s.title, look: s.look || HUB_STALL_LOOK },
   }));
 }
 
@@ -344,8 +345,8 @@ function marketBuyRowHtml(l, showSeller) {
       <button class="btn-small" ${dis} onclick="marketBuy(${l.id})">購買</button></div>`;
 }
 function stallOpenFormHtml() {
-  const d = stallDraft(), max = vendSlots(), taken = new Set(hubStallState.stalls.map(s => s.spot));
-  if (taken.has(d.spot)) d.spot = 0;   // 選好之後被別人擺走
+  const d = stallDraft(), max = vendSlots();
+  if (hubStallState.stalls.some(s => s.spot === d.spot)) d.spot = 0;   // 選好之後被別人擺走
   const picked = d.items.map((x, i) => {
     const inst = x.instanceId && state.instances[x.instanceId];
     return `<div class="stall-row">
@@ -357,8 +358,7 @@ function stallOpenFormHtml() {
   }).join('');
   return `<input class="ab-select market-sell-q" maxlength="${STALL_TITLE_MAX}" placeholder="攤位名稱（顯示在招牌上）" value="${shopEsc(d.title)}" oninput="stallDraft().title=this.value">
     <div class="stall-head">攤位號碼 ${d.spot ? `<span class="market-price">${d.spot} 號</span>` : ''}</div>
-    <div class="stall-spots">${Array.from({ length: hubStallState.spots }, (_, i) => i + 1).map(n =>
-      `<button type="button" class="${d.spot === n ? 'on' : ''}" ${taken.has(n) ? 'disabled' : ''} onclick="stallSpotPick(${n})">${n}</button>`).join('')}</div>
+    ${stallSpotsHtml(d.spot, 'stallSpotPick')}
     <div class="stall-head">要賣的道具 ${d.items.length}/${max}</div>
     ${picked || '<div class="empty-hint">從下面的背包點選。</div>'}
     <button class="btn btn-primary stall-open-btn" ${market.busy || !d.items.length ? 'disabled' : ''} onclick="stallOpenSubmit()">開攤</button>
@@ -373,8 +373,12 @@ function marketMineHtml() {
   const dis = market.busy ? 'disabled' : '';
   const rows = marketMyStallRows(), now = gameNow();
   const waiting = market.mine.filter(l => l.status === 'open' && l.expiresAt <= now).length;
-  let html = `<div class="market-mail">賣出的錢：${market.mail.gold.toLocaleString()} 鋅幣${waiting ? `，${waiting} 種到期道具` : ''}
-    <button class="btn-small" ${dis || (market.mail.count || waiting ? '' : 'disabled')} onclick="marketCollect()">領取</button></div>`;
+  const got = market.orders.filter(o => o.got > o.claimed).length;
+  const refund = market.orders.reduce((a, o) => a + (o.status === 'open' && o.expiresAt <= now ? o.left * o.price : 0), 0);
+  let html = `<div class="market-mail"><span>待領：${(market.mail.gold + refund).toLocaleString()} 鋅幣${waiting ? `，${waiting} 種到期道具` : ''}${got ? `，${got} 種收購到的道具` : ''}</span>
+    <button class="btn-small" ${dis || (market.mail.count || waiting || got || refund ? '' : 'disabled')} onclick="marketCollect()">領取</button></div>
+    <div class="cloud-btns market-tabs">${[['sell', '🏪 賣攤'], ['buy', '🛒 收購攤']].map(([k, t]) => `<button class="btn-small ${market.side === k ? '' : 'ghost'}" onclick="marketSide('${k}')">${t}</button>`).join('')}</div>`;
+  if (market.side === 'buy') return html + buyMineHtml();
   const own = l => `<div class="stall-row">
       <img src="${itemImgSrc(l.item)}" alt="" onerror="this.onerror=null;this.src='${placeholderImgSrc('item')}'">
       <div class="stall-main"><div>${marketInfoBtn(l.item, l.detail)}${shopEsc(marketItemLabel(l.item, l.detail, l.stallId ? 1 : l.qty))}</div>
@@ -398,12 +402,12 @@ function marketMineHtml() {
 }
 function marketStallsHtml() {
   const s = market.stall, dis = market.busy ? 'disabled' : '';
-  if (s) return `<div class="stall-head"><button class="btn-small ghost" onclick="marketStalls()">← 全部攤位</button>　🏪 ${s.spot} 號・${shopEsc(s.title)}　<span class="market-seller">${shopEsc(s.name)}</span></div>
-    <div class="market-list">${s.listings.map(l => marketBuyRowHtml(l, false)).join('') || '<div class="empty-hint">賣完了。</div>'}</div>`;
+  if (s) return `<div class="stall-head"><button class="btn-small ghost" onclick="marketStalls()">← 全部攤位</button>　${s.kind === 'buy' ? '🛒 收購・' : '🏪 '}${s.spot} 號・${shopEsc(s.title)}　<span class="market-seller">${shopEsc(s.name)}</span></div>
+    <div class="market-list">${s.kind === 'buy' ? s.orders.map(o => buyOrderRowHtml(o, false)).join('') || '<div class="empty-hint">收滿了。</div>' : s.listings.map(l => marketBuyRowHtml(l, false)).join('') || '<div class="empty-hint">賣完了。</div>'}</div>`;
   if (market.busy) return '<div class="empty-hint">讀取中…</div>';
   const all = hubStallState.stalls;
-  return all.length ? `<div class="market-list">${all.map(x => `<button type="button" class="stall-card" onclick="openStall(${x.id})">
-      <b>${x.spot} 號・${shopEsc(x.title)}</b><span class="market-seller">${shopEsc(x.name)}・${x.count} 種商品</span></button>`).join('')}</div>` : '<div class="empty-hint">目前沒有人擺攤。</div>';
+  return all.length ? `<div class="market-list">${all.map(x => `<button type="button" class="stall-card ${x.kind === 'buy' ? 'buy' : ''}" onclick="openStall(${x.id})">
+      <b>${x.kind === 'buy' ? '🛒 收購・' : ''}${x.spot} 號・${shopEsc(x.title)}</b><span class="market-seller">${shopEsc(x.name)}・${x.count} 種${x.kind === 'buy' ? '想收' : '商品'}</span></button>`).join('')}</div>` : '<div class="empty-hint">目前沒有人擺攤。</div>';
 }
 function renderMarket() {
   const el = document.getElementById('market-modal-body');
@@ -416,10 +420,12 @@ function renderMarket() {
   if (market.tab === 'stalls') html += marketStallsHtml();
   else if (market.tab === 'mine') html += marketMineHtml();
   else {
-    html += `<div class="cloud-form market-search"><input id="market-q" class="ab-select" placeholder="搜尋所有攤位的道具" value="${shopEsc(market.query)}"
+    html += `<div class="cloud-btns market-tabs">${[[false, '有人在賣'], [true, '有人在收']].map(([k, t]) => `<button class="btn-small ${market.findBuy === k ? '' : 'ghost'}" onclick="marketFindSide(${k})">${t}</button>`).join('')}</div>
+      <div class="cloud-form market-search"><input id="market-q" class="ab-select" placeholder="搜尋所有攤位的道具" value="${shopEsc(market.query)}"
         onkeydown="if(event.key==='Enter'){market.query=this.value;marketBrowse()}">
       <button class="btn-small" onclick="market.query=document.getElementById('market-q').value;marketBrowse()">搜尋</button></div>`;
-    html += market.listings.length ? `<div class="market-list">${market.listings.map(l => marketBuyRowHtml(l, true)).join('')}</div>`
+    if (market.findBuy) html += market.found.length ? `<div class="market-list">${market.found.map(o => buyOrderRowHtml(o, true)).join('')}</div>` : `<div class="empty-hint">${market.busy ? '讀取中…' : '目前沒有人在收。'}</div>`;
+    else html += market.listings.length ? `<div class="market-list">${market.listings.map(l => marketBuyRowHtml(l, true)).join('')}</div>`
       : `<div class="empty-hint">${market.busy ? '讀取中…' : '沒有找到商品。'}</div>`;
   }
   el.innerHTML = html;

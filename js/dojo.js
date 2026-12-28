@@ -11,7 +11,7 @@
    場內有館主 NPC：對話才開打，每關打完找館主領獎才能選下一關，最後一關領完傳回城。
    2026-11-18（使用者）：拿掉館主 NPC，改戰鬥畫面上的「挑戰」鈕（先看王的介紹再開打）；
    每關打完獎勵直接發、跳會自己消失的彈窗（dojoNotify），最後一關打完直接結算回城。
-   主角倒下但隊友還站著就繼續打；撐過 15 秒，隊友用復活術或天地樹葉子把主角扶起來。
+   主角倒下但隊友還站著就繼續打；會復活術的隊友照詠唱扶，沒人會就撐過 15 秒用天地樹葉子。
    這個檔案在 gvg.js 之後載入。 */
 const DOJO_MAP = 'dojo_arena';
 const DOJO_TOWN = 'hub';   // T61 搬到冒險者主城（HUB_TOWN，towns.js 比這支晚載入）
@@ -357,46 +357,40 @@ function tickDojo(now) {
 }
 
 /* 主角倒下（onPlayerDown 先問這裡）：隊友還站著就留在場上繼續打 */
+// 無盡之塔（js/endless_tower.js）倒下時也走這一套
+function dojoWiped() { if (state.dojo) dojoFinish(false, '全隊倒下'); else towerLeave('全隊倒下，被送出了塔。', '全隊倒下'); }
 function dojoOnPlayerDown() {
   state.hp = 0;
-  if (!allyAliveList().length) { dojoFinish(false, '全隊倒下'); return true; }
-  if (state.dojo.downAt) return true;   // 已經倒著（紅圈又打到一次）不重算 15 秒
-  state.dojo.downAt = gameNow();
-  logMsg(`💀 你倒下了！隊友撐過 ${DOJO_REVIVE_WAIT_MS / 1000} 秒就能把你扶起來。`);
+  const d = state.dojo || state.tower;
+  if (!allyAliveList().length) { dojoWiped(); return true; }
+  if (d.downAt) return true;   // 已經倒著（紅圈又打到一次）不重算 15 秒
+  d.downAt = gameNow();
+  if (state.casting) interruptCast('倒地');
+  logMsg(`💀 你倒下了！隊友會用復活術扶你；沒人會的話，撐過 ${DOJO_REVIVE_WAIT_MS / 1000} 秒用天地樹葉子扶。`);
   return true;
 }
-/* 隊友扶主角：學了復活術、SP 夠的隊友先放；沒有就用背包裡的天地樹葉子（HP 50%，跟扶隊友同一條） */
+/* 撐過 15 秒的保底：沒勾自動施放的隊友也會放復活術（照樣要詠唱）；沒人會就用背包裡的天地樹葉子（HP 50%） */
 function allyRevivePlayer() {
   if (typeof reviveBlocked === 'function' && reviveBlocked()) return false;
-  const full = () => { state.hp = state.maxHp; state.sp = state.maxSp; };
-  const res = typeof findSkillAnywhere === 'function' ? findSkillAnywhere('all_resurrection') : null;
-  for (const a of allyAliveList()) {
-    const lv = res ? withAlly(a, () => skillLv('all_resurrection')) : 0;
-    const cost = lv ? skillSpCost(res, lv) : 0;
-    if (!lv || a.sp < cost || !sageCanPay(res.costItems, 1)) continue;
-    a.sp -= cost;
-    sagePay(res.costItems, 1);
-    const pct = lvArr(res.revivePct, lv);
-    state.hp = Math.max(1, Math.round(state.maxHp * pct / 100));
-    if (state.cardReviveFull) full();
-    logMsg(`✨ ${a._allyName} 用復活術扶起了你（HP ${state.cardReviveFull ? 100 : pct}%）。`);
-    return true;
-  }
-  const a = allyAliveList()[0];
+  const team = allyAliveList(), res = findSkillAnywhere('all_resurrection');
+  const casters = team.filter(a => withAlly(a, () => {
+    const lv = skillLv('all_resurrection');
+    return lv && state.sp >= skillSpCost(res, lv) && sageCanPay(res.costItems, 1);
+  }));
+  casters.forEach(a => { if (!(state.hp > 0)) withAlly(a, () => castSkill('all_resurrection')); });
+  if (state.hp > 0) return true;
+  if (casters.length && !casters.every(a => withAlly(a, playerSilenced))) return false;   // 正在詠唱或等延遲
+  const a = team[0];
   if (a && getItemQty(ALLY_REVIVE_ITEM) > 0) {
     removeItem(ALLY_REVIVE_ITEM, 1);
-    state.hp = Math.max(1, Math.round(state.maxHp * 0.5));
-    if (state.cardReviveFull) full();
+    raiseOwner(50);
     logMsg(`🍃 ${a._allyName} 用${ITEMS[ALLY_REVIVE_ITEM].name}扶起了你（HP 50%）。`);
     return true;
   }
   return false;
 }
-/* 主角倒下時的每拍（gameTick 的倒地分支）：隊友、怪物、王的紅圈照跑，撐過 15 秒試著扶主角 */
-function dojoDownedTick() {
-  const now = gameNow();
-  const d = state.dojo;
-  if (!allyAliveList().length) return dojoFinish(false, '全隊倒下');
+/* 主角躺著、隊友繼續打的一拍（道館、塔、野外等人扶共用） */
+function partyFightOnTick(now, on) {
   // 毒、出血、地面技能、隊友異常照跳；怪物攻速吃增減益（盤查 G6）
   if (now - (state._lastSlowTick || 0) >= 1000) { state._lastSlowTick = now; tickAllyRegen(); combatDotTick(); alliesTick(); }
   tickSongDrainAll();
@@ -406,18 +400,18 @@ function dojoDownedTick() {
   tickMonsterMovement(dt, now);
   tickAllyFormation(dt);
   tickBossFight(dt, now);
-  if (!state.dojo) return;
+  if (!on()) return;
   alliesCastTick(now);
   downedMonstersAttack(now);
-  if (!state.dojo || !allyAliveList().length) return;
-  if (now - (d.downAt || now) >= DOJO_REVIVE_WAIT_MS && now >= (d.reviveTryAt || 0)) {
-    d.reviveTryAt = now + 3000;   // 沒葉子、沒 SP 時每 3 秒再試
-    if (allyRevivePlayer()) {
-      d.downAt = 0;
-      state.lastAttackTime = now; state.attackAccumulator = 0;
-      recomputeDerived(false);
-    }
-  }
+}
+/* 主角倒下時的每拍（gameTick 的倒地分支）：隊友、怪物、王的紅圈照跑，撐過 15 秒試著扶主角 */
+function dojoDownedTick() {
+  const now = gameNow();
+  const d = state.dojo || state.tower, on = () => !!state.dojo || towerInside();
+  if (!allyAliveList().length) return dojoWiped();
+  // 撐過 15 秒：保底先扶（排在攻擊技前面，不然延遲一過就被搶走）
+  if (now - (d.downAt || now) >= DOJO_REVIVE_WAIT_MS && allyRevivePlayer()) return;
+  partyFightOnTick(now, on);
 }
 // 讀檔：道館中斷就照打完的關數抽
 function dojoOnLoad() {

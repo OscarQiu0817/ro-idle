@@ -6785,7 +6785,7 @@ function introGuideHtml() {
     '<b>副本區</b>：攻城戰、道館挑戰、吉芬魔法大賽',
     ...(GVG_SHARED_OPEN ? ['<b>共有城</b>：登入雲端帳號後，跟全服玩家搶同一座城，照佔領時間領獎'] : []),
     `<b>交易所</b>：搜尋並購買所有玩家攤位上的道具；要登入雲端帳號`,
-    `<b>露天市集</b>：商人系或超級初學者學會「露天商店」就能擺攤賣東西，最多擺 3 天，成交收 ${MARKET_FEE * 100}% 手續費`,
+    `<b>露天市集</b>：商人系或超級初學者學會「露天商店」就能擺攤賣東西，也能開收購攤跟別人收道具（想收的身上要先有 1 個，開攤先押錢）；最多擺 3 天，成交由賣東西的人付 ${MARKET_FEE * 100}% 手續費`,
     '<b>雲端存檔</b>：在標題畫面登入，手機和電腦共用同一份進度',
   ])}`;
 }
@@ -14215,6 +14215,9 @@ function showGvgStats(st) {
   if (!st || !st.rows) return;
   const n = v => (v || 0).toLocaleString();
   const fate = r => {
+    // 無盡之塔的怪：同一種併一列，寫剩幾隻
+    if (r.guard) return '<span class="dim">護衛</span>';
+    if (r.total) return r.left ? `<span class="gvg-st-down">剩 ${r.left}／${r.total} 隻${r.hpPct ? `・${r.hpPct}% 血` : ''}</span>` : '<span class="gvg-st-alive">✔ 清光</span>';
     const last = r.downs[r.downs.length - 1];
     const by = d => `被 <b>${shopEsc(d.by)}</b> 的「${shopEsc(d.what)}」打倒`;
     if (r.downN) return r.alive ? `<span class="gvg-st-alive">存活</span><span class="dim">（倒下 ${r.downN} 次都被扶起，最後一次${by(last)}）</span>`
@@ -14240,20 +14243,22 @@ function showGvgStats(st) {
       <tr class="gvg-st-sum"><td>合計</td><td>${n(tot('dmg'))}</td><td>${n(tot('taken'))}</td><td>${n(tot('heal'))}</td><td>${n(tot('potion'))}</td></tr></tbody></table>`;
   };
   // 道館也用這張（使用者 2026-12-13，js/dojo.js dojoStatEnd）
-  const dojo = st.kind === 'dojo', boss = st.kind === 'boss';
-  const res = boss ? (st.win ? `✅ 打贏${st.note ? '：' + st.note : ''}` : '沒打贏') : dojo ? (st.win ? '✅ 過關' : '結束') : st.spar ? (st.won ? '✅ 練習賽勝利' : '練習賽沒打贏，可以再找管理員挑戰') : st.captured ? '🎉 攻城成功' : st.win ? '守城隊伍已擊敗，但沒打破華麗金屬' : '攻城失敗';
+  const dojo = st.kind === 'dojo', boss = st.kind === 'boss', tower = st.kind === 'tower';
+  const res = tower ? '沒打贏' : boss ? (st.win ? `✅ 打贏${st.note ? '：' + st.note : ''}` : '沒打贏') : dojo ? (st.win ? '✅ 過關' : '結束') : st.spar ? (st.won ? '✅ 練習賽勝利' : '練習賽沒打贏，可以再找管理員挑戰') : st.captured ? '🎉 攻城成功' : st.win ? '守城隊伍已擊敗，但沒打破華麗金屬' : '攻城失敗';
   const m = document.createElement('div');
   m.id = 'gvg-stats';
   m.className = 'modal-overlay';
   // 挑戰的結算要按關閉才重新生怪，點旁邊不算
   if (!boss || st.real) m.onclick = e => { if (e.target === m) closeGvgStats(); };
   m.innerHTML = `<div class="modal-box gvg-stats">
-    <h3 class="modal-title">${boss ? '👑' : dojo ? '🥋' : '🏰'} ${shopEsc(dojo || boss ? st.title : (st.castle || '攻城戰'))} 戰鬥統計<small>${res}${st.why ? `：${shopEsc(st.why.replace(/^攻城失敗/, '').replace(/^（(.*)）。?$/, '$1'))}` : ''}</small></h3>
+    <h3 class="modal-title">${tower ? '🗼' : boss ? '👑' : dojo ? '🥋' : '🏰'} ${shopEsc(tower || dojo || boss ? st.title : (st.castle || '攻城戰'))} 戰鬥統計<small>${res}${st.why ? `：${shopEsc(st.why.replace(/^攻城失敗/, '').replace(/^（(.*)）。?$/, '$1'))}` : ''}</small></h3>
     ${boss ? `<div class="dojo-st-time">⏱ 用時 <b>${fmtMs(st.ms)}</b>${st.win || st.hpPct == null ? '' : `　首領剩 <b>${st.hpPct}%</b> 血`}${st.partial ? '<br><span class="dim">中途重新整理過，只算到之後的傷害</span>' : ''}</div>` : ''}
+    ${tower ? `<div class="dojo-st-time">⏱ 這層用時 <b>${fmtMs(st.ms)}</b>　還剩 <b>${st.left}</b> 隻<br><span class="dim">塔裡共用 ${towerClock(st.usedMs)}・最高通過第 ${st.best} 層${st.partial ? '<br>這層中途離開或重新整理過，只算回來之後的' : ''}</span>
+      <div>${st.back ? `找詹森船長用 1 個黑暗之灰（剩 ${st.ashes} 個），可以從第 ${st.floor} 層接著打` : st.over ? '已經換日，這趟結束了，新的一趟從第 1 層開始' : '這趟結束了，明天再來'}</div></div>` : ''}
     ${dojo && st.ms != null ? `<div class="dojo-st-time">⏱ 這關用時 <b>${fmtMs(st.ms)}</b></div>` : ''}
     ${dojo && st.floorTimes && st.floorTimes.length > 1 ? `<div class="dojo-st-times">${st.floorTimes.map(f => `<span>第 ${f.floor} 關 ${fmtMs(f.ms)}${f.clear ? '' : '（未過）'}</span>`).join('')}<span class="dojo-st-total">合計 ${fmtMs(st.floorTimes.reduce((a, f) => a + f.ms, 0))}</span></div>` : ''}
-    <div class="gvg-st-body">${table('mine', '⚔️ 我方')}${table('foe', boss ? '👹 首領（不含護衛）' : dojo ? '👹 這關的王' : '🛡️ 守城方')}
-      <div class="dim gvg-st-note">${dojo || boss ? `數字是實際扣掉／補回的血量${boss && !st.real && st.why !== '倒下了' ? '。關閉後才會重新出現魔物' : ''}` : `數字是實際扣掉／補回的血量（已乘攻城倍率 ×${GVG_DMG_RATE}）`}</div></div>
+    <div class="gvg-st-body">${table('mine', '⚔️ 我方')}${table('foe', tower ? '👹 這一層的魔物' : boss ? '👹 首領（不含護衛）' : dojo ? '👹 這關的王' : '🛡️ 守城方')}
+      <div class="dim gvg-st-note">${tower || dojo || boss ? `數字是實際扣掉／補回的血量${boss && !st.real && st.why !== '倒下了' ? '。關閉後才會重新出現魔物' : ''}` : `數字是實際扣掉／補回的血量（已乘攻城倍率 ×${GVG_DMG_RATE}）`}</div></div>
     <div class="modal-confirm"><button class="btn-small active" onclick="closeGvgStats()">關閉</button></div></div>`;
   document.body.appendChild(m);
 }

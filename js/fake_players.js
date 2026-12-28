@@ -165,7 +165,7 @@ function fakeHubNpcs() {
   return fakeHub().map(v => ({ id: v.id, name: v.name, role: v.kind === 'sell' ? 'vendor' : 'buyer', district: 'trade', x: v.x, y: v.y, fake: v }));
 }
 function fakeShopLabel(v) {
-  if (v.kind === 'sell') return v.title;
+  if (v.title) return v.title;   // 露天商店、玩家的收購攤
   return `收 ${ITEMS[v.item].name}`;
 }
 

@@ -3105,7 +3105,7 @@ function monsterBaseAtk(monDef, roll, mon) {
   const maxRoll = mon && monBuff(mon, 'maxRoll') > 0;
   const v = roll === 'mid' ? 1 : (maxRoll ? 1.2 : 0.8 + rng() * 0.4);
   const base = (monDef.atk || 0) * v + (monDef.mobStr || 0) + (monDef.level || 0);
-  return base * (1 + (mon ? monBuff(mon, 'atkPct') : 0) / 100) * monDebuffAtk(mon) * mapHateAtkMult(mon) * bossGuardAtkMult(mon);
+  return base * (1 + (mon ? monBuff(mon, 'atkPct') : 0) / 100) * monDebuffAtk(mon) * mapHateAtkMult(mon) * bossGuardAtkMult(mon) * towerNmAtk(mon);
 }
 
 /* 怪物魔攻（rAthena Renewal status_base_matk：INT＋等級＋Attack2×0.7~1.3，資料在 MOB_MOVE）。
@@ -3115,7 +3115,7 @@ function monsterBaseMatk(monDef, mon) {
   const v = mon && monBuff(mon, 'maxRoll') > 0 ? 1.3 : 0.7 + rng() * 0.6;
   const base = (mv.int != null ? mv.int : (monDef.mobInt || 0)) + (monDef.level || 0) + (mv.matk || 0) * v;
   const up = mon && mon.matkUp && gameNow() < (mon.matkUpEnd || 0) ? 1 + mon.matkUp / 100 : 1;   // 精神撼動
-  return base * up * mapHateAtkMult(mon) * bossGuardAtkMult(mon);
+  return base * up * mapHateAtkMult(mon) * bossGuardAtkMult(mon) * towerNmAtk(mon);
 }
 /* 怪物身上的物攻減益（#60 野蠻凶砍）。
 
@@ -3383,7 +3383,7 @@ function offlinePotionSim(live, sec) {
       rate: rate / ((ITEMS[cfg.fallback] || {})[f] || (hp ? 45 : 50)) } });
   });
   if (!groups.length) return null;
-  const stock = {}, used = {}, bought = {};
+  const stock = {}, used = {}, bought = {}, cost = {};
   groups.concat(groups.map(g => g.next).filter(Boolean)).forEach(g => g.ids.forEach(id => { stock[id] = getItemQty(id); }));
   const goldRate = live.gold / live.sec;
   let gold = state.gold || 0, spent = 0, t = 0, downed = false, spDrySec = null;
@@ -3405,7 +3405,7 @@ function offlinePotionSim(live, sec) {
         const id = g.ids.find(x => stock[x] > 0);
         if (id) { stock[id]--; used[id] = (used[id] || 0) + 1; g.owe--; continue; }
         const buyId = g.buyIds.find(b => price(b) && gold >= price(b));
-        if (buyId) { const p = price(buyId); gold -= p; spent += p; bought[buyId] = (bought[buyId] || 0) + 1; used[buyId] = (used[buyId] || 0) + 1; g.owe--; continue; }
+        if (buyId) { const p = price(buyId); gold -= p; spent += p; cost[buyId] = (cost[buyId] || 0) + p; bought[buyId] = (bought[buyId] || 0) + 1; used[buyId] = (used[buyId] || 0) + 1; g.owe--; continue; }
         if (g.critical) downed = true; else g.dry = true;
         if (g.kind === 'sp' && spDrySec == null) spDrySec = Math.floor(t + dt);
         break;
@@ -3414,7 +3414,7 @@ function offlinePotionSim(live, sec) {
     }
     t += dt;
   }
-  return { survSec: Math.floor(t), downed, spDrySec, used, bought, spent: Math.round(spent) };
+  return { survSec: Math.floor(t), downed, spDrySec, used, bought, cost, spent: Math.round(spent) };
 }
 /* 右側「離線預估」：現在離線的話，每 10 分鐘會拿到多少。
    滿 1 分鐘用實測速度；未滿用原地估算 ×0.1（跟離線結算同一條規則） */
@@ -3789,6 +3789,7 @@ function tickBleed() {
   const now = gameNow();
   for (let i = state.monsters.length - 1; i >= 0; i--) {
     const mon = state.monsters[i];
+    if (!mon) continue;
     if (!ailActive(mon, 'bleed')) { delete mon.bleedNextTick; continue; }
     if (now < (mon.bleedNextTick || 0)) continue;
     mon.bleedNextTick = now + 1000;
@@ -4609,6 +4610,7 @@ function tryTrapProcs(target, monDef) {
       logMsg(`💥 「${sk.name}」觸發！範圍爆炸！`);
       for (let i = state.monsters.length - 1; i >= 0; i--) {
         const mon = state.monsters[i];
+        if (!mon) continue;
         const mDef = MONSTERS[mon.defId];
         const elemMult = getElementMultiplierVsMonster(sk.element || 'none', mDef, mon);
         const dmg = mitigateDamage(skillBaseDamage(false, mDef, elemMult) * mult, ...defOf(mDef));
@@ -4806,6 +4808,7 @@ function tryPhysAoeStrikes(monDef) {
     logMsg(`🌑 「${e.name.split(' ')[0]}」發動！`);
     for (let i = state.monsters.length - 1; i >= 0; i--) {
       const mon = state.monsters[i];
+      if (!mon) continue;
       const md = MONSTERS[mon.defId];
       if (!md) continue;
       const elemMult = getElementMultiplierVsMonster(e.element, md, mon) * elementDmgMult(e.element);
@@ -4880,6 +4883,7 @@ function trySongProcs(target, monDef) {
     logMsg(`🎵 「${p.name}」發動！`);
     for (let i = state.monsters.length - 1; i >= 0; i--) {
       const mon = state.monsters[i];
+      if (!mon) continue;
       const md = MONSTERS[mon.defId];
       if (!md) continue;
       const em = getElementMultiplierVsMonster(p.element, md, mon);
@@ -4970,6 +4974,7 @@ function tryRogueProcs(target, monDef) {
       logMsg(`🌑 「${p.name}」發動！`);
       for (let i = state.monsters.length - 1; i >= 0; i--) {
         const mon = state.monsters[i];
+        if (!mon) continue;
         const md = MONSTERS[mon.defId];
         if (!md) continue;
         const em = getElementMultiplierVsMonster('neutral', md, mon);
@@ -5922,6 +5927,12 @@ function venomSplash(mult) {
   }
 }
 
+/* 安可現在放不出來的原因（沒演奏過、曲子冷卻中、SP 不夠兩份）；自動施放也先問這支 */
+function encoreBlocked(sk, lv) {
+  const last = SKILLS[state.lastSongSkillId];
+  if (!last || !skillReady(last.id)) return true;
+  return state.sp < skillSpCost(sk, lv) + Math.floor(skillSpCost(last, skillLv(last.id) || 1) / 2);
+}
 /* 雙倍投擲（#76）：三系箭術施放後機率立刻再放一次。
    由 castSkill 在**確定放得出來之後**呼叫，所以不會出現「主體失敗但複製成功」。
    複製那一發走 free 施放：官方不另外消耗 SP，也不該再吃一次冷卻。 */
@@ -5966,7 +5977,7 @@ function gospelTick(f) {
     const msg = e.run(mons);
     logMsg(msg ? `${e.icon} 「${f.name}」${e.name}：${msg}。` : `${e.icon} 「${f.name}」……無事發生。`);
     for (let i = state.monsters.length - 1; i >= 0; i--) {
-      if (state.monsters[i].hp <= 0) killMonster(MONSTERS[state.monsters[i].defId], state.monsters[i]);
+      if (state.monsters[i] && state.monsters[i].hp <= 0) killMonster(MONSTERS[state.monsters[i].defId], state.monsters[i]);
     }
   }
 }
@@ -6090,6 +6101,7 @@ function tryOnHitAoeProc() {
   logMsg('🔥 火之獵殺發動！');
   for (let i = state.monsters.length - 1; i >= 0; i--) {
     const mon = state.monsters[i];
+    if (!mon) continue;
     const monDef = MONSTERS[mon.defId];
     const elemMult = getElementMultiplierVsMonster(state.onHitAoeProcElement, monDef, mon);
     const dmg = mitigateDamage(state.matk * state.onHitAoeProcMult * elemMult, ...defOf(monDef, 1, true));
@@ -6112,6 +6124,7 @@ function tryOnAttackAoeProc() {
   logMsg('🔥 火柱攻擊發動！');
   for (let i = state.monsters.length - 1; i >= 0; i--) {
     const mon = state.monsters[i];
+    if (!mon) continue;
     const monDef = MONSTERS[mon.defId];
     const elemMult = getElementMultiplierVsMonster(state.onAttackAoeElement, monDef, mon);
     const dmg = mitigateDamage((state.onAttackAoeFlatDmg + state.matk * state.onAttackAoeMult) * elemMult, ...defOf(monDef, 1, true));
@@ -6145,6 +6158,7 @@ function tryOnHitAoeStunProc() {
   logMsg('❄️ 霜凍之術發動！');
   for (let i = state.monsters.length - 1; i >= 0; i--) {
     const mon = state.monsters[i];
+    if (!mon) continue;
     const monDef = MONSTERS[mon.defId];
     const elemMult = getElementMultiplierVsMonster(state.onHitAoeStunElement, monDef, mon);
     const dmg = mitigateDamage(state.matk * state.onHitAoeStunMult * elemMult, ...defOf(monDef, 1, true));
@@ -6235,7 +6249,7 @@ function tickFieldEffects() {
       f.ticksThisRound = ticks;
       if (f.kind === 'selfheal') {
         const before = state.hp;
-        state.hp = Math.min(state.maxHp, state.hp + Math.round(f.amount * healRecvMult()));
+        if (state.hp > 0) state.hp = Math.min(state.maxHp, state.hp + Math.round(f.amount * healRecvMult()));   // 倒下的施放者不會被自己的場地補起來
         if (state.hp > before) {
           logMsg(`💚 「${f.name}」持續恢復了 ${state.hp - before} 點HP。`);
           if (typeof showPlayerFloat === 'function') showPlayerFloat('+' + (state.hp - before), 'heal');
@@ -6286,7 +6300,7 @@ function tickFieldEffects() {
           });
           for (let i = state.monsters.length - 1; i >= 0; i--) {
             const mon = state.monsters[i];
-            if (mon.hp <= 0) killMonster(MONSTERS[mon.defId], mon);
+            if (mon && mon.hp <= 0) killMonster(MONSTERS[mon.defId], mon);
           }
           if (typeof renderLog === 'function') renderLog();
         }
@@ -6319,7 +6333,7 @@ function tickFieldEffects() {
           });
           for (let i = state.monsters.length - 1; i >= 0; i--) {
             const mon = state.monsters[i];
-            if (mon.hp <= 0) killMonster(MONSTERS[mon.defId], mon);
+            if (mon && mon.hp <= 0) killMonster(MONSTERS[mon.defId], mon);
           }
           if (typeof renderLog === 'function') renderLog();
         }
@@ -6346,6 +6360,7 @@ function tickFieldEffects() {
           });
           for (let i = state.monsters.length - 1; i >= 0; i--) {
             const mon = state.monsters[i];
+            if (!mon) continue;
             if (f.targetIds.includes(mon.id) && mon.hp <= 0) killMonster(MONSTERS[mon.defId], mon);
           }
           if (typeof renderLog === 'function') renderLog();
@@ -6483,6 +6498,10 @@ function fixClockBack() {
   if (typeof onGameClockBack === 'function') onGameClockBack(back);
 }
 function gameTick() {
+  _allyWrites = new Map();
+  try { gameTickInner(); } finally { flushAllyWrites(); }
+}
+function gameTickInner() {
   if (!state || tabSessionBlocked()) return;
   fixClockBack();
   liveRateTick(TICK_MS / 1000);
@@ -6498,7 +6517,9 @@ function gameTick() {
 
   if (state.hp <= 0) {   // 等待復活流程；攻城中玩家倒下、隊友繼續打（js/gvg.js）
     if (state.gvg && typeof gvgDownedTick === 'function') gvgDownedTick();
-    else if (state.dojo && typeof dojoDownedTick === 'function') dojoDownedTick();   // 道館：隊友繼續打、撐 15 秒扶主角
+    else if ((state.dojo || towerInside()) && typeof dojoDownedTick === 'function') dojoDownedTick();   // 無盡之塔、道館：隊友繼續打、撐 15 秒扶主角
+    else if (state._fallen) fallenTick();
+    if (state._fallen || state.hp > 0) onTickUI();
     return;
   }
 
@@ -7428,6 +7449,7 @@ function playerMoveBy(step, ang) {
 /* 沒怪可打時漫遊：照 roamDir 走，隔一段時間換方向。城鎮、無法行動、詠唱中不走 */
 function tickRoam(dt, now) {
   if (isInTown() || playerImmobile() || state.casting) return;
+  if (towerSeek(dt)) return;   // 無盡之塔：走去找最近的怪
   const map = currentMap();
   if (map && map.arena) return;   // 競技場（道館、吉芬大賽）：關卡之間站著等，不漫遊（使用者 2026-11-18）
   if (mobFieldSeek(dt)) return;   // 地圖族群：朝最近想打的怪走
@@ -7553,6 +7575,7 @@ function placeTravelPortal() {
 }
 function startTravel(destId, opt) {
   if (state.gvg) { logMsg('⚠️ 攻城中不能離開城堡，要按「離開」。'); return false; }
+  if (towerInside()) { logMsg('⚠️ 在無盡之塔裡不能趕路，要按「離開」。'); return false; }
   const path = worldPath(state.mapId, destId);
   const dest = MAPS.find(m => m.id === destId);
   if (!dest) return false;
@@ -7603,6 +7626,7 @@ function travelRedraw() {
 const WARP_PORTAL_CELLS = 2.5;
 function startWarpPortal(dest) {
   if (state.gvg) { logMsg('⚠️ 攻城中不能離開城堡，要按「離開」。'); return false; }
+  if (towerInside()) { logMsg('⚠️ 在無盡之塔裡不能趕路，要按「離開」。'); return false; }
   const ang = Number.isFinite(state._walkDir) ? state._walkDir : 0;
   state.travel = {
     dest, path: [state.mapId, dest], flee: true, warp: true,
@@ -7694,7 +7718,16 @@ function monInRange(mon) {
 let VIEW_CELLS = null;
 function setViewCells(v) { VIEW_CELLS = v; }
 function viewCapVs(mon) {
-  if (!VIEW_CELLS || !mon || !Number.isFinite(mon.a) || _allyActing) return Infinity;
+  if (!VIEW_CELLS || !mon || !Number.isFinite(mon.a)) return Infinity;
+  /* 隊友：畫面以主角為中心，換身中怪的 d／a 是以隊友為原點，先換回主角的座標再看在不在畫面裡。
+     不在就等主角走近（主角自己也會停在看得到的距離），貼身的照打（玩家回報：神射手隊友打到畫面外的怪，2026-12-27） */
+  if (_allyActing) {
+    const P = _allyFrame;
+    if (!P || !Number.isFinite(mon.d)) return Infinity;
+    const x = mon.d * Math.cos(mon.a) + P.d * Math.cos(P.a), y = mon.d * Math.sin(mon.a) + P.d * Math.sin(P.a);
+    const seen = Math.abs(x) <= VIEW_CELLS.x + 0.2 && y <= VIEW_CELLS.down + 0.2 && -y <= VIEW_CELLS.up + 0.2;
+    return seen ? Infinity : 1;
+  }
   const dx = Math.abs(Math.cos(mon.a)), dy = Math.sin(mon.a);
   const cx = dx > 1e-6 ? VIEW_CELLS.x / dx : Infinity;
   const cy = Math.abs(dy) > 1e-6 ? (dy > 0 ? VIEW_CELLS.down : VIEW_CELLS.up) / Math.abs(dy) : Infinity;
@@ -7990,6 +8023,7 @@ function tickMonsterMovement(dtMs, now) {
     }
     if (mv.immobile || monInRange(mon) || mon._bossCast) continue;   // 打王：蓄力紅圈時不走
     if (!mv.aggressive && mon.hp >= mon.maxHp) continue;
+    if (towerIdle(mon)) continue;   // 無盡之塔：還沒走近的先站著
     if ((mon.stunnedUntil && now < mon.stunnedUntil) || (mon.flinchUntil && now < mon.flinchUntil)) continue;
     if (mon.rootUntil && now < mon.rootUntil) continue;   // 定位陷阱
     // 走向最前排那個人（站位系統）：走到牠的射程就停
@@ -8248,6 +8282,7 @@ function tickBossOnlyMap(map) {
 }
 function spawnMonster() {
   if (typeof bossResultHeld === 'function' && bossResultHeld()) return;   // 首領挑戰的結算表還沒關
+  if (state.mapId === TOWER_MAP) return;   // 無盡之塔自己生怪（js/endless_tower.js）
   if (state.bossChallenge || state.bossHunt || state.vDuel || state.gvg || state.dojo || (typeof sqInDojo === 'function' && sqInDojo())) return;   // 攻城中（js/gvg.js）、道館中（js/dojo.js）、挑戰首領中（只有王與小弟）、討伐中（停下來結算）、虛擬對手對戰中不生怪
   const map = currentMap();
   if (state.encounterMode === 'off') {
@@ -8358,8 +8393,11 @@ function summonBossSlaves(bossDef, bossMon, entry) {
     if (!sdef) continue;
     state.monsterIdCounter = (state.monsterIdCounter || 0) + 1;
     const spot = rollMonsterSpot();
-    const hp = guard ? Math.min(sdef.hp, Math.ceil(bossMon.maxHp * BOSS_GUARD_HP_MAX)) : sdef.hp;
+    const full = sdef.hp * towerNmHp(bossMon);
+    const hp = guard ? Math.min(full, Math.ceil(bossMon.maxHp * BOSS_GUARD_HP_MAX)) : full;
     const m = { defId: sid, hp, maxHp: hp, id: state.monsterIdCounter, spawnedAt: gameNow(), bx: spot.bx, by: spot.by, sx: spot.sx, sy: spot.sy, d: spot.d, a: spot.a, slaveOf: bossMon.id };
+    if (bossMon.nm) m.nm = true;
+    if (bossMon.ease) m.ease = bossMon.ease;
     if (noLoot || guard || bossDef.dojo) m.noLoot = true;
     if (guard) m.guard = bossDef.dojo ? 'dojo' : 'field';
     state.monsters.push(m);
@@ -10147,6 +10185,7 @@ function killMonster(def, monObj) {
     if (monObj._killed) return;
     monObj._killed = true;
     mobFieldOnKill(monObj);   // 地圖族群：排重生
+    if (monObj.tw) towerKill(monObj);   // 無盡之塔：扣這一層剩幾隻
     // 挑戰首領（T51）：結算挑戰；重複挑戰不給獎勵，直接結束
     if (typeof bossChallengeKill === 'function' && bossChallengeKill(def, monObj)) return;
     noteTravelKill();
@@ -10318,6 +10357,7 @@ function removeKilledFromField(monObj) {
 /* 攻城戰（js/gvg.js）與敵方隊伍（noRevive）：倒下就出局，沒有任何復活（使用者 2026-11-13，比照原版倒下就離開地圖） */
 function reviveBlocked() { const o = allyOwnerState(); return !!(o && (o.gvg || o.noRevive)); }
 function tryAutoRevive() {
+  if (state._fallen) return true;   // 已經躺著等人扶
   if (reviveBlocked()) return false;
   const now = gameNow();
   const full = () => { state.hp = state.maxHp; state.sp = state.maxSp; };
@@ -10328,23 +10368,50 @@ function tryAutoRevive() {
     logMsg(`✨ 捨身取義發動！原地復活，恢復了${state.cardReviveFull ? '全部' : state.autoRevive2HpPct + '%'} HP！`);
     return true;
   }
-  /* 復活術（T9）：官方不能復活自己，換站著、有勾自動施放的隊友扶。
-     玩家沒有倒地狀態，所以不跑詠唱，當場扣隊友 SP 與一顆藍色魔力礦石。 */
-  const res = findSkillAnywhere('all_resurrection');
-  for (const a of allyAliveList()) {
-    if (!(a.autoSupportSkills || {}).all_resurrection) continue;
-    const lv = withAlly(a, () => skillLv('all_resurrection'));
-    const cost = lv ? skillSpCost(res, lv) : 0;
-    if (!lv || a.sp < cost || !sageCanPay(res.costItems, 1)) continue;
-    a.sp -= cost;
-    const paid = sagePay(res.costItems, 1);
-    const pct = lvArr(res.revivePct, lv);
-    state.hp = Math.max(1, Math.round(state.maxHp * pct / 100));
-    if (state.cardReviveFull) full();
-    logMsg(`✨ 復活術發動（${a._allyName}）！扶起了你（HP ${state.cardReviveFull ? 100 : pct}%，消耗${paid ? paid.label : '—'}）。`);
-    return true;
-  }
-  return false;
+  /* 復活術：照一般技能施放（詠唱、延遲、沉默都算），放完之前主角躺著，隊友繼續打。
+     道館與塔有自己的倒地續戰（js/dojo.js），單挑倒下就結束，只有當下就放得出來才救得到 */
+  if (state.dojo || towerInside() || !allyReviverReady()) return false;
+  state.hp = 0;
+  state._fallen = { at: now, mapId: state.mapId };
+  if (state.casting) interruptCast('倒地');
+  allyAliveList().forEach(a => { if (!(state.hp > 0) && canResurrect(a)) withAlly(a, () => castSkill(reviveSkillOf(a).id)); });
+  if (state.hp > 0) return true;
+  if (state.vDuel) { state._fallen = null; return false; }
+  logMsg('💀 你倒下了！隊友準備用復活術扶你。');
+  return true;
+}
+/* 勾了自動施放、已經學會的復活類技能（復活術、死亡峽谷） */
+function reviveSkillOf(a) {
+  const on = a.autoSupportSkills || {};
+  const id = Object.keys(on).find(k => on[k] && SKILLS[k] && SKILLS[k].type === 'resurrection' && withAlly(a, () => skillLv(k)));
+  return id ? SKILLS[id] : null;
+}
+// 這位隊友付得起、等一下就能放（正在詠唱或延遲中也算）
+function canResurrect(a) {
+  const sk = reviveSkillOf(a);
+  if (!sk) return false;
+  return withAlly(a, () => {
+    const lv = skillLv(sk.id);
+    return state.sp >= skillSpCost(sk, lv) && (!skillItemCost(sk, lv) || sageCanPay(sk.costItems, sk.costQty || 1));
+  });
+}
+function allyReviverReady() { return allyAliveList().some(canResurrect); }
+const FALLEN_WAIT_MS = 15000;
+/* 主角倒下等隊友扶（野外、挑戰首領）：隊友、怪物照跑；沒人能扶、等太久就抬回城 */
+function fallenTick() {
+  const f = state._fallen, now = gameNow();
+  if (!f || f.mapId !== state.mapId || now - f.at >= FALLEN_WAIT_MS || !allyReviverReady()) { state._fallen = null; onPlayerDown(); return; }
+  partyFightOnTick(now, () => !!state._fallen);
+}
+/* 主角被扶起來：倒地的計時、普攻累積都歸零 */
+function raiseOwner(pct) {
+  const owner = allyOwnerState();
+  owner.hp = Math.max(1, Math.round(owner.maxHp * pct / 100));
+  if (owner.cardReviveFull) { owner.hp = owner.maxHp; owner.sp = owner.maxSp; }
+  owner._fallen = null;
+  [owner.dojo, owner.tower].forEach(d => { if (d) d.downAt = 0; });
+  owner.lastAttackTime = gameNow(); owner.attackAccumulator = 0;
+  withOwner(() => recomputeDerived(false));
 }
 
 /* 離線中倒地：不寫戰鬥紀錄，直接全隊回城、補滿 */
@@ -10362,14 +10429,14 @@ function offlineDownToTown() {
 }
 /* 主城副本區報名的場地：沒有連到任何城鎮，倒下一律回主城 */
 function instanceArena(mapId) {
-  return [typeof GMT_ARENA !== 'undefined' && GMT_ARENA, typeof DOJO_MAP !== 'undefined' && DOJO_MAP,
+  return [typeof GMT_ARENA !== 'undefined' && GMT_ARENA, typeof DOJO_MAP !== 'undefined' && DOJO_MAP, typeof TOWER_MAP !== 'undefined' && TOWER_MAP,
     typeof GVG_MAP !== 'undefined' && GVG_MAP].includes(mapId)
     || (typeof gldCastleOf === 'function' && !!gldCastleOf(mapId));   // 公會地城也不接世界地圖
 }
 function onPlayerDown() {
   if (shipOn()) { state.hp = state.maxHp; return; }   // 沉船劇情中不會倒地
   if (state.gvg && typeof gvgOnPlayerDown === 'function' && gvgOnPlayerDown()) return;   // 攻城中：留在城裡，隊友繼續
-  if (state.dojo && typeof dojoOnPlayerDown === 'function' && dojoOnPlayerDown()) return;   // 道館：隊友還站著就繼續
+  if ((state.dojo || towerInside()) && typeof dojoOnPlayerDown === 'function' && dojoOnPlayerDown()) return;   // 道館：隊友還站著就繼續
   // 單挑、魔法大賽：先用「倒下了」收尾，不然下面送回城會被當成「離開了地圖」（盤查 V1）
   if (state.vDuel && typeof endVirtualDuel === 'function') endVirtualDuel(false, '倒下了');
   else mapHateOnDown();
@@ -10519,6 +10586,7 @@ const MERC_LEDGER_KEY = 'ro_idle_merc_ledger_v1';
 /* 換身期間指向正在行動的隊友，平時是 null。
    killMonster() / addItem() 靠它把獎勵導回主角。 */
 let _allyActing = null;
+let _allyFrame = null;   // 換身中這位隊友站的位置（以主角為原點），viewCapVs 用
 let _allyOwnerState = null;
 
 /* 整個戰場共用的資料（使用者 2026-12-13）：場上的怪、地圖族群、世界座標、趕路、討伐、攻城／道館等模式。
@@ -10739,6 +10807,8 @@ function withAlly(ally, fn) {
   linkAllyField(ally, savedOwner || saved);   // 戰場共用資料直接讀寫主角那份（見 FIELD_SHARED_KEYS）
   // 站位：最外層換身時，怪的 d／a 改成以這位隊友為原點（射程、技能範圍照他自己的位置算），結束再換回來
   const frameP = !savedActing && saved.monsters && saved.monsters.length ? memberPos(ally) : null;
+  const savedFrame = _allyFrame;
+  if (!savedActing) _allyFrame = frameP;
   if (frameP) shiftMonsters(saved.monsters, frameP, -1);
   _allyActing = ally;
   // 巢狀時「真正的玩家」還是最外層那個，不是上一層的隊友
@@ -10752,6 +10822,7 @@ function withAlly(ally, fn) {
   state = ally;
   try { return fn(); } finally {
     if (frameP) shiftMonsters(saved.monsters, frameP, 1);
+    _allyFrame = savedFrame;
     ally.mapId = homeMap;
     state = saved;
     _allyActing = savedActing;
@@ -10859,6 +10930,7 @@ function mapNameOf(id) {
 function allyAliveList() { return allyList().filter(a => a && !a._downed && allyOnThisMap(a)); }
 
 function readSaveSlot(slot) {
+  if (_allyWrites && _allyWrites.has(String(slot))) flushAllyWrites();   // 還有沒寫的先寫，讀到的才是最新的
   try { return renameSavedItems(JSON.parse(localStorage.getItem(getSlotKey(slot)) || 'null')); }
   catch (e) { return null; }
 }
@@ -10878,7 +10950,27 @@ function partySlotList(raw) {
    同圖只推進經驗時鐘。道具時鐘留著，他上線仍領得到這段的掉落與鋅幣。 */
 /* got：這次替他領的經驗（實得量）。累計在他自己的存檔 expPrepaid，他上線的冒險回顧才對得上總數
    （使用者 2026-12-20：以前只記「回到地圖」那一種，線上同圖打怪與代為離線結算的都沒記）。 */
+/* 同一拍打死好幾隻：每位隊友的進度合起來寫一次。以前每死一隻就把隊友整份存檔讀出、寫回，
+   範圍技一次清掉一群會停頓一下（玩家回報無盡之塔會卡，2026-12-27）。
+   gameTick 開始時開、結束時一定寫完；不在 gameTick 裡（手動施放）就照舊馬上寫 */
+let _allyWrites = null;
+function flushAllyWrites() {
+  const list = _allyWrites;
+  _allyWrites = null;
+  if (list) list.forEach(({ ally, got }) => writeAllyProgressNow(ally, got));
+}
 function writeAllyProgress(ally, got) {
+  if (!_allyWrites || !ally || ally._slot == null) { writeAllyProgressNow(ally, got); return; }
+  const k = String(ally._slot), e = _allyWrites.get(k);
+  if (!e || e.ally !== ally) {
+    if (e) { flushAllyWrites(); _allyWrites = new Map(); }
+    _allyWrites.set(k, { ally, got: got ? { base: got.base || 0, job: got.job || 0, lv: got.lv || 0, jlv: got.jlv || 0 } : null });
+  } else if (got) {
+    e.got = e.got || { base: 0, job: 0, lv: 0, jlv: 0 };
+    ['base', 'job', 'lv', 'jlv'].forEach(x => { e.got[x] += got[x] || 0; });
+  }
+}
+function writeAllyProgressNow(ally, got) {
   if (!ally || ally._slot == null) return;
   if (String(ally._slot) === String(currentSlot)) return;
   const raw = readSaveSlot(ally._slot);
@@ -11251,7 +11343,8 @@ function alliesCastTick(now) {
            攻擊技每拍都在搶詠唱／後延遲，輔助只在 alliesTick 每秒檢查一次，永遠撞上施法中。
            這裡每 0.3 秒讓輔助先檢查一次（tryAutoCastSkill(false) 會先跑輔助），其餘拍只跑攻擊 */
         if (engaged && ally.autoSkill) {
-          const supDue = now - (ally._supAt || 0) >= 300;
+          // 有人倒地：會復活術的每拍都先看輔助，不然延遲一過就被攻擊技搶走
+          const supDue = now - (ally._supAt || 0) >= 300 || (ally.autoSupportSkills && withAlly(ally, downedAllyToRevive) && !!reviveSkillOf(ally));
           if (supDue) ally._supAt = now;
           withAlly(ally, () => tryAutoCastSkill(!supDue));
         }
@@ -11392,7 +11485,7 @@ function forEachPartyMate(fn) {
   const actor = _allyActing;                  // null＝現在動的是玩家
   const owner = allyOwnerState();
   const mates = [];
-  if (actor) mates.push(owner);
+  if (actor && owner.hp > 0) mates.push(owner);   // 主角／敵方隊長倒下也不算：以前攻城被打倒的隊長靠光耀之堂回血，畫面上不見了還一直打人（玩家回報 2026-12-28）
   (owner.allies || []).forEach(a => { if (a && !a._downed && a !== actor) mates.push(a); });
   mates.forEach(m => {
     if (m === owner) withOwner(() => fn(m));
@@ -11555,6 +11648,7 @@ function tickAllyCooldowns() {
 function downedAllyToRevive() {
   const owner = allyOwnerState();
   if (reviveBlocked()) return null;
+  if (state !== owner && !(owner.hp > 0) && (owner._fallen || owner.dojo || owner.tower)) return owner;   // 主角先扶
   return (owner.allies || []).find(a => a && a._downed && a !== state && allyOnThisMap(a)) || null;
 }
 
@@ -12361,6 +12455,13 @@ function tryPassiveProcs(trigger, mon) {
     if (!(mon.hp > 0)) break;
   }
 }
+/* 衝到目標面前 keep 格：玩家真的移動；隊友不能 playerMoveBy（那會把整個場景平移），改成往前推進站位（_adv） */
+function rushToTarget(tgt, keep) {
+  const step = tgt && Number.isFinite(tgt.d) ? tgt.d - keep : 0;
+  if (!(step > 0)) return;
+  if (_allyActing) _allyActing._adv = Math.min(ALLY_ADV_MAX, (_allyActing._adv || 0) + step);
+  else if (!playerCantMove()) playerMoveBy(step, tgt.a || 0);
+}
 function tickPassiveProcs(now) {
   const ms = state.monsters;
   if (!ms || !ms.length) return;
@@ -12376,9 +12477,7 @@ function tickPassiveProcs(now) {
       markProc(sk, now);
       const cap = Array.isArray(sk.mult) ? sk.mult[lv - 1] : sk.mult;
       const m = Math.min(cap, 3 + Math.floor((d - 1) / 3));
-      // 隊友不能 playerMoveBy（那會把整個場景平移）：改成往前推進站位（_adv）
-      if (_allyActing) _allyActing._adv = Math.min(ALLY_ADV_MAX, (_allyActing._adv || 0) + Math.max(0, d - playerAttackRange()));
-      else if (!playerCantMove()) playerMoveBy(Math.max(0, d - playerAttackRange()), tgt.a || 0);
+      rushToTarget(tgt, playerAttackRange());
       logMsg(`🐎 ${sk.name.split(' ')[0]}！衝刺 ${d.toFixed(1)} 格`, 'skill');
       procCastSkill(sk, lv, tgt, { mult: [m] });
       break;
@@ -12684,21 +12783,25 @@ function skillCastBreakdown(sk, lv) {
   const row = skillCastRow(sk.id);
   if (!row) return null;
   const st = castStatFactor();
+  /* 有些技能官方規定詠唱不受素質／增益／裝備縮短（CastTimeFlags，資料的 castFix） */
+  const fix = row.castFix || [], noStatus = fix.includes('status'), noItem = fix.includes('item');
+  const factor = fix.includes('dex') ? 1 : st.factor;
+  const gear = k => noItem ? 0 : getCardBonus(k);
   /* 裝備（工作 5a，js/item_effects.js）：
      變動 ＝ (基礎 + 指定技能 ms) × 素質 × (1 + 全部% + 指定技能%)
      固定 ＝ max(0, 基礎 + 全部 ms + 指定技能 ms) × (1 + 最大單一%) */
-  const memo = (state.buffs || []).some(b => b.type === 'memorize') ? 0.5 : 1;   // 速讀術：下 5 次變動詠唱減半
+  const memo = !noStatus && (state.buffs || []).some(b => b.type === 'memorize') ? 0.5 : 1;   // 速讀術：下 5 次變動詠唱減半
   const baseVct = castLv(row.castTime, lv);
-  const varMs = getCardBonus('castVarMs_' + sk.id);
-  const varPct = getCardBonus('castVarPct') + getCardBonus('castVarPct_' + sk.id) + pDebuff('castPct');   // 緩慢詠唱
-  const buffCut = buffMult('castcut').flatBonus;
-  const vct = memo * Math.max(0, baseVct + varMs) * st.factor * Math.max(0, 1 + (varPct - buffCut) / 100);
+  const varMs = gear('castVarMs_' + sk.id);
+  const varPct = gear('castVarPct') + gear('castVarPct_' + sk.id) + (noStatus ? 0 : pDebuff('castPct'));   // 緩慢詠唱
+  const buffCut = noStatus ? 0 : buffMult('castcut').flatBonus;
+  const vct = memo * Math.max(0, baseVct + varMs) * factor * Math.max(0, 1 + (varPct - buffCut) / 100);
   const baseFct = castLv(row.fixedCastTime, lv);
-  const fixedMs = getCardBonus('castFixedMs') + getCardBonus('castFixedMs_' + sk.id);
-  const fixedPct = getCardBonus('castFixedPct') - buffMult('fixedcastcut').flatBonus   // 聖典（大主教）
-    - thirdFixedCastCut(sk);   // 半徑擴大（咒術士）
+  const fixedMs = gear('castFixedMs') + gear('castFixedMs_' + sk.id);
+  const fixedPct = gear('castFixedPct') - (noStatus ? 0 : buffMult('fixedcastcut').flatBonus   // 聖典（大主教）
+    + thirdFixedCastCut(sk));   // 半徑擴大（咒術士）
   const fct = Math.max(0, baseFct + fixedMs) * Math.max(0, 1 + fixedPct / 100);
-  return { baseVct, varMs, statFactor: st.factor, varPct, buffCut, memo, vct, baseFct, fixedMs, fixedPct, fct, total: Math.round(vct + fct) };
+  return { baseVct, varMs, statFactor: factor, varPct, buffCut, memo, vct, baseFct, fixedMs, fixedPct, fct, total: Math.round(vct + fct) };
 }
 function skillCastTimeMs(sk, lv) {
   const b = skillCastBreakdown(sk, lv);
@@ -12726,21 +12829,24 @@ function skillReachCells(sk, lv) {
   return area ? area.r : 0;
 }
 /* 技能後延遲的增減 %（負的是縮短）：裝備／卡片＋增益 */
-function skillDelayPct() { return getCardBonus('acdPct') - buffMult('acdcut').flatBonus; }
+function skillDelayPct(row) {
+  const noStatus = !!(row && row.delayFix && row.delayFix.includes('status'));   // 官方 CastDelayFlags：這招的延遲不吃增益（音速投擲、十字斬…）
+  return getCardBonus('acdPct') - (noStatus ? 0 : buffMult('acdcut').flatBonus);
+}
 function applyAfterCastDelay(skillId, lv) {
   const row = skillCastRow(skillId);
-  const acd = (row ? castLv(row.afterCastDelay, lv) : 0) * Math.max(0, 1 + skillDelayPct() / 100);
+  const acd = (row ? castLv(row.afterCastDelay, lv) : 0) * Math.max(0, 1 + skillDelayPct(row) / 100);
   state.acdFrom = gameNow();
   state.acdUntil = state.acdFrom + Math.max(acd, state.attackInterval || 0);
 }
 function beginCast(sk, lv, ct, opts) {
-  if (!skillReady(sk.id) || state.sp < skillSpCost(sk, lv)) return false;
+  if (!skillReady(sk.id) || (!(opts && opts.free) && state.sp < skillSpCost(sk, lv))) return false;
   if (playerSilenced() || playerImmobile()) return false;
   const row = skillCastRow(sk.id);
   const now = gameNow();
   // 速讀術：每次開始詠唱扣一次（變動詠唱已在 skillCastTimeMs 減半）
   const memo = state.buffs.find(b => b.type === 'memorize');
-  if (memo && --memo.charges <= 0) state.buffs = state.buffs.filter(b => b !== memo);
+  if (memo && !((row && row.castFix) || []).includes('status') && --memo.charges <= 0) state.buffs = state.buffs.filter(b => b !== memo);
   state.casting = { skillId: sk.id, lv, startAt: now, endAt: now + ct, opts: opts || null,
     cancel: (!row || row.castCancel !== false) && !(getCardBonus('noCastCancel') > 0) };
   /* 場地魔法開始詠唱就鎖定落點（官方 RO，使用者 2026-11-17）：詠唱中畫圈，放出來就在那裡；怪走出去就打不到。
@@ -12795,6 +12901,7 @@ function castSkillInnerBody(skillId, opts) {
   // 轉被動的攻擊技（procCast）觸發時借回原本的類型與倍率（見 procCastSkill）
   const sk = (free && opts.override) ? Object.assign({}, sk0, opts.override) : sk0;
   if (sk.type === 'passive' && sk.passiveStat === 'procCast') return false;   // 轉被動的攻擊技只走 procCastSkill
+  if (towerSkillBlocked(skillId)) return false;   // 無盡之塔禁用的技能
   // 沉默：完全不能施放技能（連卡片的自動念咒也一起擋，官方沉默就是這樣）
   if (playerSilenced()) { if (!free) logMsg(`🤐 沉默中，無法施放「${sk.name}」！`); return false; }
   /* 黃金蟲卡片：官方「可避免被施任何魔法（包括治癒術在內）」——
@@ -12909,6 +13016,9 @@ function castSkillInnerBody(skillId, opts) {
   }
 
   if (!free && groundUnitsFull(sk)) return false;
+  // 詠唱途中對象已經站起來、安可的曲子還在冷卻：不扣 SP
+  if (sk.type === 'resurrection' && !downedAllyToRevive()) { if (!free) logMsg(`「${sk.name}」：沒有倒地的隊友。`); return false; }
+  if (sk.type === 'encore' && !free && encoreBlocked(sk, lv)) return false;
 
   state.sp -= spCost;
   if (hpCost > 0) state.hp -= hpCost;
@@ -12978,6 +13088,7 @@ function castSkillInnerBody(skillId, opts) {
       if (!state.monsters || state.monsters.length === 0) break;
       const target = state.monsters[0];
       const def = MONSTERS[target.defId];
+      if (sk.rush) rushToTarget(target, 1);   // 十字斬這類：官方是衝到目標面前才打，沒打中也會衝過去
       // 命中判定：ATK 技能才需要，MATK 技能必中（#76）
       if (sk.type !== 'magic' && !skillHits(sk, lv, def, target)) {
         logMsg(`「${sk.name}」被 ${def.name} 閃避了！`);
@@ -13394,9 +13505,13 @@ function castSkillInnerBody(skillId, opts) {
 
     case 'resurrection': {
       const ally = downedAllyToRevive();
-      if (!ally) { logMsg(`「${sk.name}」：沒有倒地的隊友。`); break; }
       const pct = lvArr(sk.revivePct, lv);
       const paid = skillItemCost(sk, lv) ? sagePay(sk.costItems, 1, 0) : null;
+      if (ally === allyOwnerState()) {
+        raiseOwner(pct);
+        logMsg(`✨ 「${sk.name}」Lv${lv}：${state._allyName} 扶起了你（HP ${ally.cardReviveFull ? 100 : pct}%${paid ? '，消耗' + paid.label : ''}）。`);
+        break;
+      }
       ally._downed = false;
       ally._reviveAt = 0;
       ally.hp = Math.max(1, Math.round(ally.maxHp * pct / 100));
@@ -13583,7 +13698,7 @@ function castSkillInnerBody(skillId, opts) {
       });
       for (let i = state.monsters.length - 1; i >= 0; i--) {
         const mon = state.monsters[i];
-        if (mon.hp <= 0) killMonster(MONSTERS[mon.defId], mon);
+        if (mon && mon.hp <= 0) killMonster(MONSTERS[mon.defId], mon);
       }
       break;
     }
@@ -14223,10 +14338,12 @@ function castSkillInnerBody(skillId, opts) {
       if (!last) { logMsg('⚠️ 還沒有演奏過任何曲子，安可沒有東西可以重放。'); break; }
       const lastLv = skillLv(lastId) || 1;
       const half = Math.floor(skillSpCost(last, lastLv) / 2);
-      if (state.sp < half) { logMsg(`⚠️ SP 不足，無法安可「${last.name}」。`); break; }
       state.sp -= half;
       logMsg(`🎤 安可！再一次「${last.name}」（半價 ${half} SP）。`);
-      castSkill(lastId, { free: true, forceLv: lastLv });
+      // 官方：重放的曲子照走自己的詠唱與冷卻（冷卻中由上面的 encoreBlocked 擋下）
+      const songCt = skillCastTimeMs(last, lastLv);
+      if (!(songCt > 0 && beginCast(last, lastLv, songCt, { free: true, forceLv: lastLv }))) castSkill(lastId, { free: true, forceLv: lastLv });
+      state.cooldowns[lastId] = skillCooldownMs(last, lastLv);
       break;
     }
     /* 勿忘我：官方只對敵方玩家有效，本作改成對怪物的攻速減益。
@@ -14735,7 +14852,8 @@ function partyAilPending(types) {
 function orderedSupportEntries() {
   const list = usableSkillEntries();
   const order = state.autoSupportOrder || [];
-  const rank = id => { const i = order.indexOf(id); return i < 0 ? order.length + list.findIndex(e => e.sk.id === id) : i; };
+  const down = !!downedAllyToRevive();   // 有人倒地：復活術排最前面
+  const rank = id => { if (down && SKILLS[id].type === 'resurrection') return -1; const i = order.indexOf(id); return i < 0 ? order.length + list.findIndex(e => e.sk.id === id) : i; };
   return list.slice().sort((a, b) => rank(a.sk.id) - rank(b.sk.id));
 }
 // 掛在怪身上的減益還沒到期就不重放（天使之光、挑釁官方沒有冷卻，只看玩家身上會每次後延遲一過就放）
@@ -14816,6 +14934,7 @@ function tryAutoCastSupportSkills() {
       if (monsterDebuffStillUp(sk)) continue;
       if (sk.type === 'hp_convert' && state.sp >= state.maxSp) continue;   // 魔滿了還轉只是白扣血
       if (sk.type === 'resurrection' && !downedAllyToRevive()) continue;
+      if (sk.type === 'encore' && encoreBlocked(sk, lv)) continue;
       // 解狀態類：隊上沒人中它解得掉的異常就不放
       if (sk.type === 'cure' && !partyAilPending(sk.cureTypes || Object.keys(PLAYER_AILMENTS))) continue;
       // Heal 類：依技能自訂的HP%門檻觸發，並可設SP%下限保護
@@ -16081,6 +16200,7 @@ function useItem(itemId) {
   const def = ITEMS[itemId];
   const row = state.inventory.find(r => r.item === itemId && !r.instanceId);
   if (!def || !row) return false;
+  if (!_allyActing && !(state.hp > 0) && def.type === 'consumable') { logMsg('⚠️ 倒下時不能使用消耗品。'); return false; }
   if (typeof TAME_TO_PET !== 'undefined' && TAME_TO_PET[itemId]) return tryTamePet(itemId);
   if (isHatchableEgg(itemId)) return hatchPetEgg(itemId);
   if (def.type === 'consumable' || def.type === 'material') {
@@ -18049,8 +18169,10 @@ function craftWeapon(itemId) {
 
 /* ---------------- 地圖切換 ---------------- */
 function changeMap(mapId, opt) {
+  if (_allyWrites && _allyWrites.size) { flushAllyWrites(); _allyWrites = new Map(); }   // 換圖前先把隊友的進度寫好
   const map = MAPS.find(m => m.id === mapId);
   if (!map || shipLocked()) return false;   // 沉船劇情中（js/ship_tutorial.js）
+  if (towerInside() && !(opt && opt.tower)) { logMsg('⚠️ 在無盡之塔裡不能換地圖，要按「離開」。'); return false; }
   if (!(opt && opt.travel)) cancelTravel(true);   // 手動換圖就不趕路了
   state.sitting = false;   // 換圖就站起來
   const prevMapId = state.mapId;
@@ -18341,7 +18463,10 @@ function loadGame() {
     const loadMap0 = state.mapId;
     if (typeof gmtOnLoad === 'function') gmtOnLoad();   // 吉芬魔法大賽中斷：照打贏的輪數結算
     if (typeof gvgOnLoad === 'function') gvgOnLoad();   // 攻城中斷：放回主城
+    // 倒著等人扶的時候存的檔：當作被抬回城
+    if (state._fallen) { state._fallen = null; if (!(state.hp > 0)) { state.mapId = respawnMapId(state.mapId); state.monsters = []; state.monster = null; state.bossCasts = []; state.hp = state.maxHp; state.sp = state.maxSp; } }
     if (typeof dojoOnLoad === 'function') dojoOnLoad();   // 道館中斷：照打完的關數給代幣
+    if (typeof towerOnLoad === 'function') towerOnLoad();   // 無盡之塔：接著打這一層
     // 走不到的地圖已刪除（2026-12-06）：停在那裡的存檔放回主城
     if (!currentMap()) { state.mapId = HUB_TOWN; state.travel = null; }
     shipOnLoad();
@@ -19273,7 +19398,7 @@ function computeOfflineProgress(minMs, opts) {
     rateFromLive,        // 照線上實測結算（false＝實測未滿 1 分鐘，原地估算 ×0.1）
     downed: !!(potion && potion.downed),   // 紅水用完倒地，收益只算到 survSec
     survSec: potion ? potion.survSec : elapsedSec,
-    potionUse: potion ? Object.keys(potion.used).map(id => ({ id, name: (ITEMS[id] || {}).name || id, used: potion.used[id], bought: potion.bought[id] || 0 })) : [],
+    potionUse: potion ? Object.keys(potion.used).map(id => ({ id, name: (ITEMS[id] || {}).name || id, used: potion.used[id], bought: potion.bought[id] || 0, cost: Math.round(potion.cost[id] || 0) })) : [],
     potionSpent: potion ? potion.spent : 0,
     candyUse: candyPlan ? Object.keys(candyPlan.used).map(id => ({ id, name: ITEMS[id].name, used: candyPlan.used[id] })) : [],
     // 頭目那份分開回報：玩家最想知道的就是「這一晚有沒有打到頭目」（#137）

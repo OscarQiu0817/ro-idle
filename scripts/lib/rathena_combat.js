@@ -14,10 +14,15 @@ function perLevel(v, maxLv, key) {
   return out;
 }
 
+/* 詠唱／延遲不能被什麼縮短：dex＝素質、status＝增益、item＝裝備 */
+function fixFlags(o) {
+  return [['IgnoreDex', 'dex'], ['IgnoreStatus', 'status'], ['IgnoreItemBonus', 'item']].filter(([k]) => o && o[k]).map(([, v]) => v);
+}
 function pickSkill(s) {
   const n = s.MaxLevel;
   const unit = s.Unit || null;
-  return {
+  const castFix = fixFlags(s.CastTimeFlags), delayFix = fixFlags(s.CastDelayFlags);
+  return Object.assign({
     id: s.Name,
     maxLv: n,
     type: s.Type,
@@ -35,7 +40,7 @@ function pickSkill(s) {
     castCancel: s.CastCancel !== false,
     element: s.Element || null,
     unit: unit && { id: unit.Id, layout: unit.Layout, range: perLevel(unit.Range, n, 'Size'), interval: unit.Interval },
-  };
+  }, castFix.length && { castFix }, delayFix.length && { delayFix });
 }
 
 /* 照 rAthena doc/mob_db_mode_list.txt：Aggressive 位元（0x4）有開的 AI。

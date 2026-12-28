@@ -561,6 +561,7 @@ function updateBlockingActivity() {
   if (state.gvg) return '攻城戰';
   if (state.gmt) return '魔法大賽';
   if (state.dojo || sqInDojo()) return '道館';
+  if (towerInside() && bossFightActive()) return '無盡之塔的首領';   // 其他時候重新整理會從同一層接著打
   if (state.bossChallenge || bossResultHeld()) return '首領挑戰';
   if (state.bossHunt) return '首領討伐';
   if (state.vDuel) return '對戰';
@@ -1188,6 +1189,7 @@ function renderAllySprites() {
     if (bar) bar.style.width = Math.max(0, Math.min(100, (a.hp / Math.max(1, a.maxHp)) * 100)) + '%';
     const spBar = fig.querySelector('.ally-sp-fill');
     if (spBar) spBar.style.width = Math.max(0, Math.min(100, (a.sp / Math.max(1, a.maxSp)) * 100)) + '%';
+    if (tag) syncAilBubble(fig, away ? { hp: 0 } : a, tag.offsetTop - ALLY_CHAR_H);
     // 隊友的詠唱條（跟玩家同一套 casting 欄位）
     const castEl = fig.querySelector('.ally-cast');
     if (castEl) {
@@ -1828,6 +1830,17 @@ const SKILL_MULT_AS = {
   mc_discount: ['折扣', v => Math.round((1 - v) * 100) + '%'], mc_overcharge: ['加價', v => Math.round((v - 1) * 100) + '%'],
   ht_steelcrow: ['獵鷹傷害', v => '+' + v], al_heal: ['治癒倍率', v => Math.round(v * 100) + '%'], nv_firstaid: ['回復倍率', v => Math.round(v * 100) + '%'],
 };
+/* 增益（buffList）每級不同的效果：label「物理傷害 +{v}%」拆成欄名「物理傷害」、數值「+100%」。
+   只列基礎值；素質、課程的加成寫在技能說明 */
+function skillBuffCols(sk) {
+  return (sk.buffList || []).filter(e => e.label && Array.isArray(e.val) && (e.lv || new Set(e.val).size > 1)).map(e => {
+    const m = e.label.match(/^(.*?)（?(?:基礎 )?([+−]?)\{v\}([^\s）]*)）?(.*)$/);
+    if (!m) return null;
+    const [, pre, sign, unit, post] = m;
+    return { label: [pre.trim(), post.replace(/^ 顆/, '').trim()].filter(Boolean).join(' ').replace(' 、', '、'), eff: true,
+      val: i => e.lv && e.lv !== i + 1 ? '' : sign + Math.round(e.val[Math.min(i, e.val.length - 1)] * 10) / 10 + unit };
+  }).filter(Boolean);
+}
 function skillLevelTableHtml(sk) {
   const n = sk.maxLv || 1;
   if (n < 2) return '';
@@ -1846,6 +1859,7 @@ function skillLevelTableHtml(sk) {
     if ((k === 'mult' || k === 'mult2') && !isDamage) continue;
     cols.push({ label: k === 'zenyCost' && sk.bottleItems ? '沒瓶子時 Zeny' : label, val: i => { const v = pick(sk[k], i); return v ? String(fmt ? fmt(v) : v) : ''; } });
   }
+  cols.push(...skillBuffCols(sk));
   cols.push({ label: 'SP', val: i => String(pick(sk.spCost, i) || 0) });
   if (row) {
     cols.push({ label: '詠唱', val: i => {
@@ -1858,7 +1872,7 @@ function skillLevelTableHtml(sk) {
   const shown = cols.filter(c => Array.from({ length: n }, (_, i) => c.val(i)).some(Boolean));
   if (!shown.length) return '';
   const cur = (state.learnedSkills || {})[sk.id] || 0;
-  const head = `<tr><th>Lv</th>${shown.map(c => `<th>${c.label}</th>`).join('')}</tr>`;
+  const head = `<tr><th>Lv</th>${shown.map(c => `<th${c.eff ? ' class="eff"' : ''}>${c.label}</th>`).join('')}</tr>`;
   const body = Array.from({ length: n }, (_, i) =>
     `<tr${i + 1 === cur ? ' class="cur"' : ''}><td>${i + 1}</td>${shown.map(c => `<td>${c.val(i) || '-'}</td>`).join('')}</tr>`).join('');
   return `<details class="skill-lv-table"><summary>各級數值</summary><table>${head}${body}</table></details>`;
@@ -3475,6 +3489,26 @@ function showDamageFloatAt(monsterInstanceId, dmg, type, element) {
   finally { pendingFloatTargetId = prev; }
 }
 
+/* 角色頭上的飄字、泡泡：同一拍的先排著，位置一起量完再一起放。
+   邊量邊放會每個字重算一次版面，被幾十隻圍住時（無盡之塔）畫面只剩每秒幾格 */
+let _floatJobs = null;
+function queueActorFloat(actorEl, place) {   // place(rect, 有沒有用紙娃娃定位)
+  if (!_floatJobs) {
+    _floatJobs = [];
+    queueMicrotask(() => {
+      const jobs = _floatJobs, seen = new Map();
+      _floatJobs = null;
+      jobs.forEach(j => {
+        if (seen.has(j.actorEl)) return;
+        const paper = j.actorEl.querySelector('canvas'), ok = !!(paper && paper.offsetWidth);
+        seen.set(j.actorEl, { ok, rect: ok ? paperRect(paper) : j.actorEl.getBoundingClientRect() });
+      });
+      jobs.forEach(j => { const p = seen.get(j.actorEl); j.place(p.rect, p.ok); });
+    });
+  }
+  _floatJobs.push({ actorEl, place });
+}
+
 // 在玩家頭上顯示飄字
 function showPlayerFloat(dmg, type) {
   if (powerSave) return;
@@ -3504,14 +3538,13 @@ function showPlayerFloat(dmg, type) {
   if (playerEl) {
     /* 回復量打在角色身上、比頭低一點（使用者 2026-11-14，比照官方）：用紙娃娃 canvas 的範圍定位 */
     /* 一律用紙娃娃 canvas 定位：角色外框比人高很多（手機版頭頂上還空 70px），貼外框頂端會飄到戰場最上面（使用者 2026-11-23） */
-    const paper = playerEl.querySelector('canvas');
-    const host = paper && paper.offsetWidth ? paper : playerEl;
-    const rect = host === paper ? paperRect(paper) : host.getBoundingClientRect();
-    el.style.position = 'fixed';
-    el.style.left = (rect.left + rect.width / 2 + (type === 'miss' ? 0 : (Math.random() - 0.5) * (recover ? 8 : 20))) + 'px';   // MISS 正中往上飄
-    el.style.top = (recover && host === paper ? rect.top + rect.height * 0.4 : rect.top - (host === paper ? 4 : 10)) + 'px';
-    document.body.appendChild(el);
-    setTimeout(() => el.remove(), 1500);
+    queueActorFloat(playerEl, (rect, paper) => {
+      el.style.position = 'fixed';
+      el.style.left = (rect.left + rect.width / 2 + (type === 'miss' ? 0 : (Math.random() - 0.5) * (recover ? 8 : 20))) + 'px';   // MISS 正中往上飄
+      el.style.top = (recover && paper ? rect.top + rect.height * 0.4 : rect.top - (paper ? 4 : 10)) + 'px';
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 1500);
+    });
   }
 }
 
@@ -3528,17 +3561,14 @@ function showLuckyBubble(ally) {
   }
   if (!host) host = document.getElementById('player-sprite');
   if (!host) return;
-  const paper = host.querySelector('canvas');
-  const rect = paper && paper.offsetWidth ? paperRect(paper) : host.getBoundingClientRect();
   const F = LUCKY_FX, w = F.w * F.scale, h = F.h * F.scale;
   const el = document.createElement('div');
   el.className = 'lucky-bubble';
   Object.assign(el.style, {
-    position: 'fixed', left: (rect.left + rect.width / 2 - w / 2) + 'px', top: (rect.top - h) + 'px',
+    position: 'fixed',
     width: w + 'px', height: h + 'px', backgroundImage: `url(${F.src})`,
     backgroundSize: `${w * F.frames}px ${h}px`, backgroundRepeat: 'no-repeat', pointerEvents: 'none', zIndex: 60,
   });
-  document.body.appendChild(el);
   let i = 0;
   const step = () => {
     if (i >= F.frames) { el.remove(); return; }
@@ -3546,7 +3576,12 @@ function showLuckyBubble(ally) {
     i++;
     setTimeout(step, F.ms);
   };
-  step();
+  queueActorFloat(host, rect => {
+    el.style.left = (rect.left + rect.width / 2 - w / 2) + 'px';
+    el.style.top = (rect.top - h) + 'px';
+    document.body.appendChild(el);
+    step();
+  });
 }
 
 /* 屬性克制／被克／免疫時，在怪物頭上打一行屬性飄字。
@@ -4305,6 +4340,39 @@ function syncTravelPortal(scene, at) {
   const em = el.querySelector('em');
   if (em.textContent !== label) em.textContent = label;
 }
+/* 頭上的異常狀態（比照 RO），主角與隊友共用。
+   官方有動畫的五種用圖集（scripts/gen_ail_emotes.py 產生，寬高／格數／每格毫秒照它印的）；其他用圖示泡泡；石化、冰凍直接變色 */
+const AIL_EMOTE = {
+  silence: { w: 27, h: 24, n: 22, ms: 50 },
+  confusion: { w: 27, h: 24, n: 22, ms: 50 },
+  stun: { w: 35, h: 23, n: 6, ms: 100 },
+  sleep: { w: 26, h: 37, n: 33, ms: 100 },
+  curse: { w: 31, h: 55, n: 10, ms: 100 },
+};
+function ailEmoteHtml(t) {
+  const e = AIL_EMOTE[t];
+  if (!e) return `<span class="ail-chip">${PLAYER_AILMENTS[t].icon}</span>`;
+  return `<i class="ail-emote" style="width:${e.w}px;height:${e.h}px;background-image:url(images/effects/ail/${t}.png);--end:${-e.w * e.n}px;--still:${-e.w * (e.n >> 1)}px;animation-duration:${e.n * e.ms}ms;animation-timing-function:steps(${e.n})"></i>`;
+}
+/* host：立繪容器，o：角色，headTop：頭頂在容器裡的高度（像素） */
+function syncAilBubble(host, o, headTop) {
+  const now = gameNow(), ail = o.playerAil || {};
+  const list = o._downed || !(o.hp > 0) ? [] : Object.keys(PLAYER_AILMENTS).filter(t => ail[t] > now);
+  host.classList.toggle('ail-stone', list.includes('stone'));
+  host.classList.toggle('ail-freeze', list.includes('freeze'));
+  const shown = list.filter(t => t !== 'stone' && t !== 'freeze');   // 這兩種看變色
+  let el = host.querySelector(':scope > .ail-bubble');
+  if (!shown.length) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.className = 'ail-bubble'; host.appendChild(el); }
+  const key = shown.join();
+  if (el.dataset.key !== key) {
+    el.dataset.key = key;
+    el.innerHTML = shown.slice(0, 3).map(ailEmoteHtml).join('');
+    el.title = shown.map(t => PLAYER_AILMENTS[t].name).join('、');
+  }
+  const top = Math.round(headTop - (o.casting ? 26 : 2)) + 'px';   // 詠唱條出現時往上讓
+  if (el.style.top !== top) el.style.top = top;
+}
 /* 詠唱條：掛在玩家立繪上方 */
 function syncCastBar(ps) {
   if (!ps) return;
@@ -4440,6 +4508,8 @@ function layoutBattlefieldInner() {
   bfLast = now;
   const ps = document.getElementById('player-sprite');
   const mons = (state && state.monsters) || [];
+  const scene = document.getElementById('battle-scene');
+  if (scene) scene.classList.toggle('mob-crowd', mons.length > MOB_ACTIVE_CAP || towerInside());   // 怪太多、無盡之塔：關掉每隻怪的陰影（濾鏡很吃效能）
   let town = false;
   try { town = typeof isInTown === 'function' && isInTown(); } catch (e) { town = false; }
   const lead = mons[0];
@@ -4474,6 +4544,7 @@ function layoutBattlefieldInner() {
   }
   const faceRight = bfFace.right;   // 沒走也沒打怪：維持最後的面向
   syncCastBar(ps);
+  if (ps) syncAilBubble(ps, state, ps.offsetHeight - BATTLE_CHAR_H);
   bfScrollBackground();   // 先算補間落差，場地物件要用
   if (typeof syncFieldDeco === 'function') syncFieldDeco(bfWorldView, bfPlayer);
   syncGroundUnits();
@@ -4481,6 +4552,7 @@ function layoutBattlefieldInner() {
   syncGmtHud();
   syncGvgHud();
   syncDojoHud();
+  syncTowerHud();
   layoutAllySprites(faceRight);
   syncFalcons(faceRight);
   syncPet(faceRight, walking);
@@ -6713,7 +6785,7 @@ function introGuideHtml() {
     '<b>副本區</b>：攻城戰、道館挑戰、吉芬魔法大賽',
     ...(GVG_SHARED_OPEN ? ['<b>共有城</b>：登入雲端帳號後，跟全服玩家搶同一座城，照佔領時間領獎'] : []),
     `<b>交易所</b>：搜尋並購買所有玩家攤位上的道具；要登入雲端帳號`,
-    `<b>露天市集</b>：商人系或超級初學者學會「露天商店」就能擺攤賣東西，最多擺 3 天，成交收 ${MARKET_FEE * 100}% 手續費`,
+    `<b>露天市集</b>：商人系或超級初學者學會「露天商店」就能擺攤賣東西，也能開收購攤跟別人收道具（想收的身上要先有 1 個，開攤先押錢）；最多擺 3 天，成交由賣東西的人付 ${MARKET_FEE * 100}% 手續費`,
     '<b>雲端存檔</b>：在標題畫面登入，手機和電腦共用同一份進度',
   ])}`;
 }
@@ -7149,6 +7221,7 @@ function openTownNpc(id, noQuest) {
   if (n.role === 'gmt') { el.innerHTML = gmtNpcPanelHtml(n, back); scrollTabIntoView('tab-map'); return; }
   if (n.role === 'gvg') { el.innerHTML = gvgNpcPanelHtml(n, back); scrollTabIntoView('tab-map'); return; }
   if (n.role === 'dojo') { el.innerHTML = dojoNpcPanelHtml(n, back); scrollTabIntoView('tab-map'); return; }
+  if (n.role === 'tower') { el.innerHTML = towerNpcPanelHtml(n, back); scrollTabIntoView('tab-map'); return; }
   if (n.role === 'enchant') { el.innerHTML = enchantNpcPanelHtml(n, back); return; }
   if (n.role === 'peco') { el.innerHTML = pecoNpcPanelHtml(n, back); return; }
   if (n.role === 'event') { el.innerHTML = eventNpcPanelHtml(n, back); return; }
@@ -7197,7 +7270,7 @@ function townNpcPanelHtml() {
   if (!L) return `<div class="town-npcs"><div class="empty-hint">🏪 商店、精煉、附魔都在冒險者主城，各大城的卡普拉可以免費「前往主城」。</div></div>`;
   const here = townDistrictHere();
   const icon = n => n.role === 'shop' ? ((NPC_SHOPS[n.shop] || {}).icon || '🏪')
-    : n.role === 'kafra' ? '💁' : n.role === 'vendor' || n.role === 'stall' ? '🛒' : n.role === 'stallkeeper' ? '🏪' : n.role === 'buyer' ? '💰' : n.role === 'refine' ? '🔨' : n.role === 'job' ? '🎓' : n.role === 'soon' ? '🔒' : n.role === 'gmt' ? '🏟️' : n.role === 'gvg' ? '🏰' : n.role === 'dojo' ? '🥋' : n.role === 'enchant' ? '💠' : n.role === 'peco' ? '🐤' : n.role === 'event' ? '🎉' : n.role === 'intro' ? '❓' : n.role === 'minigame' ? '🎪' : n.role === 'costume_recycle' ? '♻️' : '🧑';
+    : n.role === 'kafra' ? '💁' : n.role === 'vendor' || n.role === 'stall' ? '🛒' : n.role === 'stallkeeper' ? '🏪' : n.role === 'buyer' ? '💰' : n.role === 'refine' ? '🔨' : n.role === 'job' ? '🎓' : n.role === 'soon' ? '🔒' : n.role === 'gmt' ? '🏟️' : n.role === 'gvg' ? '🏰' : n.role === 'dojo' ? '🥋' : n.role === 'tower' ? '🗼' : n.role === 'enchant' ? '💠' : n.role === 'peco' ? '🐤' : n.role === 'event' ? '🎉' : n.role === 'intro' ? '❓' : n.role === 'minigame' ? '🎪' : n.role === 'costume_recycle' ? '♻️' : '🧑';
   /* NPC 列表（使用者 2026-12-05）：拿掉各區的 📍 按鈕，改成跟遇怪列表一樣可收合；區名只當分組標題 */
   return `<details class="map-preview-box town-npcs" ${townNpcListOpen ? 'open' : ''} ontoggle="setTownNpcListOpen(this.open)">
     <summary class="map-preview-title">🧑 NPC 列表　<span class="town-here">目前在：${here ? shopEsc(here.name) : '—'}</span></summary>
@@ -7225,6 +7298,7 @@ function renderMapTab() {
   // 攻城地圖獨立（使用者 2026-11-21）：不顯示世界地圖、回城、城鎮 NPC，只能按離開
   if (state.gvg && currentMapObj.id === GVG_MAP) { el.innerHTML = gvgMapPanelHtml(); return; }
   if (shipOn()) { el.innerHTML = shipMapPanelHtml(); return; }
+  if (towerInside()) { el.innerHTML = towerMapPanelHtml(); return; }
   if (currentMapObj.guildDungeon) { el.innerHTML = gldMapPanelHtml(currentMapObj); return; }
   const isCity = currentMapObj.monsters.length === 0 && !mapHasBoss(currentMapObj.id);
   const monsterPreview = isCity ? '' : renderMapMonsterChips(currentMapObj);
@@ -11943,7 +12017,8 @@ function showOfflineModal(off) {
   const downHtml = off.downed
     ? `<p class="offline-duration yield-warn">💀 打了 ${formatDuration((off.survSec || 0) * 1000)}後紅水用完又買不起，倒地；收益只算到這裡，全隊已回 ${shopEsc((currentMap() || {}).name || '城鎮')}。</p>` : '';
   const potionHtml = (off.potionUse || []).length
-    ? `<p class="offline-duration">🧪 喝掉：${off.potionUse.map(u => `${shopEsc(u.name)} ×${u.used}${u.bought ? `（買 ${u.bought}）` : ''}`).join('、')}${off.potionSpent ? `，花 ${off.potionSpent.toLocaleString()}z` : ''}</p>` : '';
+    ? `<div class="offline-duration">🧪 用掉${off.potionSpent ? `，共花 ${off.potionSpent.toLocaleString()}z` : ''}：<div class="offline-use">${off.potionUse.slice().sort((a, b) => (b.cost || 0) - (a.cost || 0)).map(u =>
+        `<span>${shopEsc(u.name)} ×${u.used.toLocaleString()}${u.bought ? `<small class="dim" style="white-space:nowrap">（買 ${u.bought.toLocaleString()}）</small>` : ''}</span><span>${u.cost ? `${u.cost.toLocaleString()}z` : '沒花錢'}</span>`).join('')}</div></div>` : '';
   const candyHtml = (off.candyUse || []).length
     ? `<p class="offline-duration">🍬 吃掉：${off.candyUse.map(u => `${shopEsc(u.name)} ×${u.used}`).join('、')}</p>` : '';
   const bossHtml = (off.bossList || []).length
@@ -14140,6 +14215,9 @@ function showGvgStats(st) {
   if (!st || !st.rows) return;
   const n = v => (v || 0).toLocaleString();
   const fate = r => {
+    // 無盡之塔的怪：同一種併一列，寫剩幾隻
+    if (r.guard) return '<span class="dim">護衛</span>';
+    if (r.total) return r.left ? `<span class="gvg-st-down">剩 ${r.left}／${r.total} 隻${r.hpPct ? `・${r.hpPct}% 血` : ''}</span>` : '<span class="gvg-st-alive">✔ 清光</span>';
     const last = r.downs[r.downs.length - 1];
     const by = d => `被 <b>${shopEsc(d.by)}</b> 的「${shopEsc(d.what)}」打倒`;
     if (r.downN) return r.alive ? `<span class="gvg-st-alive">存活</span><span class="dim">（倒下 ${r.downN} 次都被扶起，最後一次${by(last)}）</span>`
@@ -14165,20 +14243,22 @@ function showGvgStats(st) {
       <tr class="gvg-st-sum"><td>合計</td><td>${n(tot('dmg'))}</td><td>${n(tot('taken'))}</td><td>${n(tot('heal'))}</td><td>${n(tot('potion'))}</td></tr></tbody></table>`;
   };
   // 道館也用這張（使用者 2026-12-13，js/dojo.js dojoStatEnd）
-  const dojo = st.kind === 'dojo', boss = st.kind === 'boss';
-  const res = boss ? (st.win ? `✅ 打贏${st.note ? '：' + st.note : ''}` : '沒打贏') : dojo ? (st.win ? '✅ 過關' : '結束') : st.spar ? (st.won ? '✅ 練習賽勝利' : '練習賽沒打贏，可以再找管理員挑戰') : st.captured ? '🎉 攻城成功' : st.win ? '守城隊伍已擊敗，但沒打破華麗金屬' : '攻城失敗';
+  const dojo = st.kind === 'dojo', boss = st.kind === 'boss', tower = st.kind === 'tower';
+  const res = tower ? '沒打贏' : boss ? (st.win ? `✅ 打贏${st.note ? '：' + st.note : ''}` : '沒打贏') : dojo ? (st.win ? '✅ 過關' : '結束') : st.spar ? (st.won ? '✅ 練習賽勝利' : '練習賽沒打贏，可以再找管理員挑戰') : st.captured ? '🎉 攻城成功' : st.win ? '守城隊伍已擊敗，但沒打破華麗金屬' : '攻城失敗';
   const m = document.createElement('div');
   m.id = 'gvg-stats';
   m.className = 'modal-overlay';
   // 挑戰的結算要按關閉才重新生怪，點旁邊不算
   if (!boss || st.real) m.onclick = e => { if (e.target === m) closeGvgStats(); };
   m.innerHTML = `<div class="modal-box gvg-stats">
-    <h3 class="modal-title">${boss ? '👑' : dojo ? '🥋' : '🏰'} ${shopEsc(dojo || boss ? st.title : (st.castle || '攻城戰'))} 戰鬥統計<small>${res}${st.why ? `：${shopEsc(st.why.replace(/^攻城失敗/, '').replace(/^（(.*)）。?$/, '$1'))}` : ''}</small></h3>
+    <h3 class="modal-title">${tower ? '🗼' : boss ? '👑' : dojo ? '🥋' : '🏰'} ${shopEsc(tower || dojo || boss ? st.title : (st.castle || '攻城戰'))} 戰鬥統計<small>${res}${st.why ? `：${shopEsc(st.why.replace(/^攻城失敗/, '').replace(/^（(.*)）。?$/, '$1'))}` : ''}</small></h3>
     ${boss ? `<div class="dojo-st-time">⏱ 用時 <b>${fmtMs(st.ms)}</b>${st.win || st.hpPct == null ? '' : `　首領剩 <b>${st.hpPct}%</b> 血`}${st.partial ? '<br><span class="dim">中途重新整理過，只算到之後的傷害</span>' : ''}</div>` : ''}
+    ${tower ? `<div class="dojo-st-time">⏱ 這層用時 <b>${fmtMs(st.ms)}</b>　還剩 <b>${st.left}</b> 隻<br><span class="dim">塔裡共用 ${towerClock(st.usedMs)}・最高通過第 ${st.best} 層${st.partial ? '<br>這層中途離開或重新整理過，只算回來之後的' : ''}</span>
+      <div>${st.back ? `找詹森船長用 1 個黑暗之灰（剩 ${st.ashes} 個），可以從第 ${st.floor} 層接著打` : st.over ? '已經換日，這趟結束了，新的一趟從第 1 層開始' : '這趟結束了，明天再來'}</div></div>` : ''}
     ${dojo && st.ms != null ? `<div class="dojo-st-time">⏱ 這關用時 <b>${fmtMs(st.ms)}</b></div>` : ''}
     ${dojo && st.floorTimes && st.floorTimes.length > 1 ? `<div class="dojo-st-times">${st.floorTimes.map(f => `<span>第 ${f.floor} 關 ${fmtMs(f.ms)}${f.clear ? '' : '（未過）'}</span>`).join('')}<span class="dojo-st-total">合計 ${fmtMs(st.floorTimes.reduce((a, f) => a + f.ms, 0))}</span></div>` : ''}
-    <div class="gvg-st-body">${table('mine', '⚔️ 我方')}${table('foe', boss ? '👹 首領（不含護衛）' : dojo ? '👹 這關的王' : '🛡️ 守城方')}
-      <div class="dim gvg-st-note">${dojo || boss ? `數字是實際扣掉／補回的血量${boss && !st.real && st.why !== '倒下了' ? '。關閉後才會重新出現魔物' : ''}` : `數字是實際扣掉／補回的血量（已乘攻城倍率 ×${GVG_DMG_RATE}）`}</div></div>
+    <div class="gvg-st-body">${table('mine', '⚔️ 我方')}${table('foe', tower ? '👹 這一層的魔物' : boss ? '👹 首領（不含護衛）' : dojo ? '👹 這關的王' : '🛡️ 守城方')}
+      <div class="dim gvg-st-note">${tower || dojo || boss ? `數字是實際扣掉／補回的血量${boss && !st.real && st.why !== '倒下了' ? '。關閉後才會重新出現魔物' : ''}` : `數字是實際扣掉／補回的血量（已乘攻城倍率 ×${GVG_DMG_RATE}）`}</div></div>
     <div class="modal-confirm"><button class="btn-small active" onclick="closeGvgStats()">關閉</button></div></div>`;
   document.body.appendChild(m);
 }
@@ -14374,6 +14454,92 @@ function dojoNpcPanelHtml(n, back) {
     <h4 class="dojo-h">${dojoTokenIcon()} 代幣兌換　<small class="dim">持有 ${tok} 枚・也能拿去附魔師隨機附魔</small></h4>
     ${shop}</div>`;
 }
+/* 無盡之塔（js/endless_tower.js）：詹森船長的面板＋戰鬥畫面上的樓層列 */
+let towerNmSel = false;
+function setTowerNmSel(on) { towerNmSel = on; openTownNpc('tower', true); }
+function towerNpcPanelHtml(n, back) {
+  const nm = towerNmSel, d = towerRun(nm), why = towerBlockReason(nm), best = state[nm ? 'towerBestNm' : 'towerBest'];
+  const tabs = [false, true].map(x => `<button class="btn-small ${x === nm ? 'active' : ''}" onclick="setTowerNmSel(${x})">${x && !towerNmOpen() ? '🔒 ' : ''}${towerName(x)}</button>`).join('');
+  const mvps = TOWER_FLOORS.map((row, i) => [i + 1, towerParse(row).map(([id]) => id).filter(id => MONSTERS[id].isMvp)]).filter(x => x[1].length);
+  const list = mvps.map(([f, ids]) => ids.map(id => `<span class="dojo-mvp" title="第 ${f} 層　${shopEsc(MONSTERS[id].name)}"><img src="${monsterImgSrc(id)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span>${shopEsc(MONSTERS[id].name)}</span><small>${f} 層</small></span>`).join('')).join('');
+  return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🗼 ${shopEsc(n.name)}</h3></div>
+    <div class="town-npc-say">霧裡那座島上有座塔，${nm ? '沒有人說得清它有多高。起霧的夜裡，同一座塔會變成另一副樣子……你確定要去？' : '沒有人說得清它有多高。捐一點船資，我就載你過去。'}</div>
+    <div class="pet-filter dojo-tabs">${tabs}</div>
+    <div class="dojo-tier">
+      <div class="dojo-info">
+        <div><span>${nm ? '條件' : '等級'}</span><b>${nm ? `這個帳號登頂過${TOWER_NAME}` : `Lv${TOWER_MIN_LV} 以上`}</b></div>
+        ${nm ? `<div><span>強度</span><b>魔物的血量 ${TOWER_NM_HP} 倍、攻擊 ${TOWER_NM_ATK} 倍</b></div>` : ''}
+        <div><span>船資</span><b>${TOWER_FEE.toLocaleString()}z</b>　<small class="dim">整趟只收一次</small></div>
+        <div><span>次數</span><b>全帳號每天 1 趟（凌晨 0 點更新）</b>　<small class="dim">兩座塔分開算</small></div>
+        <div><span>時間</span><b>在塔裡合計 4 小時</b>　<small class="dim">離開、關掉遊戲不算時間</small></div>
+        <div><span>規則</span><b>共 ${TOWER_TOP} 層，清光一層才能往上，可以帶隊友</b></div>
+        <div><span>再進塔</span><b>黑暗之灰 ×${TOWER_ASHES}</b>　<small class="dim">出發時送，離開或全隊倒下後，用 1 個回到同一層接著打</small></div>
+        <div><span>跨日</span><b>過了凌晨 0 點，人在塔外就回不去這趟了</b>　<small class="dim">進度與黑暗之灰不留到隔天，隔天從第 1 層重新開始；人在塔裡可以繼續打，關掉遊戲再開也還在同一層</small></div>
+        <div><span>獎勵</span><b>魔物本身的經驗與掉落</b></div>
+        ${d ? `<div><span>今天</span><b>${d.done ? '✔ 已登頂' : `第 ${d.floor} 層・剩 ${towerClock(TOWER_LIMIT_MS - d.usedMs)}・黑暗之灰 ${d.ashes} 個`}</b></div>` : ''}
+        ${best ? `<div><span>紀錄</span><b class="gvg-st-alive">通過第 ${best} 層</b></div>` : ''}
+      </div>
+      ${towerModeHtml()}
+      <button class="btn btn-primary dojo-go-btn" ${why ? 'disabled' : ''} onclick="towerEnter(${nm});renderMapTab()">🗼 ${d ? `回到第 ${d.floor} 層` : '出發'}</button>
+      ${why ? `<div class="dojo-why">${shopEsc(why)}</div>` : ''}
+      <h4 class="dojo-h">👑 各層的 MVP</h4><div class="dojo-mvps">${list}</div>
+    </div></div>`;
+}
+// 清光一層之後：自動上樓／手動上樓（船長面板、塔裡的地圖分頁共用；戰鬥畫面的樓層列也有一顆）
+function towerModeHtml() {
+  const b = (on, txt) => `<button class="btn-small${!!state.towerManual === on ? ' active' : ''}" aria-pressed="${!!state.towerManual === on}" data-manual="${on ? 1 : 0}" onclick="pickTowerManual(${on})">${txt}</button>`;
+  return `<div class="tower-mode"><span>清光一層後</span>${b(false, '自動上樓')}${b(true, '手動上樓')}</div>`;
+}
+// 只改按鈕樣子、不重畫分頁：在主城重畫會把船長面板換回地圖
+function pickTowerManual(on) {
+  towerSetManual(on);
+  document.querySelectorAll('.tower-mode [data-manual]').forEach(b => {
+    const cur = (b.dataset.manual === '1') === !!on;
+    b.classList.toggle('active', cur);
+    b.setAttribute('aria-pressed', cur);
+  });
+  syncTowerHud();
+}
+/* 人在塔裡時的地圖分頁：這一層有哪些怪、還剩幾隻（剩餘數由 syncTowerHud 更新） */
+function towerMapPanelHtml() {
+  const d = state.tower;
+  const mobs = d.left.map(([id, n]) => `<span class="dojo-mvp" title="${shopEsc(MONSTERS[id].name)}"><img src="${monsterImgSrc(id)}" alt="" onerror="this.style.visibility='hidden'"><span>${MONSTERS[id].isMvp ? '👑 ' : ''}${shopEsc(MONSTERS[id].name)}</span><small data-tw="${id}">剩 ${n} 隻</small></span>`).join('');
+  return `<h3 class="panel-title">🗼 ${towerName(d.nm)}　第 ${d.floor} 層</h3>
+    <div class="map-actions"><button class="btn-small" onclick="towerAskLeave()">🚪 離開（${towerRun(d.nm) ? `黑暗之灰 ${d.ashes} 個` : '已換日'}）</button></div>
+    ${towerModeHtml()}
+    <div class="dojo-mvps">${mobs}</div>`;
+}
+function syncTowerHud() {
+  const scene = document.getElementById('battle-scene');
+  if (!scene) return;
+  let el = document.getElementById('bf-tower-hud');
+  if (!towerInside()) { if (el) el.remove(); return; }
+  if (!el) {
+    el = document.createElement('div'); el.id = 'bf-tower-hud'; el.className = 'bf-gmt-hud'; bfTopStack(scene).appendChild(el);
+    el.innerHTML = `<span></span><button class="bf-hud-btn" title="清光一層後自動上樓，或等你按「上樓」" onclick="event.stopPropagation();pickTowerManual(!state.towerManual)"></button><button class="bf-hud-btn" onclick="event.stopPropagation();towerAskLeave()">離開</button><button class="bf-hud-btn dojo-go" hidden onclick="event.stopPropagation();towerNext()">⬆️ 上樓</button>`;
+  }
+  const d = state.tower;
+  const wait = towerWaiting();
+  if (el.children[3].hidden === wait) el.children[3].hidden = !wait;   // 排最後：冒出來時別的按鈕不移位
+  const mode = state.towerManual ? '手動' : '自動';
+  if (el.children[1].textContent !== mode) el.children[1].textContent = mode;
+  const down = !(state.hp > 0) && d.downAt ? `　💀 倒下 ${Math.floor((gameNow() - d.downAt) / 1000)} 秒（等隊友復活術，或滿 ${DOJO_REVIVE_WAIT_MS / 1000} 秒用葉子）` : '';
+  // 身邊沒怪：指出最近那隻的方向（手操的人才找得到）
+  const t = state.monsters.some(m => m.hp > 0) ? null : towerNearest();
+  const near = t ? `　${'→↘↓↙←↖↑↗'[Math.round(t.a / (Math.PI / 4) + 8) % 8]} ${Math.round(t.d)} 格` : '';
+  const txt = `🗼 ${d.nm ? '噩夢 ' : ''}${d.floor}／${TOWER_TOP} 層　${wait ? '✔ 清光' : `剩 ${towerLeft()} 隻`}　⏳ ${towerClock(TOWER_LIMIT_MS - d.usedMs)}${near}${down}`;
+  if (el.firstChild.textContent === txt) return;
+  el.firstChild.textContent = txt;
+  document.querySelectorAll('#tab-map [data-tw]').forEach(x => {
+    const e = d.left.find(r => r[0] === x.dataset.tw), t = e && e[1] > 0 ? `剩 ${e[1]} 隻` : '✔ 清光';
+    if (x.textContent !== t) x.textContent = t;
+  });
+}
+async function towerAskLeave() {
+  const d = state.tower, n = d ? d.ashes : 0;
+  const over = d && !towerRun(d.nm);   // 在塔裡跨日：出塔就回不來
+  if (await uiConfirm(over ? '已經換日，離開後這趟就結束，不能再回到這一層（黑暗之灰也不能用）；今天的新一趟要從第 1 層開始。確定離開？' : n > 0 ? `離開後，要用 1 個黑暗之灰才能回到這一層（還有 ${n} 個）。確定離開？` : '黑暗之灰用完了，離開後今天不能再進來。確定離開？')) { towerLeave('離開了塔。'); renderAll(); }
+}
 function syncDojoHud() {
   const scene = document.getElementById('battle-scene');
   if (!scene) return;
@@ -14389,7 +14555,7 @@ function syncDojoHud() {
     return;
   }
   const t = dojoTier(d.tier);
-  const down = !(state.hp > 0) && d.downAt ? `　💀 倒下 ${Math.floor((gameNow() - d.downAt) / 1000)} 秒（${DOJO_REVIVE_WAIT_MS / 1000} 秒後隊友扶你）` : '';
+  const down = !(state.hp > 0) && d.downAt ? `　💀 倒下 ${Math.floor((gameNow() - d.downAt) / 1000)} 秒（等隊友復活術，或滿 ${DOJO_REVIVE_WAIT_MS / 1000} 秒用葉子）` : '';
   /* 館主 NPC 拿掉（使用者 2026-11-18）：關卡之間 HUD 上直接一顆「挑戰」，先看王的介紹再開打 */
   const go = d.phase === 'talk'
     ? `<button class="bf-hud-btn dojo-go" ${state.hp > 0 ? '' : 'disabled'} onclick="event.stopPropagation();openDojoIntro()">⚔️ 挑戰第 ${d.floor + 1} 關</button>` : '';

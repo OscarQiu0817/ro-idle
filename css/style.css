@@ -444,6 +444,7 @@ body:has(> .cloud-banned) #feedback-modal { z-index: 9600; }
 .btn-ally:hover { background: rgba(212,175,55,0.25); color: var(--ink); }
 /* 站在玩家的上下方、往後靠（left 小一點），縮小一號才不會搶掉玩家 */
 /* 隊友位置由 layoutAllySprites() 跟著玩家擺（D1 修訂）；這裡只給尺寸 */
+#battle-scene.mob-crowd { --fig-shadow: none; }   /* 場上超過 20 隻（無盡之塔整層全出）：陰影濾鏡會把畫面拖到每秒十幾格 */
 body.power-save { --fig-shadow: none; }   /* 省電模式：人物、怪物不畫陰影；冰凍、石化、目標光圈照舊 */
 .ally-sprite { position: absolute; left: 4%; top: 8%; width: 84px; height: 112px; z-index: 1; overflow: visible; }
 .ally-figure {
@@ -1661,6 +1662,8 @@ body.power-save { --fig-shadow: none; }   /* 省電模式：人物、怪物不�
 }
 .modal-title, .modal-confirm, .consent-row { flex: 0 0 auto; }
 .modal-title { font-family: var(--font-display); color: var(--gold-soft); margin: 0 0 14px; text-align: center; }
+.offline-use { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding-left: 8px; }
+.offline-use > :nth-child(even) { text-align: right; }
 .offline-duration { font-size: 14px; line-height: 1.7; color: var(--ink); margin: 0 0 10px; }
 .offline-levelup { color: var(--gold-soft); font-weight: 700; margin-bottom: 10px; }
 .offline-stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: var(--bg-panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 12px; font-size: 13px; margin-bottom: 12px; }
@@ -2626,6 +2629,14 @@ img.shop-item-icon { object-fit: contain; image-rendering: pixelated; }
 .ally-sp { height: 3px; margin-top: 1px; border-radius: 2px; background: rgba(0,0,0,0.55); overflow: hidden; }
 .ally-sp-fill { height: 100%; background: linear-gradient(90deg, #3a6fd9, #6fa8ff); }
 .ally-cast { visibility: hidden; position: absolute; left: 50%; transform: translateX(-50%); width: 70px; text-align: center; z-index: 3; }
+/* 頭上的異常狀態泡泡（主角、隊友共用，js/ui.js syncAilBubble） */
+.ail-bubble { position: absolute; left: 50%; transform: translate(-50%, -100%); display: flex; align-items: flex-end; gap: 2px; pointer-events: none; z-index: 6; }
+.ail-emote { display: block; flex: none; background-repeat: no-repeat; image-rendering: pixelated; animation: ailEmote 1s infinite; }
+@keyframes ailEmote { from { background-position-x: 0; } to { background-position-x: var(--end); } }
+body.power-save .ail-emote { animation: none; background-position-x: var(--still); }
+.ail-chip { flex: none; padding: 1px 6px; border-radius: 10px; background: rgba(255,255,255,.94); color: #333; font-size: 13px; line-height: 18px; }
+.ally-figure.ail-stone .ally-paper, .ally-figure.ail-stone > img, #player-sprite.ail-stone > canvas, #player-sprite.ail-stone > img { filter: grayscale(1) contrast(.85) brightness(.95); }
+.ally-figure.ail-freeze .ally-paper, .ally-figure.ail-freeze > img, #player-sprite.ail-freeze > canvas, #player-sprite.ail-freeze > img { filter: grayscale(1) sepia(1) hue-rotate(165deg) saturate(3.2) brightness(1.15); }
 .ally-cast-name { display: block; font-size: 10px; color: #cfe6ff; text-shadow: 0 0 3px #000, 0 0 3px #000; white-space: nowrap; }
 .ally-cast-track { height: 4px; background: rgba(0,0,0,0.6); border: 1px solid #000; }
 .ally-cast-track i { display: block; height: 100%; width: 0; background: #7fd0ff; }
@@ -2734,6 +2745,7 @@ img.shop-item-icon { object-fit: contain; image-rendering: pixelated; }
 .skill-lv-table table { border-collapse: collapse; margin-top: 4px; width: 100%; }
 .skill-lv-table th, .skill-lv-table td { border: 1px solid rgba(255,255,255,0.12); padding: 2px 5px; text-align: center; white-space: nowrap; }
 .skill-lv-table th { color: var(--gold-soft); font-weight: normal; }
+.skill-lv-table th.eff { white-space: normal; min-width: 4.5em; }
 .skill-lv-table tr.cur td { background: rgba(232,195,75,0.15); }
 .skill-lv-table { overflow-x: auto; }
 /* T24：場地魔法範圍圈、怪物石化／冰凍 */
@@ -2865,6 +2877,10 @@ details.map-preview-box:not([open]) > summary.map-preview-title::after { content
 .bf-dojo-btns { margin-top: 6px; display: flex; gap: 6px; }
 .bf-gmt-hud { order: 1; padding: 3px 8px; border-radius: 8px; background: rgba(0,0,0,.65); color: #ffe7a0; font-size: 12px; font-weight: 700; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .bf-hud-btn.dojo-go { border-color: #f0c040; background: rgba(160,100,0,.8); color: #fff3c8; }
+.tower-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+.tower-mode .btn-small { min-height: 40px; }
+.tower-mode .btn-small.active { background: var(--gold); color: var(--bg-deep); border-color: var(--gold); }
+#bf-tower-hud [hidden] { display: none; }
 .gmt-rules { margin: 6px 0 6px 18px; padding: 0; font-size: 13px; line-height: 1.6; }
 .gmt-stat { margin: 6px 0; font-size: 13px; color: var(--ink-dim); }
 .gmt-price { font-weight: 700; color: #f0c040; }
@@ -3455,6 +3471,9 @@ img#player-transform { transform: translateX(-50%); image-rendering: pixelated; 
 .stall-head { margin: 10px 0 4px; font-weight: 700; text-align: left; }
 .stall-open-btn { width: 100%; margin: 8px 0; }
 .stall-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 8px 10px; border: 1px solid rgba(255,255,255,.14); border-radius: 6px; background: rgba(255,255,255,.04); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.market-mail button { flex: none; }
+.market-tabs + .market-sell-q { margin-top: 6px; }
+.stall-card.buy { background: rgba(90,140,210,.18); border-color: rgba(120,170,240,.5); }
 .stall-log > div { display: flex; justify-content: space-between; gap: 8px; padding: 2px 6px; font-size: 12px; }
 .market-link { padding: 0; border: 0; background: none; color: #bfe6ff; font: inherit; cursor: pointer; }
 .bf-vend-sign span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

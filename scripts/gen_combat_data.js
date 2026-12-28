@@ -18,6 +18,11 @@ function writeTable(file, name, src, table) {
   fs.writeFileSync(path.join(ROOT, 'js', file), HEADER(src) + `const ${name} = {\n${lines.join('\n')}\n};\n`);
 }
 
+/* 盧恩石技能定義在 js/runes.js（loadGameData 讀不到）；使用間隔官方寫在物品上，照本作秒數 */
+const RUNE_SKILL_IDS = ['rk_giantgrowth', 'rk_vitalityactivation', 'rk_stormblast', 'rk_stonehardskin', 'rk_fightingspirit',
+  'rk_abundance', 'rk_crushstrike', 'rk_refresh', 'rk_millenniumshield', 'rk_luxanima'];
+const RUNE_CD = { rk_crushstrike: 30000, rk_refresh: 120000, rk_millenniumshield: 60000, rk_stormblast: 1000 };
+
 function main() {
   const g = loadGameData();
 
@@ -25,12 +30,13 @@ function main() {
   const skillDb = new Map(readYamlBody(path.join('grf_ex', 'skill_db.yml')).map(s => [s.Name, s]));
   const cast = {};
   const noSkill = [];
-  for (const id of Object.keys(g.SKILLS)) {
+  for (const id of new Set([...Object.keys(g.SKILLS), ...RUNE_SKILL_IDS])) {
     const s = skillDb.get(id.toUpperCase());
     if (!s) { noSkill.push(id); continue; }
     const p = pickSkill(s);
     delete p.id;
     delete p.spCost;   // SP 消耗仍以 skills.js 為準，等 3c 再決定是否改用官方值
+    if (RUNE_CD[id]) p.cooldown = [RUNE_CD[id]];
     cast[id] = p;
   }
   writeTable('skill_cast_data.js', 'SKILL_CAST', 'db/re/skill_db.yml', cast);

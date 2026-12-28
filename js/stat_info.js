@@ -134,13 +134,13 @@ const STAT_INFO = {
     const sec = ms => `${_siR(ms / 1000)} 秒`;
     const skills = Object.keys(state.learnedSkills || {}).map(id => {
       const row = SKILLS[id] && skillCastRow(id), lv = skillLv(id), ms = row ? castLv(row.afterCastDelay, lv) : 0;
-      return ms ? { name: `${skillDisplayName(SKILLS[id])} Lv${lv}`, text: `${sec(ms)} → ${sec(Math.max(ms * Math.max(0, 1 + total / 100), state.attackInterval || 0))}` } : null;
+      return ms ? { name: `${skillDisplayName(SKILLS[id])} Lv${lv}`, text: `${sec(ms)} → ${sec(Math.max(ms * Math.max(0, 1 + skillDelayPct(row) / 100), state.attackInterval || 0))}` } : null;
     }).filter(Boolean);
     return { title: '技能後延遲', result: total ? _siPct(total) : '0%', rows: [
       { label: '裝備／卡片', text: _siPct(g), items: gear },
       ...(buffs.length ? [{ label: '增益', text: _siPct(-buffMult('acdcut').flatBonus), items: buffs }] : []),
       ...(skills.length ? [{ label: '目前技能', text: '原本 → 實際', items: skills }] : [])],
-      help: ['放完技能要等多久才能放下一招。', `最短等於一次普攻的間隔（目前 ${sec(state.attackInterval)}），所以 ASPD 高，技能也會放得快。`] };
+      help: ['放完技能要等多久才能放下一招。', `最短等於一次普攻的間隔（目前 ${sec(state.attackInterval)}），所以 ASPD 高，技能也會放得快。`, '裝備減延遲對所有技能都有效；少數技能（音速投擲、十字斬等）不吃增益的減延遲。'] };
   },
   hit(t) {
     const eff = Math.round(state.hit * buffMult('hit').mult + buffMult('hit').flatBonus);

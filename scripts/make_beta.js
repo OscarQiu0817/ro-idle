@@ -16,8 +16,15 @@ const styles = [...html.matchAll(/<link rel="stylesheet" href="(css\/[^"]+)"/g)]
 
 const pad = n => String(n).padStart(2, '0'), d = new Date();
 const build = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+// 還沒在正式站開放的內容，測試站打開
+const OPEN = { 'js/endless_tower.js': ['let TOWER_OPEN = false;', 'let TOWER_OPEN = true;'] };
+const src = f => {
+  const s = read(f), o = OPEN[f];
+  if (o && s.split(o[0]).length !== 2) throw new Error(f + ' 找不到：' + o[0]);
+  return o ? s.replace(o[0], o[1]) : s;
+};
 scripts.forEach(f => write(f, f === 'js/version.js' ? `const GAME_BUILD = '${build}';\n`
-  : read(f).replace(/(['"`])js\/(version|min_build|patch_notes)\.js/g, '$1beta/js/$2.js')));
+  : src(f).replace(/(['"`])js\/(version|min_build|patch_notes)\.js/g, '$1beta/js/$2.js')));
 styles.forEach(f => write(f, read(f).replace(/url\((['"]?)\.\.\//g, 'url($1../../')));
 
 // 聊天室程式也用測試站自己的一份

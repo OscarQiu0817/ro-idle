@@ -12,6 +12,9 @@
    進度存在 state.tower（正在爬或最近爬的那座，nm＝噩夢），另一座放 state.towerAlt；
    帳號那份存在錢包：tower／towerNm＝今天誰進過、towerTop＝登頂過普通塔。
    這個檔案在 daily_quests.js 之後載入。 */
+/* 正式站先不開放（使用者 2026-12-28）：關著時主城沒有 NPC、進不了塔，其他一切照舊。
+   scripts/make_beta.js 會把測試站那份改成 true；正式開放時把這裡改成 true 就好 */
+let TOWER_OPEN = true;
 const TOWER_MAP = 'endless_tower';
 const TOWER_NAME = '無盡之塔';
 const TOWER_NM_NAME = '無盡噩夢之塔';
@@ -143,7 +146,7 @@ if (typeof MAPS !== 'undefined' && !MAPS.some(m => m.id === TOWER_MAP)) {
 if (typeof MAP_FLOOR_RULES !== 'undefined') MAP_FLOOR_RULES.unshift([/^endless_tower$/, 'glast_heim']);
 if (typeof MAP_BGM !== 'undefined') MAP_BGM[TOWER_MAP] = MAP_BGM.gl_cas01;   // 官方配樂本作沒有檔案，借古城的
 /* 遊戲原本沒有的怪（數值照 rAthena mob_db：1765、1958～1961）；都是召喚專用版，不給經驗與掉落 */
-(function () {
+function towerMobs() {
   const add = (id, src, o) => {
     if (MONSTERS[id] || !MONSTERS[src]) return;
     MONSTERS[id] = Object.assign({}, MONSTERS[src], { id, exp: 0, jobExp: 0, drops: [], isMvp: false, isBoss: false, towerOnly: true }, o);
@@ -175,13 +178,25 @@ if (typeof MAP_BGM !== 'undefined') MAP_BGM[TOWER_MAP] = MAP_BGM.gl_cas01;   // 
     set('tower_thorn_magic', [['MG_SOULSTRIKE', 9, 50, 5], ['WZ_HEAVENDRIVE', 3, 30, 5], ['MG_THUNDERSTORM', 5, 20, 5], ['MG_LIGHTNINGBOLT', 7, 100, 20], ['WZ_STORMGUST', 5, 5, 15]]);
     set('tower_thorn_pure', [['NPC_SLOWCAST', 5, 100, 30], ['SA_DISPELL', 5, 5, 30]]);
   }
+}
+/* 開放時才做的：塔專用的怪、骷髏觸角魔的首領資料、主城的 NPC */
+function towerOpenUp() {
+  TOWER_OPEN = true;
+  towerMobs();
   // 官方是首領，原本的資料漏標
   if (MONSTERS.entweihen) Object.assign(MONSTERS.entweihen, { isBoss: true, isMvp: true });
   if (typeof BOSS_SLAVES !== 'undefined' && !BOSS_SLAVES.entweihen) {
     const mobs = ['!tower_thorn_bone', '!tower_thorn_magic', '!tower_thorn_heal', '!tower_thorn_pure'];
     BOSS_SLAVES.entweihen = { spawn: { n: 8, mobs }, recall: [{ n: 4, mobs, cond: 'slavele', val: 2, rate: 10000, delay: 20000 }] };
   }
-})();
+  if (typeof HUB_LAYOUT === 'undefined' || HUB_LAYOUT.npcs.some(n => n.id === 'tower')) return;
+  // 副本區排成弧形：道館、無盡之塔在前，攻城戰、魔法大賽在後（使用者 2026-12-27）
+  HUB_LAYOUT.npcs.push({ id: 'tower', name: '詹森船長', bubble: '無盡之塔', role: 'tower', district: 'dungeon', x: -12, y: -0.6, spr: '4_m_seaman' });
+  const at = { dojo: [-21, -0.6], gvg: [-18, -3], gmt: [-15, -3] };
+  HUB_LAYOUT.npcs.forEach(n => { if (at[n.id]) [n.x, n.y] = at[n.id]; });
+  HUB_LAYOUT.districts.find(d => d.id === 'dungeon').x = -16.5;
+}
+if (TOWER_OPEN) towerOpenUp();
 
 /* ---------------- 進出 ---------------- */
 function towerInside() { return !!(state && state.tower && state.mapId === TOWER_MAP && !state.tower.done); }
@@ -200,6 +215,7 @@ function towerFloorMobs(floor) {
   return Object.entries(sum);
 }
 function towerBlockReason(nm) {
+  if (!TOWER_OPEN) return '還沒開放。';
   const d = towerRun(nm);
   if ((state.baseLevel || 1) < TOWER_MIN_LV) return `要基本等級 ${TOWER_MIN_LV} 以上。`;
   if (nm && !towerNmOpen()) return `要先登上${TOWER_NAME}頂層（這個帳號任一角色都算）。`;
@@ -251,13 +267,55 @@ function towerStartFloor() {
   _towerField = null;
   d.restAt = gameNow() + TOWER_REST_MS;
   d.downAt = 0;
+  towerStatStart();
   if (typeof renderMapTab === 'function' && towerInside()) renderMapTab();
   logMsg(`🗼 第 ${d.floor} 層：${d.left.filter(([, n]) => n > 0).map(([id, n]) => `${MONSTERS[id].name}×${n}`).join('、')}`);
 }
-// 離開（自己走、時間到、登頂、全隊倒下）
-function towerLeave(why) {
+/* ---- 沒打贏的結算（使用者 2026-12-28）----
+   統計列跟道館共用（js/dojo.js dojoStatStart），一層一張、只放記憶體；全隊倒下或時間到才跳。
+   一層可能有幾十隻，怪按種類併成一列；ref 是假的，剩幾隻看 state.tower.left */
+function towerStatStart() {
+  const d = state.tower;
+  if (typeof dojoStatStart !== 'function') return;
+  dojoStatStart();
+  const B = dojoStatB();
+  if (!B) return;
+  const plan = towerFloorMobs(d.floor);
+  const row = id => { const r = { ref: { hp: 1, maxHp: 1 }, side: 'foe', id, name: MONSTERS[id].name, job: '', dmg: 0, taken: 0, heal: 0, potion: 0, downs: [], skills: {} }; B.stats.push(r); return r; };
+  B.tower = plan;
+  B.partial = plan.reduce((t, [, n]) => t + n, 0) !== towerLeft();
+  B.rowOf = ref => {
+    if (!ref || !ref.defId) return dojoRowOf(ref);
+    const id = ref.tw || ref.defId;   // 變成別的怪也算原本那種；護衛第一次出手或挨打才加
+    return B.stats.find(r => r.id === id) || (MONSTERS[id] ? row(id) : null);
+  };
+  plan.forEach(([id]) => row(id));
+}
+function towerStatEnd(why) {
+  const B = typeof dojoStatB === 'function' ? dojoStatB() : null, d = state.tower;
+  if (!B || !B.tower) return null;
+  const rows = dojoStatRows();
+  dojoStatClear();
+  rows.forEach((r, i) => {
+    r.downN = r.downs.length; r.downs = r.downs.slice(-1); r.skills = r.skills.slice(0, BOSS_REPORT_SKILLS_MAX);
+    if (r.side !== 'foe') return;
+    const id = B.stats[i].id, p = B.tower.find(x => x[0] === id), e = d.left.find(x => x[0] === id);
+    if (!p) { r.guard = true; return; }
+    r.total = p[1]; r.left = e ? e[1] : 0;
+    const m = r.total === 1 && r.left && state.monsters.find(x => x.tw === id && x.hp > 0);
+    if (m) r.hpPct = Math.max(0.1, Math.round(m.hp / m.maxHp * 1000) / 10);
+  });
+  rows.sort((a, b) => (b.left > 0) - (a.left > 0));   // 還沒清光的排前面（我方沒有 left，順序不變）
+  return { kind: 'tower', title: `${towerName(d.nm)} 第 ${d.floor} 層`, win: false, why, ms: Math.max(0, gameNow() - B.startAt), usedMs: d.usedMs,
+    left: towerLeft(), partial: B.partial, floor: d.floor, best: state[d.nm ? 'towerBestNm' : 'towerBest'] || 0,
+    ashes: d.ashes, back: !!towerRun(d.nm) && d.ashes > 0 && d.usedMs < TOWER_LIMIT_MS, over: !towerRun(d.nm), rows };
+}
+// 離開（自己走、時間到、登頂、全隊倒下）。fail：沒打贏的原因，有給才跳結算
+function towerLeave(why, fail) {
   const d = state.tower;
   if (!towerInside() && !(d && d.done && state.mapId === TOWER_MAP)) return;
+  const rep = fail ? towerStatEnd(fail) : null;
+  if (typeof dojoStatClear === 'function') dojoStatClear();
   state.monsters = []; state.monster = null; state.bossCasts = [];
   if (why) logMsg('🗼 ' + why);
   const dead = !(state.hp > 0);
@@ -270,6 +328,7 @@ function towerLeave(why) {
   }
   towerRefresh();
   saveGame();
+  if (rep && typeof showGvgStats === 'function') showGvgStats(rep);
 }
 // changeMap 不換配樂與地板
 function towerRefresh() {
@@ -289,6 +348,8 @@ function towerKill(mon) {
   if (!mon.tw || !d) return;
   const e = d.left.find(x => x[0] === mon.tw), f = _towerField && _towerField.mobs[mon.tk];
   if (e && e[1] > 0) e[1]--;
+  const B = typeof dojoStatB === 'function' ? dojoStatB() : null, L = B && B.tower && (B.rowOf(mon) || {})._last;
+  if (L && L.row) actorStatSkill(L.row, L.what).kills++;
   if (f) f.alive = false;
 }
 /* 這隻還沒發現人：站著不動（引擎的怪物走動、首領放招前看）。走近或被打到就醒，之後一直追 */
@@ -369,7 +430,7 @@ function tickTower(now) {
   if (d.done) return;
   d.usedMs += Math.max(0, Math.min(2000, now - (d.tickAt || now)));   // 分頁睡著、離線的時間不算
   d.tickAt = now;
-  if (d.usedMs >= TOWER_LIMIT_MS) return towerLeave(`4 小時到了，停在第 ${d.floor} 層。`);
+  if (d.usedMs >= TOWER_LIMIT_MS) return towerLeave(`4 小時到了，停在第 ${d.floor} 層。`, '4 小時到了');
   if (!towerLeft()) {
     towerRecord(d.floor);
     if (d.floor >= TOWER_TOP) {
@@ -410,9 +471,10 @@ function towerOnLoad() {
   if (state.mapId !== TOWER_MAP) return;
   state.monsters = []; state.monster = null; state.bossCasts = [];
   const d = state.tower;
-  if (!d || d.done || !Array.isArray(d.left)) { state.mapId = HUB_TOWN; return; }
+  if (!TOWER_OPEN || !d || d.done || !Array.isArray(d.left)) { state.mapId = HUB_TOWN; return; }
   if (!(state.hp > 0)) { state.mapId = HUB_TOWN; state.hp = state.maxHp; state.sp = state.maxSp; return; }   // 倒著存檔的：當作被抬出塔
   d.left = d.left.filter(([id]) => MONSTERS[id]);
   d.tickAt = 0;
   d.restAt = gameNow() + TOWER_REST_MS;
+  towerStatStart();
 }

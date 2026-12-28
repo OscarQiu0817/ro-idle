@@ -1,6 +1,6 @@
 /* 每日／每週任務（T19，使用者 2026-11-14）：鼓勵消費與玩法輪轉，獎勵發商城點數。
    計數由各系統呼叫 questCount(kind, n)；每日照台灣日期換，每週從週一換。
-   kind：kill 擊殺、mvp 打倒 MVP、refine 精煉（成敗都算）、cashbuy 商城購買、dungeon 挑戰副本（道館／吉芬大賽／打王）、
+   kind：kill 擊殺、mvp 打倒 MVP、refine 精煉（成敗都算）、cashbuy 商城購買、dungeon 挑戰副本（道館／吉芬大賽／打王／無盡之塔第一次進場）、
          siege 攻城（打完不論輸贏、中途離開不算；或結算時有城，掛在 js/gvg.js）、hunt 領討伐令獎勵、minigame 玩完小遊戲、box 開箱子／轉蛋／卡冊。
    點數（使用者 2026-12-21）：每日每項 10、每週每項 30。改點數或項目要重產雲端規則（scripts/gen_cloud_rules.js），伺服器先部署。
    全帳號一份（使用者 2026-12-21）：存在錢包 pq（cash_shop.js），哪個角色做的都算，領一次就好。

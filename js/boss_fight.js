@@ -394,6 +394,7 @@ function tickBossFight(dt, now) {
   if (typeof tickGmt === 'function') tickGmt(now);
   if (typeof tickGvg === 'function') tickGvg(now);
   if (typeof tickDojo === 'function') tickDojo(now);
+  if (typeof tickTower === 'function') tickTower(now);
   const active = bossFightActive() && !state.travel;
   if (!active) {
     if (state.bossCasts && state.bossCasts.length) state.bossCasts = [];
@@ -408,7 +409,7 @@ function tickBossFight(dt, now) {
   // 王放下一招
   state.monsters.forEach(mon => {
     const def = MONSTERS[mon.defId];
-    if (!def || !isTrueBoss(mon) || mon.guard || mon.hp <= 0 || mon._bossCast) return;
+    if (!def || !isTrueBoss(mon) || mon.guard || mon.hp <= 0 || mon._bossCast || towerIdle(mon)) return;
     if (mon.stunnedUntil && now < mon.stunnedUntil) return;
     if (bossRule(mon) === 'official' && bossSkillRows(mon.defId).length) { tickBossOfficial(mon, now); return; }   // 沒有官方技能表的王照舊輪替
     if (!mon._bossNextAt) { mon._bossNextAt = now + BOSS_FIRST_CAST_MS; mon._bossIdx = 0; return; }

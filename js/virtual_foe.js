@@ -163,6 +163,7 @@ function virtualDuelBlockReason() {
   if (state.bossChallenge) return '正在挑戰首領。';
   if (state.bossHunt) return '正在討伐首領，等討伐結束。';
   if (state.vDuel) return '已經在對戰中。';
+  if (towerInside()) return '在無盡之塔裡不能開打。';
   if (!(state.hp > 0)) return '倒下時不能開打。';
   return null;
 }

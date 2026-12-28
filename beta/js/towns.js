@@ -207,7 +207,7 @@ const HUB_LAYOUT = {
     { id: 'gate', name: '中央廣場', x: 0, y: 0 },
     { id: 'shops', name: '商店街', x: 0, y: -14 },
     { id: 'forge', name: '精煉・附魔區', x: 15, y: 0 },
-    { id: 'dungeon', name: '副本區', x: -16.5, y: 0 },
+    { id: 'dungeon', name: '副本區', x: -15, y: 0 },
     { id: 'trade', name: '交易區', x: 0, y: 14 },
     { id: 'fun', name: '遊樂區', x: 15, y: -14 },
     { id: 'stalls', name: '露天市集', x: -15, y: 22 },   // 玩家擺攤（js/market.js hubStallNpcs，使用者 2026-12-24）
@@ -226,11 +226,9 @@ const HUB_LAYOUT = {
     { id: 'pet', name: '寵物商人', role: 'shop', shop: 'pet', district: 'shops', x: 4.5, y: -15, spr: '4_f_01' },
     { id: 'refiner', name: '精煉師', bubble: '精煉裝備', role: 'refine', district: 'forge', x: 14, y: -1, spr: '4_m_03' },
     { id: 'enchanter', name: '附魔師', bubble: '裝備附魔', role: 'enchant', district: 'forge', x: 16.5, y: -1, spr: '4_m_sage_a' },
-    // 副本區排成弧形：道館、無盡之塔在前，攻城戰、魔法大賽在後（使用者 2026-12-27）
-    { id: 'dojo', name: '道館館主', bubble: '道館挑戰', role: 'dojo', district: 'dungeon', x: -21, y: -0.6, spr: '2_m_swordmaster' },
-    { id: 'gvg', name: '攻城戰管理員', bubble: '攻城戰', role: 'gvg', district: 'dungeon', x: -18, y: -3, spr: '1_m_knightmaster' },
-    { id: 'gmt', name: '吉芬魔法大賽報名處', bubble: '魔法大賽報名', role: 'gmt', district: 'dungeon', x: -15, y: -3, spr: '2_f_magicmaster' },
-    { id: 'tower', name: '詹森船長', bubble: '無盡之塔', role: 'tower', district: 'dungeon', x: -12, y: -0.6, spr: '4_m_seaman' },
+    { id: 'dojo', name: '道館館主', bubble: '道館挑戰', role: 'dojo', district: 'dungeon', x: -19.5, y: -1, spr: '2_m_swordmaster' },
+    { id: 'gvg', name: '攻城戰管理員', bubble: '攻城戰', role: 'gvg', district: 'dungeon', x: -16.5, y: -2, spr: '1_m_knightmaster' },
+    { id: 'gmt', name: '吉芬魔法大賽報名處', bubble: '魔法大賽報名', role: 'gmt', district: 'dungeon', x: -13.5, y: -1, spr: '2_f_magicmaster' },
     { id: 'exchange', name: '交易所', bubble: '交易所', role: 'market', district: 'trade', x: 0, y: 13, spr: '1_f_merchant_02' },
     { id: 'stallkeeper', name: '市集管理員', bubble: '擺攤・找攤位', role: 'stallkeeper', district: 'stalls', x: -17, y: 13.1, spr: '4_m_human_01' },
     { id: 'minigame', name: '小遊戲管理員', bubble: '小遊戲', role: 'minigame', district: 'fun', x: 15, y: -15, spr: '4w_f_01' },

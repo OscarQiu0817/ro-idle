@@ -358,7 +358,7 @@ function tickDojo(now) {
 
 /* 主角倒下（onPlayerDown 先問這裡）：隊友還站著就留在場上繼續打 */
 // 無盡之塔（js/endless_tower.js）倒下時也走這一套
-function dojoWiped() { if (state.dojo) dojoFinish(false, '全隊倒下'); else towerLeave('全隊倒下，被送出了塔。'); }
+function dojoWiped() { if (state.dojo) dojoFinish(false, '全隊倒下'); else towerLeave('全隊倒下，被送出了塔。', '全隊倒下'); }
 function dojoOnPlayerDown() {
   state.hp = 0;
   const d = state.dojo || state.tower;
