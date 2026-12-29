@@ -112,6 +112,46 @@ const ITEM_EFFECTS_MANUAL = {
     Object.assign(d, p);
   }
 })();
+/* 移動加速（rAthena bSpeedRate，自動轉換沒接）→ 生怪速度，跟月夜貓卡片同一個欄位（使用者 2026-12-29）。
+   可疊加，總上限在 engine.js 的 SPAWN_SPEED_MAX。說明寫明活動結束就失效的（棒球帽、紅色海盜頭巾）不補 */
+(function applySpeedRateGear() {
+  const flat = { sleipnir: 25, sleipnir_c: 25, mother_heart: 25, honor_ring: 25, the_one_apple_ring: 25, cherry_blossom_badge: 25, brood_axe: 25,
+    holy_egg_hat: 25, mimic_egg_shell: 25, rabbit_ear_eggshell: 25, brazilian_flag_hat: 25, boom_boom_hat: 25, tongue_mask: 25, joker_jester_: 25,
+    happy_wig: 25, shiny_wig: 25, marvelous_wig: 25, fantastic_wig: 25, pecopeco_hairband: 25, feather_beret_wh: 25,
+    '2012rmscno1': 25, '2012rmscno2': 25, '2012rmscno3': 25, '2012rmscno4': 10, item_2012rmscno1: 25, item_2012rmscno2: 25, item_2012rmscno3: 25, item_2012rmscno4: 10,
+    rocket_helm1: 25, rocket_helm2: 25, rocket_helm3: 25, rocket_helm_rwc: 25 };
+  const when = { bangungot_boots: { refineMin: 14 }, bayani_bangungot_boots: { refineMin: 12 }, cowboy_boots: { refineMin: 9 }, hikingboots: { refineMin: 10 },
+    droop_gunslinger: { refineMin: 12 }, s_hasty_weapon: { refineMin: 10 }, wing_of_eagle: { withItems: ['staff_of_wing'] },
+    riot_chip: { withItems: ['broken_chip_1', 'broken_chip_2'] },
+    s_hasty_shoes: { withItems: ['s_hasty_armor'], refineSumMin: 15, refineSumOf: ['s_hasty_shoes', 's_hasty_armor'] } };
+  for (const [id, v] of Object.entries(flat)) if (ITEMS[id]) ITEMS[id].bonus = Object.assign({}, ITEMS[id].bonus, { spawnSpeedPct: v });
+  for (const [id, w] of Object.entries(when)) if (ITEMS[id]) ITEMS[id].condBonus = (ITEMS[id].condBonus || []).concat({ when: w, bonus: { spawnSpeedPct: 25 } });
+  // 變身的 5 秒內加速
+  ['poringtownonion', 'poringtowncarrot'].forEach(id => ((ITEMS[id] || {}).autoBonus || []).forEach(e => { e.bonus = Object.assign({}, e.bonus, { spawnSpeedPct: 25 }); }));
+  // 說明框只印原文，補一句本作的換算（走路不會變快）
+  const note = (id, v, cond) => { if (ITEMS[id]) ITEMS[id].desc = `${ITEMS[id].desc || ''} 【移動加速】本作換算成生怪速度 +${v}%${cond ? '（達成上述條件時）' : ''}，全部加速合計最高 2 倍`; };   // 2 倍＝engine.js 的 SPAWN_SPEED_MAX（這裡比它早載入）
+  Object.entries(flat).forEach(([id, v]) => note(id, v));
+  [...Object.keys(when), 'airship_armor', 'felock_armor', 'poringtownonion', 'poringtowncarrot'].forEach(id => note(id, 25, true));
+  // 裴陸套裝：套裝資料沒收這組，照道具說明補（使用者 2026-12-29）
+  const felock = ['felock_armor', 'felock_cape', 'felock_boots'], rest = felock.slice(1);
+  if (ITEMS.felock_armor) {
+    ITEMS.felock_armor.condBonus = (ITEMS.felock_armor.condBonus || []).concat(
+      { when: { withItems: rest }, bonus: { hpPct: 25, spPct: 25, spawnSpeedPct: 25 } },
+      { when: { withItems: rest, refineSumMin: 30, refineSumOf: felock }, bonus: { hpPct: 5, spPct: 5 } });
+    ITEMS.felock_armor.desc = ITEMS.felock_armor.desc.replace(/（⚠本服未實作：敘述提到的\*\*套裝效果[^）]*）/, '');
+  }
+})();
+/* 活動期間才有的效果，本作沒接的要寫出來（使用者 2026-12-29） */
+(function noteEventEffects() {
+  const miss = {
+    baseball_cap_i: '移動速度增加', red_pirate_bandana: '移動速度增加 100%',
+    th_ring_of_water: '所有基本屬性實際只有 +1；SP+20、低等級藥水加成', honor_gold_ring: '所有基本能力值實際只有 +1',
+    king_prawn_hat: '打怪掉落蝦子', rudolf_hairband: '攻擊或被攻擊時加速', king_poring_hat: '對魔物傷害 +10%、治癒量 +10%、攻擊速度增加',
+    rainbow_long_octopus: 'AllState+3', pop_popcorn_hat: '活動屬性', witch_shoes: '使用技能「怪獸的悲鳴」',
+    c_disposable_popcorn: 'All Status+5、搭配效果', c_disposable_3d_glass: '經驗值 +10%、對活動怪傷害 +50%',
+  };
+  for (const [id, t] of Object.entries(miss)) if (ITEMS[id]) ITEMS[id].desc = `${ITEMS[id].desc || ''} （⚠ 活動效果本服未實作：${t}）`;
+})();
 /* 舊警語「一個數值欄位都沒有接上」：後來轉換補上效果的道具（51 件）還掛著，有效果就拿掉 */
 (function dropStaleNoEffectNote() {
   const re = /\s*（⚠本服未實作：這件裝備的敘述寫了數值，但本服的資料裡\*\*一個數值欄位都沒有接上\*\*[^）]*）/;

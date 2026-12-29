@@ -136,9 +136,17 @@ function pollHtml(p, admin) {
     ${head}
     <div class="fb-text">${shopEsc(p.body)}</div>
     <div class="fb-meta poll-rule">資格：${feedbackTime(p.cutoffAt)} 以前註冊，而且開始投票時有 ${p.minLevel} 級以上的角色（轉生過的算 99 級）。一個帳號一票${done ? '' : '，截止前可以改'}。<br>
-      ${when(done)}作者看得到每個帳號投了什麼，其他玩家看不到。</div>
-    ${bar}${opts}${p.results ? `<div class="fb-meta">有效票 ${total} 票${p.results.excluded ? `，另有 ${p.results.excluded} 票不計` : ''}</div>` : ''}${tools}
+      ${when(done)}作者看得到每個帳號投了什麼，其他玩家看不到；截止後只列出投過票的帳號（只露第一碼），不列投了什麼。</div>
+    ${bar}${opts}${p.results ? `<div class="fb-meta">有效票 ${total} 票${p.results.excluded ? `，另有 ${p.results.excluded} 票不計` : ''}</div>` : ''}${pollTurnoutHtml(p)}${tools}
     ${admin && poll.votes && poll.votes.id === p.id ? pollVotesHtml(p) : ''}</div>`;
+}
+// 截止後的投票率與投過票的帳號（伺服器已遮好，照字母排，跟選項無關）
+function pollTurnoutHtml(p) {
+  const t = p.turnout;
+  if (!t || !t.eligible) return '';
+  const n = t.names.length;
+  return `<div class="fb-meta">有資格 ${t.eligible} 人，${n} 人的票有效（${Math.round(n * 100 / t.eligible)}%，${n * 2 > t.eligible ? '已過半' : '未過半'}）</div>
+    ${n ? `<details class="fb-meta"><summary>投過票的帳號</summary>${t.names.map(shopEsc).join('、')}</details>` : ''}`;
 }
 function pollVotesHtml(p) {
   const v = poll.votes, off = poll.busy ? 'disabled' : '', day = t => (t ? feedbackTime(t).slice(5) : '—');

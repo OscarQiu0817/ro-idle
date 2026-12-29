@@ -2737,6 +2737,17 @@ if (typeof SKILL_FX_PLAN !== 'undefined' && SKILL_FX_PLAN.al_incagi) {
     else if (L.fx[0] === 'tex_agi_up_bmp') Object.assign(L, { size: 135, yAt: 0.6, rise: 2.4, duration: 1400, alphaMax: 1.33 });
   });
 }
+/* 怒爆（使用者 2026-12-29）：轉來的資料把同一組爆炸（光圈＋半球＋音效）在施放者和目標身上各放一份，看起來像兩圈。
+   爆炸只留施放者那份，目標只留火焰命中 */
+if (typeof SKILL_FX_PLAN !== 'undefined' && SKILL_FX_PLAN.sm_magnum) {
+  SKILL_FX_PLAN.sm_magnum = SKILL_FX_PLAN.sm_magnum.filter(L => L.at === 'caster' || L.play !== 'prim');
+}
+// 這三招施放和命中是同一個音效、同時響（使用者 2026-12-29）：只留施放那次，命中的畫面照舊
+if (typeof SKILL_FX_PLAN !== 'undefined') {
+  ['kn_brandishspear', 'lg_banishingpoint', 'sr_gateofhell'].forEach(id => {
+    (SKILL_FX_PLAN[id] || []).forEach(L => { if (L.at === 'target') delete L.wav; });
+  });
+}
 /* 二連矢（使用者 2026-12-09）：官方特效表沒有施放特效，比照衝鋒箭在施法者腳下放白光（圓柱光環那幾層）。
    不帶衝鋒箭的音效，二連矢照舊放原本的射擊音效 */
 if (typeof SKILL_FX_PLAN !== 'undefined' && SKILL_FX_PLAN.ac_chargearrow && !SKILL_FX_PLAN.ac_double) {
@@ -8760,7 +8771,7 @@ function renderCodexTab() {
   if (codexSearch && (codexView === 'card' || codexView === 'item')) {
     const inPool = new Set(allIds);
     for (const id in ITEMS) {
-      if (inPool.has(id)) continue;
+      if (inPool.has(id) || id === 'old_card_album_') continue;   // 同名、拿不到也打不開的老舊收集冊
       const isCard = !!CARDS[id];
       if (codexView === 'card' ? !isCard : isCard) continue;
       if (!(ITEMS[id].name || '').toLowerCase().includes(codexSearch)) continue;
@@ -11016,7 +11027,7 @@ function renderCharacterTab() {
         const src = typeof spawnSpeedSources === 'function' ? spawnSpeedSources() : [];
         const gap = spawnDelayMs(false), first = spawnDelayMs(true);
         const tag = src.length
-          ? `，<span class="buff-active">快 ${Math.round((SPAWN_BASE_MS.some / gap - 1) * 100)}%</span>`
+          ? `，<span class="buff-active">快 ${Math.round((SPAWN_BASE_MS.some / gap - 1) * 100)}%${spawnSpeedCapped() ? `（已達上限 ${SPAWN_SPEED_MAX} 倍）` : ''}</span>`
           : '';
         return `<div title="本作沒有移動，所以官方「移動速度上升」的效果一律換算成生怪加速。場上清空時補第一批比較快。">`
           + `<span>生怪間隔${statInfoBtn('spawn')}</span><b>${(gap / 1000).toFixed(2)} 秒</b><span class="dim">清場後 ${(first / 1000).toFixed(2)} 秒${tag}</span></div>`;

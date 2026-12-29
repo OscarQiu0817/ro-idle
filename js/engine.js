@@ -7364,10 +7364,11 @@ function bossSpawnChancePct(mapId, tier, defId) {
    兩邊各算一次的話遲早會算出不一樣的值，所以共用這一支。 */
 /* 使用者 2026-11-06：主動怪太多時走圖困難（尤其遠程），放慢 1.5 倍（原 500／3000，騎乘 375／2250） */
 const SPAWN_BASE_MS = { empty: 750, some: 4500 };
+const SPAWN_SPEED_MAX = 2;   // 全部來源相乘後最多幾倍（使用者 2026-12-29）
 function spawnSpeedSources() {
   const out = [];
   if (state.hasRiding) out.push({ name: '騎乘術／弓身彈影', pct: 33 });   // 500→375、3000→2250
-  if (state.cardSpawnSpeedPct) out.push({ name: '卡片', pct: state.cardSpawnSpeedPct });
+  if (state.cardSpawnSpeedPct) out.push({ name: '裝備與卡片', pct: state.cardSpawnSpeedPct });
   const cb = buffMult('spawnspeed').mult;
   if (cb !== 1) out.push({ name: '加速類技能（手推車加速、風之步、加速術）', pct: Math.round((cb - 1) * 100) });
   if (state.songSpawnSpeedPct) out.push({ name: '合奏', pct: state.songSpawnSpeedPct });
@@ -7375,6 +7376,11 @@ function spawnSpeedSources() {
 }
 // empty=true 代表場上一隻都沒有（補第一批的間隔比較短）
 function spawnDelayMs(empty) {
+  return Math.max(spawnDelayRaw(empty), SPAWN_BASE_MS[empty ? 'empty' : 'some'] / SPAWN_SPEED_MAX);
+}
+// 加速已經疊到上限（畫面標示用）
+function spawnSpeedCapped() { return spawnDelayRaw(false) <= SPAWN_BASE_MS.some / SPAWN_SPEED_MAX; }
+function spawnDelayRaw(empty) {
   const ride = state.hasRiding;
   let delay = SPAWN_BASE_MS[empty ? 'empty' : 'some'] * (ride ? 0.75 : 1);   // 騎乘＝生怪 +25%（間隔 ×0.75）
   const clamp = v => Math.max(100, Math.round(v));

@@ -221,7 +221,7 @@ const STAT_INFO = {
     return { title: '生怪間隔', result: `${_siR(gap / 1000)} 秒`, rows: [
       { label: '基礎', text: `${SPAWN_BASE_MS.some / 1000} 秒（清場後 ${SPAWN_BASE_MS.empty / 1000} 秒）` },
       { label: '加速來源', text: src.length ? '' : '沒有', items: src.map(x => ({ name: x.name, text: `+${_siR(x.pct)}%` })) },
-      { label: '結果', text: `${_siR(gap / 1000)} 秒（清場後 ${_siR(first / 1000)} 秒）` }], help: ['間隔 ＝ 基礎 ÷（1＋加速），多個來源相乘。官方的「移動速度上升」在這裡換算成生怪加速。'] };
+      { label: '結果', text: `${_siR(gap / 1000)} 秒（清場後 ${_siR(first / 1000)} 秒）${spawnSpeedCapped() ? `，已達上限 ${SPAWN_SPEED_MAX} 倍` : ''}` }], help: [`間隔 ＝ 基礎 ÷（1＋加速），裝備與卡片先相加，再跟其他來源相乘，最快 ${SPAWN_SPEED_MAX} 倍。官方的「移動速度上升」在這裡換算成生怪加速，走路不會變快。`] };
   },
 };
 function _siPool(t, field, title, table, name, stat) {
