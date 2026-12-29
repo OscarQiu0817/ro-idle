@@ -62,6 +62,11 @@ function dojoRewardPool(tierId) { return DOJO_REWARD_POOLS[tierId] || DOJO_REWAR
 const DOJO_SHOP = [
   { points: 5, price: 1 },
 ];
+/* 代幣換商城點數每天最多 200 點，全帳號合計（使用者 2026-12-29：不限次數時一天能換到 8,000 點，其他來源做滿約 380）。沒換完的代幣留著。
+   今天換了幾點記在錢包 dojoDay { day, n }。改數字要重產雲端規則（scripts/gen_cloud_rules.js） */
+const DOJO_POINT_DAILY_CAP = 200;
+function dojoPointsToday() { const d = wallet().dojoDay; return d && d.day === gmtToday() ? d.n || 0 : 0; }
+function dojoPointsLeft() { return Math.max(0, DOJO_POINT_DAILY_CAP - dojoPointsToday()); }
 
 if (typeof MAPS !== 'undefined' && !MAPS.some(m => m.id === DOJO_MAP)) {
   MAPS.push({ id: DOJO_MAP, imgId: 0, name: '道館', monsters: [], bg: 'map-city', lv: '', arena: true });
@@ -326,9 +331,11 @@ function dojoBuy(idx, n) {
   const e = DOJO_SHOP[idx];
   if (!e) return false;
   if (getItemQty(DOJO_TOKEN) < e.price) { logMsg(`⚠️ 道館代幣不足，需要 ${e.price} 枚。`); return false; }
-  const k = Math.max(1, Math.min(n || 1, Math.floor(getItemQty(DOJO_TOKEN) / e.price)));
+  const room = e.points ? Math.floor(dojoPointsLeft() / e.points) : Infinity;
+  if (room < 1) { logMsg(`⚠️ 今天的代幣已經換滿 ${DOJO_POINT_DAILY_CAP} 點，明天再來。`); return false; }
+  const k = Math.max(1, Math.min(n || 1, room, Math.floor(getItemQty(DOJO_TOKEN) / e.price)));
   removeItem(DOJO_TOKEN, e.price * k);
-  if (e.points) addCashPoints(e.points * k);
+  if (e.points) { wallet().dojoDay = { day: gmtToday(), n: dojoPointsToday() + e.points * k }; addCashPoints(e.points * k); }
   if (e.item) addItem(e.item, (e.qty || 1) * k);
   logMsg(`💰 用 ${e.price * k} 枚道館代幣換到了 ${e.points ? e.points * k + ' 商城點數' : ITEMS[e.item].name + ' ×' + (e.qty || 1) * k}。`, 'loot');
   saveGame();

@@ -14451,10 +14451,11 @@ function dojoNpcPanelHtml(n, back) {
   const prizes = pl.map(e => `<span class="dojo-chip"><img src="${itemImgSrc(e.item)}" alt="" onerror="this.style.display='none'">${shopEsc(ITEMS[e.item] ? ITEMS[e.item].name : e.item)}${e.qty > 1 ? ' ×' + e.qty : ''}<small>${Math.round(e.w / tw * 100)}%</small></span>`).join('');
   const pool = dojoPool(t);
   const mvps = pool.map(m => `<span class="dojo-mvp" title="${shopEsc(m.name)}　Lv${m.level}"><img src="${monsterImgSrc(m.id)}" alt="" onerror="this.style.visibility='hidden'"><span>${shopEsc(m.name)}</span><small>Lv${m.level}</small></span>`).join('');
+  const full = e => tok < e.price || (e.points && dojoPointsLeft() < e.points);
   const shop = DOJO_SHOP.map((e, i) => `<div class="dojo-shop-row">
       <span>${dojoTokenIcon()} ${e.price} 枚 → ${e.points ? e.points + ' ' + CASH_POINT_NAME : shopEsc(ITEMS[e.item].name)}</span>
-      <button class="btn-small" ${tok < e.price ? 'disabled' : ''} onclick="dojoBuy(${i});openTownNpc('dojo',true)">兌換</button>
-      <button class="btn-small ghost" ${tok < e.price ? 'disabled' : ''} onclick="dojoBuy(${i},Infinity);openTownNpc('dojo',true)">全部兌換</button></div>`).join('');
+      <button class="btn-small" ${full(e) ? 'disabled' : ''} onclick="dojoBuy(${i});openTownNpc('dojo',true)">兌換</button>
+      <button class="btn-small ghost" ${full(e) ? 'disabled' : ''} onclick="dojoBuy(${i},Infinity);openTownNpc('dojo',true)">全部兌換</button></div>`).join('');
   return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🥋 ${shopEsc(n.name)}</h3></div>
     <div class="town-npc-say">每個難度 ${DOJO_FLOORS} 關、每關一隻 MVP，可以帶隊友。全隊倒下或放棄就結束，打完的關獎勵照發。</div>
     <div class="pet-filter dojo-tabs">${tabs}</div>
@@ -14472,6 +14473,7 @@ function dojoNpcPanelHtml(n, back) {
       ${why ? `<div class="dojo-why">${shopEsc(why)}</div>` : ''}
     </div>
     <h4 class="dojo-h">${dojoTokenIcon()} 代幣兌換　<small class="dim">持有 ${tok} 枚・也能拿去附魔師隨機附魔</small></h4>
+    <div><small class="dim">今天已換 ${dojoPointsToday()}／${DOJO_POINT_DAILY_CAP} ${CASH_POINT_NAME}（全帳號合計，每天重算；沒換完的代幣會留著）</small></div>
     ${shop}</div>`;
 }
 /* 無盡之塔（js/endless_tower.js）：詹森船長的面板＋戰鬥畫面上的樓層列 */

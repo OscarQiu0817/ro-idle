@@ -50,6 +50,26 @@ for (const [id, it] of Object.entries(ITEMS)) {
   items[id] = [Math.max(0, Math.round(it.sell || 0)), f, it.slots || 0];
 }
 
+/* ---- 商城道具的點數價值（第 4 欄，2026-12-29）：只有商城點數、碎片換得到的才有 ----
+   轉蛋、卡冊＝售價；開出來的＝開得到它的轉蛋裡最便宜的售價；碎片＝最貴的轉蛋 ÷ 兌換片數。
+   這樣買、換、開都不會讓「點數＋商城道具」的總值變多，雲端只要比總值（world-chat save-check.ts）。
+   其他箱子也開得到、怪物會掉的不算。 */
+const shopPrice = Object.fromEntries(ev('CASH_SHOP').flatMap(c => c.items));
+const boxIds = k => { const p = g.boxPool(k); return p ? p.ids : []; };
+const paidBox = new Set(Object.keys(shopPrice).map(id => ITEMS[id].boxOpen).filter(Boolean));
+const elsewhere = new Set(Object.keys(ev('BOX_POOLS')).filter(k => !paidBox.has(k)).flatMap(boxIds));
+Object.keys(bestChance).forEach(id => elsewhere.add(id));
+ev('ATTENDANCE_REWARDS').forEach(r => (r.items || []).forEach(([id]) => elsewhere.add(id)));
+const shopPts = {};
+const putPts = (id, p) => { if (locked.has(id) && !elsewhere.has(id)) shopPts[id] = Math.min(shopPts[id] || Infinity, p); };
+for (const [id, p] of Object.entries(shopPrice)) {
+  putPts(id, p);
+  if (ITEMS[id].boxOpen && !elsewhere.has(id)) boxIds(ITEMS[id].boxOpen).forEach(x => putPts(x, p));
+}
+const shardPts = Math.max(...ev('shardShopIds()').map(id => shopPrice[id])) / ev('GACHA_SHARD_COST');
+shopPts[ev('GACHA_SHARD')] = shardPts;
+for (const [id, p] of Object.entries(shopPts)) items[id].push(p);
+
 /* ---- 職業：id → [階層, 職業等級上限] ---- */
 const jobs = {};
 for (const [id, j] of Object.entries(g.JOB_TREE)) jobs[id] = [j.tier || 0, j.jobLevelMax || 99];
@@ -114,7 +134,7 @@ const attMax = ATT.reduce((a, r) => ({ p: Math.max(a.p, r.points || 0), z: Math.
 const daily = {
   // 整個帳號每天最多（2026-12-21 起簽到、每日／每週任務、點數都全帳號一份）：簽到最好的一天＋每日任務全部＋每週任務全部（當成一天拿完）＋三座城都是自己的
   // 掛機點數算兩天份：離線跨過午夜，一次上傳會帶著兩天的額度
-  points: attMax.p + DQ.reduce((a, x) => a + (x.pts || 0), 0) + WQ.reduce((a, x) => a + (x.pts || 0), 0) + GVG.reduce((a, c) => a + (c.points || 0), 0) + SHARED.points + ev('KILL_POINT_DAILY_CAP') * 2,
+  points: attMax.p + DQ.reduce((a, x) => a + (x.pts || 0), 0) + WQ.reduce((a, x) => a + (x.pts || 0), 0) + GVG.reduce((a, c) => a + (c.points || 0), 0) + SHARED.points + ev('KILL_POINT_DAILY_CAP') * 2 + ev('DOJO_POINT_DAILY_CAP'),
   value: attMax.z + GVG.reduce((a, c) => a + (c.gold || 0), 0) + SHARED.gold,
   rare: attMax.r,
 };
@@ -142,6 +162,7 @@ const rules = {
 };
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify(rules));
+console.log('商城道具點數價值', Object.keys(shopPts).length, '種，碎片', shardPts);
 const rareCount = Object.values(items).filter(r => r[1] & 4).length;
 console.log(`寫入 ${OUT}：道具 ${Object.keys(items).length}（稀有 ${rareCount}）、職業 ${Object.keys(jobs).length}、${(fs.statSync(OUT).size / 1024).toFixed(0)} KB`);
 console.log('上限樣本（等級：每小時總資產／稀有）', [1, 50, 99, 150, 175].map(L => `${L}:${caps[L].join('/')}`).join('  '));
