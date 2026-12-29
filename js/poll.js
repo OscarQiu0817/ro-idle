@@ -17,6 +17,13 @@ const pollText = s => shopEsc(s).replace(/\n/g, '<br>');
 // 時間欄位 ↔ 毫秒（玩家當地時間）
 const pollToInput = t => { const d = new Date(t); return new Date(t - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 
+/* 改票紀錄（後台）：只投過一次的不列 */
+function pollLogHtml(log, name) {
+  const l = (log || []).filter(x => x.username === name);
+  if (l.length < 2) return '';
+  return `<details><summary>改過票（${l.length} 筆紀錄）</summary>${l.map(x =>
+    `<div><small>${new Date(x.at).toLocaleString()}　${x.before === null ? '第一次投' : `選項 ${x.before + 1} →`} 選項 ${x.after + 1}</small></div>`).join('')}</details>`;
+}
 /* 常駐公告：有資格、還沒投、還沒截止時，掛在頂部狀態列下面，投完才收起來。跟紅點同一次詢問更新 */
 function pollBar() {
   const head = document.querySelector('#screen-game .hud-bar'), next = feedback.pollNext;
@@ -139,7 +146,7 @@ function pollVotesHtml(p) {
     ${x.linked.length ? `<div class="poll-warn">⚠ 同一個瀏覽器也登入過：${x.linked.map(shopEsc).join('、')}</div>` : ''}`;
   const sum = p.options.map((o, i) => `選項 ${i + 1}：${v.votes.filter(x => x.choice === i && !x.excluded).length} 票`).join('　');
   return `<div class="fb-pub"><b>${sum}</b><div class="fb-meta">共 ${v.votes.length} 人投票，還有 ${v.waiting.length} 個有資格的帳號沒投。</div>
-    ${v.votes.map((x, i) => `<div class="poll-voter ${x.excluded ? 'off' : ''}"><div><b>${shopEsc(x.username)}</b>　選項 ${x.choice + 1}　<small>${day(x.at)}</small>${who(x)}</div>
+    ${v.votes.map((x, i) => `<div class="poll-voter ${x.excluded ? 'off' : ''}"><div><b>${shopEsc(x.username)}</b>　選項 ${x.choice + 1}　<small>${day(x.at)}</small>${who(x)}${pollLogHtml(v.log, x.username)}</div>
       <button class="btn-small ghost" ${off} onclick="pollExclude(${p.id},${i},${!x.excluded})">${x.excluded ? '恢復計票' : '不計票'}</button></div>`).join('')}
     ${v.waiting.length ? `<details><summary>還沒投的 ${v.waiting.length} 個帳號</summary>${v.waiting.map(x => `<div class="poll-voter"><div><b>${shopEsc(x.username)}</b>${who(x)}</div></div>`).join('')}</details>` : ''}</div>`;
 }
