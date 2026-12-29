@@ -4,9 +4,11 @@
    不上傳、不寫入儲存空間；不記錄帳號、角色名稱或登入憑證。結束後匯出 JSON。
 
    一鍵測試（使用者 2026-12-22）：玩家自己帶隊到地圖、配好技能，按一下就自動錄 5 段各 60 秒
-   （原版 → 關濾鏡 → 關特效 → 特效 DPR 1 → 原版回測），全部錄完才上傳到雲端（world-chat /perf/put，只收管理員），
+   （原版 → 關濾鏡 → 關特效 → 特效 DPR 1 → 原版回測），全部錄完才上傳到雲端（world-chat /perf/put，只收管理員與被邀請的玩家），
    成功後重新載入。測試期間全隊血量 100 萬，所以一開始就鎖住存檔：
-   saveGame／cloudUpload 不做事、/save/put 擋下、localStorage 只寫進記憶體，重新載入就回到測試前的存檔。 */
+   saveGame／cloudUpload 不做事、/save/put 擋下、localStorage 只寫進記憶體，重新載入就回到測試前的存檔；
+   存檔時間也停在測試前，所以這段時間會照離線結算補算。
+   網址再帶 invite=1＝玩家從作者來訊點進來：面板直接打開、不顯示手動錄製，結束後回到一般網址。 */
 (() => {
   const MAX_FRAMES = 40000;    // 約 5 分鐘 120Hz
   const MAX_CALLS = 40000;
@@ -327,6 +329,8 @@
   ];
   const segQ = /[?&]perfsec=(\d+)/.exec(location.search);   // 開發時縮短每段秒數用
   const AUTO_SEG_SEC = segQ ? Math.max(5, +segQ[1]) : 60, AUTO_SETTLE_MS = 3000;   // 每段切完開關先等 3 秒再錄，避開切換瞬間
+  const invited = /[?&]invite=1(&|$)/.test(location.search);
+  const leave = () => { if (invited) location.href = location.pathname; else location.reload(); };
   const auto = { on: false, idx: 0, runId: '', results: [], wake: null };
   function setSwitches(o) {
     sw.noFilter = !!o.noFilter; applyFilter();
@@ -334,13 +338,24 @@
     sw.dpr = o.dpr || 0;
     refreshUi();
   }
-  function autoStart() {
-    if (auto.on || rec.on) return;
+  async function autoStart() {
+    if (auto.on || rec.on || auto.asking) return;
     if (typeof gameScreenOn === 'function' && !gameScreenOn()) { alert('請先進入遊戲，帶隊到要測的地圖再按。'); return; }
     const c = typeof cloudConf === 'function' ? cloudConf() : null;
+    // 沒有權限的先擋：免得錄完才上傳失敗
+    if (c && c.token && typeof CLOUD_BASE !== 'undefined') {
+      auto.asking = true;
+      try {
+        const r = await fetch(CLOUD_BASE + '/perf/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: c.token }) });
+        const d = await r.json();
+        if (r.ok && !d.allowed) { ui.status.textContent = '這個帳號沒有測試邀請，或已經用過了。'; return; }
+        if (!r.ok) throw new Error(d.error);
+      } catch (e) { ui.status.textContent = `連不上雲端（${e && e.message || e}），請稍後再試。`; return; }
+      finally { auto.asking = false; }
+    }
     const total = Math.round(AUTO_SEGMENTS.length * (AUTO_SEG_SEC + AUTO_SETTLE_MS / 1000));
     const msg = `一鍵測試：自動錄 ${AUTO_SEGMENTS.length} 段，各 ${AUTO_SEG_SEC} 秒，共約 ${Math.ceil(total / 60)} 分鐘。\n\n`
-      + '・全隊血量設成 100 萬\n・測試期間不存檔、不同步雲端（這段時間的進度不會留下）\n'
+      + '・全隊血量設成 100 萬\n・測試期間不存檔：實際打到的經驗和道具不會留下，重新登入後照離線收益補算這段時間\n'
       + '・錄完自動上傳並重新載入，回到測試前的存檔\n・錄製中請不要切到別的 App 或關螢幕'
       + (c && c.token ? '' : '\n\n⚠ 沒登入雲端帳號：錄完無法上傳，只能匯出檔案');
     if (!confirm(msg)) return;
@@ -372,7 +387,7 @@
       const t = setInterval(() => {
         n--;
         ui.status.textContent = `已上傳 ${auto.results.length} 段（${auto.runId}），${n} 秒後重新載入`;
-        if (n <= 0) { clearInterval(t); location.reload(); }
+        if (n <= 0) { clearInterval(t); leave(); }
       }, 1000);
     } catch (e) {
       ui.status.textContent = `上傳失敗（${e && e.message || e}）。可按「重新上傳」或「匯出 JSON」，完成後按「結束測試」重新載入。`;
@@ -395,7 +410,7 @@
   function autoAbort() {
     if (!confirm('中止測試並重新載入？（不會存檔，回到測試前的進度）')) return;
     auto.on = false; rec.on = false;
-    location.reload();
+    leave();
   }
 
   /* ---- 匯出 ---- */
@@ -454,7 +469,7 @@
     ui.auto.style.cssText += 'display:block;width:100%;background:#7a5d12;border-color:#e6c35c;font-weight:bold;';
     ui.abort = btn('中止測試', autoAbort);
     ui.retry = btn('重新上傳', () => { ui.status.textContent = '上傳中…'; uploadRun().then(() => { ui.status.textContent = '已上傳，按「結束測試」重新載入'; ui.retry.style.display = 'none'; }, e => { ui.status.textContent = '上傳失敗：' + (e && e.message || e); }); });
-    ui.reload = btn('結束測試', () => location.reload());
+    ui.reload = btn('結束測試', leave);
     ui.retry.style.display = 'none'; ui.reload.style.display = 'none';
     ui.start = btn('開始', () => start()); ui.stop = btn('結束', stop); ui.exp = btn('匯出 JSON', exportJson);
     ui.filter = btn('', () => { sw.noFilter = !sw.noFilter; applyFilter(); refreshUi(); });
@@ -462,7 +477,11 @@
     const dprs = [0, 2, 1.5, 1];
     ui.dpr = btn('', () => { sw.dpr = dprs[(dprs.indexOf(sw.dpr) + 1) % dprs.length]; refreshUi(); });
     ui.status = el('div', 'margin-top:3px;color:#aec;word-break:break-all;', hasLoaf ? '待機' : '待機（此瀏覽器無 Long Animation Frames）');
-    body.append(ui.auto, ui.abort, ui.retry, ui.reload, el('div', 'margin-top:4px;color:#889;', '手動錄製'), ui.name, row, ui.start, ui.stop, ui.exp, el('br'), ui.filter, ui.fx, ui.dpr, ui.status);
+    if (invited) {
+      body.style.display = ''; tog.textContent = '▾'; ui.badge.textContent = '效能測試';
+      ui.status.textContent = '進入遊戲，帶隊到平常會卡的地圖，再按上面的按鈕。';
+      body.append(ui.auto, ui.abort, ui.retry, ui.reload, ui.status);
+    } else body.append(ui.auto, ui.abort, ui.retry, ui.reload, el('div', 'margin-top:4px;color:#889;', '手動錄製'), ui.name, row, ui.start, ui.stop, ui.exp, el('br'), ui.filter, ui.fx, ui.dpr, ui.status);
     box.append(head, body);
     // 面板上的點擊不要穿透到遊戲
     ['pointerdown', 'touchstart', 'mousedown'].forEach(ev => box.addEventListener(ev, e => e.stopPropagation()));

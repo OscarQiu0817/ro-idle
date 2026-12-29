@@ -34,6 +34,7 @@ function marketLocked(item, detail) {
 
 const MARKET_ERRORS = {
   NOT_TRADABLE: `${MARKET_LOCK_TEXT}。`,
+  ILLEGAL_ITEM: '這件裝備的精煉或插卡資料不正確，不能上架。',
   ACCOUNT_FLAGGED: '帳號沒有通過雲端存檔檢查，不能使用交易所。',
   NOT_FOUND: '找不到這筆（可能已經賣掉或下架）。',
   EQUIPPED: '穿在身上的裝備要先卸下。',

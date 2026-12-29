@@ -2798,6 +2798,22 @@ body.power-save .ail-emote { animation: none; background-position-x: var(--still
 .fb-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
 .fb-meta { font-size: 11px; opacity: .6; overflow-wrap: anywhere; }
 .fb-reply { min-height: 56px; margin-top: 6px; }
+.fb-to { width: 100%; box-sizing: border-box; margin: 0 0 6px; }
+.fb-perf { display: block; margin: 6px 0; font-size: 13px; }
+.poll-rule { margin: 8px 0; line-height: 1.6; }
+.poll-head { cursor: pointer; justify-content: space-between; margin-bottom: 0; }
+.poll-head + .fb-text { margin-top: 6px; }
+.poll-opt { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; overflow: hidden; }
+.poll-opt > * { position: relative; }
+.poll-opt > i { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(212,175,55,0.16); }
+.poll-opt > b, .poll-opt > button, .poll-voter > button { flex: none; }
+.poll-opt > b { text-align: right; }
+.poll-opt.mine { border-color: var(--gold-soft); }
+.poll-voter { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.poll-voter.off > div { opacity: .5; text-decoration: line-through; }
+.poll-warn { font-size: 12px; color: #e8a33d; }
+.poll-field { display: block; margin: 6px 0; font-size: 12px; }
+.poll-field > input { width: 100%; box-sizing: border-box; }
 .fb-pub { margin-top: 8px; padding: 8px; border: 1px dashed var(--line); border-radius: 8px; }
 .map-hate-now { font-size: 12px; margin: 6px 0; }
 .map-hate-bar { height: 6px; border-radius: 3px; background: var(--bg-panel-2); overflow: hidden; }
