@@ -8,7 +8,7 @@ const POLL_SEEN_KEY = 'ro_idle_poll_seen';
 const pollResultNew = () => { try { return feedback.pollDoneAt > (Number(localStorage.getItem(POLL_SEEN_KEY)) || 0); } catch (e) { return false; } };
 const pollBadgeN = () => feedback.pollTodo + (pollResultNew() ? 1 : 0);
 const POLL_ERRORS = {
-  TOO_NEW: '這個帳號在投票公告之後才註冊，不能投票。', LOW_LEVEL: '角色等級不夠，不能投票。', BANNED: '帳號停權中，不能投票。',
+  TOO_NEW: '這個帳號在投票公告之後才註冊，不能投票。', LOW_LEVEL: '開始投票時角色等級不夠，不能投票。', BANNED: '帳號停權中，不能投票。',
   POLL_CLOSED: '投票已經截止。', NOT_FOUND: '找不到這個投票。', NOT_DRAFT: '已經開始的投票不能改內容。',
   CLOSE_TIME_PASSED: '截止時間已經過了，請先改時間。', INVALID_INPUT: '內容沒填完整，或超過字數。',
 };
@@ -16,6 +16,27 @@ const pollErr = code => POLL_ERRORS[code] || feedbackErr(code);
 const pollText = s => shopEsc(s).replace(/\n/g, '<br>');
 // 時間欄位 ↔ 毫秒（玩家當地時間）
 const pollToInput = t => { const d = new Date(t); return new Date(t - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+
+/* 常駐公告：有資格、還沒投、還沒截止時，掛在頂部狀態列下面，投完才收起來。跟紅點同一次詢問更新 */
+function pollBar() {
+  const head = document.querySelector('#screen-game .hud-bar'), next = feedback.pollNext;
+  if (!head) return;
+  let bar = document.getElementById('poll-bar');
+  if (!next || Date.now() >= next.closesAt) { if (bar) bar.remove(); return; }
+  if (!bar) {
+    bar = document.createElement('button');
+    bar.id = 'poll-bar'; bar.className = 'poll-bar';
+    bar.onclick = openPollTab;
+    head.after(bar);
+  }
+  const d = new Date(next.closesAt), p2 = n => String(n).padStart(2, '0');
+  const html = `<span class="poll-bar-t">🗳️ 投票中：${shopEsc(next.title)}</span><span class="poll-bar-d">${d.getMonth() + 1}/${d.getDate()} ${p2(d.getHours())}:${p2(d.getMinutes())} 截止</span><b>去投票</b>`;
+  if (bar._html !== html) bar.innerHTML = bar._html = html;
+}
+async function openPollTab() {
+  await openFeedbackModal();
+  if (feedback.tab !== 'poll') await feedbackTab('poll');
+}
 
 async function pollPost(path, body) {
   const token = cloudFeedbackToken();
@@ -53,7 +74,7 @@ async function pollAct(path, body, done) {
 }
 function pollVote(id, choice) { return pollAct('/poll/vote', { id, choice }, '已投票，截止前可以改'); }
 function pollStatus(id, status) {
-  if (!confirm(status === 'open' ? '開始投票？\n\n開始後玩家看得到，題目和選項不能再改。' : '現在截止？\n\n截止後公布票數，不能重新打開。')) return;
+  if (!confirm(status === 'open' ? '開始投票？\n\n開始後玩家看得到，題目和選項不能再改；能投票的名單也在這時鎖定。' : '現在截止？\n\n截止後公布票數，不能重新打開。')) return;
   pollAct('/poll/admin/status', { id, status }, status === 'open' ? '投票開始了' : '投票已截止');
 }
 function pollDelete(id) { if (confirm('刪除這份草稿？')) pollAct('/poll/admin/delete', { id }, '已刪除'); }
@@ -107,7 +128,7 @@ function pollHtml(p, admin) {
   return `<div class="fb-thread">
     ${head}
     <div class="fb-text">${shopEsc(p.body)}</div>
-    <div class="fb-meta poll-rule">資格：${feedbackTime(p.cutoffAt)} 以前註冊，而且有 ${p.minLevel} 級以上的角色。一個帳號一票${done ? '' : '，截止前可以改'}。<br>
+    <div class="fb-meta poll-rule">資格：${feedbackTime(p.cutoffAt)} 以前註冊，而且開始投票時有 ${p.minLevel} 級以上的角色（轉生過的算 99 級）。一個帳號一票${done ? '' : '，截止前可以改'}。<br>
       ${when(done)}作者看得到每個帳號投了什麼，其他玩家看不到。</div>
     ${bar}${opts}${p.results ? `<div class="fb-meta">有效票 ${total} 票${p.results.excluded ? `，另有 ${p.results.excluded} 票不計` : ''}</div>` : ''}${tools}
     ${admin && poll.votes && poll.votes.id === p.id ? pollVotesHtml(p) : ''}</div>`;
@@ -127,6 +148,6 @@ function pollEditHtml() {
   const input = (k, type, extra) => `<input class="ab-select" type="${type}" ${extra || ''} value="${shopEsc(String(e[k]))}" oninput="poll.edit.${k}=this.value">`;
   const area = (k, max) => `<textarea class="feedback-text ab-select" maxlength="${max}" oninput="poll.edit.${k}=this.value">${shopEsc(e[k])}</textarea>`;
   return `<div class="fb-thread">${f('標題', input('title', 'text', 'maxlength="60"'))}${f('說明', area('body', 2000))}${f('選項（一行一個，2～6 個）', area('options', 1200))}
-    ${f('這個時間以後註冊的不能投', input('cutoff', 'datetime-local'))}${f('最高等級至少', input('minLevel', 'number', 'min="1" max="175"'))}${f('截止時間', input('closes', 'datetime-local'))}
+    ${f('這個時間以後註冊的不能投', input('cutoff', 'datetime-local'))}${f('最高等級至少（轉生過的算 99 級）', input('minLevel', 'number', 'min="1" max="175"'))}${f('截止時間', input('closes', 'datetime-local'))}
     <div class="cloud-btns"><button class="btn-small active" ${poll.busy ? 'disabled' : ''} onclick="pollSave()">儲存草稿</button><button class="btn-small ghost" onclick="poll.edit=null;renderFeedback()">取消</button></div></div>`;
 }

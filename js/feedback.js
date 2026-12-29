@@ -32,12 +32,12 @@ async function feedbackCheck(force) {
   if (cloud.status !== 'ok' && !cloud.banned) return;
   try {
     const r = await cloudPost('/feedback/status', { token });
-    if (r.status === 200) Object.assign(feedback, { unread: r.data.unread, admin: !!r.data.admin, open: r.data.open, polls: r.data.polls || 0, pollTodo: r.data.pollTodo || 0, pollDoneAt: r.data.pollDoneAt || 0 });
+    if (r.status === 200) Object.assign(feedback, { unread: r.data.unread, admin: !!r.data.admin, open: r.data.open, polls: r.data.polls || 0, pollTodo: r.data.pollTodo || 0, pollDoneAt: r.data.pollDoneAt || 0, pollNext: r.data.pollNext || null });
   } catch (e) { /* 連不上就等下次 */ }
   feedbackRefreshDot();
 }
 async function feedbackCheckGuest(force) {
-  Object.assign(feedback, { admin: false, open: 0, polls: 0, pollTodo: 0, pollDoneAt: 0 });
+  Object.assign(feedback, { admin: false, open: 0, polls: 0, pollTodo: 0, pollDoneAt: 0, pollNext: null });
   const guest = feedbackGuest();
   if (!guest) feedback.unread = 0;
   else if (force || Date.now() - feedback.guestAt >= FEEDBACK_GUEST_POLL_MS) {
@@ -50,6 +50,7 @@ async function feedbackCheckGuest(force) {
   feedbackRefreshDot();
 }
 function feedbackRefreshDot() {
+  pollBar();
   const on = feedback.unread > 0 || feedback.open > 0 || pollBadgeN() > 0;
   const row = document.getElementById('btn-feedback'), menu = document.getElementById('btn-menu');
   if (row) row.classList.toggle('has-unseen', on);

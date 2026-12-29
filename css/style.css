@@ -2800,6 +2800,10 @@ body.power-save .ail-emote { animation: none; background-position-x: var(--still
 .fb-reply { min-height: 56px; margin-top: 6px; }
 .fb-to { width: 100%; box-sizing: border-box; margin: 0 0 6px; }
 .fb-perf { display: block; margin: 6px 0; font-size: 13px; }
+.poll-bar { position: sticky; top: 0; z-index: 30; flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 6px 12px; border: 0; border-bottom: 1px solid #d4af37; background: #3a2f12; color: #f3e3b0; font: inherit; font-size: 13px; cursor: pointer; }
+.poll-bar-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.poll-bar-d { flex: none; opacity: .8; font-size: 12px; }
+.poll-bar > b { flex: none; padding: 2px 10px; border-radius: 10px; background: #d4af37; color: #1b1d2b; }
 .poll-rule { margin: 8px 0; line-height: 1.6; }
 .poll-head { cursor: pointer; justify-content: space-between; margin-bottom: 0; }
 .poll-head + .fb-text { margin-top: 6px; }
