@@ -1189,7 +1189,7 @@ function renderAllySprites() {
     if (bar) bar.style.width = Math.max(0, Math.min(100, (a.hp / Math.max(1, a.maxHp)) * 100)) + '%';
     const spBar = fig.querySelector('.ally-sp-fill');
     if (spBar) spBar.style.width = Math.max(0, Math.min(100, (a.sp / Math.max(1, a.maxSp)) * 100)) + '%';
-    if (tag) syncAilBubble(fig, away ? { hp: 0 } : a, tag.offsetTop - ALLY_CHAR_H);
+    if (tag) syncAilBubble(fig, away ? { hp: 0 } : a, () => tag.offsetTop - ALLY_CHAR_H);
     // 隊友的詠唱條（跟玩家同一套 casting 欄位）
     const castEl = fig.querySelector('.ally-cast');
     if (castEl) {
@@ -1198,7 +1198,7 @@ function renderAllySprites() {
       if (c) {
         // 放在頭頂：名牌在腳底下，往上一個角色高度就是頭（跟玩家的詠唱條同一個算法）
         const tagEl = fig.querySelector('.ally-tag');
-        if (tagEl) castEl.style.top = (tagEl.offsetTop - ALLY_CHAR_H - castEl.offsetHeight - 2) + 'px';
+        if (tagEl && castEl._cast !== c) { castEl._cast = c; castEl.style.top = (tagEl.offsetTop - ALLY_CHAR_H - castEl.offsetHeight - 2) + 'px'; }   // 一次詠唱只量一次
         const sk = SKILLS[c.skillId];
         const nm = sk ? skillDisplayName(sk) : c.skillId;
         const nameEl = castEl.querySelector('.ally-cast-name');
@@ -1423,6 +1423,20 @@ function formationHtml() {
 function formationAction(key, dir) {
   if (moveFormation(key, dir)) renderAllyPanel();
 }
+/* 隊友箭種選單：背包有的寫支數；背包沒有、商店有賣的要開自動購買才能選 */
+function allyArrowSelectHtml(a) {
+  const cur = allyAmmoId(a), list = allyArrowChoices();
+  if (!list.some(c => c.id === cur)) list.unshift({ id: cur, qty: 0, ok: true });
+  const opt = c => {
+    const d = ITEMS[c.id];
+    return `<option value="${c.id}" ${c.id === cur ? 'selected' : ''} ${c.ok || c.id === cur ? '' : 'disabled'}>${d.name}｜ATK ${d.atk || 0}${d.element && d.element !== 'none' ? '・' + ELEMENT_NAMES[d.element] : ''}｜${c.qty ? c.qty.toLocaleString() + ' 支' : c.ok ? '自動購買' : '沒有'}</option>`;
+  };
+  const has = list.filter(c => c.qty), buy = list.filter(c => !c.qty);
+  return `<label>${shopEsc(a._allyName)}用
+    <select class="ally-sel ally-arrow-sel" data-slot="${a._slot}" onchange="allyAction(s => setAllyAmmo(s, this.value), '${a._slot}')">
+      ${has.length ? `<optgroup label="背包裡有">${has.map(opt).join('')}</optgroup>` : ''}${buy.length ? `<optgroup label="商店有賣">${buy.map(opt).join('')}</optgroup>` : ''}
+    </select></label>`;
+}
 function renderAllyPanel() {
   const el = document.getElementById('ally-panel-body');
   if (!el) return;
@@ -1541,8 +1555,9 @@ function renderAllyPanel() {
      玩家自己那支自動補箭只在玩家拿弓時才會動，補不到隊友。 */
   html += `<div class="ally-sec">隊友箭矢<span class="codex-sec-hint">射的是玩家背包裡的箭</span></div>
     <div class="ally-opt">
-      <label><input type="checkbox" ${state.autoBuyAllyArrow ? 'checked' : ''} onchange="setAutoBuyAllyArrow(this.checked)">
+      <label><input type="checkbox" ${state.autoBuyAllyArrow ? 'checked' : ''} onchange="setAutoBuyAllyArrow(this.checked);renderAllyPanel()">
         箭矢少於 ${AUTO_BUY_ALLY_ARROW_THRESHOLD + 1} 支時自動購買（一次 ${AUTO_BUY_ALLY_ARROW_QTY} 支）</label>
+      ${allyArrowUsers().map(allyArrowSelectHtml).join('')}
       <div class="ally-stock" id="ally-arrow-stock"></div>
     </div>`;
 
@@ -1674,6 +1689,11 @@ function updateAllyPanelLive() {
         return `${a._allyName}：${ITEMS[id].name} ${getItemQty(id)} 支`;
       }).join('　·　');
     if (arrow.textContent !== t) arrow.textContent = t;
+    // 箭用完自動換了別種：選單跟著改（正在選的不動）
+    users.forEach(a => {
+      const s = document.querySelector(`.ally-arrow-sel[data-slot="${a._slot}"]`), id = allyAmmoId(a);
+      if (s && s !== document.activeElement && s.value !== id) s.value = id;
+    });
   }
 }
 
@@ -2036,7 +2056,16 @@ function updateBuffCountdown() {
   if (spirits >= 0) {
     html += `<button type="button" class="buff-chip" data-key="spirits" data-tip="氣球體 ${spirits}/${state.spiritsMax}" onclick="openBuffTip(this, true)" onmouseenter="openBuffTip(this, false)" onmouseleave="leaveBuffTip()">🔵<span class="buff-chip-t">${spirits}</span></button>`;
   }
-  el.innerHTML = html;
+  // 圖示沒增減就只改秒數和說明，不整欄重建
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  const next = [...tpl.content.children], old = [...el.children];
+  if (next.length === old.length && next.every((n, i) => n.dataset.key === old[i].dataset.key && n.className === old[i].className)) {
+    next.forEach((n, i) => {
+      if (old[i].dataset.tip !== n.dataset.tip) old[i].dataset.tip = n.dataset.tip;
+      setTxt(old[i].querySelector('.buff-chip-t'), n.querySelector('.buff-chip-t').textContent);
+    });
+  } else el.replaceChildren(...next);
   paintBuffTip();
 }
 
@@ -2121,17 +2150,19 @@ function expPctLabel(cur, need) {
   return p.toFixed(2);
 }
 
+/* 內容沒變就不寫：重寫一樣的字也會讓整個版面重算一次（手機實測，2026-12-29） */
+function setTxt(el, t) { if (el && el.textContent !== t) el.textContent = t; }
 function renderTopBar() {
   const job = currentJob();
   const bCap = state.baseLevel >= baseLevelCapOf();
   const jCap = state.jobLevel >= job.jobLevelMax;
   const bPct = bCap ? '100.00' : expPctLabel(state.baseExp, expToNextBaseLevel(state.baseLevel));
   const jPct = jCap ? '100.00' : expPctLabel(state.jobExp, expToNextJobLevel(state.jobLevel, job.tier));
-  document.getElementById('hud-name').textContent = state.name;
-  document.getElementById('hud-job').textContent = `${job.name} Lv. ${state.baseLevel} ( ${bPct}% ) / JLv. ${state.jobLevel} (${jPct}%)`;
-  document.getElementById('hud-gold').textContent = `Zeny : ${Number(state.gold || 0).toLocaleString()}`;
+  setTxt(document.getElementById('hud-name'), state.name);
+  setTxt(document.getElementById('hud-job'), `${job.name} Lv. ${state.baseLevel} ( ${bPct}% ) / JLv. ${state.jobLevel} (${jPct}%)`);
+  setTxt(document.getElementById('hud-gold'), `Zeny : ${Number(state.gold || 0).toLocaleString()}`);
   const cashEl = document.getElementById('hud-cash');
-  if (cashEl) cashEl.textContent = `💎 ${cashPoints().toLocaleString()}`;
+  setTxt(cashEl, `💎 ${cashPoints().toLocaleString()}`);
   paintHudBar('hud-hp-bar', 'hud-hp-text', 'hud-hp-pct', state.hp, state.maxHp);
   paintHudBar('hud-sp-bar', 'hud-sp-text', 'hud-sp-pct', state.sp, state.maxSp);
   syncQuestTabDot();
@@ -2156,8 +2187,8 @@ function paintHudBar(barId, textId, pctId, val, max) {
     bar.style.width = p + '%';
     bar.classList.toggle('low', p < 25);
   }
-  if (text) text.textContent = `${v} / ${Math.floor(m)}`;
-  if (pctEl) pctEl.textContent = `${Math.round(p)}%`;
+  setTxt(text, `${v} / ${Math.floor(m)}`);
+  setTxt(pctEl, `${Math.round(p)}%`);
 }
 
 // 根據職業+性別更新玩家圖片與攻擊動畫
@@ -3400,7 +3431,7 @@ function updateMonsterHp() {
     const hpBar = document.getElementById(`monster-hp-bar-${mon.id}`);
     const hpText = document.getElementById(`monster-hp-text-${mon.id}`);
     if (hpBar) hpBar.style.width = pct(mon.hp, mon.maxHp) + '%';
-    if (hpText) hpText.textContent = `${Math.max(0, mon.hp)}/${mon.maxHp}`;
+    setTxt(hpText, `${Math.max(0, mon.hp)}/${mon.maxHp}`);
     // 異常狀態圖示（跟著 HP 條一起刷新，不用另外開一條計時器）
     const ailEl = document.getElementById(`monster-ail-${mon.id}`);
     if (ailEl && typeof ailList === 'function') {
@@ -4021,7 +4052,7 @@ function bfZoomLevel() {
   let k = null;
   try { k = localStorage.getItem(BF_ZOOM_KEY); } catch (e) { k = null; }
   const hit = BF_ZOOM_LEVELS.find(o => o.k === k);
-  return hit || BF_ZOOM_LEVELS[window.innerWidth <= 860 ? 1 : 0];
+  return hit || BF_ZOOM_LEVELS[_narrow ? 1 : 0];   // 不讀 innerWidth：每輪都會呼叫，會逼版面重算
 }
 function cycleBfZoom() {
   const i = BF_ZOOM_LEVELS.indexOf(bfZoomLevel());
@@ -4370,7 +4401,8 @@ function syncAilBubble(host, o, headTop) {
     el.innerHTML = shown.slice(0, 3).map(ailEmoteHtml).join('');
     el.title = shown.map(t => PLAYER_AILMENTS[t].name).join('、');
   }
-  const top = Math.round(headTop - (o.casting ? 26 : 2)) + 'px';   // 詠唱條出現時往上讓
+  const top = Math.round((typeof headTop === 'function' ? headTop() : headTop) - (o.casting ? 26 : 2)) + 'px';   // 傳函式＝真的要畫才去讀位置（讀位置會逼版面重算）
+    // 詠唱條出現時往上讓
   if (el.style.top !== top) el.style.top = top;
 }
 /* 詠唱條：掛在玩家立繪上方 */
@@ -4502,6 +4534,7 @@ function layoutBattlefield() {
 }
 function layoutBattlefieldInner() {
   bfPrefetch(document.getElementById('player-sprite'), (state && state.monsters) || []);
+  flushLogScroll();
   bfRefitCells();
   const now = gameNow();
   const dt = bfLast ? Math.min(0.12, (now - bfLast) / 1000) : 0;
@@ -4527,7 +4560,7 @@ function layoutBattlefieldInner() {
     const local = sceneToLocal(psParent, bfPlayer.x, bfPlayer.y);
     if (local) {
       const w = psBox.w, h = psBox.h;   // 先讀再寫，免得每個屬性各重排一次
-      ps.classList.add('bf-on');
+      if (!ps.classList.contains('bf-on')) ps.classList.add('bf-on');
       ps.style.position = 'absolute';
       ps.style.margin = '0';
       ps.style.left = (local.x - w / 2) + 'px';
@@ -5123,12 +5156,15 @@ function syncLogPauseBar(lane) {
 let _sceneVh = null;
 /* 螢幕寬度與手機判斷只在 resize 時重抓：每次畫面更新都讀 innerWidth 會逼瀏覽器先排版（手機實測每次 4ms） */
 const _mqNarrow = window.matchMedia('(max-width: 860px)');
+// 每次讀 .matches 都會逼版面重算（主迴圈每輪都問，手機很吃力）：記下來，寬度變了才更新
+let _narrow = _mqNarrow.matches;
+_mqNarrow.addEventListener('change', e => { _narrow = e.matches; });
 let _winW = null;
 function fitBattleSceneHeight(ev) {
-  if (_winW == null || (ev && ev.type === 'resize')) _winW = window.innerWidth;
+  if (_winW == null || (ev && ev.type === 'resize')) { _winW = window.innerWidth; _narrow = _mqNarrow.matches; }
   const sc = document.getElementById('battle-scene');
   if (!sc) return;
-  const mobile = _mqNarrow.matches;
+  const mobile = _narrow;
   if (!mobile || document.body.classList.contains('manual-play') || document.body.classList.contains('watch-play')) {
     if (sc.style.height) sc.style.height = '';
     return;
@@ -5173,7 +5209,10 @@ function _ensureLogScrollWatch(lane, el) {
   if (el._roLogWatch) return;
   el._roLogWatch = true;
   el.addEventListener('scroll', () => {
+    // 新訊息剛寫進來、還沒捲到底：不是玩家往上捲，不要當成暫停
+    if (_logScrollPend.has(el) && el.scrollTop >= (el._scrolledTo || 0) - LOG_BOTTOM_SLACK) return;
     const atBottom = _logAtBottom(el);
+    if (!atBottom) _logScrollPend.delete(el);
     const was = _logStuck[lane] !== false;
     _logStuck[lane] = atBottom;
     if (atBottom && !was) { _logDirty = true; renderLogNow(); }
@@ -5196,8 +5235,15 @@ function renderLogNow() {
     writeLogPane(lane, el);
     written.push(el);
   });
-  const heights = written.map(el => el.scrollHeight);
-  written.forEach((el, i) => { el.scrollTop = heights[i]; });
+  written.forEach(el => _logScrollPend.add(el));
+}
+/* 捲到底留到下一幀開頭、版面本來就要算的時候一起做（layoutBattlefield 呼叫），不在主迴圈中途逼版面重算 */
+const _logScrollPend = new Set();
+function flushLogScroll() {
+  if (!_logScrollPend.size) return;
+  const els = [..._logScrollPend], hs = els.map(el => [el.scrollHeight, el.clientHeight]);
+  _logScrollPend.clear();
+  els.forEach((el, i) => { el._scrolledTo = hs[i][0] - hs[i][1]; el.scrollTop = hs[i][0]; });
 }
 const _logStale = new Set();
 function logPaneShown(lane, el) {
@@ -5306,16 +5352,18 @@ function renderMapYieldBox() {
 let _yieldBoxAt = 0;
 /* 趕路框跟著擊殺數更新 */
 function refreshMapTravelBox() {
+  if (activeTab !== 'map') return;
   const el = document.getElementById('map-travel-box');
-  if (!el || !el.offsetParent) return;
+  if (!el) return;
   const html = mapTravelBox();
   if (!html) { el.remove(); return; }
   if (el._html !== html) { el.outerHTML = html; const n = document.getElementById('map-travel-box'); if (n) n._html = html; }
 }
 function refreshMapYieldBox() {
   if (gameNow() - _yieldBoxAt < 10000) return;
+  if (activeTab !== 'map') return;
   const el = document.getElementById('map-yield-box');
-  if (!el || !el.offsetParent) return;
+  if (!el) return;
   _yieldBoxAt = gameNow();
   el.outerHTML = renderMapYieldBox();
 }
@@ -8058,8 +8106,9 @@ function bossChallengeBox(map, mini, mvp) {
    開始／結束挑戰、解鎖數變了才整塊重畫 */
 let _bossChKey = '';
 function refreshBossChallengeBox() {
+  if (activeTab !== 'map') return;
   const el = document.getElementById('boss-ch-box');
-  if (!el || !el.offsetParent) return;
+  if (!el) return;
   const c = state.bossChallenge;
   const h = state.bossHunt;
   const key = (c ? c.defId : 'none') + '|' + (h ? h.defId + h.startAt : '') + '|' + Object.keys(state.bossUnlocked || {}).length;
@@ -12717,8 +12766,9 @@ function syncForgeTabBtn() {
   const btn = document.getElementById('tab-btn-forge');
   if (!btn) return;
   const ok = forgeAvailable();
-  btn.disabled = !ok;
-  btn.title = ok ? '開啟鍛造' : '需先學會鍛造相關技能';
+  if (btn.disabled !== !ok) btn.disabled = !ok;
+  const tip = ok ? '開啟鍛造' : '需先學會鍛造相關技能';
+  if (btn.title !== tip) btn.title = tip;
   if (!ok && forgeIsOpen()) closeForge();
 }
 
@@ -13849,7 +13899,7 @@ function syncManualHud() {
   document.body.classList.toggle('watch-play', watch);
   document.body.classList.toggle('manual-log-off', (on || watch) && !!state.manualLogOff);
   fitBattleSceneHeight();   // 手操、觀戰的戰鬥畫面高度自己算，一般畫面對齊狀態圖示
-  if (!on && !watch) document.body.classList.remove('manual-drawer');
+  if (!on && !watch && document.body.classList.contains('manual-drawer')) document.body.classList.remove('manual-drawer');
   const wt = document.getElementById('bf-watch-toggle');
   if (wt) {
     wt.classList.toggle('hidden', on);
@@ -14432,10 +14482,11 @@ function dojoNpcPanelHtml(n, back) {
   const prizes = pl.map(e => `<span class="dojo-chip"><img src="${itemImgSrc(e.item)}" alt="" onerror="this.style.display='none'">${shopEsc(ITEMS[e.item] ? ITEMS[e.item].name : e.item)}${e.qty > 1 ? ' ×' + e.qty : ''}<small>${Math.round(e.w / tw * 100)}%</small></span>`).join('');
   const pool = dojoPool(t);
   const mvps = pool.map(m => `<span class="dojo-mvp" title="${shopEsc(m.name)}　Lv${m.level}"><img src="${monsterImgSrc(m.id)}" alt="" onerror="this.style.visibility='hidden'"><span>${shopEsc(m.name)}</span><small>Lv${m.level}</small></span>`).join('');
+  const full = e => tok < e.price || (e.points && dojoPointsLeft() < e.points);
   const shop = DOJO_SHOP.map((e, i) => `<div class="dojo-shop-row">
       <span>${dojoTokenIcon()} ${e.price} 枚 → ${e.points ? e.points + ' ' + CASH_POINT_NAME : shopEsc(ITEMS[e.item].name)}</span>
-      <button class="btn-small" ${tok < e.price ? 'disabled' : ''} onclick="dojoBuy(${i});openTownNpc('dojo',true)">兌換</button>
-      <button class="btn-small ghost" ${tok < e.price ? 'disabled' : ''} onclick="dojoBuy(${i},Infinity);openTownNpc('dojo',true)">全部兌換</button></div>`).join('');
+      <button class="btn-small" ${full(e) ? 'disabled' : ''} onclick="dojoBuy(${i});openTownNpc('dojo',true)">兌換</button>
+      <button class="btn-small ghost" ${full(e) ? 'disabled' : ''} onclick="dojoBuy(${i},Infinity);openTownNpc('dojo',true)">全部兌換</button></div>`).join('');
   return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🥋 ${shopEsc(n.name)}</h3></div>
     <div class="town-npc-say">每個難度 ${DOJO_FLOORS} 關、每關一隻 MVP，可以帶隊友。全隊倒下或放棄就結束，打完的關獎勵照發。</div>
     <div class="pet-filter dojo-tabs">${tabs}</div>
@@ -14453,6 +14504,7 @@ function dojoNpcPanelHtml(n, back) {
       ${why ? `<div class="dojo-why">${shopEsc(why)}</div>` : ''}
     </div>
     <h4 class="dojo-h">${dojoTokenIcon()} 代幣兌換　<small class="dim">持有 ${tok} 枚・也能拿去附魔師隨機附魔</small></h4>
+    <div><small class="dim">今天已換 ${dojoPointsToday()}／${DOJO_POINT_DAILY_CAP} ${CASH_POINT_NAME}（全帳號合計，每天重算；沒換完的代幣會留著）</small></div>
     ${shop}</div>`;
 }
 /* 無盡之塔（js/endless_tower.js）：詹森船長的面板＋戰鬥畫面上的樓層列 */

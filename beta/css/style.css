@@ -364,6 +364,8 @@ body:has(> .cloud-banned) #feedback-modal { z-index: 9600; }
 .hud-meters .bar-track { height: 18px; }
 .bar-track.small { height: 10px; }
 .bar-fill { height: 100%; transition: width .3s ease; }
+/* 戰鬥中的血條一直在變，漸變會讓整個版面每一幀都重算（手機很吃力） */
+.monster-slot .monster-hp-fill, #hud-hp-bar, #hud-sp-bar { transition: none !important; }
 .hp-fill { background: linear-gradient(90deg, var(--crimson), var(--crimson-soft)); }
 .sp-fill { background: linear-gradient(90deg, var(--teal), var(--teal-soft)); }
 .bexp-fill { background: linear-gradient(90deg, #8a6d1f, var(--gold)); }
@@ -498,6 +500,7 @@ body.power-save { --fig-shadow: none; }   /* 省電模式：人物、怪物不�
 .ally-num { width: 46px; padding: 1px 3px; font-size: 11px; background: var(--bg-panel-2); border: 1px solid var(--line); color: var(--ink); border-radius: 4px; }
 .ally-sel { max-width: 150px; padding: 1px 3px; font-size: 11px; background: var(--bg-panel-2); border: 1px solid var(--line); color: var(--ink); border-radius: 4px; }
 .ally-opt label { flex-wrap: wrap; }
+.ally-arrow-sel { max-width: 230px; min-height: 28px; }
 .ally-range { width: 110px; vertical-align: middle; }
 .ally-sec-toggle { cursor: pointer; display: flex; justify-content: space-between; align-items: baseline; }
 /* 隊友自動戰鬥區塊裡的說明小字（#105） */

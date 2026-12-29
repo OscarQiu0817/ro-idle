@@ -169,7 +169,72 @@ function cloudLocalHasData() {
    讀回時只認這裡列的欄位：鋅幣、裝備這些要檢查的東西藏在 extra 裡不會生效 */
 const CLOUD_EXTRA_FIELDS = ['allies', 'codex', 'mobField', 'liveRate', 'offlineLog', 'bossReport', '_statBreakdown', 'gvgLocal'];
 const CLOUD_EXTRA_TOP = ['gvg', 'codex'];
-function cloudSplitSave(backup) {
+/* 隊友快照只上傳這些：讀檔時照那隻角色自己的存檔重建（engine syncPartyOnLoad），舊的那份只拿來接血量、增益、隊伍裡改過的設定（keepAllyCombat），
+   整份上傳是重複的（11 個角色的帳號光這裡就 32 萬字，使用者 2026-12-28）。那隻角色不在存檔裡、或是劇情同伴就整份留著 */
+const CLOUD_ALLY_KEEP = ['name', 'jobId', '_slot', '_allyName', '_homeMapId', '_fid', '_downed', '_reviveAt', '_atkAccum', '_lastAttackAt', 'hp', 'sp', 'buffs', 'cooldowns',
+  'autoSkill', 'autoAttack', 'autoSkillConfig', 'autoSupportSkills', 'autoHealConfig', 'autoSupportCond', 'autoSupportOrder'];
+function cloudThinAllies(allies, slots) {
+  if (!Array.isArray(allies)) return allies;
+  return allies.map(a => {
+    const own = a && !a._npc && a._slot != null && slots[a._slot];
+    if (!own || !own.jobId) return a;
+    const o = {};
+    CLOUD_ALLY_KEEP.forEach(k => { if (k in a) o[k] = a[k]; });
+    return o;
+  });
+}
+/* 省空間格式（使用者 2026-12-28）：只在上傳時轉，本機存檔不變。讀取一直支援，舊版讀不懂，所以 CLOUD_COMPACT 要跟強制更新一起打開。
+   sell { 角色位元: '道具,道具' }：自動販賣清單以道具為主，全帳號一份（第 i 格＝1 << i），順序不保留
+   codexPack { item, mon }：次數與首次取得合成一份，道具編號只寫一次；w＝who 的第幾個（-1＝沒有首次紀錄），t＝距 t0 幾秒 */
+const CLOUD_COMPACT = true;
+const cloudPackable = ids => ids.every(id => typeof id === 'string' && id && id.indexOf(',') < 0);
+function cloudPackSell(main, extra) {
+  const mask = new Map(), slots = Object.keys(main.slots).filter(i => main.slots[i] && main.slots[i].autoSellConfig && Array.isArray(main.slots[i].autoSellConfig.items));
+  if (!slots.every(i => i < 31 && cloudPackable(main.slots[i].autoSellConfig.items))) return;
+  slots.forEach(i => {
+    const cfg = Object.assign({}, main.slots[i].autoSellConfig);
+    cfg.items.forEach(id => mask.set(id, (mask.get(id) || 0) | (1 << i)));
+    delete cfg.items;
+    main.slots[i].autoSellConfig = cfg;
+  });
+  const by = {};
+  mask.forEach((m, id) => { (by[m] || (by[m] = [])).push(id); });
+  extra.sell = {};
+  Object.keys(by).forEach(m => { extra.sell[m] = by[m].join(','); });
+}
+function cloudUnpackSell(obj, sell) {
+  Object.keys(obj.slots).forEach(i => {
+    const cfg = obj.slots[i] && obj.slots[i].autoSellConfig;
+    if (!cfg || cfg.items) return;
+    cfg.items = [];
+    Object.keys(sell).forEach(m => { if (m & (1 << i)) cfg.items = cfg.items.concat(sell[m].split(',')); });
+  });
+}
+const CLOUD_CODEX_BOOKS = { item: 'firstItem', mon: 'firstMon' };
+function cloudPackCodex(extra) {
+  if (!extra.codex) return;
+  const cx = Object.assign({}, extra.codex), pack = {};
+  Object.keys(CLOUD_CODEX_BOOKS).forEach(k => {
+    const fk = CLOUD_CODEX_BOOKS[k], n = cx[k], first = cx[fk];
+    if (!n || !first) return;
+    const ids = Object.keys(n);
+    if (!ids.length || !cloudPackable(ids) || !Object.keys(first).every(id => id in n)) return;
+    const t0 = ids.reduce((a, id) => first[id] ? Math.min(a, first[id][1]) : a, Infinity);
+    pack[k] = { id: ids.join(','), n: ids.map(id => n[id]), t0: t0 === Infinity ? 0 : t0,
+      w: ids.map(id => first[id] ? first[id][0] : -1), t: ids.map(id => first[id] ? first[id][1] - t0 : 0) };
+    delete cx[k]; delete cx[fk];
+  });
+  extra.codex = cx; extra.codexPack = pack;
+}
+function cloudUnpackCodex(obj, pack) {
+  Object.keys(CLOUD_CODEX_BOOKS).forEach(k => {
+    const p = pack[k];
+    if (!p) return;
+    const n = obj.codex[k] = {}, first = obj.codex[CLOUD_CODEX_BOOKS[k]] = {};
+    p.id.split(',').forEach((id, i) => { n[id] = p.n[i]; if (p.w[i] >= 0) first[id] = [p.w[i], p.t0 + p.t[i]]; });
+  });
+}
+function cloudSplitSave(backup, compact = CLOUD_COMPACT) {
   const main = Object.assign({}, backup, { slots: {} }), extra = { slots: {} };
   const move = (from, to, keys) => keys.forEach(k => { if (k in from) { to[k] = from[k]; delete from[k]; } });
   move(main, extra, CLOUD_EXTRA_TOP);
@@ -178,7 +243,9 @@ function cloudSplitSave(backup) {
     if (!s) { main.slots[i] = s; return; }
     main.slots[i] = Object.assign({}, s);
     move(main.slots[i], extra.slots[i] = {}, CLOUD_EXTRA_FIELDS);
+    if (extra.slots[i].allies) extra.slots[i].allies = cloudThinAllies(extra.slots[i].allies, backup.slots);
   });
+  if (compact) { cloudPackSell(main, extra); cloudPackCodex(extra); }
   return { data: JSON.stringify(main), extra: JSON.stringify(extra) };
 }
 /* 雲端存檔還原成一份完整備份。沒有 extra＝舊格式，全部都在 data */
@@ -189,6 +256,8 @@ function cloudJoinSave(save) {
   const take = (from, to, keys) => keys.forEach(k => { if (from && k in from) to[k] = from[k]; });
   take(extra, obj, CLOUD_EXTRA_TOP);
   Object.keys(obj.slots).forEach(i => { if (obj.slots[i]) take(extra.slots && extra.slots[i], obj.slots[i], CLOUD_EXTRA_FIELDS); });
+  if (extra.sell) cloudUnpackSell(obj, extra.sell);
+  if (extra.codexPack && obj.codex) cloudUnpackCodex(obj, extra.codexPack);
   return obj;
 }
 /* 套用雲端存檔：整個取代本機（角色欄位、倉庫、傭兵帳本、公會）。
@@ -287,7 +356,16 @@ function cloudHandleError(code, data) {
     if (typeof showTitleLogin === 'function') showTitleLogin();
   } else {
     cloud.msg = cloudErr(code);
+    if (code === 'TOO_LARGE') cloudWarnTooLarge();
   }
+}
+/* 存檔太大：伺服器有回應，遊戲不會暫停，玩家不會發現進度一直沒存上去（玩家回報 2026-12-28）。每次開遊戲提醒一次 */
+let _cloudTooLargeWarned = false;
+function cloudWarnTooLarge() {
+  if (_cloudTooLargeWarned) return;
+  _cloudTooLargeWarned = true;
+  const at = (cloudConf() || {}).lastSyncAt;
+  uiAlert(`⚠️ 存檔太大，沒有存上雲端\n${at ? `上次成功：${new Date(at).toLocaleString('zh-TW')}\n` : ''}之後的進度只在這台裝置上。請先不要清除瀏覽器資料、登出或換裝置，並用「意見回饋」告訴作者。`);
 }
 
 /* 開遊戲時：雲端版本比這台新就下載（標題畫面還沒進角色，可以直接換） */
