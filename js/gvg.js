@@ -517,8 +517,8 @@ function gvgSettle(live) {
     const c = L.castles[d.id];
     parts.push(`${d.name}－${gvgGuildLabel(c.owner.guild)}`);
     if (c.owner.kind !== 'player') return;
-    addCashPoints(d.points);
-    state.gold = (state.gold || 0) + d.gold;
+    addCashPoints(d.points, 'castle');
+    state.gold = (state.gold || 0) + d.gold; zenyIn('castle', d.gold);
     gvgLogPush(`💰 結算：${d.name}是你的，${state.name}獲得 ${d.points} 商城點數＋${d.gold.toLocaleString()} 鋅幣`);
     logMsg(`🏰 攻城結算：${d.name}城主獎勵 ${d.points} 商城點數＋${d.gold.toLocaleString()} 鋅幣。`);
     if (typeof openCastleChests === 'function') openCastleChests(d);   // 神器材料寶箱（js/godly_mats.js）

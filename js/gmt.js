@@ -193,12 +193,12 @@ function gmtFinish(clear, why) {
   for (let r = 1; r <= g.cleared; r++) coins += gmtCoinsFor(r);
   if (clear) coins += GMT_CLEAR_BONUS;
   coins = Math.round(coins * gmtPartyMult(g.size));
-  if (coins > 0) addItem(GMT_COIN, coins);
+  if (coins > 0) addItem(GMT_COIN, coins, 'gmt');
   let firstClear = false;
   if (clear && !state.gmtFirstClear) {
     state.gmtFirstClear = gameNow();
     firstClear = true;
-    if (typeof addCashPoints === 'function') addCashPoints(GMT_FIRST_CLEAR_POINTS);
+    if (typeof addCashPoints === 'function') addCashPoints(GMT_FIRST_CLEAR_POINTS, 'gmt');
   }
   state.gmtBest = Math.max(state.gmtBest || 0, g.cleared);
   state.gmtLast = { cleared: g.cleared, coins, clear: !!clear, why: why || '', at: gameNow() };
@@ -217,7 +217,7 @@ function gmtOnLoad() {
     let coins = 0;
     for (let r = 1; r <= (g.cleared || 0); r++) coins += gmtCoinsFor(r);
     coins = Math.round(coins * gmtPartyMult(g.size || 1));
-    if (coins > 0) addItem(GMT_COIN, coins);
+    if (coins > 0) addItem(GMT_COIN, coins, 'gmt');
     state.gmtLast = { cleared: g.cleared || 0, coins, clear: false, why: '中斷', at: gameNow() };
   }
   if (state.mapId === GMT_ARENA) state.mapId = HUB_TOWN;
@@ -228,7 +228,7 @@ function gmtBuy(itemId) {
   if (!e || !ITEMS[itemId]) return false;
   if (getItemQty(GMT_COIN) < e.price) { logMsg(`⚠️ ${ITEMS[GMT_COIN].name}不足，需要 ${e.price} 枚。`); return false; }
   removeItem(GMT_COIN, e.price);
-  addItem(itemId, 1);
+  addItem(itemId, 1, 'gmt');
   logMsg(`💰 用 ${e.price} 枚${ITEMS[GMT_COIN].name}換到了 ${ITEMS[itemId].name}。`, 'loot');
   saveGame();
   return true;

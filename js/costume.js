@@ -44,7 +44,7 @@ function wearCostume(itemId) {
 function takeOffCostume(itemId, quiet) {
   if (!state.costume || !Object.values(state.costume).includes(itemId)) return;
   COSTUME_SLOTS.forEach(s => { if (state.costume[s] === itemId) delete state.costume[s]; });
-  addItem(itemId, 1);
+  addItem(itemId, 1, 'back');
   if (!quiet && typeof saveGame === 'function') saveGame();
 }
 
@@ -155,7 +155,7 @@ function recycleCostumes(picks) {
   if (bad) return `${ITEMS[bad].name.replace('轉蛋', '')}要湊滿 ${COSTUME_RECYCLE_N} 的倍數（現在 ${per[bad]} 件）。`;
   Object.entries(picks).forEach(([id, n]) => { if (Math.floor(n) > 0) removeItem(id, Math.floor(n)); });
   gs.forEach(g => {
-    addItem(g, per[g] / COSTUME_RECYCLE_N);
+    addItem(g, per[g] / COSTUME_RECYCLE_N, 'swap');
     if (typeof logMsg === 'function') logMsg(`♻️ 交了 ${per[g]} 件服飾，換到 ${ITEMS[g].name} ×${per[g] / COSTUME_RECYCLE_N}。`, 'loot');
   });
   if (typeof saveGame === 'function') saveGame();

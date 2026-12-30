@@ -211,7 +211,7 @@ function onVirtualFoeKilled(def, mon) {
     const mult = (1 + getCardBonus('dropPct') / 100) * candyMult('dropboost')
       * (1 + (own.passiveDropPct || 0) / 100)                                       // 馴鷹術（盤查 V1，跟 killMonster 同一套）
       * (mon && mon._trapKill ? 1 + (own.trapLootPct || 0) / 100 : 1);              // 陷阱探查
-    if (rng() < Math.min(1, d.chance * mult)) { addItem(d.item, 1); logDrop(def, d.item, d.chance); }
+    if (rng() < Math.min(1, d.chance * mult)) { addItem(d.item, 1, 'mob'); logDrop(def, d.item, d.chance); }
   });
   if (!v) { if (!def.dojo) removeVirtualFoe(mon.defId); return; }   // 道館的怪同一種會出好幾隻，定義留著
   const left = (allyOwnerState().monsters || []).filter(m => m.id !== mon.id && v.foes.includes(m.id) && m.hp > 0);

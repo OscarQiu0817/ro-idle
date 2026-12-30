@@ -75,8 +75,8 @@ function walletAbsorb(raw) {
   if (!w.absorbed || typeof w.absorbed !== 'object') w.absorbed = {};
   const key = `${raw.name || ''}|${raw.createdAt || 0}`;
   if (!w.absorbed[key]) {
-    walletAdd('cash', raw.cashPoints || 0);
-    walletAdd('mvp', raw.mvpPoints || 0);
+    walletAdd('cash', raw.cashPoints || 0); pointIn('old', raw.cashPoints || 0);
+    walletAdd('mvp', raw.mvpPoints || 0); pointIn('mvp', raw.mvpPoints || 0);
     w.absorbed[key] = 1;
   }
   raw.cashPoints = 0; raw.mvpPoints = 0;
@@ -151,9 +151,15 @@ function mqPaidCounts() {
 function mqPointsLeft(step) { return Math.max(0, MQ_POINT_CLAIMS - (mqPaidCounts()[step] || 0)); }
 
 function cashPoints() { return wallet().cash; }
-function addCashPoints(n) {
+// src：來源，累計在錢包 ps（全帳號一份）
+function addCashPoints(n, src) {
   if (!(n > 0)) return;
   walletAdd('cash', n);
+  pointIn(src || 'other', n);
+}
+function pointIn(src, n) {
+  const w = wallet(), ps = w.ps && typeof w.ps === 'object' ? w.ps : (w.ps = {});
+  ps[src] = (ps[src] || 0) + n;
 }
 // 扣商城點數：不夠回 false、不扣
 function spendCashPoints(n) {
@@ -172,7 +178,7 @@ function buyCashItem(itemId, qty) {
   const n = Math.min(qty || 1, Math.floor(cashPoints() / p));
   if (n <= 0) { logMsg(`⚠️ ${CASH_POINT_NAME}不足，${def.name} 要 ${p} 點。`); return false; }
   spendCashPoints(p * n);
-  addItem(itemId, n);
+  addItem(itemId, n, 'cash');
   logMsg(`💎 用 ${p * n} ${CASH_POINT_NAME}買了 ${def.name} ×${n}。`);
   saveGame();
   return true;
@@ -182,9 +188,9 @@ function grantAttendance(idx) {
   const r = ATTENDANCE_REWARDS[idx];
   const got = [];
   if (!r) return got;
-  if (r.points) { addCashPoints(r.points); got.push(`${r.points} ${CASH_POINT_NAME}`); }
-  if (r.zeny) { state.gold += r.zeny; got.push(`${r.zeny.toLocaleString()} 鋅幣`); }
-  (r.items || []).forEach(([id, n]) => { if (ITEMS[id]) { addItem(id, n); got.push(`${ITEMS[id].name} ×${n}`); } });
+  if (r.points) { addCashPoints(r.points, 'task'); got.push(`${r.points} ${CASH_POINT_NAME}`); }
+  if (r.zeny) { state.gold += r.zeny; zenyIn('task', r.zeny); got.push(`${r.zeny.toLocaleString()} 鋅幣`); }
+  (r.items || []).forEach(([id, n]) => { if (ITEMS[id]) { addItem(id, n, 'task'); got.push(`${ITEMS[id].name} ×${n}`); } });
   return got;
 }
 
@@ -266,7 +272,7 @@ function gachaShardRate(def) {
 function rollGachaShard(def) {
   const r = gachaShardRate(def);
   if (r > 0 && (r >= 1 || rng() < r)) {
-    addItem(GACHA_SHARD, 1);
+    addItem(GACHA_SHARD, 1, 'mob');
     logMsg(`🧩 掉落了${ITEMS[GACHA_SHARD].name}！（持有 ${getItemQty(GACHA_SHARD)}）`, 'loot');
   }
 }
@@ -279,7 +285,7 @@ function buyShardItem(itemId, qty) {
   const n = Math.min(qty || 1, Math.floor(getItemQty(GACHA_SHARD) / GACHA_SHARD_COST));
   if (n <= 0) { logMsg(`⚠️ ${ITEMS[GACHA_SHARD].name}不足，要 ${GACHA_SHARD_COST} 片。`); return false; }
   removeItem(GACHA_SHARD, GACHA_SHARD_COST * n);
-  addItem(itemId, n);
+  addItem(itemId, n, 'swap');
   logMsg(`🧩 用 ${GACHA_SHARD_COST * n} 片${ITEMS[GACHA_SHARD].name}換到 ${def.name} ×${n}。`, 'loot');
   saveGame();
   return true;
@@ -321,7 +327,7 @@ function addMvpPoints(n, day) {
   if (add <= 0) return 0;
   w.mvpDays[day] = (w.mvpDays[day] || 0) + add;
   Object.keys(w.mvpDays).sort().slice(0, -MVP_DAYS_KEEP).forEach(k => { delete w.mvpDays[k]; });
-  walletAdd('mvp', add);
+  walletAdd('mvp', add); pointIn('mvp', add);
   logMsg(`🏅 ${MVP_POINT_NAME} +${add}（${day === today ? '今天' : day.slice(5)} ${w.mvpDays[day]}／${MVP_POINT_DAILY_CAP}）`);
   return add;
 }
@@ -362,7 +368,7 @@ function addKillPoints(n, day) {
   walletTouch();
   const add = killPointsOf(w.killDays[day]) - before;
   if (add > 0) {
-    addCashPoints(add);
+    addCashPoints(add, 'kill');
     logMsg(`💎 掛機點數 +${add} ${CASH_POINT_NAME}（${day === today ? '今天' : day.slice(5)} ${before + add}／${KILL_POINT_DAILY_CAP}）`);
   }
   return add;
@@ -395,7 +401,7 @@ function claimAccountGifts() {
   if (!out.length) return [];
   w.gifts = w.gifts || {};
   out.forEach(x => {
-    x.items.forEach(([id, n]) => addItem(id, n));
+    x.items.forEach(([id, n]) => addItem(id, n, 'gift'));
     w.gifts[x.id] = 1;
     logMsg(`🎁 ${x.why}：獲得 ${x.items.map(([id, n]) => `${ITEMS[id].name} ×${n}`).join('、')}。`, 'loot');
   });
@@ -414,7 +420,7 @@ function buyMvpItem(itemId, qty) {
   const n = Math.min(qty || 1, Math.floor(mvpPoints() / p));
   if (n <= 0) { logMsg(`⚠️ ${MVP_POINT_NAME}不足，${def.name} 要 ${p} 點。`); return false; }
   walletAdd('mvp', -p * n);
-  addItem(itemId, n);
+  addItem(itemId, n, 'mvp');
   logMsg(`🏅 用 ${p * n} ${MVP_POINT_NAME}買了 ${def.name} ×${n}。`);
   saveGame();
   return true;

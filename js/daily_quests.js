@@ -60,7 +60,7 @@ function claimPeriodQuest(type, id) {
   if (!x || x.claimed || x.have < x.goal) return false;
   q.claimed[type + ':' + id] = 1;
   walletTouch();
-  addCashPoints(x.pts);
+  addCashPoints(x.pts, 'daily');
   logMsg(`📅 ${type === 'd' ? '每日' : '每週'}任務「${x.name}」完成！${CASH_POINT_NAME} +${x.pts}`);
   saveGame();
   return true;

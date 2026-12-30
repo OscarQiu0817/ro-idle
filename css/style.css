@@ -1087,6 +1087,11 @@ body.power-save { --fig-shadow: none; }   /* 省電模式：人物、怪物不�
 /* 數值欄改成 auto：素質加上職業與裝備加成後會變成「1123+8」這種長字串，
    原本固定 34px 會撐爆並蓋掉右邊的消耗點數 */
 .stat-row { display: grid; grid-template-columns: 1fr auto auto 30px; align-items: center; gap: 10px; }
+.stat-row .btn-tiny { touch-action: manipulation; }   /* 連點不觸發雙擊放大 */
+@media (max-width: 860px) {
+  .stat-row { grid-template-columns: 1fr auto auto 48px; }
+  .stat-row .btn-tiny { width: 48px; height: 34px; font-size: 18px; }
+}
 .stat-cost { font-size: 11px; color: var(--teal-soft); text-align: right; white-space: nowrap; min-width: 30px; }
 .stat-label { font-size: 13px; color: var(--ink-dim); }
 .stat-value { text-align: right; font-weight: 700; color: var(--gold-soft); white-space: nowrap; }

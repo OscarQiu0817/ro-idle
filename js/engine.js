@@ -120,7 +120,81 @@ function loadWarehouse() {
   } catch (e) { return { items: [], gold: 0 }; }
 }
 function saveWarehouse(wh) {
-  try { localStorage.setItem(WAREHOUSE_KEY, JSON.stringify(wh)); } catch (e) { /* 忽略儲存失敗 */ }
+  try { localStorage.setItem(WAREHOUSE_KEY, JSON.stringify(wh)); return true; } catch (e) { noteSaveFailure(e); return false; }
+}
+/* 身上和倉庫互搬：兩份存檔要嘛都寫進去，要嘛都還原（2026-12-30）。
+   fn 改 state 並回傳 saveWarehouse() 的結果 */
+function warehouseMove(fn) {
+  const raw = localStorage.getItem(WAREHOUSE_KEY), zeny = Object.assign({}, _zeny);
+  const keep = JSON.stringify([state.inventory, state.instances || {}, state.gold]);
+  if (fn() && saveGame()) return true;
+  try { if (raw === null) localStorage.removeItem(WAREHOUSE_KEY); else localStorage.setItem(WAREHOUSE_KEY, raw); } catch (e) { noteSaveFailure(e); }
+  [state.inventory, state.instances, state.gold] = JSON.parse(keep);
+  _zeny = zeny;
+  logMsg('⚠️ 存檔寫不進去，這次沒有搬動倉庫的東西。');
+  return false;
+}
+/* 鋅幣來源累計（2026-12-30）。記在錢包 zs，全帳號一份。
+   加錢之後呼叫 zenyIn(來源, 數量)；存檔時跟上次比，沒標來源的增加記 other、減少記 out。
+     sell 賣商店  buy 假人收購  trade 交易所  hunt 討伐令  race 賽跑淨賺  flip 翻牌  task 任務成就簽到
+     event 隨機事件  castle 攻城  mob 打怪 */
+let _zeny = { st: null, base: 0, src: {} };
+function zenyOpen() { _zeny = { st: state, base: (state && state.gold) || 0, src: {} }; }
+function zenyIn(src, n) {
+  if (!n || !state || _allyActing || _offlineSampling) return;
+  if (_zeny.st !== state) { zenyOpen(); _zeny.base -= n; }
+  _zeny.src = Object.assign({}, _zeny.src, { [src]: (_zeny.src[src] || 0) + n });
+}
+function zenyMoved(n) {   // 跟倉庫互搬，總數沒變
+  if (_zeny.st !== state) { zenyOpen(); _zeny.base -= n; }
+  _zeny.base += n;
+}
+function zenySettle() {
+  if (typeof wallet !== 'function') return;
+  if (_zeny.st !== state) { zenyOpen(); return; }
+  const src = _zeny.src;
+  const rest = (state.gold || 0) - _zeny.base - Object.values(src).reduce((a, b) => a + b, 0);
+  const add = Object.assign({}, src);
+  if (rest >= 1) add.other = rest; else if (rest <= -1) add.out = -rest;
+  if (Object.keys(add).length) {
+    const w = wallet(), zs = w.zs && typeof w.zs === 'object' ? w.zs : (w.zs = {});
+    Object.keys(add).forEach(k => { zs[k] = Math.round((zs[k] || 0) + add[k]); });
+    walletTouch();
+  }
+  zenyOpen();
+}
+/* 道具來源累計，記在錢包 is = { 來源: { 道具: 數量 } }，存檔時才寫進去。
+   不能賣或賣價 ITEM_SRC_SELL 以上的逐種記，其他的合成一個總賣價（鍵 _），免得存檔太大。
+     mob 打怪掉落  npc 商店買  cash 商城  mvp MVP 商城  box 開箱  craft 製作合成  swap 兌換  task 任務簽到轉職
+     dojo 道館  gmt 魔法大賽  castle 攻城  event 隨機事件  flip 翻牌  fake 假人攤位  trade 交易所  skill 被動技能
+     gift 補發  start 新角色  back 從裝備上卸下或拆卡  other 沒標的；move＝倉庫領出，不記 */
+const ITEM_SRC_SELL = 5000;
+let _itemIn = { st: null, src: {} };
+function itemIn(src, id, n) {
+  if (!(n > 0) || !state || !ITEMS[id] || src === 'move' || _offlineSampling) return;
+  const st = allyOwnerState();
+  if (_itemIn.st !== st) _itemIn = { st, src: {} };
+  const sell = ITEMS[id].sell || 0, one = !sell || sell >= ITEM_SRC_SELL;
+  const b = _itemIn.src[src] || (_itemIn.src[src] = {}), k = one ? id : '_';
+  b[k] = (b[k] || 0) + (one ? n : n * sell);
+}
+function itemInSettle() {
+  const add = _itemIn.st === state ? _itemIn.src : {};
+  _itemIn = { st: state, src: {} };
+  if (typeof wallet !== 'function' || !Object.keys(add).length) return;
+  const w = wallet(), all = w.is && typeof w.is === 'object' ? w.is : (w.is = {});
+  Object.keys(add).forEach(s => {
+    const b = all[s] || (all[s] = {});
+    Object.keys(add[s]).forEach(k => { b[k] = Math.round((b[k] || 0) + add[s][k]); });
+  });
+  walletTouch();
+}
+/* 一個角色身上每種道具的總數：背包、個體裝備和插在上面的卡片 */
+function itemTotals(st) {
+  const t = {}, add = (id, n) => { if (id) t[id] = (t[id] || 0) + n; };
+  (st.inventory || []).forEach(r => { if (!r.instanceId) add(r.item, r.qty); });
+  Object.values(st.instances || {}).forEach(i => { add(i.item, 1); (i.cards || []).concat(i.enchants || []).forEach(c => add(c, 1)); });
+  return t;
 }
 /* 倉庫匯入：外部 JSON 寫進全帳號倉庫（WAREHOUSE_KEY）。
    只做形狀檢查＋白名單清洗，不跑 loadGame 那套角色遷移——倉庫沒有角色欄位。
@@ -146,7 +220,7 @@ function importWarehouse(obj) {
     wh.items.push(row);
   });
   if (typeof obj.gold === 'number' && obj.gold > 0) wh.gold = Math.floor(obj.gold);
-  saveWarehouse(wh);
+  if (!saveWarehouse(wh)) return { ok: false, msg: '倉庫寫不進去，瀏覽器的本機存檔空間可能滿了。' };
   return { ok: true };
 }
 /* ---------------- 全體備份（所有存檔欄位＋倉庫＋傭兵帳本）----------------
@@ -177,6 +251,7 @@ function buildFullBackup() {
   // 全帳號點數錢包（js/cash_shop.js）：先寫進本機再打包，剛賺的點數才不會漏
   if (typeof walletSave === 'function') { try { walletSave(); } catch (e) { /* 略過 */ } }
   try { const w = JSON.parse(localStorage.getItem('ro_idle_wallet') || 'null'); if (w) out.wallet = w; } catch (e) { /* 損壞就略過 */ }
+  if (saveFailInfo().n) out.saveFail = saveFailInfo();   // 匯入時不讀
   if (gvg) out.gvg = slimSaveSnapshots({ gvgLocal: gvg }).gvgLocal;   // 還沒合併過就不帶，城池還在各角色的 gvgLocal 裡
   return out;
 }
@@ -238,12 +313,13 @@ function importFullBackup(obj) {
 function depositToWarehouse(itemId, qty) {
   const row = state.inventory.find(r => r.item === itemId && !r.instanceId);
   if (!row || row.qty < qty) return false;
-  removeItem(itemId, qty);
-  const wh = loadWarehouse();
-  const whRow = wh.items.find(r => r.item === itemId && !r.instanceId);
-  if (whRow) whRow.qty += qty; else wh.items.push({ item: itemId, qty });
-  saveWarehouse(wh);
-  saveGame();
+  if (!warehouseMove(() => {
+    removeItem(itemId, qty);
+    const wh = loadWarehouse();
+    const whRow = wh.items.find(r => r.item === itemId && !r.instanceId);
+    if (whRow) whRow.qty += qty; else wh.items.push({ item: itemId, qty });
+    return saveWarehouse(wh);
+  })) return false;
   logMsg(`📦 將 ${getItemDisplayName(itemId)} x${qty} 存入倉庫。`);
   return true;
 }
@@ -259,9 +335,11 @@ function withdrawFromWarehouse(itemId, qty) {
   if (!whRow || whRow.qty < qty) return false;
   whRow.qty -= qty;
   if (whRow.qty <= 0) wh.items = wh.items.filter(r => !(r.item === itemId && !r.instanceId));
-  saveWarehouse(wh);
-  codexKeepCount(itemId, () => addItem(itemId, qty));
-  saveGame();
+  if (!warehouseMove(() => {
+    if (!saveWarehouse(wh)) return false;
+    codexKeepCount(itemId, () => addItem(itemId, qty, 'move'));
+    return true;
+  })) return false;
   logMsg(`📦 從倉庫領出 ${getItemDisplayName(itemId)} x${qty}。`);
   return true;
 }
@@ -273,18 +351,19 @@ function depositInstanceToWarehouse(instanceId) {
   const inst = state.instances && state.instances[instanceId];
   if (idx === -1 || !inst) return false;
   const label = describeInstance(inst);
-  state.inventory.splice(idx, 1);
-  delete state.instances[instanceId];
-  const wh = loadWarehouse();
-  wh.items.push({
-    item: inst.item, qty: 1,
-    instanceId: 'wh_' + inst.item + '_' + gameNow() + '_' + Math.floor(rng() * 10000),
-    refine: inst.refine || 0,
-    cards: (inst.cards || []).slice(),
-    enchSlots: inst.enchSlots || 0, enchants: (inst.enchants || []).slice()
-  });
-  saveWarehouse(wh);
-  saveGame();
+  if (!warehouseMove(() => {
+    state.inventory.splice(idx, 1);
+    delete state.instances[instanceId];
+    const wh = loadWarehouse();
+    wh.items.push({
+      item: inst.item, qty: 1,
+      instanceId: 'wh_' + inst.item + '_' + gameNow() + '_' + Math.floor(rng() * 10000),
+      refine: inst.refine || 0,
+      cards: (inst.cards || []).slice(),
+      enchSlots: inst.enchSlots || 0, enchants: (inst.enchants || []).slice()
+    });
+    return saveWarehouse(wh);
+  })) return false;
   logMsg(`📦 將 ${label} 存入倉庫。`);
   return true;
 }
@@ -294,26 +373,30 @@ function withdrawInstanceFromWarehouse(whInstanceId) {
   if (idx === -1) return false;
   const row = wh.items[idx];
   wh.items.splice(idx, 1);
-  saveWarehouse(wh);
-  if (!state.instances) state.instances = {};
   const id = row.item + '#' + gameNow() + '_' + Math.floor(rng() * 10000);
-  state.instances[id] = { item: row.item, refine: row.refine || 0, cards: (row.cards || []).slice(),
-    enchSlots: row.enchSlots || 0, enchants: (row.enchants || []).slice() };
-  state.inventory.push({ item: row.item, qty: 1, instanceId: id });
-  codexKeepCount(row.item, () => codexRecordItem(row.item, 1));
-  returnMisfitCards(state.instances[id]);
-  saveGame();
+  if (!warehouseMove(() => {
+    if (!saveWarehouse(wh)) return false;
+    if (!state.instances) state.instances = {};
+    state.instances[id] = { item: row.item, refine: row.refine || 0, cards: (row.cards || []).slice(),
+      enchSlots: row.enchSlots || 0, enchants: (row.enchants || []).slice() };
+    state.inventory.push({ item: row.item, qty: 1, instanceId: id });
+    codexKeepCount(row.item, () => codexRecordItem(row.item, 1));
+    returnMisfitCards(state.instances[id]);
+    return true;
+  })) return false;
   logMsg(`📦 從倉庫領出 ${describeInstance(state.instances[id])}。`);
   return true;
 }
 function depositGoldToWarehouse(amount) {
   amount = Math.floor(Number(amount));
   if (!amount || amount < 1 || state.gold < amount) return false;
-  state.gold -= amount;
-  const wh = loadWarehouse();
-  wh.gold += amount;
-  saveWarehouse(wh);
-  saveGame();
+  if (!warehouseMove(() => {
+    state.gold -= amount;
+    zenyMoved(-amount);
+    const wh = loadWarehouse();
+    wh.gold += amount;
+    return saveWarehouse(wh);
+  })) return false;
   logMsg(`📦 將 ${amount} 鋅幣存入倉庫。`);
   return true;
 }
@@ -322,9 +405,12 @@ function withdrawGoldFromWarehouse(amount) {
   const wh = loadWarehouse();
   if (!amount || amount < 1 || wh.gold < amount) return false;
   wh.gold -= amount;
-  saveWarehouse(wh);
-  state.gold += amount;
-  saveGame();
+  if (!warehouseMove(() => {
+    if (!saveWarehouse(wh)) return false;
+    state.gold += amount;
+    zenyMoved(amount);
+    return true;
+  })) return false;
   logMsg(`📦 從倉庫領出 ${amount} 鋅幣。`);
   return true;
 }
@@ -507,10 +593,10 @@ function createCharacter(name, statAlloc, gender, look) {
     lastLootAt: gameNow()
   };
   recomputeDerived(true);
-  addItem('red_potion', 100);
+  addItem('red_potion', 100, 'start');
   // Starting items: dagger and clothes
-  addItem('knife', 1);
-  addItem('cotton_shirt', 1);
+  addItem('knife', 1, 'start');
+  addItem('cotton_shirt', 1, 'start');
   logMsg(`歡迎，${state.name}！你的冒險即將展開。`);
   logMsg('新手包：獲得紅色藥水 x100、短劍 x1、棉襯衫 x1！', 'loot');
   grantAutoSkills(false);   // 急救術一開始就滿級
@@ -716,7 +802,7 @@ function returnEquipToInventory(slot) {
   if (state.instances && state.instances[ref]) {
     state.inventory.push({ item: state.instances[ref].item, qty: 1, instanceId: ref });
   } else {
-    addItem(ref, 1);
+    addItem(ref, 1, 'back');
   }
   state.equip[slot] = null;
 }
@@ -3830,12 +3916,12 @@ function tryCardKillDrops(monDef) {
     // 掉的是錢不是道具（藍鼠：擊殺時機率得到一筆金幣；zenyMax＝隨機 1～N，rAthena bGetZenyNum）
     if (e.zenyMax && !e.zeny) {
       const z = 1 + Math.floor(rng() * e.zenyMax);
-      state.gold += z;
+      state.gold += z; zenyIn('mob', z);
       if (state.dpsTracker) state.dpsTracker.gold += z;
       return;
     }
     if (e.zeny) {
-      state.gold += e.zeny;
+      state.gold += e.zeny; zenyIn('mob', e.zeny);
       if (state.dpsTracker) state.dpsTracker.gold += e.zeny;
       logMsg(`🎁 卡片效果！額外獲得了 ${e.zeny}z！`, 'loot');
       return;
@@ -3844,7 +3930,7 @@ function tryCardKillDrops(monDef) {
     if (!pool || !pool.length) return;
     const id = pool[Math.floor(rng() * pool.length)];
     if (!ITEMS[id]) return;
-    addItem(id, 1);
+    addItem(id, 1, 'mob');
     logMsg(`🎁 卡片效果！額外獲得了 ${ITEMS[id].name}！`, 'loot');
   });
 }
@@ -4933,7 +5019,7 @@ function tryRogueProcs(target, monDef) {
     if (rng() * 100 < chance && ready('rg_stealcoin', state.stealCoinCdSec)) {
       const full = Math.round((3 + (monDef.level || 1) * 1.4) * buffMult('gold').mult);
       const got = Math.max(1, Math.round(full * state.stealCoinPct / 100));
-      state.gold += got;
+      state.gold += got; zenyIn('mob', got);
       if (state.dpsTracker) state.dpsTracker.gold += got;
       logMsg(`💰 偷錢成功！從 ${monDef.name} 身上摸走了 ${got}z。`);
     }
@@ -5435,7 +5521,7 @@ function sagePay(ids, qty, goldFallback) {
     if (!row || row.qty < qty) continue;
     row.qty -= qty;
     if (row.qty <= 0) wh.items = wh.items.filter(r => !(r.item === id && !r.instanceId));
-    saveWarehouse(wh);
+    if (!saveWarehouse(wh)) break;
     return { id, label: `倉庫的 ${getItemDisplayName(id)}×${qty}` };
   }
   if (goldFallback && state.gold >= goldFallback) {
@@ -5532,7 +5618,7 @@ function converterTake(el) {
   if (!row || row.qty < 1) return null;
   row.qty -= 1;
   if (row.qty <= 0) wh.items = wh.items.filter(r => !(r.item === id && !r.instanceId));
-  saveWarehouse(wh);
+  if (!saveWarehouse(wh)) return null;
   return { label: '倉庫的 ' + getItemDisplayName(id) };
 }
 function converterApply(el, label) {
@@ -5566,7 +5652,7 @@ function craftConverter(el, qty) {
     if (paid.id) ores++; else gold += CONVERTER_CRAFT_GOLD;
   }
   if (!made) { logMsg(`⚠️ 製作${ITEMS[id].name}：沒有${getItemDisplayName(ore)}，鋅幣也不足 ${CONVERTER_CRAFT_GOLD}z。`); return 0; }
-  addItem(id, made);
+  addItem(id, made, 'craft');
   logMsg(`🔮 製作了 ${ITEMS[id].name} ×${made}（${[ores && `${getItemDisplayName(ore)}×${ores}`, gold && `${gold.toLocaleString()} 鋅幣`].filter(Boolean).join('、')}）。`);
   saveGame();
   return made;
@@ -6552,7 +6638,7 @@ function gameTickInner() {
         state.cartItemReadyAt = gameNow() + (state.cartItemIntervalSec || 15) * 1000;
         const pool = (state.cartItemPool && state.cartItemPool.length) ? state.cartItemPool : ['carrot'];
         const itemId = pool[Math.floor(rng() * pool.length)];
-        addItem(itemId, 1);
+        addItem(itemId, 1, 'skill');
         logMsg(`🛒 手推車翻出了一個 ${ITEMS[itemId].name}！`);
       }
     }
@@ -6601,6 +6687,7 @@ function gameTickInner() {
   if (typeof tickBossFight === 'function') tickBossFight(moveDt, moveNow);   // 打王：紅圈與自動閃避（js/boss_fight.js）
   if (typeof tickManualPlay === 'function') tickManualPlay(moveDt);   // 手操走位（js/manual_play.js）
   tickCasting(moveNow);
+  tickWarpWait(moveNow);
   alliesCastTick(moveNow);
   /* 攻擊技能欄每拍檢查（原本在每秒一次的慢心跳）：交戰距離每拍都在判斷「技能可放就站在技能射程」，
      施放卻要等下一秒，中間角色會站在技能射程上乾等、普攻也打不到。隊友仍在 alliesTick（每秒）。 */
@@ -7050,7 +7137,7 @@ function buyItem(itemId, qty) {
   }
   const cost = unitPrice * actualQty;
   state.gold -= cost;
-  addItem(itemId, actualQty);
+  addItem(itemId, actualQty, 'npc');
   logMsg(`🛒 購買了 ${def.name} x${actualQty}，花費 ${cost} 鋅幣。`);
   saveGame();
   return true;
@@ -9942,7 +10029,7 @@ function rollEtherDrop(monDef, got) {
   if (chance <= 0) return;
   ['hd_bradium', 'hd_carnium'].forEach(id => {
     if (rng() < chance) {
-      addItem(id, 1);
+      addItem(id, 1, 'mob');
       // got：打倒 MVP 時收集 MVP 道具（killMonster），訊息改成跟其他 MVP 道具同一種標示
       logMsg(got ? `👑 MVP 道具 ${monDef.name} 掉落了 ${ITEMS[id].name}！` : `✨ MVP 掉落！獲得了 ${ITEMS[id].name}！`, 'loot');
       if (got) got.push(id);
@@ -10229,7 +10316,7 @@ function killMonster(def, monObj) {
   }
   if (typeof addKillPoints === 'function') addKillPoints(1);
   const goldGain = Math.round(mobZeny(def.level) * buffMult('gold').mult);
-  owner.gold += goldGain;
+  owner.gold += goldGain; if (owner === state) zenyIn('mob', goldGain);
   if (owner.dpsTracker) {
     const t = owner.dpsTracker;
     t.kills++; t.exp += gotExp; t.jobExp += gotJobExp; t.gold += goldGain;
@@ -10274,20 +10361,20 @@ function killMonster(def, monObj) {
      沒有另外的 MVP 獎勵，所以把 MVP 自己掉的東西（含卡片）都當 MVP 道具標出來：掉寶欄加 👑，戰鬥欄多一行彙總 */
   const mvpGot = def.isMvp ? [] : null;
   (def.drops || []).forEach(d => {
-    if (rng() < Math.min(1, d.chance * dropMult)) { addItem(d.item, 1); logDrop(def, d.item, d.chance, !!mvpGot); if (mvpGot) mvpGot.push(d.item); }
+    if (rng() < Math.min(1, d.chance * dropMult)) { addItem(d.item, 1, 'mob'); logDrop(def, d.item, d.chance, !!mvpGot); if (mvpGot) mvpGot.push(d.item); }
   });
   if (!isRoamingBoss(monObj)) rollEtherDrop(def, mvpGot);
   // 脅持：擊殺 5%~25% 立刻生下一隻（跳過生怪等待）
   const intim = skillLv('rg_intimidate');
   if (intim && rng() * 100 < 5 * intim) owner.lastSpawnTime = 0;
   // 製作箭：擊殺 10% 回收 1 支目前裝備的箭
-  if (skillLv('ac_makingarrow') && getEquippedAmmoId() && rng() < 0.1) addItem(getEquippedAmmoId(), 1);
+  if (skillLv('ac_makingarrow') && getEquippedAmmoId() && rng() < 0.1) addItem(getEquippedAmmoId(), 1, 'mob');
   // 偷竊被動：擊敗怪物時機率額外掉落一份道具（照掉落率加權，見 pickWeightedDrop）
   const stealPct = (state.stealChance || 0) + ((monObj && monObj._stealMark) || 0);   // _stealMark／_greedMark：裝備自動念咒
   if (stealPct && def.drops && def.drops.length > 0 && rng() * 100 < stealPct) {
     const stolen = pickWeightedDrop(def.drops);
     if (stolen) {
-      addItem(stolen.item, 1);
+      addItem(stolen.item, 1, 'mob');
       const stolenName = ITEMS[stolen.item] ? ITEMS[stolen.item].name : stolen.item;
       logMsg(`🗡️ 偷竊發動！額外獲得了 ${stolenName}！`, 'loot');
     }
@@ -10296,7 +10383,7 @@ function killMonster(def, monObj) {
   if (state.hasFindingOreProc && rng() * 100 < state.findingOreChance) {
     const orePool = ['boody_red', 'crystal_blue', 'wind_of_verdure', 'yellow_live'];
     const ore = orePool[Math.floor(rng() * orePool.length)];
-    addItem(ore, 1);
+    addItem(ore, 1, 'mob');
     logMsg(`⛏️ 尋找礦石發動！額外獲得了 ${ITEMS[ore].name}！`, 'loot');
   }
   // 貪婪被動：擊敗怪物時機率多獲得一份戰利品（跟偷竊同一套加權）
@@ -10304,7 +10391,7 @@ function killMonster(def, monObj) {
   if (greedPct && def.drops && def.drops.length > 0 && rng() * 100 < greedPct) {
     const bonus = pickWeightedDrop(def.drops);
     if (bonus) {
-      addItem(bonus.item, 1);
+      addItem(bonus.item, 1, 'mob');
       const bonusName = ITEMS[bonus.item] ? ITEMS[bonus.item].name : bonus.item;
       logMsg(`💰 貪婪發動！額外獲得了 ${bonusName}！`, 'loot');
     }
@@ -10314,7 +10401,7 @@ function killMonster(def, monObj) {
   // 卡片掉落
   const cardDrop = MONSTER_CARD_DROPS[monKey];
   if (cardDrop && rng() < Math.min(1, cardDrop.chance * dropMult)) {
-    addItem(cardDrop.card, 1);
+    addItem(cardDrop.card, 1, 'mob');
     const card = CARDS[cardDrop.card];
     logMsg(`${mvpGot ? '👑 MVP 道具 ' : ''}🃏 ${def.name} 掉落了稀有的 ${card.name}！（掉寶率 ${dropRateText(cardDrop.chance)}）`, 'loot');
     if (mvpGot) mvpGot.push(cardDrop.card);
@@ -14763,6 +14850,7 @@ function migrateAutoSkillConfig(cfg) {
 
 /* skipSupport：隊友每拍補放攻擊技時用（輔助仍在 alliesTick 每秒檢查一次，省效能） */
 function tryAutoCastSkill(skipSupport) {
+  if (warpWaiting()) return;
   if (!state.autoSkillConfig) state.autoSkillConfig = defaultAutoSkillConfig();
   const slots = autoSkillSlots(state.autoSkillConfig).filter(sl => sl && sl.skillId);
   /* 沒設定就什麼都不放（使用者 2026-08-15 指定：選「不使用技能」就真的不要放，不自動撈技能） */
@@ -14928,6 +15016,7 @@ function monsterDebuffStillUp(sk) {
   return false;
 }
 function tryAutoCastSupportSkills() {
+  if (warpWaiting()) return;
   if (!state.autoSupportSkills || (state._npc && isInTown())) return;   // 同伴在城裡不放招
   /* 過期或用完的護盾先清掉。以前只在被打到時才清，站後排、一直閃掉的人身上留著過期的光之障壁（還會存進存檔），
      下面「身上還有就不放」永遠成立，結果一次都不放（使用者 2026-11-26） */
@@ -15449,12 +15538,12 @@ function doJobChange(targetId) {
   /* 新手第一次轉職禮：紅水 300 人人有；弓箭手多 1000 鋼鐵箭矢，
      其他職業折現 1 萬鋅幣。轉生後重轉不發。 */
   if (fromNovice) {
-    addItem('red_potion', 300);
+    addItem('red_potion', 300, 'task');
     if (targetId === 'archer') {
-      addItem('steel_arrow', 1000);
+      addItem('steel_arrow', 1000, 'task');
       logMsg('🎁 新手轉職禮：紅色藥水 ×300、鋼鐵箭矢 ×1000！');
     } else {
-      state.gold += 10000;
+      state.gold += 10000; zenyIn('task', 10000);
       logMsg('🎁 新手轉職禮：紅色藥水 ×300、鋅幣 10,000！');
     }
   }
@@ -15672,7 +15761,7 @@ function setActivePet(id) {
 function petAccOf(id) { return (typeof PET_ACCESSORY !== 'undefined' && PET_ACCESSORY[id]) || null; }
 function petAccReturn(rec) {
   if (!rec || !rec.acc) return;
-  addItem(rec.acc, 1);
+  addItem(rec.acc, 1, 'back');
   rec.acc = null;
 }
 function equipPetAcc(id) {
@@ -15835,7 +15924,7 @@ function huntClaim(idx) {
   const r = huntQuestReward(q);
   hb.q.splice(idx, 1);
   state.huntDone = (state.huntDone || 0) + 1;
-  state.gold += r.zeny;
+  state.gold += r.zeny; zenyIn('hunt', r.zeny);
   logMsg(`📜 完成討伐令「${q.n}」！獲得 ${r.exp.toLocaleString()} 經驗、${r.jexp.toLocaleString()} 職業經驗、${r.zeny.toLocaleString()} 鋅幣。`);
   gainExp(r.exp, r.jexp);
   tickHuntBoard();
@@ -15853,7 +15942,7 @@ function huntClaimRepeat(idx) {
   if (!prog.length || prog.some(p => p.have < p.need)) { logMsg('⚠️ 這張討伐令還沒完成。'); return false; }
   const r = huntQuestReward(q);
   state.huntDone = (state.huntDone || 0) + 1;
-  state.gold += r.zeny;
+  state.gold += r.zeny; zenyIn('hunt', r.zeny);
   gainExp(r.exp, r.jexp);
   const base = {};
   const mons = ensureCodex().mon;
@@ -16074,11 +16163,18 @@ function townRestore() {
 /* 掉落一律進**玩家**的背包。隊友是靠 withAlly() 換身跑攻擊的，
    不導回去的話牠打死的怪掉的東西會進快照的空背包，等於憑空消失。
    在這裡攔一次，勝過在 killMonster 的每個掉落分支各攔一次。 */
-function addItem(itemId, qty) {
+/* src：來源（清單見 itemIn）。每個呼叫都要給 */
+function addItem(itemId, qty, src) {
   const inv = allyOwnerState();
-  const row = inv.inventory.find(r => r.item === itemId && !r.instanceId);
-  if (row) row.qty += qty; else inv.inventory.push({ item: itemId, qty });
+  const l = inv.inventory, at = l.findIndex(r => r.item === itemId && !r.instanceId);
+  if (at < 0) l.push({ item: itemId, qty });
+  else {
+    const row = l[at];
+    row.qty += qty;
+    if (at < l.length - 1) { l.splice(at, 1); l.push(row); }   // 背包順序＝最近取得的在最後（背包「依最近取得」）
+  }
   withOwner(() => codexRecordItem(itemId, qty));
+  itemIn(src || 'other', itemId, qty);
 }
 function removeItem(itemId, qty) {
   const owner = allyOwnerState();          // 換身中也扣玩家的（見 getItemQty）
@@ -16173,7 +16269,7 @@ function openAllBoxes(itemId) {
   if (typeof questCount === 'function') questCount('box', opened);
   let worth = 0;
   Object.entries(got).forEach(([id, q]) => {
-    addItem(id, q);
+    addItem(id, q, 'box');
     worth += (ITEMS[id].sell || 0) * q;
   });
 
@@ -16295,7 +16391,7 @@ function useItem(itemId) {
       if (!roll) { logMsg(`⚠️ ${def.name} 打不開（道具池是空的）。`); return false; }
       const got = roll.id;
       removeItem(itemId, 1);
-      addItem(got, roll.qty);
+      addItem(got, roll.qty, 'box');
       if (typeof questCount === 'function') questCount('box', 1);
       const g = ITEMS[got];
       // 卡片跟高價道具各自有自己的「中大獎」提示
@@ -16742,7 +16838,7 @@ function synthesizeOre(key) {
     return false;
   }
   removeItem(r.from, r.need);
-  addItem(r.to, 1);
+  addItem(r.to, 1, 'craft');
   logMsg(`⚒️ ${ITEMS[r.from].name} ×${r.need} 合成出 ${ITEMS[r.to].name} ×1！`);
   saveGame();
   return true;
@@ -16762,7 +16858,7 @@ function synthesizeOreAll(key) {
     return 0;
   }
   removeItem(r.from, n * r.need);
-  addItem(r.to, n);
+  addItem(r.to, n, 'craft');
   logMsg(`⚒️ ${ITEMS[r.from].name} ×${n * r.need} 合成出 ${ITEMS[r.to].name} ×${n}！`);
   saveGame();
   return n;
@@ -16934,7 +17030,7 @@ function returnMisfitCards(inst) {
   const bad = ((inst && inst.cards) || []).filter(id => cardMisfitsWeapon(id, inst.item));
   if (!bad.length) return 0;
   inst.cards = inst.cards.filter(id => !bad.includes(id));
-  bad.forEach(id => codexKeepCount(id, () => addItem(id, 1)));
+  bad.forEach(id => codexKeepCount(id, () => addItem(id, 1, 'back')));
   logMsg(`🃏 ${ITEMS[inst.item].name} 是武器，不能插${bad.map(id => CARDS[id].name).join('、')}，已退回背包。`);
   return bad.length;
 }
@@ -17081,7 +17177,7 @@ function takeCardsOut(inst, where) {
   if (!cur.length) { logMsg(`⚠️ ${where}沒有插卡片。`); return false; }
   if ((state.gold || 0) < CARD_REMOVE_COST) { logMsg(`⚠️ 鋅幣不足，拆卡要 ${CARD_REMOVE_COST.toLocaleString()}z。`); return false; }
   state.gold -= CARD_REMOVE_COST;
-  cur.forEach(id => { if (CARDS[id]) addItem(id, 1); });
+  cur.forEach(id => { if (CARDS[id]) addItem(id, 1, 'back'); });
   inst.cards = [];
   const equipName = ITEMS[inst.item] ? ITEMS[inst.item].name : '裝備';
   logMsg(`🃏 花了 ${CARD_REMOVE_COST.toLocaleString()}z，從${equipName}取回了 ${cur.map(id => CARDS[id] ? CARDS[id].name : id).join('、')}。`);
@@ -17762,7 +17858,7 @@ function sellItem(itemId, qty) {
   removeItem(itemId, qty);
   const unitPrice = Math.round(def.sell * (state.shopOverchargeMult || 1));
   const total = unitPrice * qty;
-  state.gold += total;
+  state.gold += total; zenyIn('sell', total);
   logMsg(`賣出 ${def.name} x${qty}，獲得 ${total} 鋅幣。`);
   saveGame();
   return true;
@@ -17787,7 +17883,7 @@ function sellItemInstance(instanceId) {
   state.inventory.splice(idx, 1);
   delete state.instances[instanceId];
   const price = Math.round(def.sell * (state.shopOverchargeMult || 1));
-  state.gold += price;
+  state.gold += price; zenyIn('sell', price);
   logMsg(`賣出 ${label}，獲得 ${price} 鋅幣。`);
   saveGame();
   return true;
@@ -17897,7 +17993,7 @@ function autoSellSelectedItems() {
     const qty = row.qty;
     removeItem(itemId, qty);
     const price = Math.round(def.sell * (state.shopOverchargeMult || 1)) * qty;
-    state.gold += price;
+    state.gold += price; zenyIn('sell', price);
     totalGold += price;
     soldAny = true;
   });
@@ -18062,7 +18158,7 @@ function craftMaterial(kind, times) {
     if (rng() * 100 < materialCraftChance(recipe)) made += materialCraftQty(recipe, 31 + Math.floor(rng() * 120));
   }
   const name = ITEMS[recipe.result].name;
-  if (made) addItem(recipe.result, made);
+  if (made) addItem(recipe.result, made, 'craft');
   if (done > 1) logMsg(`🔨 製作 ${done} 次，獲得了 ${name} ×${made}！`, 'loot');
   else if (made) logMsg(`🔨 鍛造成功！獲得了 ${name}${made > 1 ? ` ×${made}` : ''}！`, 'loot');
   else logMsg('🔨 鍛造失敗了……材料已經消耗。');
@@ -18195,7 +18291,7 @@ function craftWeapon(itemId) {
   r.mats.forEach(([id, n]) => removeItem(id, n));   // 成敗都扣
   const success = rng() * 100 < getCraftingSuccessChance();
   if (success) {
-    addItem(itemId, 1);
+    addItem(itemId, 1, 'craft');
     logMsg(`🔨 鍛造成功！獲得了 ${ITEMS[itemId].name}！`, 'loot');
   } else {
     logMsg('🔨 鍛造失敗了……材料已經消耗。');
@@ -18355,10 +18451,35 @@ function warpPortalTo(mapId) {
   if (!skillLv('al_warp')) { logMsg('⚠️ 要先學會傳送之陣。'); return false; }
   if (!(state.warpMemos || []).includes(mapId)) { logMsg('⚠️ 只能傳到記錄過的地圖。'); return false; }
   if (mapId === state.mapId) { logMsg('⚠️ 你已經在這裡了。'); return false; }
+  if (state.casting && state.casting.skillId === 'al_warp') { state._warpDest = mapId; return true; }
+  // 正在放別的技能：先記住，這期間不再自動放技能，一有空檔就施放（tickWarpWait）
+  if (state.casting || gameNow() < (state.acdUntil || 0)) {
+    _warpWait = { st: state, from: state.mapId, to: mapId, until: gameNow() + WARP_WAIT_MS };
+    logMsg('✨ 準備施放傳送之陣，等目前的技能放完。');
+    return true;
+  }
+  return castWarpTo(mapId);
+}
+function castWarpTo(mapId) {
+  _warpWait = null;
   state._warpDest = mapId;
   const ok = castSkill('al_warp');
-  if (!ok) state._warpDest = null;
+  if (!ok) {
+    state._warpDest = null;
+    logMsg(`⚠️ 現在無法施放傳送之陣${state.sp < skillSpCost(SKILLS.al_warp, skillLv('al_warp')) ? '：SP 不足' : ''}。`);
+  }
   return ok;
+}
+const WARP_WAIT_MS = 15000;
+let _warpWait = null;
+function warpWaiting() { return !!_warpWait && _warpWait.st === state; }
+/* 只等空檔，開始詠唱後被打斷就照一般技能處理，不重試 */
+function tickWarpWait(now) {
+  if (!_warpWait || _warpWait.st !== state) return;
+  const w = _warpWait;
+  if (w.from !== state.mapId || now > w.until) { _warpWait = null; return; }
+  if (state.casting || now < (state.acdUntil || 0)) return;
+  castWarpTo(w.to);
 }
 
 // 坐船（D1b）：要人在出發的城鎮（或島上回程）才搭得上
@@ -18390,8 +18511,9 @@ function activityClock(key) {
   const v = state && state[key];
   return (typeof v === 'number' && v > 0) ? v : ((state && state.lastActiveAt) || gameNow());
 }
+/* 回傳角色存檔有沒有寫進去（倉庫搬東西要看，warehouseMove） */
 function saveGame() {
-  if (!state || _tabSessionBlocked || _suppressSave || _leftGame) return;
+  if (!state || _tabSessionBlocked || _suppressSave || _leftGame) return false;
   /* 換身期間（withAlly）**絕對不能存**（#105）：那時候的 `state` 是隊友快照，
      存下去等於把玩家的存檔格整個換成隊友——名字、職業、等級、背包全部變成他的。
 
@@ -18402,24 +18524,40 @@ function saveGame() {
 
      隊友的狀態不會因此漏存：隊友快照住在 `state.allies` 裡，
      換回玩家之後的任何一次正常存檔都會把它一起寫進去。 */
-  if (_allyActing) return;
+  if (_allyActing) return false;
+  let wrote = false;
   try {
     /* 迴圈停著（分頁在背景、等雲端確認、雲端暫停）就不是在玩，離線時鐘不能往前推：
        以前背景每 5 分鐘的雲端上傳會先存檔，離線收益一直被歸零（使用者 2026-12-20） */
     if (_loopOn !== false) stampPlayedClocks();
     // 隊友身上的戰場欄位是代理（FIELD_SHARED_KEYS，不可列舉），不會重複存進快照
     localStorage.setItem(getSlotKey(currentSlot), saveJson(state));
+    wrote = true;
+    zenySettle();
+    itemInSettle();
     codexSave();
     if (typeof walletSave === 'function') walletSave();   // 全帳號點數（js/cash_shop.js）
     noteSlotWrite(currentSlot, state, 'saveGame');
     lastSaveTs = gameNow();
   } catch (e) { noteSaveFailure(e); }
+  return wrote;
 }
 /* 存檔寫不進去（多半是瀏覽器的本機空間滿了）：以前靜默略過，玩家換角色或重開才發現進度沒了
    （使用者 2026-12-08）。改成主控台記錄＋提示，同一分鐘只提示一次 */
 let _saveFailNoticeAt = 0;
+/* 寫入失敗的累計次數與最後時間。空間滿了連這個也可能寫不進去，所以記憶體也留一份 */
+const SAVE_FAIL_KEY = 'ro_idle_save_fail';
+let _saveFail = null;
+function saveFailInfo() {
+  if (!_saveFail) { try { _saveFail = JSON.parse(localStorage.getItem(SAVE_FAIL_KEY) || 'null'); } catch (e) { /* 損壞就重記 */ } }
+  if (!_saveFail || !(_saveFail.n >= 0)) _saveFail = { n: 0, at: 0 };
+  return _saveFail;
+}
 function noteSaveFailure(e) {
   console.error('存檔失敗', e);
+  const info = saveFailInfo();
+  info.n++; info.at = gameNow();
+  try { localStorage.setItem(SAVE_FAIL_KEY, JSON.stringify(info)); } catch (e2) { /* 留在記憶體 */ }
   if (gameNow() - _saveFailNoticeAt < 60000) return;
   _saveFailNoticeAt = gameNow();
   const full = e && (e.name === 'QuotaExceededError' || /quota/i.test(String(e.message || e)));
@@ -18435,6 +18573,8 @@ function loadGame() {
     const raw = localStorage.getItem(getSlotKey(currentSlot));
     if (!raw) return false;
     state = renameSavedItems(slimSaveSnapshots(JSON.parse(raw)));
+    zenyOpen();
+    _itemIn = { st: state, src: {} };
     _leftGame = false;
     state._manualDir = null; state._manualTo = null;   // 按著方向鍵離開的，回來不要自己一直走
     // 管理員圓盾換成一般圓盾後，這個職業穿不了的（例：妖術師）放回背包
@@ -18455,7 +18595,7 @@ function loadGame() {
         if (inst) { back.push(...(inst.cards || []).filter(c => ITEMS[c])); delete state.instances[r.instanceId]; }
         return false;
       });
-      back.forEach(c => addItem(c, 1));
+      back.forEach(c => addItem(c, 1, 'back'));
     }
     if (!state.lastActiveAt) state.lastActiveAt = gameNow();
     if (!state.lastExpAt) state.lastExpAt = state.lastActiveAt;
@@ -18583,11 +18723,11 @@ function loadGame() {
       list.forEach(id => {
         const card = CARDS[id];
         if (!card) return;                                   // 卡片已不存在
-        if (!cardFitsSlot(card, slot)) { addItem(id, 1); return; }
+        if (!cardFitsSlot(card, slot)) { addItem(id, 1, 'back'); return; }
         kept.push(id);
       });
       const max = state.equip[slot] ? getEquipCardSlots(slot) : 0;
-      while (kept.length > max) addItem(kept.pop(), 1);       // 超過孔數的退回背包
+      while (kept.length > max) addItem(kept.pop(), 1, 'back');       // 超過孔數的退回背包
       if (kept.length) state.equippedCards[slot] = kept; else delete state.equippedCards[slot];
     });
     /* Migration（#98）：服事四支技能的 id 改成官方的。以前的 id 跟名字錯開一格，
@@ -18958,6 +19098,7 @@ function computeOfflineProgress(minMs, opts) {
     inventory: JSON.parse(JSON.stringify(state.inventory || [])),
     codex: state.codex ? JSON.parse(JSON.stringify(state.codex)) : null,
     shared: JSON.stringify(codexShared()),
+    itemIn: _itemIn.st === state ? JSON.parse(JSON.stringify(_itemIn.src)) : {},
     bossKills: state.bossKills ? JSON.parse(JSON.stringify(state.bossKills)) : null,
   } : null;
 
@@ -19334,7 +19475,7 @@ function computeOfflineProgress(minMs, opts) {
   };
   const grant = (itemId, qty) => {
     if (!(qty > 0) || !ITEMS[itemId]) return;
-    addItem(itemId, qty);
+    addItem(itemId, qty, 'mob');
     const i = gainedIdx[itemId];
     if (i === undefined) { gainedIdx[itemId] = itemsGained.length; itemsGained.push({ item: itemId, qty }); }
     else itemsGained[i].qty += qty;
@@ -19357,6 +19498,7 @@ function computeOfflineProgress(minMs, opts) {
   if (expOnlyKeep) {
     state.gold = expOnlyKeep.gold;
     state.inventory = expOnlyKeep.inventory;
+    _itemIn = { st: state, src: expOnlyKeep.itemIn };
     state.codex = expOnlyKeep.codex;
     _codex = JSON.parse(expOnlyKeep.shared);
     state.bossKills = expOnlyKeep.bossKills;
@@ -19373,7 +19515,7 @@ function computeOfflineProgress(minMs, opts) {
   jobExpGained = jobFull ? 0 : gotExp.job;
   /* expOnly 是替別人的存檔提前發經驗，buffs 不寫回，不扣時間（他自己上線結算時扣） */
   offlineCandyClose(candyKept, expOnly ? 0 : combatMs);
-  state.gold += goldGained;
+  state.gold += goldGained; zenyIn('mob', goldGained);
   /* 自動販賣在結算當下就賣，賣得的錢記進這次收益（玩家回報：離線回來東西被賣光、收入卻沒增加——
      以前要等回來後 30 秒才賣，錢只寫在戰鬥紀錄裡，報告上的鋅幣一直是 0） */
   let autoSoldGold = 0;

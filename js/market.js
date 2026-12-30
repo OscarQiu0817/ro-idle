@@ -154,9 +154,12 @@ function marketApplySave(save) {
   const data = JSON.parse(save.data);
   const s = data.slots && data.slots[String(currentSlot)];
   if (!s) return;
-  state.gold = s.gold;
+  const gold0 = state.gold || 0;
+  state.gold = s.gold; zenyIn('trade', s.gold - gold0);
+  const had = itemTotals(state);
   state.inventory = s.inventory || [];
   state.instances = s.instances || {};
+  Object.entries(itemTotals(state)).forEach(([id, n]) => itemIn('trade', id, n - (had[id] || 0)));
   if (typeof recomputeDerived === 'function') recomputeDerived(true);
   saveGame();
   const c = cloudConf();
@@ -210,8 +213,9 @@ function stallDraft() {
   d.items.forEach(x => { x.qty = Math.min(x.qty, x.max); });
   return d;
 }
-function stallPick(i) {
-  const row = (state.inventory || [])[i], d = stallDraft();
+/* 認道具本身，不認第幾格：打怪中背包順序會變 */
+function stallPick(item, instanceId) {
+  const row = (state.inventory || []).find(r => r.item === item && (r.instanceId || '') === instanceId), d = stallDraft();
   if (!row) return;
   if (d.items.length >= vendSlots()) { market.msg = `最多擺 ${vendSlots()} 種。`; renderMarket(); return; }
   market.msg = '';
@@ -307,7 +311,7 @@ function hubStallNpcs() {
 /* 開攤選道具：分類＋搜尋＋圖示格子；不能交易、鎖定、穿在身上、已經選了的不列 */
 function marketSellRows() {
   const worn = Object.values(state.equip || {}), picked = stallDraft().items;
-  return (state.inventory || []).map((r, i) => ({ r, i, inst: r.instanceId && state.instances ? state.instances[r.instanceId] : null }))
+  return (state.inventory || []).map(r => ({ r, inst: r.instanceId && state.instances ? state.instances[r.instanceId] : null }))
     .filter(x => ITEMS[x.r.item] && !marketLocked(x.r.item, x.inst) && !isItemLocked(x.r.item) && !(x.r.instanceId && worn.includes(x.r.instanceId))
       && !picked.some(p => p.item === x.r.item && p.instanceId === (x.r.instanceId || null)));
 }
@@ -324,7 +328,7 @@ function marketSellGridHtml() {
   const rows = marketSellRows().filter(x => (market.sellCat === 'all' || invCategoryOf(x.r.item) === market.sellCat)
     && (!q || marketItemLabel(x.r.item, x.inst, 1).toLowerCase().includes(q)));
   if (!rows.length) return '<div class="empty-hint">沒有符合的道具。</div>';
-  return rows.map(({ r, i, inst }) => `<button type="button" class="att-cell market-cell" onclick="stallPick(${i})">
+  return rows.map(({ r, inst }) => `<button type="button" class="att-cell market-cell" onclick="stallPick('${r.item}','${r.instanceId || ''}')">
       <img src="${itemImgSrc(r.item)}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${placeholderImgSrc('item')}'">
       <div class="att-name">${shopEsc(marketItemLabel(r.item, inst, 1))}</div>
       <div class="att-day">×${r.qty.toLocaleString()}</div></button>`).join('');

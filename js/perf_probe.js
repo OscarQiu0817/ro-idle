@@ -43,7 +43,7 @@
     if (lock.on) return;
     lock.on = true;
     ['saveGame', 'saveGameThrottled', 'cloudUpload'].forEach(name => {
-      if (typeof window[name] === 'function') window[name] = name === 'cloudUpload' ? async () => false : () => {};
+      if (typeof window[name] === 'function') window[name] = name === 'cloudUpload' ? async () => false : () => true;
     });
     // 寫入只留在記憶體：同一頁讀得到（分頁互斥、雲端設定照常運作），重新載入就消失
     const shadow = new Map(), DEL = {};

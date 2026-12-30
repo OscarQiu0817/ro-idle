@@ -1023,6 +1023,14 @@ function enterGame() {
 /* ---------------- 主畫面渲染 ---------------- */
 if (typeof applyProbNotes === 'function') applyProbNotes();   // gmt_cards.js 的卡片也補上實際機率（late_fixes.js）
 let _charStatSig = '';
+/* 手指還按在角色頁上就先不重畫：按下到放開之間換掉按鈕，那一下會點不到。放開後留一點時間等點擊送達 */
+let _charHoldUntil = 0;
+document.addEventListener('pointerdown', e => {
+  if (e.target.closest && e.target.closest('#tab-character')) _charHoldUntil = Date.now() + 10000;
+}, { passive: true });
+['pointerup', 'pointercancel'].forEach(n => document.addEventListener(n, () => {
+  if (_charHoldUntil) _charHoldUntil = Date.now() + 300;
+}, { passive: true }));
 function charStatSig() {
   return [state.critRate, state.atk, state.matkMin, state.matkMax, state.hit, state.flee, state.aspd, state.defHard,
     state.defSoft, state.mdefHard, state.mdefSoft, state.perfectDodge, state.statPoints, state.maxHp, state.maxSp, buffMult('acdcut').flatBonus].join('|');
@@ -1054,7 +1062,7 @@ function onTickUI() {
     updateAllyPanelLive();   // 只改數字，整個重畫會把展開中的下拉選單刪掉
     if (activeTab === 'autobattle') updateAutoSkillLive();
     // 卡片／裝備機率觸發的暫時加成（CRI+100 這類）要即時反映在角色面板，不用切分頁
-    if (activeTab === 'character' && charStatSig() !== _charStatSig
+    if (activeTab === 'character' && Date.now() >= _charHoldUntil && charStatSig() !== _charStatSig
         && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#tab-character input, #tab-character select'))) {
       renderCharacterTab();
     }
@@ -2113,7 +2121,7 @@ function switchTab(name) {
   if (name === 'autobattle') renderAutoBattleTab();
   if (name === 'skills') renderSkillsTab();
   if (name === 'equip') renderEquipTab();
-  if (name === 'inventory') renderInventoryTab();
+  if (name === 'inventory') { invRecentMark(); renderInventoryTab(); }
   if (name === 'jobtree') renderJobTree();
   if (name === 'character') renderCharacterTab();
   if (name === 'codex') renderCodexTab();
@@ -6840,7 +6848,7 @@ function minigameNpcPanelHtml(n, back) {
   const head = `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🎪 ${shopEsc(n.name)}</h3></div>`;
   const tabs = `<div class="mg-tabs">
     <button class="btn-small ${_mgView === 'race' ? 'active' : ''}" onclick="mgOpen('race')">🏁 怪物賽跑（${q.race}/${RACE_DAILY}）</button>
-    <button class="btn-small ${_mgView === 'flip' ? 'active' : ''}" onclick="mgOpen('flip')">🃏 卡片翻牌（有獎 ${Math.max(0, FLIP_DAILY - q.flip)} 次）</button></div>`;
+    <button class="btn-small ${_mgView === 'flip' ? 'active' : ''}" onclick="mgOpen('flip')">🃏 卡片翻牌（${q.flip}/${FLIP_DAILY}）</button></div>`;
   let body = '';
   if (_mgView === 'race') body = mgRaceHtml(q);
   else if (_mgView === 'flip') body = mgFlipHtml(q);
@@ -6849,13 +6857,20 @@ function minigameNpcPanelHtml(n, back) {
 }
 function mgOpen(v) {
   _mgView = v;
-  if (v === 'flip' && !flipCurrent()) flipNew();
+  _race.msg = _flipInfo.msg = '';   // 重新點進來就再試一次
   openTownNpc('minigame');
 }
 function mgMonName(id) { return (MONSTERS[id] && MONSTERS[id].name) || id; }
 function mgRaceHtml(q) {
   const anim = _mgRaceAnim;
   const race = anim ? anim.res.race : raceCurrent();
+  if (!anim && !_race.busy && (!race || state.racePend) && !_race.msg) setTimeout(mgRaceLoad, 0);   // 還沒有場次，或上一注還沒收到結果
+  if (!race || (!anim && state.racePend)) {
+    const wait = _race.busy || !_race.msg;
+    return `<div class="town-npc-say">${shopEsc(wait ? (state.racePend ? '等待開獎…' : '正在準備場次…') : _race.msg)}</div>
+      ${!wait && state.racePend ? '<div class="town-npc-hint">上一注已經送出，連上之後會照原本的結果開獎。</div>' : ''}
+      ${wait ? '' : '<button class="btn-small" onclick="mgRaceLoad()">再試一次</button>'}`;
+  }
   const at = anim ? anim.res.frames[Math.min(anim.i, anim.res.frames.length - 1)] : null;   // 重畫時停在目前位置
   const lanes = race.runners.map((r, i) => {
     const mark = anim && anim.done && anim.res.winner === i ? ' 🏆' : '';
@@ -6873,43 +6888,67 @@ function mgRaceHtml(q) {
   } else {
     const left = RACE_DAILY - q.race;
     foot = `<div class="mg-bets">${RACE_BETS.map(b => `<button class="btn-small ${_mgRaceBet === b ? 'active' : ''}" onclick="_mgRaceBet=${b};openTownNpc('minigame')">${b >= 10000 ? b / 10000 + ' 萬' : b}z</button>`).join('')}</div>
-      <button class="btn-small" ${left > 0 ? '' : 'disabled'} onclick="mgRaceGo()">🏁 押 ${shopEsc(mgMonName(race.runners[_mgRaceSel].id))} ${_mgRaceBet.toLocaleString()}z 開跑</button>`;
+      <button class="btn-small" ${left > 0 && !_race.busy ? '' : 'disabled'} onclick="mgRaceGo()">🏁 押 ${shopEsc(mgMonName(race.runners[_mgRaceSel].id))} ${_mgRaceBet.toLocaleString()}z 開跑</button>`;
   }
   return `<div class="mg-race">${lanes}</div>${foot}
     <div class="town-npc-hint">點一隻怪再選押注；押中拿回押注 × 賠率。賠率照試跑的勝率算（冷門最多 ×${RACE_ODDS_MAX}），每天 ${RACE_DAILY} 場。</div>`;
 }
-function mgRaceGo() {
-  const res = raceStart(_mgRaceSel, _mgRaceBet);
-  if (!res.ok) { showToast(res.msg); return; }
+/* 結果是等雲端回來才畫：玩家還停在那個畫面才重開面板（renderAll 會把面板蓋掉，要先看） */
+function mgRaceRedraw(all) { mgRedraw('race', all); }
+function mgRedraw(view, all) {
+  const on = _mgView === view && !!document.querySelector('#tab-map .mg-tabs');
+  if (all) renderAll();
+  if (on) openTownNpc('minigame');
+}
+/* 拿場次；上一注沒收到結果的會在這裡補開獎，直接播那一場 */
+async function mgRaceLoad() {
+  if (_race.busy) return;
+  _race.msg = '';
+  const late = await raceFetch();
+  if (late) mgRacePlay(late);
+  else mgRaceRedraw();
+}
+async function mgRaceGo() {
+  const wait = raceStart(_mgRaceSel, _mgRaceBet);
+  if (_race.busy) openTownNpc('minigame');
+  const res = await wait;
+  if (res.ok) { mgRacePlay(res); return; }
+  if (res.msg) showToast(res.msg);
+  mgRaceRedraw(true);
+}
+function mgRacePlay(res) {
   _mgRaceAnim = { res, i: 0, done: false };
-  renderAll();
-  openTownNpc('minigame');
+  mgRaceRedraw(true);
   const tick = () => {
     const a = _mgRaceAnim;
     if (!a || a.res !== res) return;
     a.i++;
     const f = res.frames[Math.min(a.i, res.frames.length - 1)];
     f.forEach((p, k) => { const el = document.getElementById('mg-run-' + k); if (el) el.style.left = (p / RACE_LEN * 88) + '%'; });
-    if (a.i >= res.frames.length - 1) { a.done = true; renderAll(); openTownNpc('minigame'); return; }
+    if (a.i >= res.frames.length - 1) { a.done = true; mgRaceRedraw(true); return; }
     setTimeout(tick, RACE_STEP_MS);
   };
   setTimeout(tick, RACE_STEP_MS);
 }
 function mgFlipHtml(q) {
-  const f = flipCurrent() || flipNew();
-  f.deck.forEach(mgArtLoad);   // 開局就先抓圖，翻開時不用等
+  const f = flipCurrent();
+  if (!f) {
+    const wait = _flipInfo.busy || !_flipInfo.msg;
+    if (!_flipInfo.busy && !_flipInfo.msg) setTimeout(mgFlipOpen, 0);
+    return `<div class="town-npc-say">${shopEsc(wait ? '正在發牌…' : _flipInfo.msg)}</div>${wait ? '' : '<button class="btn-small" onclick="mgFlipOpen()">重新整理</button>'}`;
+  }
   const cells = f.deck.map((id, i) => {
     const up = f.matched[i] || f.open.indexOf(i) >= 0;
     return `<div class="mg-card ${up ? 'up' : ''} ${f.matched[i] ? 'ok' : ''}" onclick="mgFlip(${i})">${up ? `<img src="${cardArtSrc(id)}" alt="${shopEsc(ITEMS[id].name)}">` : '<span>?</span>'}</div>`;
   }).join('');
-  let foot = `<div class="town-npc-say">步數：<b>${f.moves}</b>　${f.paid ? '轉蛋碎片：' + FLIP_REWARDS.map(([m, n]) => `${m} 步內 ×${n}`).join('、') : '今天的獎勵次數用完了，這局只是練習'}</div>`;
+  let foot = `<div class="town-npc-say">步數：<b>${f.moves}</b>　轉蛋碎片：${FLIP_REWARDS.map(([m, n]) => `${m} 步內 ×${n}`).join('、')}</div>`;
   if (f.done) {
     const r = f.reward || {};
-    foot = `<div class="town-npc-say">${f.moves} 步配完！${f.paid ? (r.shards ? `轉蛋碎片 ×${r.shards}` : `${(r.zeny || 0).toLocaleString()}z`) : '（練習局）'}</div>
-      <button class="btn-small" onclick="flipNew();openTownNpc('minigame')">再一局</button>`;
+    foot = `<div class="town-npc-say">${f.moves} 步配完！${r.shards ? `轉蛋碎片 ×${r.shards}` : `${(r.zeny || 0).toLocaleString()}z`}</div>
+      <button class="btn-small" onclick="mgFlipOpen()">再一局</button>`;
   }
   return `<div class="mg-flip">${cells}</div>${foot}
-    <div class="town-npc-hint">翻兩張一樣的就配對成功；翻開兩張算一步。每天前 ${FLIP_DAILY} 局有獎（開局就算），超過 ${FLIP_REWARDS[FLIP_REWARDS.length - 1][0]} 步給 ${FLIP_ZENY.toLocaleString()}z。</div>`;
+    <div class="town-npc-hint">翻兩張一樣的就配對成功；翻開兩張算一步。每天 ${FLIP_DAILY} 局（開局就算），沒翻完可以接著翻；超過 ${FLIP_REWARDS[FLIP_REWARDS.length - 1][0]} 步給 ${FLIP_ZENY.toLocaleString()}z。</div>`;
 }
 const _mgArt = {};   // 卡片id → 載入完成（或失敗）的 Promise
 function mgArtLoad(id) {
@@ -6922,22 +6961,31 @@ function mgArtLoad(id) {
 }
 const MG_FLIP_SHOW_MS = 1000, MG_FLIP_WAIT_MS = 8000;   // 兩張圖都出來後再亮多久；圖一直載不到最多等多久
 let _mgFlipHide = null, _mgFlipWait = null;
-function mgFlip(i) {
+async function mgFlipOpen() {
+  if (_flipInfo.busy) return;
+  await flipOpen();
+  mgRedraw('flip', true);
+}
+async function mgFlip(i) {
   const f = flipCurrent();
-  if (!f || _mgFlipWait === f) return;   // 沒配到的兩張圖還沒出來，先不能翻下一張
-  if (_mgFlipHide) { clearTimeout(_mgFlipHide); _mgFlipHide = null; if (f.open.length >= 2) f.open = []; }
-  const r = flipPick(i);
-  if (!r.ok) return;
+  if (!f || _mgFlipWait === f || _flipInfo.busy) return;   // 沒配到的兩張圖還沒出來，先不能翻下一張
+  if (_mgFlipHide) { clearTimeout(_mgFlipHide); _mgFlipHide = null; }
+  const r = await flipPick(i);
+  if (!r.ok) {
+    if (r.msg) showToast(r.msg);
+    if (f.open.length >= 2) f.open = [];
+    mgRedraw('flip');
+    return;
+  }
   if (r.state === 'miss') {
     _mgFlipWait = f;
     Promise.race([Promise.all([r.a, r.b].map(k => mgArtLoad(f.deck[k]))), new Promise(ok => setTimeout(ok, MG_FLIP_WAIT_MS))]).then(() => {
       if (_mgFlipWait === f) _mgFlipWait = null;
       if (flipCurrent() !== f) return;
-      _mgFlipHide = setTimeout(() => { _mgFlipHide = null; if (f.open.length >= 2) f.open = []; if (_mgView === 'flip') openTownNpc('minigame'); }, MG_FLIP_SHOW_MS);
+      _mgFlipHide = setTimeout(() => { _mgFlipHide = null; if (f.open.length >= 2) f.open = []; mgRedraw('flip'); }, MG_FLIP_SHOW_MS);
     });
   }
-  if (r.state === 'done') renderAll();
-  openTownNpc('minigame');
+  mgRedraw('flip', r.state === 'done');
 }
 /* 測傷員（js/training.js）：換木樁的屬性／種族／體型、走進測傷區 */
 function trainerNpcPanelHtml(n, back) {
@@ -7344,7 +7392,7 @@ function renderMapTab() {
       ${currentMapObj.town ? `<button class="btn-small" onclick="${typeof townLayout === 'function' && townLayout() ? 'walkToTownKafra()' : 'openTownWarp()'}">🌀 傳送 NPC</button>`
         : ferriesFrom(currentMapObj.id).length ? `<button class="btn-small" onclick="openTownWarp('ferry')">⛵ 坐船</button>` : ''}
       ${skillLv('al_warp') ? `<button class="btn-small" onclick="memoWarpPoint(); renderMapTab();" title="傳送之陣的記錄點（${(state.warpMemos || []).length}/${warpMemoMax()}）">📌 記錄此地</button>
-        ${currentMapObj.town ? '' : `<button class="btn-small" onclick="openTownWarp('portal')">✨ 傳送之陣</button>`}` : ''}
+        <button class="btn-small" onclick="openTownWarp('portal')">✨ 傳送之陣</button>` : ''}
     </div>
     ${isCity && leadOn() && !state.travel ? `<button class="btn-small wm-go lead-go" onclick="goLeadField()">⚔️ 帶我去練功（${shopEsc((MAPS.find(m => m.id === leadFieldId()) || {}).name || '')}）・免費</button>` : ''}
     ${mapTravelBox()}
@@ -9831,7 +9879,10 @@ function itemUseOf(itemId) {
 let invCategory = 'weapon';
 let invSub = 'all';
 let invSearch = '';        // 四個分類共用同一個搜尋字串
-let invSort = 'name';      // name | qty | value
+let invSort = 'name';      // name | qty | value | recent
+let invRecent = null;      // 依最近取得：打開或切換時記下順序，看的時候不跳動
+const invRowKey = r => r.instanceId || r.item;
+function invRecentMark() { invRecent = new Map(state.inventory.map((r, i) => [invRowKey(r), i])); }
 
 function invCategoryOf(itemId) {
   if (CARDS[itemId]) return 'card';
@@ -9975,7 +10026,7 @@ function setInvCategory(c) {
   renderInventoryTab();
 }
 function setInvSub(s) { invSub = s; renderInventoryTab(); }
-function setInvSort(s) { invSort = s; renderInventoryTab(); }
+function setInvSort(s) { invSort = s; invRecentMark(); renderInventoryTab(); }
 function onInvSearch(v, ev) {
   if (imeComposing(ev)) return;          // 注音組字中不重畫，見 imeComposing()
   invSearch = (v || '').trim().toLowerCase();
@@ -10550,7 +10601,13 @@ function renderInventoryTab() {
 
     // 道具：能使用的一律排前面，再照選的方式排（使用者 2026-12-20）
     const usable = new Set(invCategory === 'item' ? rows.filter(r => bagUsable(r.item)).map(r => r.item) : []);
+    const recentAt = new Map();
+    if (invSort === 'recent') {
+      if (!invRecent) invRecentMark();
+      state.inventory.forEach((r, i) => { const k = invRowKey(r); recentAt.set(r, invRecent.has(k) ? invRecent.get(k) : 1e6 + i); });   // 打開後才拿到的新道具排最前
+    }
     rows = rows.slice().sort((a, b) => {
+      if (invSort === 'recent') return recentAt.get(b) - recentAt.get(a);
       const useCmp = usable.has(b.item) - usable.has(a.item);
       if (useCmp) return useCmp;
       if (invSort === 'qty') return b.qty - a.qty;
@@ -10672,6 +10729,7 @@ function renderInventoryTab() {
           <option value="name" ${invSort === 'name' ? 'selected' : ''}>依名稱</option>
           <option value="qty" ${invSort === 'qty' ? 'selected' : ''}>依數量</option>
           <option value="value" ${invSort === 'value' ? 'selected' : ''}>依總價值</option>
+          <option value="recent" ${invSort === 'recent' ? 'selected' : ''}>依最近取得</option>
         </select>
       </div>
       ${subChips}
@@ -11868,7 +11926,9 @@ function partyFollowHtml() {
     onchange="state.partyFollow = this.checked; saveGame();"> 隊友一起移動（${here.map(a => shopEsc(a._allyName)).join('、')}）</label>`;
 }
 function doWarpPortal(id) {
-  if (warpPortalTo(id)) renderMapTab();   // 詠唱中；換圖在詠唱完成時（engine warp_portal）
+  if (!warpPortalTo(id)) return;
+  if (warpWaiting()) showToast('✨ 準備施放傳送之陣…');
+  renderMapTab();   // 詠唱中；換圖在詠唱完成時（engine warp_portal）
 }
 function doFerry(id) {
   if (!takeFerry(id)) return;
@@ -11883,8 +11943,9 @@ function openTownWarp(tab) {
   const town = (currentMap() || {}).town;
   const ferries = ferriesFrom(state.mapId);
   const portal = !!skillLv('al_warp');
-  const tabs = [town && ['warp', '🌀 傳送'], town && typeof SPECIAL_WARPS !== 'undefined' && ['special', '🗝️ 特殊地區'], ferries.length && ['ferry', '⛵ 坐船'], portal && ['portal', '✨ 傳送之陣']].filter(Boolean);
-  if (!tabs.some(t => t[0] === tab)) tab = tabs.length ? tabs[0][0] : 'warp';
+  const tabs = [town && ['warp', '🌀 傳送'], town && typeof SPECIAL_WARPS !== 'undefined' && ['special', '🗝️ 特殊地區'], ferries.length && ['ferry', '⛵ 坐船']].filter(Boolean);
+  if (tab === 'portal' && portal) tabs.length = 0;   // 傳送之陣是自己的技能，獨立一個視窗，不跟傳送 NPC 混在一起
+  else if (!tabs.some(t => t[0] === tab)) tab = tabs.length ? tabs[0][0] : 'warp';
   const lv = partyTopLevel();
   const head = tabs.length > 1
     ? `<div class="wm-tabs">${tabs.map(([k, label]) => `<button class="wm-tab${k === tab ? ' on' : ''}" onclick="openTownWarp('${k}')">${label}</button>`).join('')}</div>`

@@ -252,7 +252,7 @@ function leadToField() {
    鐵盾＋披肩＋海灘鞋湊齊有套裝 MaxHP+50。武器和衣服選一轉後還能用的（短劍只有服事不能拿），其他幾件只有初心者能穿 */
 const NOVICE_WEAR = ['n_cutter', 'item_2393', 'novice_guard', 'novice_hood', 'novice_boots', 'novice_egg_cap'];
 function noviceStart() {
-  NOVICE_WEAR.forEach(id => { addItem(id, 1); equipItem(id); });
+  NOVICE_WEAR.forEach(id => { addItem(id, 1, 'task'); equipItem(id); });
   state.hp = state.maxHp; state.sp = state.maxSp;
   logMsg(`新手裝已經幫你穿好：${NOVICE_WEAR.map(id => ITEMS[id].name).join('、')}。`, 'loot');
   saveGame();
@@ -333,13 +333,13 @@ function payQuestStep(step0, kind) {
   if (r.points && mqPointsLeft(step0) > 0) {
     const paid = mqPaidCounts();
     paid[step0] = (paid[step0] || 0) + 1;
-    addCashPoints(r.points);   // 錢包一起記成有改過
+    addCashPoints(r.points, 'quest');   // 錢包一起記成有改過
     got.push(`${r.points} ${CASH_POINT_NAME}`);
   }
-  if (r.zeny) { state.gold += r.zeny; got.push(`${r.zeny.toLocaleString()} 鋅幣`); }
+  if (r.zeny) { state.gold += r.zeny; zenyIn('task', r.zeny); got.push(`${r.zeny.toLocaleString()} 鋅幣`); }
   (r.items || []).concat(capped).forEach(([id, n]) => {
     if (!ITEMS[id]) return;
-    addItem(id, n);
+    addItem(id, n, 'task');
     got.push(`${ITEMS[id].name} ×${n}`);
   });
   logMsg(`📖 ${kind}任務「${step.title}」完成！獲得 ${got.join('、') || '—'}。`, 'loot');
