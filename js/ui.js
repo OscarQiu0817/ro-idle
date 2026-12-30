@@ -1125,25 +1125,15 @@ function renderStandoffCountdown() {
 
    用 <img> 換 src 而不是像玩家那樣開 canvas：隊友只要看得出在動就好，
    不需要量邊界框那一套（那是為了讓施放姿勢跟基本姿勢對齊，隊友沒有施放姿勢）。 */
-/* 隊友立繪用哪個資料夾。跟玩家共用同一套命名（見 updatePlayerSprite），
-   查不到就退回 SVG——不能直接沿用玩家的 baseAnimKey()，那支讀的是 state。 */
-function spriteFolderFor(jobId, gender) {
-  const alias = (typeof FRAME_ALIAS !== 'undefined' && FRAME_ALIAS[jobId]) || (typeof SPRITE_ALIAS !== 'undefined' && SPRITE_ALIAS[jobId]) || jobId;
-  return alias + '_' + (gender === 'female' ? 'female' : 'male');
-}
-
 function allySpriteHtml(a) {
   const jd = JOB_TREE[a.jobId] || {};
   const parts = (typeof paperdollLookParts === 'function') ? paperdollLookParts(a) : null;
   let body;
   if (parts) body = '<canvas class="ally-paper"></canvas>';
-  else {
-    const key = spriteFolderFor(a.jobId, a.gender || 'male');
-    if (key) loadAnimFrames(key);
-    const first = key ? `images/frames/${key}/frame_000.png` : `images/player_${a.jobId}.svg`;
-    body = `<img class="ally-img" data-key="${key || ''}" src="${first}" alt="${a._allyName}" onerror="this.onerror=null;this.src='${placeholderImgSrc('monster')}'">`;
+  else {   // 紙娃娃還沒載好：先放通用剪影
+    body = `<img class="ally-img" data-key="" src="images/player_swordsman.svg" alt="${a._allyName}" onerror="this.onerror=null;this.src='${placeholderImgSrc('monster')}'">`;
   }
-  return `<div class="ally-figure" data-key="${parts ? '' : (spriteFolderFor(a.jobId, a.gender || 'male') || '')}" title="${a._allyName}（${jd.name || a.jobId}）Lv.${a.baseLevel}">
+  return `<div class="ally-figure" data-key="" title="${a._allyName}（${jd.name || a.jobId}）Lv.${a.baseLevel}">
     ${body}
     <div class="ally-cast"><span class="ally-cast-name"></span><div class="ally-cast-track"><i></i></div></div>
     <div class="ally-tag"></div>
@@ -2448,19 +2438,7 @@ function drawAnimFrame() {
 async function loadAnimFrames(key) {
   if (key in animFramesLoaded) return;
   animFramesLoaded[key] = false;
-  const promises = [];
-  for (let i = 0; i < 20; i++) {
-    const src = `images/frames/${key}/frame_${String(i).padStart(3, '0')}.png`;
-    promises.push(new Promise(resolve => {
-      const im = new Image();
-      im.onload = () => resolve(im);
-      im.onerror = () => resolve(null);
-      im.src = src;
-    }));
-  }
-  const results = await Promise.all(promises);
-  animFrameImages[key] = results.filter(Boolean);
-  animFramesLoaded[key] = animFrameImages[key].length > 0;
+  animFrameImages[key] = [];   // 舊立繪已移除，都改紙娃娃；還沒載好時用通用剪影
 }
 
 /* 多段近戰技能：角色照段數連揮（使用者 2026-11-27：音速投擲要真的打八下）。
@@ -11183,27 +11161,18 @@ function equipSetPanelHtml() {
 }
 
 /* ---------------- 轉職樹（簽名視覺元素） ---------------- */
-/* 轉職樹的職業圖示：站立格 frame_000，不播普攻、也不換成騎乘。
-   性別先看 genderLock（詩人只有男版、舞孃只有女版）。
-   載不到就換另一個性別，再不行才退回 emoji。 */
+/* 轉職樹的職業圖示。性別先看 genderLock（詩人只有男版、舞孃只有女版）。 */
 function jobTreeIconHtml(jobId, jd) {
   const key = (typeof SPRITE_ALIAS !== 'undefined' && SPRITE_ALIAS[jobId]) || jobId;
   const g = jd.genderLock || ((state && state.gender === 'female') ? 'female' : 'male');
-  const alt = g === 'female' ? 'male' : 'female';
   /* 有紙娃娃身體圖層的職業直接畫紙娃娃（使用者 2026-11-24：舊立繪 images/frames 跟實際外觀對不上，例：騎士領主男是紅袍）。
-     髮型髮色用玩家自己的；沒有身體圖層才退回舊立繪 */
+     髮型髮色用玩家自己的；沒有身體圖層就用職業符號 */
   if (window.PAPERDOLL && window.PAPERDOLL.clip['body/' + key + '/' + g]) {
     setTimeout(paintTreeDolls, 0);
     return `<span class="tree-icon"><canvas class="tree-icon-img tree-doll" data-job="${key}" data-g="${g}" aria-label="${jd.name}"></canvas>
         <span class="tree-icon-emoji" hidden>${jd.icon}</span></span>`;
   }
-  return `<span class="tree-icon">
-        <img class="tree-icon-img" alt="${jd.name}"
-             src="images/frames/${key}_${g}/frame_000.png"
-             data-fb="images/frames/${key}_${alt}/frame_000.png"
-             onerror="jobTreeIconErr(this)">
-        <span class="tree-icon-emoji" hidden>${jd.icon}</span>
-      </span>`;
+  return `<span class="tree-icon"><span class="tree-icon-emoji">${jd.icon}</span></span>`;
 }
 function paintTreeDolls() {
   document.querySelectorAll('canvas.tree-doll:not([data-done])').forEach(cv => {
@@ -11213,13 +11182,6 @@ function paintTreeDolls() {
     const paint = () => paintDollStill(cv, parts, paint);
     paint();
   });
-}
-function jobTreeIconErr(img) {
-  const fb = img.getAttribute('data-fb');
-  if (fb) { img.removeAttribute('data-fb'); img.src = fb; return; }
-  img.style.display = 'none';
-  const em = img.parentNode && img.parentNode.querySelector('.tree-icon-emoji');
-  if (em) em.hidden = false;
 }
 function jobTreeAttr(s) {
   return String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
