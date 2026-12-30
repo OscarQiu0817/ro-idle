@@ -125,12 +125,12 @@ function saveWarehouse(wh) {
 /* 身上和倉庫互搬：兩份存檔要嘛都寫進去，要嘛都還原（2026-12-30）。
    fn 改 state 並回傳 saveWarehouse() 的結果 */
 function warehouseMove(fn) {
-  const raw = localStorage.getItem(WAREHOUSE_KEY), zeny = Object.assign({}, _zeny);
+  const raw = localStorage.getItem(WAREHOUSE_KEY), zeny = Object.assign({}, zenyBook());
   const keep = JSON.stringify([state.inventory, state.instances || {}, state.gold]);
   if (fn() && saveGame()) return true;
   try { if (raw === null) localStorage.removeItem(WAREHOUSE_KEY); else localStorage.setItem(WAREHOUSE_KEY, raw); } catch (e) { noteSaveFailure(e); }
   [state.inventory, state.instances, state.gold] = JSON.parse(keep);
-  _zeny = zeny;
+  _zenyBooks.set(state, zeny);
   logMsg('⚠️ 存檔寫不進去，這次沒有搬動倉庫的東西。');
   return false;
 }
@@ -138,22 +138,26 @@ function warehouseMove(fn) {
    加錢之後呼叫 zenyIn(來源, 數量)；存檔時跟上次比，沒標來源的增加記 other、減少記 out。
      sell 賣商店  buy 假人收購  trade 交易所  hunt 討伐令  race 賽跑淨賺  flip 翻牌  task 任務成就簽到
      event 隨機事件  castle 攻城  mob 打怪 */
-let _zeny = { st: null, base: 0, src: {} };
-function zenyOpen() { _zeny = { st: state, base: (state && state.gold) || 0, src: {} }; }
+/* 還沒寫進錢包的部分照角色物件分開放：中途暫時換成別人（重建同伴、結算隊友）不會弄丟主角的 */
+const _zenyBooks = new WeakMap();
+function zenyOpen() { if (state) _zenyBooks.set(state, { base: state.gold || 0, src: {} }); }
+function zenyBook(n) {   // n：剛加進鋅幣的數量，第一次記的時候要扣回來當起點
+  if (!_zenyBooks.has(state)) { zenyOpen(); _zenyBooks.get(state).base -= n || 0; }
+  return _zenyBooks.get(state);
+}
 function zenyIn(src, n) {
   if (!n || !state || _allyActing || _offlineSampling) return;
-  if (_zeny.st !== state) { zenyOpen(); _zeny.base -= n; }
-  _zeny.src = Object.assign({}, _zeny.src, { [src]: (_zeny.src[src] || 0) + n });
+  const z = zenyBook(n);
+  z.src = Object.assign({}, z.src, { [src]: (z.src[src] || 0) + n });
 }
 function zenyMoved(n) {   // 跟倉庫互搬，總數沒變
-  if (_zeny.st !== state) { zenyOpen(); _zeny.base -= n; }
-  _zeny.base += n;
+  zenyBook(n).base += n;
 }
 function zenySettle() {
   if (typeof wallet !== 'function') return;
-  if (_zeny.st !== state) { zenyOpen(); return; }
-  const src = _zeny.src;
-  const rest = (state.gold || 0) - _zeny.base - Object.values(src).reduce((a, b) => a + b, 0);
+  if (!_zenyBooks.has(state)) { zenyOpen(); return; }
+  const { base, src } = zenyBook();
+  const rest = (state.gold || 0) - base - Object.values(src).reduce((a, b) => a + b, 0);
   const add = Object.assign({}, src);
   if (rest >= 1) add.other = rest; else if (rest <= -1) add.out = -rest;
   if (Object.keys(add).length) {
@@ -169,18 +173,19 @@ function zenySettle() {
      dojo 道館  gmt 魔法大賽  castle 攻城  event 隨機事件  flip 翻牌  fake 假人攤位  trade 交易所  skill 被動技能
      gift 補發  start 新角色  back 從裝備上卸下或拆卡  other 沒標的；move＝倉庫領出，不記 */
 const ITEM_SRC_SELL = 5000;
-let _itemIn = { st: null, src: {} };
+const _itemIns = new WeakMap();   // 角色物件 → 還沒寫進錢包的 { 來源: { 道具: 數量 } }
 function itemIn(src, id, n) {
   if (!(n > 0) || !state || !ITEMS[id] || src === 'move' || _offlineSampling) return;
   const st = allyOwnerState();
-  if (_itemIn.st !== st) _itemIn = { st, src: {} };
+  if (!_itemIns.has(st)) _itemIns.set(st, {});
+  const all = _itemIns.get(st);
   const sell = ITEMS[id].sell || 0, one = !sell || sell >= ITEM_SRC_SELL;
-  const b = _itemIn.src[src] || (_itemIn.src[src] = {}), k = one ? id : '_';
+  const b = all[src] || (all[src] = {}), k = one ? id : '_';
   b[k] = (b[k] || 0) + (one ? n : n * sell);
 }
 function itemInSettle() {
-  const add = _itemIn.st === state ? _itemIn.src : {};
-  _itemIn = { st: state, src: {} };
+  const add = _itemIns.get(state) || {};
+  _itemIns.delete(state);
   if (typeof wallet !== 'function' || !Object.keys(add).length) return;
   const w = wallet(), all = w.is && typeof w.is === 'object' ? w.is : (w.is = {});
   Object.keys(add).forEach(s => {
@@ -11151,6 +11156,7 @@ function settleAllyBeforeMove(ally) {
     logMsg = () => {};
     currentSlot = ally._slot;
     state = JSON.parse(JSON.stringify(raw));
+    zenyOpen();
     if (!state.lastExpAt) state.lastExpAt = state.lastActiveAt || gameNow();
     if (!state.lastLootAt) state.lastLootAt = state.lastActiveAt || gameNow();
     recomputeDerived(false);
@@ -11158,7 +11164,11 @@ function settleAllyBeforeMove(ally) {
     off = computeOfflineProgress(OFFLINE_MIN_MS, { excludeSlots: [String(ownerSlot)] });
     if (off) { off.expPrepaid = takeExpPrepaidNote(); pushOfflineLog(off); }
     stampPlayedClocks();
-    writeSaveSlot(currentSlot, state);
+    if (writeSaveSlot(currentSlot, state)) {   // 他拿到的也要記來源
+      zenySettle();
+      itemInSettle();
+      if (typeof walletSave === 'function') walletSave();
+    }
   } catch (e) {
     console.error('隊友換圖前結算失敗', e);
     off = null;
@@ -18574,7 +18584,6 @@ function loadGame() {
     if (!raw) return false;
     state = renameSavedItems(slimSaveSnapshots(JSON.parse(raw)));
     zenyOpen();
-    _itemIn = { st: state, src: {} };
     _leftGame = false;
     state._manualDir = null; state._manualTo = null;   // 按著方向鍵離開的，回來不要自己一直走
     // 管理員圓盾換成一般圓盾後，這個職業穿不了的（例：妖術師）放回背包
@@ -19098,7 +19107,7 @@ function computeOfflineProgress(minMs, opts) {
     inventory: JSON.parse(JSON.stringify(state.inventory || [])),
     codex: state.codex ? JSON.parse(JSON.stringify(state.codex)) : null,
     shared: JSON.stringify(codexShared()),
-    itemIn: _itemIn.st === state ? JSON.parse(JSON.stringify(_itemIn.src)) : {},
+    itemIn: JSON.parse(JSON.stringify(_itemIns.get(state) || {})),
     bossKills: state.bossKills ? JSON.parse(JSON.stringify(state.bossKills)) : null,
   } : null;
 
@@ -19498,7 +19507,7 @@ function computeOfflineProgress(minMs, opts) {
   if (expOnlyKeep) {
     state.gold = expOnlyKeep.gold;
     state.inventory = expOnlyKeep.inventory;
-    _itemIn = { st: state, src: expOnlyKeep.itemIn };
+    _itemIns.set(state, expOnlyKeep.itemIn);
     state.codex = expOnlyKeep.codex;
     _codex = JSON.parse(expOnlyKeep.shared);
     state.bossKills = expOnlyKeep.bossKills;
