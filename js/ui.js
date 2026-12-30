@@ -13360,8 +13360,11 @@ function onAsSearch(v, ev) {
   refocusSearch('as-search');
 }
 // 把道具移進「要自動賣」（點左邊那格）
-function asAdd(itemId) {
+async function asAdd(itemId) {
   if (isItemLocked(itemId)) { showToast('🔒 已鎖定，無法加入自動販賣。'); return; }
+  // 賣價 0 的有不少是兌換用道具，賣了拿不到錢也拿不回來
+  if (!(ITEMS[itemId].sell > 0) && !await uiConfirm(`「${getItemDisplayName(itemId)}」賣價是 0 鋅幣。\n\n加入後每次都會全部賣掉，拿不到錢也拿不回來。要加入嗎？`)) return;
+  if (state.autoSellConfig && state.autoSellConfig.items.includes(itemId)) return;
   toggleAutoSellItem(itemId);
   markListRecent('right', itemId);      // 剛移過去的排到右欄最上面（#139）
   renderAutoSellWindow();
@@ -13375,7 +13378,7 @@ function asClearAll() {
   saveGame();
   renderAutoSellWindow();
 }
-// 一鍵全加入：把當前篩選的左邊全部移去右邊
+// 一鍵全加入：把當前篩選的左邊全部移去右邊；賣價 0 的不帶，要自己點
 function asAddAll() {
   if (!state.autoSellConfig) state.autoSellConfig = { enabled: false, items: [] };
   const cfg = state.autoSellConfig;
@@ -13383,7 +13386,7 @@ function asAddAll() {
   let left = all.filter(r => !cfg.items.includes(r.item) && !isItemLocked(r.item));
   if (asCategory !== 'all') left = left.filter(r => invCategoryOf(r.item) === asCategory);
   if (asSearch) left = left.filter(r => (ITEMS[r.item].name || '').toLowerCase().includes(asSearch));
-  if (!left.length) { showToast('沒有可加入的道具'); return; }
+  if (!left.length) { showToast('沒有可加入的道具（賣價 0 的要自己點）'); return; }
   left.forEach(r => { if (!cfg.items.includes(r.item)) cfg.items.push(r.item); });
   saveGame();
   renderAutoSellWindow();
@@ -13496,14 +13499,14 @@ function renderAutoSellWindowInner() {
   const cfg = state.autoSellConfig;
   const readyIn = Math.max(0, Math.ceil(((state.autoSellReadyAt || 0) - gameNow()) / 1000));
 
-  // 左邊：背包裡可賣、而且**不在**自動賣清單的道具（還留著）
-  const all = state.inventory.filter(r => !r.instanceId && ITEMS[r.item] && (ITEMS[r.item].sell || 0) > 0);
+  // 左邊：背包裡**不在**自動賣清單的道具（還留著），賣價 0 的也列
+  const all = state.inventory.filter(r => !r.instanceId && ITEMS[r.item]);
   const left = all.filter(r => !cfg.items.includes(r.item));
   /* 右邊＝自動賣清單的「紀錄」：就算已經賣光、背包暫時沒有，也照樣列著，
      之後再打到就會被自動賣掉。點一下才移回左邊（取消自動賣）。 */
   const right = cfg.items
     .map(id => ({ item: id, qty: (state.inventory.find(r => r.item === id && !r.instanceId) || {}).qty || 0 }))
-    .filter(r => ITEMS[r.item] && (ITEMS[r.item].sell || 0) > 0);
+    .filter(r => ITEMS[r.item]);
   const inCat = list => asCategory === 'all' ? list
     : list.filter(r => invCategoryOf(r.item) === asCategory);
   const apply = (list, side) => {
@@ -13522,7 +13525,7 @@ function renderAutoSellWindowInner() {
         return `<div class="wh-row" onclick="${action}" title="${side === 'left' ? '點一下＝移去右邊開始自動賣' : '點一下＝移回左邊不再自動賣'}">
           <img src="${itemImgSrc(r.item)}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(d))}'">
           <span class="wh-row-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showBagInfo(event,'${r.item}','')">ⓘ</button>${locked ? '🔒 ' : ''}${getItemDisplayName(r.item)}</span>
-          <span class="wh-row-qty">${qtyText}　<span style="color:var(--ink-dim)">${hint}</span></span>
+          <span class="wh-row-qty">${d.sell > 0 ? '' : '0z　'}${qtyText}　<span style="color:var(--ink-dim)">${hint}</span></span>
         </div>`;
       }).join('')
     : `<div class="empty-hint">${side === 'left' ? '左邊沒有可留的道具。' : '右邊沒有要自動賣的道具。'}</div>`;

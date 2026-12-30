@@ -17926,9 +17926,8 @@ function setAutoSellEnabled(v) {
    但新角色從零開始一項一項點太累，而多數人只是想把主力那份搬過來，
    所以不改成共用，只加一條「抄過來」的路。
 
-   抄之前要過濾三種東西，不然抄完的清單看起來有效、實際上是壞的：
+   抄之前要過濾兩種東西，不然抄完的清單看起來有效、實際上是壞的：
      · 本作已經沒有的 id（舊存檔留下的）——永遠賣不掉，只是佔位
-     · 賣不掉的（sell <= 0）——同上
      · **這個角色鎖定的道具**——鎖定是角色自己的設定，
        不能因為別人的清單裡有就被拖進去賣（賣出那一步雖然也會擋，
        但清單上看得到卻永遠不賣，比直接不收更難懂） */
@@ -17958,7 +17957,7 @@ function readAutoSellList(slot) {
   const items = []; let locked = 0, dropped = 0;
   raw.forEach(id => {
     const def = ITEMS[id];
-    if (!def || !(def.sell > 0)) { dropped++; return; }
+    if (!def) { dropped++; return; }
     if (isItemLocked(id)) { locked++; return; }
     if (items.indexOf(id) < 0) items.push(id);
   });
