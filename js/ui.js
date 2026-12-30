@@ -6932,6 +6932,7 @@ function mgRacePlay(res) {
 }
 function mgFlipHtml(q) {
   const f = flipCurrent();
+  FLIP_CARDS.forEach(mgArtLoad);   // 事先不知道這局有哪些，全部先抓，翻開時不用等圖
   if (!f) {
     const wait = _flipInfo.busy || !_flipInfo.msg;
     if (!_flipInfo.busy && !_flipInfo.msg) setTimeout(mgFlipOpen, 0);
@@ -6939,6 +6940,7 @@ function mgFlipHtml(q) {
   }
   const cells = f.deck.map((id, i) => {
     const up = f.matched[i] || f.open.indexOf(i) >= 0;
+    if (!up && _mgFlipTurn && _mgFlipTurn.f === f && _mgFlipTurn.i === i) return '<div class="mg-card turn"></div>';   // 等雲端回答是哪張
     return `<div class="mg-card ${up ? 'up' : ''} ${f.matched[i] ? 'ok' : ''}" onclick="mgFlip(${i})">${up ? `<img src="${cardArtSrc(id)}" alt="${shopEsc(ITEMS[id].name)}">` : '<span>?</span>'}</div>`;
   }).join('');
   let foot = `<div class="town-npc-say">步數：<b>${f.moves}</b>　轉蛋碎片：${FLIP_REWARDS.map(([m, n]) => `${m} 步內 ×${n}`).join('、')}</div>`;
@@ -6956,11 +6958,14 @@ function mgArtLoad(id) {
     const im = new Image();
     im.onload = done;
     im.onerror = () => { delete _mgArt[id]; done(); };   // 失敗的下次再抓
+    im.fetchPriority = 'low';
     im.src = cardArtSrc(id);
   }));
 }
 const MG_FLIP_SHOW_MS = 1000, MG_FLIP_WAIT_MS = 8000;   // 兩張圖都出來後再亮多久；圖一直載不到最多等多久
+const MG_FLIP_TURN_MS = 180;   // 翻牌動畫（同 css mg-turn）
 let _mgFlipHide = null, _mgFlipWait = null;
+let _mgFlipTurn = null, _mgFlipNext = null;   // 正在翻的那張 { f, i, first }；翻第一張時先點好的下一張
 async function mgFlipOpen() {
   if (_flipInfo.busy) return;
   await flipOpen();
@@ -6968,9 +6973,21 @@ async function mgFlipOpen() {
 }
 async function mgFlip(i) {
   const f = flipCurrent();
-  if (!f || _mgFlipWait === f || _flipInfo.busy) return;   // 沒配到的兩張圖還沒出來，先不能翻下一張
+  if (!f || f.done || f.matched[i] || _mgFlipWait === f) return;   // 沒配到的兩張圖還沒出來，先不能翻下一張
+  if (_mgFlipTurn && _mgFlipTurn.f === f) {
+    if (_mgFlipTurn.first && _mgFlipTurn.i !== i) _mgFlipNext = i;
+    return;
+  }
+  if (_flipInfo.busy || (f.open.length < 2 && f.open.indexOf(i) >= 0)) return;
   if (_mgFlipHide) { clearTimeout(_mgFlipHide); _mgFlipHide = null; }
-  const r = await flipPick(i);
+  if (f.open.length >= 2) f.open = [];
+  const turn = _mgFlipTurn = { f, i, first: !f.open.length };
+  _mgFlipNext = null;
+  const picking = flipPick(i);
+  mgRedraw('flip');   // 先翻過去，圖等雲端回答
+  const [r] = await Promise.all([picking, new Promise(ok => setTimeout(ok, MG_FLIP_TURN_MS))]);
+  if (_mgFlipTurn === turn) _mgFlipTurn = null;
+  if (flipCurrent() !== f && r.ok) return;
   if (!r.ok) {
     if (r.msg) showToast(r.msg);
     if (f.open.length >= 2) f.open = [];
@@ -6986,6 +7003,7 @@ async function mgFlip(i) {
     });
   }
   mgRedraw('flip', r.state === 'done');
+  if (r.state === 'open' && _mgFlipNext != null) mgFlip(_mgFlipNext);
 }
 /* 測傷員（js/training.js）：換木樁的屬性／種族／體型、走進測傷區 */
 function trainerNpcPanelHtml(n, back) {

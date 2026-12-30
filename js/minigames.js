@@ -132,6 +132,13 @@ async function raceStart(pick, bet) {
 
 // ---- 卡片翻牌 ----
 const FLIP_SIZE = 16;
+// 會出現的卡片，先抓圖用（跟雲端的卡片表一致）
+const FLIP_CARDS = ['poring_card', 'fabre_card', 'pupa_card', 'drops_card', 'lunatic_card', 'picky_card', 'chonchon_card',
+  'rocker_card', 'spore_card', 'condor_card', 'savage_babe_card', 'hornet_card', 'thief_bug_card', 'yoyo_card', 'smokie_card',
+  'marin_card', 'metaller_card', 'orc_warrior_card', 'zerom_card', 'kukre_card', 'ambernite_card', 'mandragora_card', 'wolf_card',
+  'baphomet_card', 'osiris_card', 'doppelganger_card', 'golden_bug_card', 'maya_card', 'orc_hero_card', 'eddga_card',
+  'phreeoni_card', 'pharaoh_card', 'drake_card', 'garm_card', 'turtle_general_card', 'poporing_card', 'hydra_card', 'andre_card',
+  'deviruchi_card', 'sohee_card', 'munak_card', 'isis_card', 'marionette_card', 'dark_lord_card', 'ghostring_card', 'angeling_card'];
 const FLIP_DAILY = 3;          // 每隻角色每天 3 局
 const FLIP_REWARDS = [[12, 3], [15, 2], [18, 1]];   // 說明文字用：[幾步內, 轉蛋碎片]
 const FLIP_ZENY = 20000;       // 超過最後一級的步數：安慰獎鋅幣
