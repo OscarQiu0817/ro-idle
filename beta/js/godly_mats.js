@@ -27,7 +27,7 @@ function pickGodlyMat() {
 function giveGodlyMat(n, why) {
   const got = {};
   for (let i = 0; i < n; i++) { const id = pickGodlyMat(); got[id] = (got[id] || 0) + 1; }
-  Object.entries(got).forEach(([id, q]) => addItem(id, q));
+  Object.entries(got).forEach(([id, q]) => addItem(id, q, 'mob'));
   const names = Object.entries(got).map(([id, q]) => `${ITEMS[id].name}${q > 1 ? ' ×' + q : ''}`);
   if (names.length) logMsg(`✨ ${why}：獲得神器材料 ${names.join('、')}！`, 'loot');
   return got;
@@ -62,7 +62,7 @@ ITEMS.relic_box = {
 function relicPick(id) {
   if (!isGodlyMat(id) || getItemQty('relic_box') < 1) return false;
   removeItem('relic_box', 1);
-  addItem(id, 1);
+  addItem(id, 1, 'box');
   logMsg(`🎁 打開信物箱，拿到了 ${ITEMS[id].name}！`, 'loot');
   saveGame();
   return true;
@@ -74,7 +74,7 @@ function godlyExchange(give, want) {
   if (!isGodlyMat(want) || give[want] || rows.reduce((t, [, n]) => t + n, 0) !== GODLY_EXCHANGE) return false;
   if (rows.some(([id, n]) => !isGodlyMat(id) || !Number.isInteger(n) || n < 0 || getItemQty(id) < n)) return false;
   rows.forEach(([id, n]) => removeItem(id, n));
-  addItem(want, 1);
+  addItem(want, 1, 'swap');
   logMsg(`🔁 用 ${rows.map(([id, n]) => `${ITEMS[id].name} ×${n}`).join('、')} 換到 ${ITEMS[want].name}！`, 'loot');
   saveGame();
   return true;
@@ -93,7 +93,7 @@ BOX_POOLS.castle_chest = {
 // 攻城結算：佔領的城固定給 GODLY_CHESTS_PER_CASTLE 箱
 function openCastleChests(castleDef) {
   const n = GODLY_CHESTS_PER_CASTLE;
-  addItem('castle_chest', n);
+  addItem('castle_chest', n, 'castle');
   logMsg(`🎁 ${castleDef.name}：獲得 攻城寶箱 ×${n}，放在背包，打開可得轉蛋碎片或神器材料。`, 'loot');
   return n;
 }

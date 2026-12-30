@@ -212,11 +212,11 @@ function liveStartFestival(ev) {
 function liveFestReward(ev) {
   const lvl = state.baseLevel || 1;
   const z = Math.round(lvl * 120 * liveRand(0.8, 1.2));
-  state.gold = (state.gold || 0) + z;
+  state.gold = (state.gold || 0) + z; zenyIn('event', z);
   const got = [`${z.toLocaleString()} 鋅幣`];
   const box = livePick(['old_blue_box', 'old_violet_box', 'old_card_album'].filter(id => ITEMS[id]));
-  if (box && rng() < 0.5) { addItem(box, 1); got.push(ITEMS[box].name); }
-  if (ITEMS.gacha_shard && rng() < 0.3) { addItem('gacha_shard', 1); got.push(ITEMS.gacha_shard.name); }
+  if (box && rng() < 0.5) { addItem(box, 1, 'event'); got.push(ITEMS[box].name); }
+  if (ITEMS.gacha_shard && rng() < 0.3) { addItem('gacha_shard', 1, 'event'); got.push(ITEMS.gacha_shard.name); }
   logMsg(`🎁 打倒了${ev.name}！獲得 ${got.join('、')}。`, 'loot');
 }
 
@@ -249,7 +249,7 @@ function liveStartRescue(ev) {
 }
 function liveRescueReward() {
   const z = Math.round((state.baseLevel || 1) * 200 + 1000);
-  state.gold = (state.gold || 0) + z;
+  state.gold = (state.gold || 0) + z; zenyIn('event', z);
   return z;
 }
 

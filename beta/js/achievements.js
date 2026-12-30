@@ -223,7 +223,7 @@ function checkAchievements() {
       if (achievementProgress(a) < a.goal) continue;
       if (acvShared(a)) { codexShared().acv[a.id] = Date.now(); _codexDirty = true; }
       else av.done[a.id] = Date.now();
-      if (a.reward.gold) state.gold += a.reward.gold;
+      if (a.reward.gold) { state.gold += a.reward.gold; zenyIn('task', a.reward.gold); }
       unlocked.push(a);
     }
   } finally { _acvChecking = false; _acvCodex = null; }

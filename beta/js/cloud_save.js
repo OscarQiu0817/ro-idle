@@ -79,7 +79,7 @@ function cloudDeviceId() {
   return id;
 }
 async function cloudPost(path, body, keepalive) {
-  const core = !path.startsWith('/feedback') && !path.startsWith('/faq');   // 意見回饋、Q&A 壞掉不算連不上雲端，不能因此暫停遊戲
+  const core = !path.startsWith('/feedback') && !path.startsWith('/faq') && !path.startsWith('/race') && !path.startsWith('/flip');   // 意見回饋、Q&A、小遊戲壞掉不算連不上雲端，不能因此暫停遊戲
   const sentAt = Date.now();
   let res;
   try {

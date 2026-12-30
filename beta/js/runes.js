@@ -178,7 +178,7 @@ function craftRune(stoneId, oreId, times) {
     res.tries++;
     if (rng() * 100 < runeCraftChance(r, oreId)) {
       const n = runeCraftQty();
-      addItem(r.stone, n);
+      addItem(r.stone, n, 'craft');
       res.ok++; res.made += n;
     }
   }

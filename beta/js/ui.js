@@ -1023,6 +1023,14 @@ function enterGame() {
 /* ---------------- 主畫面渲染 ---------------- */
 if (typeof applyProbNotes === 'function') applyProbNotes();   // gmt_cards.js 的卡片也補上實際機率（late_fixes.js）
 let _charStatSig = '';
+/* 手指還按在角色頁上就先不重畫：按下到放開之間換掉按鈕，那一下會點不到。放開後留一點時間等點擊送達 */
+let _charHoldUntil = 0;
+document.addEventListener('pointerdown', e => {
+  if (e.target.closest && e.target.closest('#tab-character')) _charHoldUntil = Date.now() + 10000;
+}, { passive: true });
+['pointerup', 'pointercancel'].forEach(n => document.addEventListener(n, () => {
+  if (_charHoldUntil) _charHoldUntil = Date.now() + 300;
+}, { passive: true }));
 function charStatSig() {
   return [state.critRate, state.atk, state.matkMin, state.matkMax, state.hit, state.flee, state.aspd, state.defHard,
     state.defSoft, state.mdefHard, state.mdefSoft, state.perfectDodge, state.statPoints, state.maxHp, state.maxSp, buffMult('acdcut').flatBonus].join('|');
@@ -1054,7 +1062,7 @@ function onTickUI() {
     updateAllyPanelLive();   // 只改數字，整個重畫會把展開中的下拉選單刪掉
     if (activeTab === 'autobattle') updateAutoSkillLive();
     // 卡片／裝備機率觸發的暫時加成（CRI+100 這類）要即時反映在角色面板，不用切分頁
-    if (activeTab === 'character' && charStatSig() !== _charStatSig
+    if (activeTab === 'character' && Date.now() >= _charHoldUntil && charStatSig() !== _charStatSig
         && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#tab-character input, #tab-character select'))) {
       renderCharacterTab();
     }
@@ -1117,25 +1125,15 @@ function renderStandoffCountdown() {
 
    用 <img> 換 src 而不是像玩家那樣開 canvas：隊友只要看得出在動就好，
    不需要量邊界框那一套（那是為了讓施放姿勢跟基本姿勢對齊，隊友沒有施放姿勢）。 */
-/* 隊友立繪用哪個資料夾。跟玩家共用同一套命名（見 updatePlayerSprite），
-   查不到就退回 SVG——不能直接沿用玩家的 baseAnimKey()，那支讀的是 state。 */
-function spriteFolderFor(jobId, gender) {
-  const alias = (typeof FRAME_ALIAS !== 'undefined' && FRAME_ALIAS[jobId]) || (typeof SPRITE_ALIAS !== 'undefined' && SPRITE_ALIAS[jobId]) || jobId;
-  return alias + '_' + (gender === 'female' ? 'female' : 'male');
-}
-
 function allySpriteHtml(a) {
   const jd = JOB_TREE[a.jobId] || {};
   const parts = (typeof paperdollLookParts === 'function') ? paperdollLookParts(a) : null;
   let body;
   if (parts) body = '<canvas class="ally-paper"></canvas>';
-  else {
-    const key = spriteFolderFor(a.jobId, a.gender || 'male');
-    if (key) loadAnimFrames(key);
-    const first = key ? `images/frames/${key}/frame_000.png` : `images/player_${a.jobId}.svg`;
-    body = `<img class="ally-img" data-key="${key || ''}" src="${first}" alt="${a._allyName}" onerror="this.onerror=null;this.src='${placeholderImgSrc('monster')}'">`;
+  else {   // 紙娃娃還沒載好：先放通用剪影
+    body = `<img class="ally-img" data-key="" src="images/player_swordsman.svg" alt="${a._allyName}" onerror="this.onerror=null;this.src='${placeholderImgSrc('monster')}'">`;
   }
-  return `<div class="ally-figure" data-key="${parts ? '' : (spriteFolderFor(a.jobId, a.gender || 'male') || '')}" title="${a._allyName}（${jd.name || a.jobId}）Lv.${a.baseLevel}">
+  return `<div class="ally-figure" data-key="" title="${a._allyName}（${jd.name || a.jobId}）Lv.${a.baseLevel}">
     ${body}
     <div class="ally-cast"><span class="ally-cast-name"></span><div class="ally-cast-track"><i></i></div></div>
     <div class="ally-tag"></div>
@@ -2122,7 +2120,7 @@ function switchTab(name) {
   if (name === 'autobattle') renderAutoBattleTab();
   if (name === 'skills') renderSkillsTab();
   if (name === 'equip') renderEquipTab();
-  if (name === 'inventory') renderInventoryTab();
+  if (name === 'inventory') { invRecentMark(); renderInventoryTab(); }
   if (name === 'jobtree') renderJobTree();
   if (name === 'character') renderCharacterTab();
   if (name === 'codex') renderCodexTab();
@@ -2451,19 +2449,7 @@ function drawAnimFrame() {
 async function loadAnimFrames(key) {
   if (key in animFramesLoaded) return;
   animFramesLoaded[key] = false;
-  const promises = [];
-  for (let i = 0; i < 20; i++) {
-    const src = `images/frames/${key}/frame_${String(i).padStart(3, '0')}.png`;
-    promises.push(new Promise(resolve => {
-      const im = new Image();
-      im.onload = () => resolve(im);
-      im.onerror = () => resolve(null);
-      im.src = src;
-    }));
-  }
-  const results = await Promise.all(promises);
-  animFrameImages[key] = results.filter(Boolean);
-  animFramesLoaded[key] = animFrameImages[key].length > 0;
+  animFrameImages[key] = [];   // 舊立繪已移除，都改紙娃娃；還沒載好時用通用剪影
 }
 
 /* 多段近戰技能：角色照段數連揮（使用者 2026-11-27：音速投擲要真的打八下）。
@@ -2746,6 +2732,17 @@ if (typeof SKILL_FX_PLAN !== 'undefined' && SKILL_FX_PLAN.al_incagi) {
   SKILL_FX_PLAN.al_incagi.forEach(L => {
     if (L.fx[0] === 'tex_ac_center2_tga') Object.assign(L, { sx: 0.22, sy: 2.2, rx: 1, ry: 0.4, yAt: 0.85, rise: 3, fadeIn: true, alphaMax: Math.min(L.alphaMax, 0.45) });
     else if (L.fx[0] === 'tex_agi_up_bmp') Object.assign(L, { size: 135, yAt: 0.6, rise: 2.4, duration: 1400, alphaMax: 1.33 });
+  });
+}
+/* 怒爆（使用者 2026-12-29）：轉來的資料把同一組爆炸（光圈＋半球＋音效）在施放者和目標身上各放一份，看起來像兩圈。
+   爆炸只留施放者那份，目標只留火焰命中 */
+if (typeof SKILL_FX_PLAN !== 'undefined' && SKILL_FX_PLAN.sm_magnum) {
+  SKILL_FX_PLAN.sm_magnum = SKILL_FX_PLAN.sm_magnum.filter(L => L.at === 'caster' || L.play !== 'prim');
+}
+// 這三招施放和命中是同一個音效、同時響（使用者 2026-12-29）：只留施放那次，命中的畫面照舊
+if (typeof SKILL_FX_PLAN !== 'undefined') {
+  ['kn_brandishspear', 'lg_banishingpoint', 'sr_gateofhell'].forEach(id => {
+    (SKILL_FX_PLAN[id] || []).forEach(L => { if (L.at === 'target') delete L.wav; });
   });
 }
 /* 二連矢（使用者 2026-12-09）：官方特效表沒有施放特效，比照衝鋒箭在施法者腳下放白光（圓柱光環那幾層）。
@@ -5524,7 +5521,7 @@ function huntTabSig() {
 }
 function mainQuestSig() {
   const st = typeof mainQuestStep === 'function' ? mainQuestStep() : null;
-  return (mainQuestState().unread || []).length + ';' + ireneWaits() + mateActsReady().join() + ';' + Object.keys(mainQuestState().heard || {}).length + ';' + (st ? mainQuestState().i + ':' + st.check().join('/') : 'end') + ';' + sideQuestSteps().map(k => k + ':' + (sqRow(k) ? sqRow(k).s + '/' + sqProgress(k).map(p => p.have).join('/') + (sqFoeHere(k) ? 'f' + !!sqFoeMon() : '') : '')).join();
+  return (mainQuestState().unread || []).length + ';' + ireneWaits() + mateActsReady().join() + ';' + Object.keys(mainQuestState().heard || {}).length + ';' + (st ? mainQuestState().i + ':' + st.check().join('/') + ':' + (mainQuestState().part || 0) + (st.note ? st.note() : '') : 'end') + ';' + sideQuestSteps().map(k => k + ':' + (sqRow(k) ? sqRow(k).s + '/' + sqProgress(k).map(p => p.have).join('/') + (sqFoeHere(k) ? 'f' + !!sqFoeMon() : '') : '')).join();
 }
 /* T19 主線：任務分頁最上面，一次只顯示目前這一步 */
 function mainQuestHtml() {
@@ -5554,10 +5551,13 @@ function storyListHtml() {
     : `<span class="story-lock">🔒 ${mateActReady(id) === n ? '現在就能看' : shopEsc(mateActHint(id, n))}</span>`);
   const btn = (k, name) => `<button class="btn-small story-btn${unread.includes(k) ? ' unread' : ''}" onclick="storyPlay(${k})">${shopEsc(name)}</button>`;
   const chs = [...new Set(ks.map(k => MAIN_QUEST[k].ch))];
+  // 磨練的小目標：領過的才列，排在「磨練」前面；小目標出現之前就走過磨練的角色全部列出來（只補劇情，不補獎勵）
+  const pk = MAIN_QUEST.findIndex(s => s.parts), parts = MAIN_QUEST[pk].parts.slice(0, mainQuestState().i > pk ? undefined : mainQuestState().part || 0);
+  const partBtns = parts.map((p, n) => `<button class="btn-small story-btn" onclick="storyTalk(MAIN_QUEST[${pk}].parts[${n}].say)">${shopEsc(MAIN_QUEST[pk].title)} ${p.lv} 級</button>`).join('');
   return `<details class="story-list" ${storyListOpen ? 'open' : ''} ontoggle="storyListOpen = this.open">
     <summary>📜 劇情回顧${unread.length ? `　<b>${unread.length} 段還沒看</b>` : ''}</summary>
     <div class="story-ch"><span>序章</span>${btn(-1, '沉船')}</div>
-    ${chs.map(c => `<div class="story-ch"><span>第 ${c} 章</span>${ks.filter(k => MAIN_QUEST[k].ch === c).map(k => btn(k, MAIN_QUEST[k].title)).join('')}</div>`).join('')}
+    ${chs.map(c => `<div class="story-ch"><span>第 ${c} 章</span>${ks.filter(k => MAIN_QUEST[k].ch === c).map(k => (k === pk ? partBtns : '') + btn(k, MAIN_QUEST[k].title)).join('')}${c === MAIN_QUEST[pk].ch && !ks.includes(pk) ? partBtns : ''}</div>`).join('')}
     ${sides.length ? `<div class="story-ch"><span>支線</span>${sides.map(k => `<button class="btn-small story-btn" onclick="sqStoryPlay(${k})">${shopEsc(MAIN_QUEST[k].title)}</button>`).join('')}</div>` : ''}
     ${mates.length ? '<div class="talk-who">同伴篇　<span class="dim">每位同伴自己的故事</span></div>' : ''}
     ${mates.map(id => `<div class="story-ch"><span>${MATES[id].name}</span>${MATE_ACTS[id].map((a, n) => act(id, n)).join('')}</div>`).join('')}
@@ -5658,7 +5658,8 @@ function talkListHtml() {
   </details>`;
 }
 // 主線、支線的一列（MAIN_QUEST 第 i 步）
-function questRewardText(i) {
+function questRewardText(i, part) {
+  if (part) return [`${part.reward.zeny.toLocaleString()} 鋅幣`].concat(part.reward.items.map(([id, n]) => `${ITEMS[id].name} ×${n}`)).join('、');
   const r = MAIN_QUEST[i].reward, bits = [];
   if (r.points && mqPointsLeft(i) > 0) bits.push(`💎 ${r.points} ${CASH_POINT_NAME}`);
   if (r.zeny) bits.push(`${r.zeny.toLocaleString()} 鋅幣`);
@@ -5683,25 +5684,28 @@ function sideQuestRow(k) {
     </div>`;
 }
 function questStepRow(i) {
-  const st = MAIN_QUEST[i];
-  const [have, need] = st.check();
+  const st = MAIN_QUEST[i], part = mainQuestPart(), n = part ? st.parts.indexOf(part) : (st.parts || []).length;
+  const [have, need] = part ? [Math.min(part.lv, state.baseLevel), part.lv] : st.check();
   const done = have >= need;
   const r = st.reward;
   const go = !done && (st.go || st.lead) ? `<button class="btn-small" onclick="mainQuestLead(${i})">${st.lead ? '帶我去' : '前往'}</button>` : '';
   return `<div class="acv-row ${done ? 'done ready' : ''}">
       <div class="acv-icon">📖</div>
       <div class="acv-body">
-        <div class="acv-name">${shopEsc(st.title)}${done ? ' <span class="acv-check">✔</span>' : ''}</div>
-        <div class="acv-desc" style="white-space:pre-line">${shopEsc(st.desc)}</div>
+        <div class="acv-name">${shopEsc(st.title)}${st.parts ? ` <span class="dim">${n + 1}／${st.parts.length + 1}</span>` : ''}${done ? ' <span class="acv-check">✔</span>' : ''}</div>
+        <div class="acv-desc" style="white-space:pre-line">${shopEsc((part || st).desc)}</div>
+        ${!part && st.note && st.note() ? `<div class="acv-desc">${shopEsc(st.note())}</div>` : ''}
         ${need > 1 ? `<div class="acv-desc">${have} / ${need}</div><div class="acv-bar"><div class="acv-bar-fill" style="width:${Math.min(100, have / need * 100)}%"></div></div>` : ''}
-        <div class="acv-desc">獎勵：${questRewardText(i)}</div>
+        <div class="acv-desc">獎勵：${questRewardText(i, part)}</div>
         ${!st.side && mainQuestAhead() ? `<div class="acv-desc dim">下一段劇情：${shopEsc(mainQuestAhead())}</div>` : ''}
-        ${r.points && mqPointsLeft(i) <= 0 ? `<div class="acv-desc dim">這一步的${CASH_POINT_NAME}全帳號最多領 ${MQ_POINT_CLAIMS} 次，已經領完。</div>` : ''}
+        ${!part && r.points && mqPointsLeft(i) <= 0 ? `<div class="acv-desc dim">這一步的${CASH_POINT_NAME}全帳號最多領 ${MQ_POINT_CLAIMS} 次，已經領完。</div>` : ''}
       </div>
       <div class="acv-side">${done ? `<button class="btn-small active" onclick="claimQuestStep(${i})">領取獎勵</button>${!st.side && mainStoryReady() > 1 ? `<button class="btn-small" title="獎勵一次領完，劇情之後到「劇情回顧」看" onclick="claimQuestStep(${i}, true)">全部領取</button>` : ''}` : go}</div>
     </div>`;
 }
 function claimQuestStep(i, all) {
+  const part = !all && !MAIN_QUEST[i].side && claimMainPart();
+  if (part) { renderQuestsTab(); renderTopBar(); storyTalk(part.say); return; }
   const st = MAIN_QUEST[i], ok = st.side ? claimSideQuest(i) : claimMainQuest(all);
   renderQuestsTab();
   renderTopBar();
@@ -6191,7 +6195,7 @@ function questReadyCounts() {
   return {
     daily: typeof periodQuestClaimable === 'function' ? periodQuestClaimable() : 0,
     hunt: ((hb && hb.q) || []).filter(e => { const p = huntProgress(e) || []; return p.length && p.every(x => x.have >= x.need); }).length,
-    tutorial: (ireneWaits() ? 1 : 0) + mateActsReady().length + (st && mainQuestDone(st) ? 1 : 0) + sideQuestSteps().filter(sqTalkReady).length,
+    tutorial: (ireneWaits() ? 1 : 0) + mateActsReady().length + (st && (mainQuestDone(st) || mainQuestPartDone()) ? 1 : 0) + sideQuestSteps().filter(sqTalkReady).length,
   };
 }
 function syncQuestTabDot() {
@@ -6857,7 +6861,7 @@ function minigameNpcPanelHtml(n, back) {
   const head = `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🎪 ${shopEsc(n.name)}</h3></div>`;
   const tabs = `<div class="mg-tabs">
     <button class="btn-small ${_mgView === 'race' ? 'active' : ''}" onclick="mgOpen('race')">🏁 怪物賽跑（${q.race}/${RACE_DAILY}）</button>
-    <button class="btn-small ${_mgView === 'flip' ? 'active' : ''}" onclick="mgOpen('flip')">🃏 卡片翻牌（有獎 ${Math.max(0, FLIP_DAILY - q.flip)} 次）</button></div>`;
+    <button class="btn-small ${_mgView === 'flip' ? 'active' : ''}" onclick="mgOpen('flip')">🃏 卡片翻牌（${q.flip}/${FLIP_DAILY}）</button></div>`;
   let body = '';
   if (_mgView === 'race') body = mgRaceHtml(q);
   else if (_mgView === 'flip') body = mgFlipHtml(q);
@@ -6866,13 +6870,20 @@ function minigameNpcPanelHtml(n, back) {
 }
 function mgOpen(v) {
   _mgView = v;
-  if (v === 'flip' && !flipCurrent()) flipNew();
+  _race.msg = _flipInfo.msg = '';   // 重新點進來就再試一次
   openTownNpc('minigame');
 }
 function mgMonName(id) { return (MONSTERS[id] && MONSTERS[id].name) || id; }
 function mgRaceHtml(q) {
   const anim = _mgRaceAnim;
   const race = anim ? anim.res.race : raceCurrent();
+  if (!anim && !_race.busy && (!race || state.racePend) && !_race.msg) setTimeout(mgRaceLoad, 0);   // 還沒有場次，或上一注還沒收到結果
+  if (!race || (!anim && state.racePend)) {
+    const wait = _race.busy || !_race.msg;
+    return `<div class="town-npc-say">${shopEsc(wait ? (state.racePend ? '等待開獎…' : '正在準備場次…') : _race.msg)}</div>
+      ${!wait && state.racePend ? '<div class="town-npc-hint">上一注已經送出，連上之後會照原本的結果開獎。</div>' : ''}
+      ${wait ? '' : '<button class="btn-small" onclick="mgRaceLoad()">再試一次</button>'}`;
+  }
   const at = anim ? anim.res.frames[Math.min(anim.i, anim.res.frames.length - 1)] : null;   // 重畫時停在目前位置
   const lanes = race.runners.map((r, i) => {
     const mark = anim && anim.done && anim.res.winner === i ? ' 🏆' : '';
@@ -6890,43 +6901,69 @@ function mgRaceHtml(q) {
   } else {
     const left = RACE_DAILY - q.race;
     foot = `<div class="mg-bets">${RACE_BETS.map(b => `<button class="btn-small ${_mgRaceBet === b ? 'active' : ''}" onclick="_mgRaceBet=${b};openTownNpc('minigame')">${b >= 10000 ? b / 10000 + ' 萬' : b}z</button>`).join('')}</div>
-      <button class="btn-small" ${left > 0 ? '' : 'disabled'} onclick="mgRaceGo()">🏁 押 ${shopEsc(mgMonName(race.runners[_mgRaceSel].id))} ${_mgRaceBet.toLocaleString()}z 開跑</button>`;
+      <button class="btn-small" ${left > 0 && !_race.busy ? '' : 'disabled'} onclick="mgRaceGo()">🏁 押 ${shopEsc(mgMonName(race.runners[_mgRaceSel].id))} ${_mgRaceBet.toLocaleString()}z 開跑</button>`;
   }
   return `<div class="mg-race">${lanes}</div>${foot}
     <div class="town-npc-hint">點一隻怪再選押注；押中拿回押注 × 賠率。賠率照試跑的勝率算（冷門最多 ×${RACE_ODDS_MAX}），每天 ${RACE_DAILY} 場。</div>`;
 }
-function mgRaceGo() {
-  const res = raceStart(_mgRaceSel, _mgRaceBet);
-  if (!res.ok) { showToast(res.msg); return; }
+/* 結果是等雲端回來才畫：玩家還停在那個畫面才重開面板（renderAll 會把面板蓋掉，要先看） */
+function mgRaceRedraw(all) { mgRedraw('race', all); }
+function mgRedraw(view, all) {
+  const on = _mgView === view && !!document.querySelector('#tab-map .mg-tabs');
+  if (all) renderAll();
+  if (on) openTownNpc('minigame');
+}
+/* 拿場次；上一注沒收到結果的會在這裡補開獎，直接播那一場 */
+async function mgRaceLoad() {
+  if (_race.busy) return;
+  _race.msg = '';
+  const late = await raceFetch();
+  if (late) mgRacePlay(late);
+  else mgRaceRedraw();
+}
+async function mgRaceGo() {
+  const wait = raceStart(_mgRaceSel, _mgRaceBet);
+  if (_race.busy) openTownNpc('minigame');
+  const res = await wait;
+  if (res.ok) { mgRacePlay(res); return; }
+  if (res.msg) showToast(res.msg);
+  mgRaceRedraw(true);
+}
+function mgRacePlay(res) {
   _mgRaceAnim = { res, i: 0, done: false };
-  renderAll();
-  openTownNpc('minigame');
+  mgRaceRedraw(true);
   const tick = () => {
     const a = _mgRaceAnim;
     if (!a || a.res !== res) return;
     a.i++;
     const f = res.frames[Math.min(a.i, res.frames.length - 1)];
     f.forEach((p, k) => { const el = document.getElementById('mg-run-' + k); if (el) el.style.left = (p / RACE_LEN * 88) + '%'; });
-    if (a.i >= res.frames.length - 1) { a.done = true; renderAll(); openTownNpc('minigame'); return; }
+    if (a.i >= res.frames.length - 1) { a.done = true; mgRaceRedraw(true); return; }
     setTimeout(tick, RACE_STEP_MS);
   };
   setTimeout(tick, RACE_STEP_MS);
 }
 function mgFlipHtml(q) {
-  const f = flipCurrent() || flipNew();
-  f.deck.forEach(mgArtLoad);   // 開局就先抓圖，翻開時不用等
+  const f = flipCurrent();
+  FLIP_CARDS.forEach(mgArtLoad);   // 事先不知道這局有哪些，全部先抓，翻開時不用等圖
+  if (!f) {
+    const wait = _flipInfo.busy || !_flipInfo.msg;
+    if (!_flipInfo.busy && !_flipInfo.msg) setTimeout(mgFlipOpen, 0);
+    return `<div class="town-npc-say">${shopEsc(wait ? '正在發牌…' : _flipInfo.msg)}</div>${wait ? '' : '<button class="btn-small" onclick="mgFlipOpen()">重新整理</button>'}`;
+  }
   const cells = f.deck.map((id, i) => {
     const up = f.matched[i] || f.open.indexOf(i) >= 0;
+    if (!up && _mgFlipTurn && _mgFlipTurn.f === f && _mgFlipTurn.i === i) return '<div class="mg-card turn"></div>';   // 等雲端回答是哪張
     return `<div class="mg-card ${up ? 'up' : ''} ${f.matched[i] ? 'ok' : ''}" onclick="mgFlip(${i})">${up ? `<img src="${cardArtSrc(id)}" alt="${shopEsc(ITEMS[id].name)}">` : '<span>?</span>'}</div>`;
   }).join('');
-  let foot = `<div class="town-npc-say">步數：<b>${f.moves}</b>　${f.paid ? '轉蛋碎片：' + FLIP_REWARDS.map(([m, n]) => `${m} 步內 ×${n}`).join('、') : '今天的獎勵次數用完了，這局只是練習'}</div>`;
+  let foot = `<div class="town-npc-say">步數：<b>${f.moves}</b>　轉蛋碎片：${FLIP_REWARDS.map(([m, n]) => `${m} 步內 ×${n}`).join('、')}</div>`;
   if (f.done) {
     const r = f.reward || {};
-    foot = `<div class="town-npc-say">${f.moves} 步配完！${f.paid ? (r.shards ? `轉蛋碎片 ×${r.shards}` : `${(r.zeny || 0).toLocaleString()}z`) : '（練習局）'}</div>
-      <button class="btn-small" onclick="flipNew();openTownNpc('minigame')">再一局</button>`;
+    foot = `<div class="town-npc-say">${f.moves} 步配完！${r.shards ? `轉蛋碎片 ×${r.shards}` : `${(r.zeny || 0).toLocaleString()}z`}</div>
+      <button class="btn-small" onclick="mgFlipOpen()">再一局</button>`;
   }
   return `<div class="mg-flip">${cells}</div>${foot}
-    <div class="town-npc-hint">翻兩張一樣的就配對成功；翻開兩張算一步。每天前 ${FLIP_DAILY} 局有獎（開局就算），超過 ${FLIP_REWARDS[FLIP_REWARDS.length - 1][0]} 步給 ${FLIP_ZENY.toLocaleString()}z。</div>`;
+    <div class="town-npc-hint">翻兩張一樣的就配對成功；翻開兩張算一步。每天 ${FLIP_DAILY} 局（開局就算），沒翻完可以接著翻；超過 ${FLIP_REWARDS[FLIP_REWARDS.length - 1][0]} 步給 ${FLIP_ZENY.toLocaleString()}z。</div>`;
 }
 const _mgArt = {};   // 卡片id → 載入完成（或失敗）的 Promise
 function mgArtLoad(id) {
@@ -6934,27 +6971,52 @@ function mgArtLoad(id) {
     const im = new Image();
     im.onload = done;
     im.onerror = () => { delete _mgArt[id]; done(); };   // 失敗的下次再抓
+    im.fetchPriority = 'low';
     im.src = cardArtSrc(id);
   }));
 }
 const MG_FLIP_SHOW_MS = 1000, MG_FLIP_WAIT_MS = 8000;   // 兩張圖都出來後再亮多久；圖一直載不到最多等多久
+const MG_FLIP_TURN_MS = 180;   // 翻牌動畫（同 css mg-turn）
 let _mgFlipHide = null, _mgFlipWait = null;
-function mgFlip(i) {
+let _mgFlipTurn = null, _mgFlipNext = null;   // 正在翻的那張 { f, i, first }；翻第一張時先點好的下一張
+async function mgFlipOpen() {
+  if (_flipInfo.busy) return;
+  await flipOpen();
+  mgRedraw('flip', true);
+}
+async function mgFlip(i) {
   const f = flipCurrent();
-  if (!f || _mgFlipWait === f) return;   // 沒配到的兩張圖還沒出來，先不能翻下一張
-  if (_mgFlipHide) { clearTimeout(_mgFlipHide); _mgFlipHide = null; if (f.open.length >= 2) f.open = []; }
-  const r = flipPick(i);
-  if (!r.ok) return;
+  if (!f || f.done || f.matched[i] || _mgFlipWait === f) return;   // 沒配到的兩張圖還沒出來，先不能翻下一張
+  if (_mgFlipTurn && _mgFlipTurn.f === f) {
+    if (_mgFlipTurn.first && _mgFlipTurn.i !== i) _mgFlipNext = i;
+    return;
+  }
+  if (_flipInfo.busy || (f.open.length < 2 && f.open.indexOf(i) >= 0)) return;
+  if (_mgFlipHide) { clearTimeout(_mgFlipHide); _mgFlipHide = null; }
+  if (f.open.length >= 2) f.open = [];
+  const turn = _mgFlipTurn = { f, i, first: !f.open.length };
+  _mgFlipNext = null;
+  const picking = flipPick(i);
+  mgRedraw('flip');   // 先翻過去，圖等雲端回答
+  const [r] = await Promise.all([picking, new Promise(ok => setTimeout(ok, MG_FLIP_TURN_MS))]);
+  if (_mgFlipTurn === turn) _mgFlipTurn = null;
+  if (flipCurrent() !== f && r.ok) return;
+  if (!r.ok) {
+    if (r.msg) showToast(r.msg);
+    if (f.open.length >= 2) f.open = [];
+    mgRedraw('flip');
+    return;
+  }
   if (r.state === 'miss') {
     _mgFlipWait = f;
     Promise.race([Promise.all([r.a, r.b].map(k => mgArtLoad(f.deck[k]))), new Promise(ok => setTimeout(ok, MG_FLIP_WAIT_MS))]).then(() => {
       if (_mgFlipWait === f) _mgFlipWait = null;
       if (flipCurrent() !== f) return;
-      _mgFlipHide = setTimeout(() => { _mgFlipHide = null; if (f.open.length >= 2) f.open = []; if (_mgView === 'flip') openTownNpc('minigame'); }, MG_FLIP_SHOW_MS);
+      _mgFlipHide = setTimeout(() => { _mgFlipHide = null; if (f.open.length >= 2) f.open = []; mgRedraw('flip'); }, MG_FLIP_SHOW_MS);
     });
   }
-  if (r.state === 'done') renderAll();
-  openTownNpc('minigame');
+  mgRedraw('flip', r.state === 'done');
+  if (r.state === 'open' && _mgFlipNext != null) mgFlip(_mgFlipNext);
 }
 /* 測傷員（js/training.js）：換木樁的屬性／種族／體型、走進測傷區 */
 function trainerNpcPanelHtml(n, back) {
@@ -7301,7 +7363,8 @@ function openTownNpc(id, noQuest) {
         <div class="town-npc-name">${lv ? '+' + lv + ' ' : ''}${shopEsc(ITEMS[iid].name)}</div></div>`;
     }).join('');
     el.innerHTML = `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🔨 ${shopEsc(n.name)}</h3></div>
-      <div class="town-npc-say">要精煉哪一件裝備？</div>
+      <div class="town-npc-say">要精煉哪一件裝備？下面是你身上穿的。${REFINE_WEAR_WHY}背包裡的可以用批次強化，一次敲到安全值。</div>
+      <button class="btn-small active rfb-open" onclick="openRefineBatch()">🔨 批次強化背包裡的裝備</button>
       <div class="town-npc-list">${rows || '<div class="empty-hint">身上沒有裝備。</div>'}</div></div>`;
     if (pendingRefineSlot) {
       const k = pendingRefineSlot;
@@ -7361,7 +7424,7 @@ function renderMapTab() {
       ${currentMapObj.town ? `<button class="btn-small" onclick="${typeof townLayout === 'function' && townLayout() ? 'walkToTownKafra()' : 'openTownWarp()'}">🌀 傳送 NPC</button>`
         : ferriesFrom(currentMapObj.id).length ? `<button class="btn-small" onclick="openTownWarp('ferry')">⛵ 坐船</button>` : ''}
       ${skillLv('al_warp') ? `<button class="btn-small" onclick="memoWarpPoint(); renderMapTab();" title="傳送之陣的記錄點（${(state.warpMemos || []).length}/${warpMemoMax()}）">📌 記錄此地</button>
-        ${currentMapObj.town ? '' : `<button class="btn-small" onclick="openTownWarp('portal')">✨ 傳送之陣</button>`}` : ''}
+        <button class="btn-small" onclick="openTownWarp('portal')">✨ 傳送之陣</button>` : ''}
     </div>
     ${isCity && leadOn() && !state.travel ? `<button class="btn-small wm-go lead-go" onclick="goLeadField()">⚔️ 帶我去練功（${shopEsc((MAPS.find(m => m.id === leadFieldId()) || {}).name || '')}）・免費</button>` : ''}
     ${mapTravelBox()}
@@ -8789,7 +8852,7 @@ function renderCodexTab() {
   if (codexSearch && (codexView === 'card' || codexView === 'item')) {
     const inPool = new Set(allIds);
     for (const id in ITEMS) {
-      if (inPool.has(id)) continue;
+      if (inPool.has(id) || id === 'old_card_album_') continue;   // 同名、拿不到也打不開的老舊收集冊
       const isCard = !!CARDS[id];
       if (codexView === 'card' ? !isCard : isCard) continue;
       if (!(ITEMS[id].name || '').toLowerCase().includes(codexSearch)) continue;
@@ -9849,7 +9912,10 @@ function itemUseOf(itemId) {
 let invCategory = 'weapon';
 let invSub = 'all';
 let invSearch = '';        // 四個分類共用同一個搜尋字串
-let invSort = 'name';      // name | qty | value
+let invSort = 'name';      // name | qty | value | recent
+let invRecent = null;      // 依最近取得：打開或切換時記下順序，看的時候不跳動
+const invRowKey = r => r.instanceId || r.item;
+function invRecentMark() { invRecent = new Map(state.inventory.map((r, i) => [invRowKey(r), i])); }
 
 function invCategoryOf(itemId) {
   if (CARDS[itemId]) return 'card';
@@ -9993,7 +10059,7 @@ function setInvCategory(c) {
   renderInventoryTab();
 }
 function setInvSub(s) { invSub = s; renderInventoryTab(); }
-function setInvSort(s) { invSort = s; renderInventoryTab(); }
+function setInvSort(s) { invSort = s; invRecentMark(); renderInventoryTab(); }
 function onInvSearch(v, ev) {
   if (imeComposing(ev)) return;          // 注音組字中不重畫，見 imeComposing()
   invSearch = (v || '').trim().toLowerCase();
@@ -10568,7 +10634,13 @@ function renderInventoryTab() {
 
     // 道具：能使用的一律排前面，再照選的方式排（使用者 2026-12-20）
     const usable = new Set(invCategory === 'item' ? rows.filter(r => bagUsable(r.item)).map(r => r.item) : []);
+    const recentAt = new Map();
+    if (invSort === 'recent') {
+      if (!invRecent) invRecentMark();
+      state.inventory.forEach((r, i) => { const k = invRowKey(r); recentAt.set(r, invRecent.has(k) ? invRecent.get(k) : 1e6 + i); });   // 打開後才拿到的新道具排最前
+    }
     rows = rows.slice().sort((a, b) => {
+      if (invSort === 'recent') return recentAt.get(b) - recentAt.get(a);
       const useCmp = usable.has(b.item) - usable.has(a.item);
       if (useCmp) return useCmp;
       if (invSort === 'qty') return b.qty - a.qty;
@@ -10690,6 +10762,7 @@ function renderInventoryTab() {
           <option value="name" ${invSort === 'name' ? 'selected' : ''}>依名稱</option>
           <option value="qty" ${invSort === 'qty' ? 'selected' : ''}>依數量</option>
           <option value="value" ${invSort === 'value' ? 'selected' : ''}>依總價值</option>
+          <option value="recent" ${invSort === 'recent' ? 'selected' : ''}>依最近取得</option>
         </select>
       </div>
       ${subChips}
@@ -11045,7 +11118,7 @@ function renderCharacterTab() {
         const src = typeof spawnSpeedSources === 'function' ? spawnSpeedSources() : [];
         const gap = spawnDelayMs(false), first = spawnDelayMs(true);
         const tag = src.length
-          ? `，<span class="buff-active">快 ${Math.round((SPAWN_BASE_MS.some / gap - 1) * 100)}%</span>`
+          ? `，<span class="buff-active">快 ${Math.round((SPAWN_BASE_MS.some / gap - 1) * 100)}%${spawnSpeedCapped() ? `（已達上限 ${SPAWN_SPEED_MAX} 倍）` : ''}</span>`
           : '';
         return `<div title="本作沒有移動，所以官方「移動速度上升」的效果一律換算成生怪加速。場上清空時補第一批比較快。">`
           + `<span>生怪間隔${statInfoBtn('spawn')}</span><b>${(gap / 1000).toFixed(2)} 秒</b><span class="dim">清場後 ${(first / 1000).toFixed(2)} 秒${tag}</span></div>`;
@@ -11117,27 +11190,18 @@ function equipSetPanelHtml() {
 }
 
 /* ---------------- 轉職樹（簽名視覺元素） ---------------- */
-/* 轉職樹的職業圖示：站立格 frame_000，不播普攻、也不換成騎乘。
-   性別先看 genderLock（詩人只有男版、舞孃只有女版）。
-   載不到就換另一個性別，再不行才退回 emoji。 */
+/* 轉職樹的職業圖示。性別先看 genderLock（詩人只有男版、舞孃只有女版）。 */
 function jobTreeIconHtml(jobId, jd) {
   const key = (typeof SPRITE_ALIAS !== 'undefined' && SPRITE_ALIAS[jobId]) || jobId;
   const g = jd.genderLock || ((state && state.gender === 'female') ? 'female' : 'male');
-  const alt = g === 'female' ? 'male' : 'female';
   /* 有紙娃娃身體圖層的職業直接畫紙娃娃（使用者 2026-11-24：舊立繪 images/frames 跟實際外觀對不上，例：騎士領主男是紅袍）。
-     髮型髮色用玩家自己的；沒有身體圖層才退回舊立繪 */
+     髮型髮色用玩家自己的；沒有身體圖層就用職業符號 */
   if (window.PAPERDOLL && window.PAPERDOLL.clip['body/' + key + '/' + g]) {
     setTimeout(paintTreeDolls, 0);
     return `<span class="tree-icon"><canvas class="tree-icon-img tree-doll" data-job="${key}" data-g="${g}" aria-label="${jd.name}"></canvas>
         <span class="tree-icon-emoji" hidden>${jd.icon}</span></span>`;
   }
-  return `<span class="tree-icon">
-        <img class="tree-icon-img" alt="${jd.name}"
-             src="images/frames/${key}_${g}/frame_000.png"
-             data-fb="images/frames/${key}_${alt}/frame_000.png"
-             onerror="jobTreeIconErr(this)">
-        <span class="tree-icon-emoji" hidden>${jd.icon}</span>
-      </span>`;
+  return `<span class="tree-icon"><span class="tree-icon-emoji">${jd.icon}</span></span>`;
 }
 function paintTreeDolls() {
   document.querySelectorAll('canvas.tree-doll:not([data-done])').forEach(cv => {
@@ -11147,13 +11211,6 @@ function paintTreeDolls() {
     const paint = () => paintDollStill(cv, parts, paint);
     paint();
   });
-}
-function jobTreeIconErr(img) {
-  const fb = img.getAttribute('data-fb');
-  if (fb) { img.removeAttribute('data-fb'); img.src = fb; return; }
-  img.style.display = 'none';
-  const em = img.parentNode && img.parentNode.querySelector('.tree-icon-emoji');
-  if (em) em.hidden = false;
 }
 function jobTreeAttr(s) {
   return String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -11886,7 +11943,9 @@ function partyFollowHtml() {
     onchange="state.partyFollow = this.checked; saveGame();"> 隊友一起移動（${here.map(a => shopEsc(a._allyName)).join('、')}）</label>`;
 }
 function doWarpPortal(id) {
-  if (warpPortalTo(id)) renderMapTab();   // 詠唱中；換圖在詠唱完成時（engine warp_portal）
+  if (!warpPortalTo(id)) return;
+  if (warpWaiting()) showToast('✨ 準備施放傳送之陣…');
+  renderMapTab();   // 詠唱中；換圖在詠唱完成時（engine warp_portal）
 }
 function doFerry(id) {
   if (!takeFerry(id)) return;
@@ -11901,8 +11960,9 @@ function openTownWarp(tab) {
   const town = (currentMap() || {}).town;
   const ferries = ferriesFrom(state.mapId);
   const portal = !!skillLv('al_warp');
-  const tabs = [town && ['warp', '🌀 傳送'], town && typeof SPECIAL_WARPS !== 'undefined' && ['special', '🗝️ 特殊地區'], ferries.length && ['ferry', '⛵ 坐船'], portal && ['portal', '✨ 傳送之陣']].filter(Boolean);
-  if (!tabs.some(t => t[0] === tab)) tab = tabs.length ? tabs[0][0] : 'warp';
+  const tabs = [town && ['warp', '🌀 傳送'], town && typeof SPECIAL_WARPS !== 'undefined' && ['special', '🗝️ 特殊地區'], ferries.length && ['ferry', '⛵ 坐船']].filter(Boolean);
+  if (tab === 'portal' && portal) tabs.length = 0;   // 傳送之陣是自己的技能，獨立一個視窗，不跟傳送 NPC 混在一起
+  else if (!tabs.some(t => t[0] === tab)) tab = tabs.length ? tabs[0][0] : 'warp';
   const lv = partyTopLevel();
   const head = tabs.length > 1
     ? `<div class="wm-tabs">${tabs.map(([k, label]) => `<button class="wm-tab${k === tab ? ' on' : ''}" onclick="openTownWarp('${k}')">${label}</button>`).join('')}</div>`
@@ -12584,7 +12644,7 @@ function renderRefineWin() {
   const penalty = sel ? rfPenaltyText(ctx, sel.key, bless.on) : '';
 
   const html = `<div class="rf-box">
-      <div class="rf-head"><b>🔨 精煉</b><button class="btn-small" onclick="closeRefineWin()">✕</button></div>
+      <div class="rf-head"><b>🔨 精煉</b><span><button class="btn-small" onclick="openRefineBatch()">批次強化</button> <button class="btn-small" onclick="closeRefineWin()">✕</button></span></div>
       <div class="rf-chips">${chips}</div>
       <div class="rf-stage-wrap" style="width:${RF_W * s}px;height:${RF_H * s}px">
         <div class="rf-stage" style="transform:scale(${s})">

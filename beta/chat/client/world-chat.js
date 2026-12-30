@@ -12,6 +12,8 @@
 
 const PING_INTERVAL = 50_000;         // 每 50 秒送一次心跳
 const PONG_TIMEOUT = 10_000;          // 送出心跳 10 秒內沒回應就當作斷線
+const CONNECT_TIMEOUT = 8_000;        // 連線 8 秒還沒好就放棄重試（人機驗證等玩家操作，不算在內）
+const RESUME_PONG_TIMEOUT = 3_000;    // 切回分頁時檢查連線，3 秒沒回應就重連
 const HIDDEN_TIMEOUT = 180_000;       // 分頁在背景超過 3 分鐘就主動斷線
 const FULL_RETRY_DELAY = 60_000;      // 客滿或 IP 連線太頻繁時，60 秒後再試
 const SESSION_REFRESH_MARGIN = 60_000; // session 剩不到 1 分鐘就先換新的
@@ -57,6 +59,8 @@ export function createWorldChat(options) {
   let connectGen = 0;          // 每次 connect / disconnect 加 1，非同步回來時判斷是否已過時
   let retryDelay = 1000;
   let retryTimer = null;
+  let retrySoon = false;       // 正在等的是一般重試：切回分頁可以提早（客滿、今日額度用完的不行）
+  let checkAlive = null;       // 檢查目前這條連線：送心跳，時間內沒回應就重連
   let hiddenTimer = null;
   let pausedInBackground = false;
   let lastTimestamp = null;    // 收到的最新訊息時間，重連時帶 ?since= 只補漏掉的
@@ -103,6 +107,7 @@ export function createWorldChat(options) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout?.(CONNECT_TIMEOUT),   // 舊瀏覽器沒有就不限時
     });
     const data = await res.json().catch(() => ({ error: "NETWORK" }));
     if (data.error === "INVALID_IDENTITY") {
@@ -118,10 +123,17 @@ export function createWorldChat(options) {
     setStatus("reconnecting");
     retryTimer = setTimeout(connect, delay);
   }
+  // 一般斷線：等待時間每次加倍，最多 30 秒
+  function retryLater() {
+    scheduleRetry(retryDelay);
+    retrySoon = true;
+    retryDelay = Math.min(retryDelay * 2, 30_000);
+  }
 
   async function connect() {
     clearTimeout(retryTimer);
     retryTimer = null;
+    retrySoon = false;
     if (!active) return;
     const gen = ++connectGen;
     setStatus("connecting");
@@ -139,8 +151,7 @@ export function createWorldChat(options) {
           notice(code);
           return;
         }
-        scheduleRetry(retryDelay); // RATE_LIMITED 或網路錯誤：退避重試
-        retryDelay = Math.min(retryDelay * 2, 30_000);
+        retryLater(); // RATE_LIMITED、逾時或網路錯誤
         return;
       }
       if (gen !== connectGen) return;
@@ -153,18 +164,32 @@ export function createWorldChat(options) {
     let pingTimer = null;
     let pongTimer = null; // 計時器跟著這條連線走，舊連線關閉時不會清到新連線的
 
-    socket.onopen = () => {
-      pingTimer = setInterval(() => {
-        socket.send("ping");
-        pongTimer = setTimeout(() => socket.close(), PONG_TIMEOUT);
-      }, PING_INTERVAL);
+    // 沒回應的連線直接丟掉重連：網路斷了的話，close() 要等很久才會觸發 onclose
+    const giveUp = () => {
+      if (ws !== socket) return;
+      ws = null;
+      clearInterval(pingTimer);
+      clearTimeout(pongTimer);
+      socket.close();
+      retryLater();
     };
+    const openTimer = setTimeout(giveUp, CONNECT_TIMEOUT);   // 收到 welcome 才算連上
+    const ping = (timeout) => {
+      if (socket.readyState !== WebSocket.OPEN) return;
+      clearTimeout(pongTimer);
+      socket.send("ping");
+      pongTimer = setTimeout(giveUp, timeout);
+    };
+    checkAlive = () => ping(RESUME_PONG_TIMEOUT);
+
+    socket.onopen = () => { pingTimer = setInterval(() => ping(PONG_TIMEOUT), PING_INTERVAL); };
 
     socket.onmessage = (ev) => {
       if (ev.data === "pong") return clearTimeout(pongTimer);
       const data = JSON.parse(ev.data);
       switch (data.type) {
         case "welcome":
+          clearTimeout(openTimer);
           retryDelay = 1000;
           online = data.online;
           setStatus("connected");
@@ -197,6 +222,7 @@ export function createWorldChat(options) {
     };
 
     socket.onclose = (ev) => {
+      clearTimeout(openTimer);
       clearInterval(pingTimer);
       clearTimeout(pongTimer);
       if (ws !== socket) return; // 已被換掉的舊連線
@@ -218,8 +244,7 @@ export function createWorldChat(options) {
       } else if (ev.code === 1013) {
         scheduleRetry(FULL_RETRY_DELAY);
       } else {
-        scheduleRetry(retryDelay);
-        retryDelay = Math.min(retryDelay * 2, 30_000);
+        retryLater();
       }
     };
   }
@@ -227,6 +252,7 @@ export function createWorldChat(options) {
   function disconnect() {
     clearTimeout(retryTimer);
     retryTimer = null;
+    retrySoon = false;
     active = false;
     connectGen++;
     const old = ws;
@@ -250,7 +276,10 @@ export function createWorldChat(options) {
         active = true;
         retryDelay = 1000;
         connect();
-      }
+      } else if (active && retrySoon) {
+        retryDelay = 1000;
+        connect();
+      } else if (active && ws && status === "connected") checkAlive();
     }
   });
 

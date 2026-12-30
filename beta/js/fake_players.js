@@ -177,7 +177,7 @@ function fakeVendorBuy(id, idx, qty) {
   const n = Math.min(Math.max(1, qty | 0), x.qty, Math.floor((state.gold || 0) / x.price));
   if (n <= 0) return `鋅幣不足（一個 ${x.price.toLocaleString()}z）。`;
   state.gold -= x.price * n;
-  addItem(x.item, n);
+  addItem(x.item, n, 'fake');
   const h = state.fakeHub;
   h.used[id + ':' + idx] = (h.used[id + ':' + idx] || 0) + n;
   logMsg(`🛒 跟「${v.name}」買了 ${ITEMS[x.item].name} ×${n}，花了 ${(x.price * n).toLocaleString()}z。`);
@@ -193,8 +193,8 @@ function fakeBuyerSell(id, qty) {
   if (n <= 0) return v.barter ? `要 ${v.barter.per} 個才能換。` : `身上沒有${ITEMS[v.item].name}。`;
   removeItem(v.item, n);
   let got;
-  if (v.barter) { const k = n / v.barter.per; addItem(v.barter.item, k); got = `${ITEMS[v.barter.item].name} ×${k}`; }
-  else { state.gold = (state.gold || 0) + v.price * n; got = `${(v.price * n).toLocaleString()}z`; }
+  if (v.barter) { const k = n / v.barter.per; addItem(v.barter.item, k, 'fake'); got = `${ITEMS[v.barter.item].name} ×${k}`; }
+  else { state.gold = (state.gold || 0) + v.price * n; zenyIn('buy', v.price * n); got = `${(v.price * n).toLocaleString()}z`; }
   const h = state.fakeHub;
   h.used[id] = (h.used[id] || 0) + n;
   logMsg(`🤝 把 ${ITEMS[v.item].name} ×${n} 賣給「${v.name}」，換到 ${got}。`, 'loot');

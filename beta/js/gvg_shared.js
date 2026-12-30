@@ -145,8 +145,8 @@ async function gvgSharedClaim(now) {
       const cur = gvgLocal();
       cur.sharedClaim = { user, at: r.data.settledAt };
       if (to && (pts || gold)) {
-        addCashPoints(pts);
-        to.gold = (to.gold || 0) + gold;
+        addCashPoints(pts, 'castle');
+        to.gold = (to.gold || 0) + gold; if (to === state) zenyIn('castle', gold);
         const text = `💰 ${GVG_SHARED.name}結算：佔領 ${hours.toFixed(1)} 小時，獲得 ${pts} 商城點數＋${gold.toLocaleString()} 鋅幣`;
         gvgLogPush(text); logMsg(text);
       }

@@ -19,11 +19,21 @@
    lead：按「帶我去」做什麼（mainQuestLead）——field 送到適合的練功圖、hub:NPC 走到主城那個 NPC、
    warehouse 開倉庫、ally 開隊伍、hunt 開討伐佈告欄；沒寫的照 go 切分頁。
 
+   parts：一步裡面的小目標（磨練）。任務卡一次只顯示下一段，各自領獎、各自有對話；state.mainQuest.part＝領過幾段。
+     獎勵只給鋅幣和補品：點數是照「第幾步」限次數的，小目標不給。
+
    state.mainQuest = { i: 目前第幾步, flags: { buy: 1, … }, side: { 第幾步: 1＝支線領過了 }, sq: 支線做到哪（js/side_quests.js） } */
 
 const mqTier = () => (JOB_TREE[state.jobId] || {}).tier || 0;
 const mqSN = () => /^supernovice/.test(state.jobId || '');
 const mqFlag = k => (state.mainQuest && state.mainQuest.flags && state.mainQuest.flags[k]) ? 1 : 0;
+
+// 二轉看的是職業等級，不是基礎等級：一轉的角色把還差多少寫出來
+function mqJobText() {
+  if (mqTier() !== 1 || mqSN()) return '';
+  const max = currentJob().jobLevelMax;
+  return state.jobLevel < max ? `二轉要職業等級 ${max}，現在 ${state.jobLevel}` : '職業等級練滿了，用完技能點就能去公會二轉';
+}
 
 const MAIN_QUEST = [
   // ---- 第一章：踏上冒險 ----
@@ -60,8 +70,21 @@ const MAIN_QUEST = [
     reward: { points: 20, zeny: 5000, items: [['red_potion', 30]] } },
   { ch: 2, title: '磨練', desc: '把基礎等級練到 40。',
     check: () => [Math.min(40, state.baseLevel), 40], go: 'map', lead: 'field',
+    note: () => mqJobText(),
+    parts: [
+      { lv: 10, desc: '把基礎等級練到 10。學會的攻擊技能要放進「自動戰鬥」的格子，角色才會自己施放。',
+        reward: { zeny: 3000, items: [['orange_potion', 20]] },
+        say: [['irene', '你身上的繃帶，有一半是我綁的。……另一半是你自己綁的，好醜。']] },
+      { lv: 20, desc: '把基礎等級練到 20。打怪變慢的話，找城裡的武器商人換一把適合職業的武器。',
+        reward: { zeny: 5000, items: [['blue_potion', 10]] },
+        say: [['irene_worry', '昨天晚上，海那邊又亮了一下。我沒叫你，你睡得好沉。']] },
+      { lv: 30, desc: '把基礎等級練到 30。一個人吃力的話，按「隊伍」找隊友一起打。',
+        reward: { zeny: 8000, items: [['white_potion', 10]] },
+        say: [['irene_worry', '叮、叮。……你有沒有聽到？我追出去，路上一個人都沒有。']] },
+    ],
     reward: { points: 20, zeny: 10000 } },
   { ch: 2, title: '二轉', desc: '職業等級練滿、技能點用完，再到該職業的公會二轉。轉職樹按「前往公會」會自動走過去。',
+    note: () => mqJobText(),
     check: () => [mqTier() >= 2 || mqSN() ? 1 : 0, 1], go: 'jobtree',
     reward: { points: 100, zeny: 20000 } },
   // ---- 第三章：超越極限 ----
@@ -249,10 +272,17 @@ function leadToField() {
   return startTravel(nearestTownId(state.mapId)) ? '先走回城，到了再按一次' : '從這裡走不過去，請用世界地圖';
 }
 /* 新角色：官方的新手裝，六件都直接穿好（使用者 2026-12-24），主線「整裝待發」因此一到就能領；
-   鐵盾＋披肩＋海灘鞋湊齊有套裝 MaxHP+50。武器和衣服選一轉後還能用的（短劍只有服事不能拿），其他幾件只有初心者能穿 */
+   鐵盾＋披肩＋海灘鞋湊齊有套裝 MaxHP+50。
+   轉職後也能繼續穿（短劍只有服事不能拿） */
 const NOVICE_WEAR = ['n_cutter', 'item_2393', 'novice_guard', 'novice_hood', 'novice_boots', 'novice_egg_cap'];
+// 鐵盾、披肩、海灘鞋、蛋殼帽原版限初學者，本作全職業可穿（使用者 2026-12-30）：一轉就被卸光，10 級後會卡住
+['novice_guard', 'novice_hood', 'novice_boots', 'novice_egg_cap'].forEach(id => {
+  const it = ITEMS[id];
+  delete it.reqJobs; delete it.reqJob;
+  it.desc = it.desc.replace('裝備: 初學者專用', '裝備: 所有職業');
+});
 function noviceStart() {
-  NOVICE_WEAR.forEach(id => { addItem(id, 1); equipItem(id); });
+  NOVICE_WEAR.forEach(id => { addItem(id, 1, 'task'); equipItem(id); });
   state.hp = state.maxHp; state.sp = state.maxSp;
   logMsg(`新手裝已經幫你穿好：${NOVICE_WEAR.map(id => ITEMS[id].name).join('、')}。`, 'loot');
   saveGame();
@@ -289,9 +319,24 @@ function mainQuestDone(step) {
   return have >= need;
 }
 // 回傳領了哪幾步，一步都不能領回 false。all＝全部領取，不給就停在下一段劇情前面
+// 目前這一步還沒領的下一個小目標，沒有就 null
+function mainQuestPart() {
+  const st = mainQuestStep();
+  return st && st.parts && st.parts[mainQuestState().part || 0] || null;
+}
+function mainQuestPartDone() { const p = mainQuestPart(); return !!p && state.baseLevel >= p.lv; }
+function claimMainPart() {
+  if (!mainQuestPartDone()) return null;
+  const q = mainQuestState(), p = mainQuestPart();
+  payQuestReward(p.reward, [], `${mainQuestStep().title}（${p.lv} 級）`, '主線');
+  q.part = (q.part || 0) + 1;
+  return p;
+}
 function claimMainQuest(all) {
   const got = [];
   for (let step = mainQuestStep(); step && mainQuestDone(step); step = mainQuestStep()) {
+    if (!all && mainQuestPart()) break;   // 小目標一段一段領
+    while (claimMainPart()) ;
     if (!all && step.say && got.some(k => MAIN_QUEST[k].say)) break;
     const q = mainQuestState();
     payQuestStep(q.i, '主線');
@@ -316,6 +361,8 @@ function mainStoryReady() {
 }
 // 下一段劇情的條件（只取說明的第一句）
 function mainQuestAhead() {
+  const now = mainQuestStep(), part = mainQuestPart();
+  if (part) return (now.parts[now.parts.indexOf(part) + 1] || now).desc.split('。')[0];
   const s = MAIN_QUEST.find((x, k) => k > mainQuestState().i && x.say);
   return s ? s.desc.split(/[。：（]/)[0] : '';
 }
@@ -333,16 +380,19 @@ function payQuestStep(step0, kind) {
   if (r.points && mqPointsLeft(step0) > 0) {
     const paid = mqPaidCounts();
     paid[step0] = (paid[step0] || 0) + 1;
-    addCashPoints(r.points);   // 錢包一起記成有改過
+    addCashPoints(r.points, 'quest');   // 錢包一起記成有改過
     got.push(`${r.points} ${CASH_POINT_NAME}`);
   }
-  if (r.zeny) { state.gold += r.zeny; got.push(`${r.zeny.toLocaleString()} 鋅幣`); }
+  payQuestReward(r, got, step.title, kind, capped);
+}
+function payQuestReward(r, got, title, kind, capped = []) {
+  if (r.zeny) { state.gold += r.zeny; zenyIn('task', r.zeny); got.push(`${r.zeny.toLocaleString()} 鋅幣`); }
   (r.items || []).concat(capped).forEach(([id, n]) => {
     if (!ITEMS[id]) return;
-    addItem(id, n);
+    addItem(id, n, 'task');
     got.push(`${ITEMS[id].name} ×${n}`);
   });
-  logMsg(`📖 ${kind}任務「${step.title}」完成！獲得 ${got.join('、') || '—'}。`, 'loot');
+  logMsg(`📖 ${kind}任務「${title}」完成！獲得 ${got.join('、') || '—'}。`, 'loot');
 }
 function questMark(flag, args) {
   mainQuestState().flags[flag] = 1;

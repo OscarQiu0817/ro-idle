@@ -266,7 +266,7 @@ function dojoClaimFloor() {
   const d = state.dojo;
   if (!d || d.phase !== 'reward') return false;
   const e = dojoDraw();
-  if (ITEMS[e.item]) addItem(e.item, e.qty);
+  if (ITEMS[e.item]) addItem(e.item, e.qty, 'dojo');
   d.claimed = d.floor;
   const txt = `${ITEMS[e.item] ? ITEMS[e.item].name : e.item} ×${e.qty}`;
   logMsg(`🎁 第 ${d.floor} 關獎勵：${txt}`);
@@ -308,7 +308,7 @@ function dojoFinish(clear, why, floorPrize) {
   for (let i = 0; i < n; i++) { const e = dojoDraw(t.id); add(e.item, e.qty); }
   if (clear && t.clearTokens) add(DOJO_TOKEN, t.clearTokens);   // 全破固定給代幣
   if (clear) (t.clearItems || []).forEach(([id, n]) => add(id, n));   // 地獄固定送祝福（使用者 2026-12-24）
-  Object.entries(got).forEach(([id, n]) => { if (ITEMS[id]) addItem(id, n); });
+  Object.entries(got).forEach(([id, n]) => { if (ITEMS[id]) addItem(id, n, 'dojo'); });
   const list = Object.entries(got).map(([id, n]) => `${ITEMS[id] ? ITEMS[id].name : id} ×${n}`).join('、') || '沒有獎勵';
   state.dojoLast = { tier: t.id, cleared: d.cleared, clear: !!clear, at: gameNow() };
   if (clear) state.dojoBest = Object.assign({}, state.dojoBest, { [t.id]: true });
@@ -335,8 +335,8 @@ function dojoBuy(idx, n) {
   if (room < 1) { logMsg(`⚠️ 今天的代幣已經換滿 ${DOJO_POINT_DAILY_CAP} 點，明天再來。`); return false; }
   const k = Math.max(1, Math.min(n || 1, room, Math.floor(getItemQty(DOJO_TOKEN) / e.price)));
   removeItem(DOJO_TOKEN, e.price * k);
-  if (e.points) { wallet().dojoDay = { day: gmtToday(), n: dojoPointsToday() + e.points * k }; addCashPoints(e.points * k); }
-  if (e.item) addItem(e.item, (e.qty || 1) * k);
+  if (e.points) { wallet().dojoDay = { day: gmtToday(), n: dojoPointsToday() + e.points * k }; addCashPoints(e.points * k, 'dojo'); }
+  if (e.item) addItem(e.item, (e.qty || 1) * k, 'dojo');
   logMsg(`💰 用 ${e.price * k} 枚道館代幣換到了 ${e.points ? e.points * k + ' 商城點數' : ITEMS[e.item].name + ' ×' + (e.qty || 1) * k}。`, 'loot');
   saveGame();
   return true;
@@ -426,7 +426,7 @@ function dojoOnLoad() {
     const d = state.dojo;
     const t = dojoTier(d.tier);
     state.dojo = null;
-    for (let i = 0; t && i < (d.cleared || 0) - (d.claimed || 0); i++) { const e = dojoDraw(t.id); if (ITEMS[e.item]) addItem(e.item, e.qty); }
+    for (let i = 0; t && i < (d.cleared || 0) - (d.claimed || 0); i++) { const e = dojoDraw(t.id); if (ITEMS[e.item]) addItem(e.item, e.qty, 'dojo'); }
   }
   if (state.mapId === DOJO_MAP) { state.mapId = DOJO_TOWN; state.monsters = []; state.monster = null; }
 }

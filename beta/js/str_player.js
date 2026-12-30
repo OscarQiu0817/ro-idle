@@ -131,7 +131,7 @@ const StrPlayer = (() => {
 
   // 視窗大小記下來，改變時才重讀：每幀讀 innerWidth 會逼版面重算
   let vw = window.innerWidth, vh = window.innerHeight;
-  window.addEventListener('resize', () => { vw = window.innerWidth; vh = window.innerHeight; });
+  if (window.addEventListener) window.addEventListener('resize', () => { vw = window.innerWidth; vh = window.innerHeight; });
   function frame(now) {
     raf = 0;
     const t0 = performance.now();
