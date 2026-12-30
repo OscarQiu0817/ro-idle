@@ -5515,7 +5515,7 @@ function huntTabSig() {
 }
 function mainQuestSig() {
   const st = typeof mainQuestStep === 'function' ? mainQuestStep() : null;
-  return (mainQuestState().unread || []).length + ';' + ireneWaits() + mateActsReady().join() + ';' + Object.keys(mainQuestState().heard || {}).length + ';' + (st ? mainQuestState().i + ':' + st.check().join('/') : 'end') + ';' + sideQuestSteps().map(k => k + ':' + (sqRow(k) ? sqRow(k).s + '/' + sqProgress(k).map(p => p.have).join('/') + (sqFoeHere(k) ? 'f' + !!sqFoeMon() : '') : '')).join();
+  return (mainQuestState().unread || []).length + ';' + ireneWaits() + mateActsReady().join() + ';' + Object.keys(mainQuestState().heard || {}).length + ';' + (st ? mainQuestState().i + ':' + st.check().join('/') + ':' + (mainQuestState().part || 0) + (st.note ? st.note() : '') : 'end') + ';' + sideQuestSteps().map(k => k + ':' + (sqRow(k) ? sqRow(k).s + '/' + sqProgress(k).map(p => p.have).join('/') + (sqFoeHere(k) ? 'f' + !!sqFoeMon() : '') : '')).join();
 }
 /* T19 主線：任務分頁最上面，一次只顯示目前這一步 */
 function mainQuestHtml() {
@@ -5545,10 +5545,13 @@ function storyListHtml() {
     : `<span class="story-lock">🔒 ${mateActReady(id) === n ? '現在就能看' : shopEsc(mateActHint(id, n))}</span>`);
   const btn = (k, name) => `<button class="btn-small story-btn${unread.includes(k) ? ' unread' : ''}" onclick="storyPlay(${k})">${shopEsc(name)}</button>`;
   const chs = [...new Set(ks.map(k => MAIN_QUEST[k].ch))];
+  // 磨練的小目標：領過的才列，排在「磨練」前面；小目標出現之前就走過磨練的角色全部列出來（只補劇情，不補獎勵）
+  const pk = MAIN_QUEST.findIndex(s => s.parts), parts = MAIN_QUEST[pk].parts.slice(0, mainQuestState().i > pk ? undefined : mainQuestState().part || 0);
+  const partBtns = parts.map((p, n) => `<button class="btn-small story-btn" onclick="storyTalk(MAIN_QUEST[${pk}].parts[${n}].say)">${shopEsc(MAIN_QUEST[pk].title)} ${p.lv} 級</button>`).join('');
   return `<details class="story-list" ${storyListOpen ? 'open' : ''} ontoggle="storyListOpen = this.open">
     <summary>📜 劇情回顧${unread.length ? `　<b>${unread.length} 段還沒看</b>` : ''}</summary>
     <div class="story-ch"><span>序章</span>${btn(-1, '沉船')}</div>
-    ${chs.map(c => `<div class="story-ch"><span>第 ${c} 章</span>${ks.filter(k => MAIN_QUEST[k].ch === c).map(k => btn(k, MAIN_QUEST[k].title)).join('')}</div>`).join('')}
+    ${chs.map(c => `<div class="story-ch"><span>第 ${c} 章</span>${ks.filter(k => MAIN_QUEST[k].ch === c).map(k => (k === pk ? partBtns : '') + btn(k, MAIN_QUEST[k].title)).join('')}${c === MAIN_QUEST[pk].ch && !ks.includes(pk) ? partBtns : ''}</div>`).join('')}
     ${sides.length ? `<div class="story-ch"><span>支線</span>${sides.map(k => `<button class="btn-small story-btn" onclick="sqStoryPlay(${k})">${shopEsc(MAIN_QUEST[k].title)}</button>`).join('')}</div>` : ''}
     ${mates.length ? '<div class="talk-who">同伴篇　<span class="dim">每位同伴自己的故事</span></div>' : ''}
     ${mates.map(id => `<div class="story-ch"><span>${MATES[id].name}</span>${MATE_ACTS[id].map((a, n) => act(id, n)).join('')}</div>`).join('')}
@@ -5649,7 +5652,8 @@ function talkListHtml() {
   </details>`;
 }
 // 主線、支線的一列（MAIN_QUEST 第 i 步）
-function questRewardText(i) {
+function questRewardText(i, part) {
+  if (part) return [`${part.reward.zeny.toLocaleString()} 鋅幣`].concat(part.reward.items.map(([id, n]) => `${ITEMS[id].name} ×${n}`)).join('、');
   const r = MAIN_QUEST[i].reward, bits = [];
   if (r.points && mqPointsLeft(i) > 0) bits.push(`💎 ${r.points} ${CASH_POINT_NAME}`);
   if (r.zeny) bits.push(`${r.zeny.toLocaleString()} 鋅幣`);
@@ -5674,25 +5678,28 @@ function sideQuestRow(k) {
     </div>`;
 }
 function questStepRow(i) {
-  const st = MAIN_QUEST[i];
-  const [have, need] = st.check();
+  const st = MAIN_QUEST[i], part = mainQuestPart(), n = part ? st.parts.indexOf(part) : (st.parts || []).length;
+  const [have, need] = part ? [Math.min(part.lv, state.baseLevel), part.lv] : st.check();
   const done = have >= need;
   const r = st.reward;
   const go = !done && (st.go || st.lead) ? `<button class="btn-small" onclick="mainQuestLead(${i})">${st.lead ? '帶我去' : '前往'}</button>` : '';
   return `<div class="acv-row ${done ? 'done ready' : ''}">
       <div class="acv-icon">📖</div>
       <div class="acv-body">
-        <div class="acv-name">${shopEsc(st.title)}${done ? ' <span class="acv-check">✔</span>' : ''}</div>
-        <div class="acv-desc" style="white-space:pre-line">${shopEsc(st.desc)}</div>
+        <div class="acv-name">${shopEsc(st.title)}${st.parts ? ` <span class="dim">${n + 1}／${st.parts.length + 1}</span>` : ''}${done ? ' <span class="acv-check">✔</span>' : ''}</div>
+        <div class="acv-desc" style="white-space:pre-line">${shopEsc((part || st).desc)}</div>
+        ${!part && st.note && st.note() ? `<div class="acv-desc">${shopEsc(st.note())}</div>` : ''}
         ${need > 1 ? `<div class="acv-desc">${have} / ${need}</div><div class="acv-bar"><div class="acv-bar-fill" style="width:${Math.min(100, have / need * 100)}%"></div></div>` : ''}
-        <div class="acv-desc">獎勵：${questRewardText(i)}</div>
+        <div class="acv-desc">獎勵：${questRewardText(i, part)}</div>
         ${!st.side && mainQuestAhead() ? `<div class="acv-desc dim">下一段劇情：${shopEsc(mainQuestAhead())}</div>` : ''}
-        ${r.points && mqPointsLeft(i) <= 0 ? `<div class="acv-desc dim">這一步的${CASH_POINT_NAME}全帳號最多領 ${MQ_POINT_CLAIMS} 次，已經領完。</div>` : ''}
+        ${!part && r.points && mqPointsLeft(i) <= 0 ? `<div class="acv-desc dim">這一步的${CASH_POINT_NAME}全帳號最多領 ${MQ_POINT_CLAIMS} 次，已經領完。</div>` : ''}
       </div>
       <div class="acv-side">${done ? `<button class="btn-small active" onclick="claimQuestStep(${i})">領取獎勵</button>${!st.side && mainStoryReady() > 1 ? `<button class="btn-small" title="獎勵一次領完，劇情之後到「劇情回顧」看" onclick="claimQuestStep(${i}, true)">全部領取</button>` : ''}` : go}</div>
     </div>`;
 }
 function claimQuestStep(i, all) {
+  const part = !all && !MAIN_QUEST[i].side && claimMainPart();
+  if (part) { renderQuestsTab(); renderTopBar(); storyTalk(part.say); return; }
   const st = MAIN_QUEST[i], ok = st.side ? claimSideQuest(i) : claimMainQuest(all);
   renderQuestsTab();
   renderTopBar();
@@ -6182,7 +6189,7 @@ function questReadyCounts() {
   return {
     daily: typeof periodQuestClaimable === 'function' ? periodQuestClaimable() : 0,
     hunt: ((hb && hb.q) || []).filter(e => { const p = huntProgress(e) || []; return p.length && p.every(x => x.have >= x.need); }).length,
-    tutorial: (ireneWaits() ? 1 : 0) + mateActsReady().length + (st && mainQuestDone(st) ? 1 : 0) + sideQuestSteps().filter(sqTalkReady).length,
+    tutorial: (ireneWaits() ? 1 : 0) + mateActsReady().length + (st && (mainQuestDone(st) || mainQuestPartDone()) ? 1 : 0) + sideQuestSteps().filter(sqTalkReady).length,
   };
 }
 function syncQuestTabDot() {
@@ -7350,7 +7357,8 @@ function openTownNpc(id, noQuest) {
         <div class="town-npc-name">${lv ? '+' + lv + ' ' : ''}${shopEsc(ITEMS[iid].name)}</div></div>`;
     }).join('');
     el.innerHTML = `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🔨 ${shopEsc(n.name)}</h3></div>
-      <div class="town-npc-say">要精煉哪一件裝備？</div>
+      <div class="town-npc-say">要精煉哪一件裝備？下面是你身上穿的。${REFINE_WEAR_WHY}背包裡的可以用批次強化，一次敲到安全值。</div>
+      <button class="btn-small active rfb-open" onclick="openRefineBatch()">🔨 批次強化背包裡的裝備</button>
       <div class="town-npc-list">${rows || '<div class="empty-hint">身上沒有裝備。</div>'}</div></div>`;
     if (pendingRefineSlot) {
       const k = pendingRefineSlot;
@@ -12645,7 +12653,7 @@ function renderRefineWin() {
   const penalty = sel ? rfPenaltyText(ctx, sel.key, bless.on) : '';
 
   const html = `<div class="rf-box">
-      <div class="rf-head"><b>🔨 精煉</b><button class="btn-small" onclick="closeRefineWin()">✕</button></div>
+      <div class="rf-head"><b>🔨 精煉</b><span><button class="btn-small" onclick="openRefineBatch()">批次強化</button> <button class="btn-small" onclick="closeRefineWin()">✕</button></span></div>
       <div class="rf-chips">${chips}</div>
       <div class="rf-stage-wrap" style="width:${RF_W * s}px;height:${RF_H * s}px">
         <div class="rf-stage" style="transform:scale(${s})">
