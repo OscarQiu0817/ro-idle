@@ -100,8 +100,9 @@ function mapHateBox(map) {
 }
 let _mapHateAt = 0;
 function refreshMapHateBox(force) {
+  if (typeof activeTab !== 'undefined' && activeTab !== 'map') return;
   const el = document.getElementById('map-hate-box');
-  if (!el || !el.offsetParent) return;
+  if (!el) return;
   const now = Date.now();
   if (!force && now - _mapHateAt < 3000) return;
   _mapHateAt = now;

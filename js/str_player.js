@@ -129,11 +129,14 @@ const StrPlayer = (() => {
     return true;
   }
 
+  // 視窗大小記下來，改變時才重讀：每幀讀 innerWidth 會逼版面重算
+  let vw = window.innerWidth, vh = window.innerHeight;
+  if (window.addEventListener) window.addEventListener('resize', () => { vw = window.innerWidth; vh = window.innerHeight; });
   function frame(now) {
     raf = 0;
     const t0 = performance.now();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.round(window.innerWidth * dpr), h = Math.round(window.innerHeight * dpr);
+    const w = Math.round(vw * dpr), h = Math.round(vh * dpr);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     gl.viewport(0, 0, w, h);
     gl.clearColor(0, 0, 0, 0);

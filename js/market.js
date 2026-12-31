@@ -33,6 +33,7 @@ function marketLocked(item, detail) {
 }
 
 const MARKET_ERRORS = {
+  NAME_REQUIRED: '要先幫角色取名（雙擊角色名稱）才能交易。',
   NOT_TRADABLE: `${MARKET_LOCK_TEXT}。`,
   ILLEGAL_ITEM: '這件裝備的精煉或插卡資料不正確，不能上架。',
   ACCOUNT_FLAGGED: '帳號沒有通過雲端存檔檢查，不能使用交易所。',

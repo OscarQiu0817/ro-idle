@@ -79,7 +79,7 @@ function cloudDeviceId() {
   return id;
 }
 async function cloudPost(path, body, keepalive) {
-  const core = !path.startsWith('/feedback') && !path.startsWith('/faq') && !path.startsWith('/race') && !path.startsWith('/flip');   // 意見回饋、Q&A、小遊戲壞掉不算連不上雲端，不能因此暫停遊戲
+  const core = !path.startsWith('/feedback') && !path.startsWith('/faq') && !path.startsWith('/race') && !path.startsWith('/flip') && !path.startsWith('/name');   // 意見回饋、Q&A、小遊戲壞掉不算連不上雲端，不能因此暫停遊戲
   const sentAt = Date.now();
   let res;
   try {
@@ -154,6 +154,7 @@ async function cloudAnnounceRefine(equipSlot) {
 /* 雲端時鐘：記下跟本機的差，存起來；下次開遊戲還沒問到雲端前也先用上次的差 */
 /* 伺服器的時間落在送出與收到之間：目前的時差說得通就不動，不然雲端回得慢，遊戲時鐘會被往回撥好幾秒（使用者 2026-12-25） */
 function cloudNoteClock(serverNow, sentAt) {
+  if (typeof noteServerDay === 'function') noteServerDay(serverNow);
   const now = Date.now(), lo = serverNow - now, hi = serverNow - Math.min(sentAt || now, now);
   if (gameClockOffset < lo - 250 || gameClockOffset > hi + 250) setGameClockOffset(Math.round((lo + hi) / 2));
   const c = cloudConf();
@@ -575,6 +576,7 @@ async function cloudGate() {
     uiAlert('☁ 連不上雲端，暫時不能進遊戲。\n為了避免進度對不上，雲端恢復後才能繼續玩，請稍後再試。');
     return false;
   }
+  await nameSyncAll();   // js/char_name.js
   return true;
 }
 /* ---------------- 停權 ----------------

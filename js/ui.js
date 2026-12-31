@@ -782,6 +782,8 @@ async function goCreateNew() {
   creationAlloc = { str: 0, agi: 0, vit: 0, int: 0, dex: 0, luk: 0 };
   creationBudget = CREATE_FREE_POINTS;
   createHair = { style: 1, color: 0 };
+  document.getElementById('char-name-input').value = '';
+  document.getElementById('create-name-hint').textContent = '';
   renderCreationStats();
   showScreen('screen-create');
   renderCreateLook();
@@ -881,11 +883,17 @@ function selectGender(g) {
   renderCreateLook();
 }
 
-function confirmCreate() {
-  const nameInput = document.getElementById('char-name-input');
-  const name = (nameInput.value || '').trim().slice(0, 12) || '無名冒險者';
+async function confirmCreate() {
+  const nameInput = document.getElementById('char-name-input'), btn = document.getElementById('create-ok');
+  if (btn.disabled) return;
+  const name = nameInput.value.trim(), createdAt = gameNow();
+  btn.disabled = true;
+  const err = await nameClaim(String(createdAt), name);   // js/char_name.js
+  btn.disabled = false;
+  document.getElementById('create-name-hint').textContent = err || '';
+  if (err) { nameInput.focus(); return; }
   unseenPatchNotes();   // 第一隻角色：趁還沒有存檔先記成看過，免得更新內容蓋住歡迎視窗
-  createCharacter(name, creationAlloc, selectedGender, { hairStyle: createHair.style, hairColor: createHair.color });
+  createCharacter(name, creationAlloc, selectedGender, { hairStyle: createHair.style, hairColor: createHair.color, createdAt });
   shipBegin();   // 沉船開場（js/ship_tutorial.js）
   enterGame();
   if (typeof cloudUpload === 'function') cloudUpload({ reason: 'create' });   // 雲端帳號：從剛建好的樣子開始比對
@@ -1016,6 +1024,8 @@ function enterGame() {
     if (state.tut || !document.getElementById('ship-dlg')) shipShow();   // 已經在看別的劇情就不要清掉
     while (gifts.length && (document.getElementById('patch-notes') || (gameScreenOn() && state.tut))) await new Promise(r => setTimeout(r, 300));   // 更新內容關掉才跳，不然被蓋住
     gifts.forEach(x => showItemGain(x.items.map(([id, qty]) => ({ id, qty })), x.why, true));
+    while (gameScreenOn() && (state.tut || document.getElementById('ship-dlg') || document.getElementById('patch-notes'))) await new Promise(r => setTimeout(r, 300));
+    if (gameScreenOn()) nameAskIfNeeded();   // js/char_name.js
   });
   if (unseenPatchNotes().some(n => n.big)) openPatchNotes();
 }
@@ -1160,8 +1170,131 @@ function allyLookKey(a) {
   for (let i = 0; i < slots.length; i++) bits.push(equipRefItem(a, slots[i]) || '');
   return bits.join(':');
 }
+/* 左側隊友欄：頭像、等級、名字、HP/SP。角色腳下只留細條，名字不再跟怪物、傷害數字疊在一起 */
+let allySideSig = '';
+function allySideHtml(a, i) {
+  return `<button type="button" class="ally-side-row" data-i="${i}" onclick="event.stopPropagation();openAllySideTip(${i},true)" onmouseenter="openAllySideTip(${i},false)" onmouseleave="leaveAllySideTip()">
+    <span class="ally-side-face"><canvas></canvas><small></small></span>
+    <span class="ally-side-info">
+      <span class="ally-side-name"><b></b><span></span></span>
+      <span class="ally-side-bar hp"><i></i></span>
+      <span class="ally-side-bar sp"><i></i></span>
+      <span class="ally-side-where"></span>
+    </span></button>`;
+}
+function drawAllySideFace(row, a) {
+  const cv = row.querySelector('canvas');
+  if (!cv || cv._done) return;
+  const parts = typeof paperdollLookParts === 'function' ? paperdollLookParts(a) : null;
+  if (!parts) {
+    const img = document.createElement('img');
+    img.src = `images/player_${a.jobId}.svg`;
+    img.alt = '';
+    cv.replaceWith(img);
+    return;
+  }
+  if (!cv._plAct) {
+    layoutPaperdoll(cv, parts, 0, 0);
+    /* 照「頭的中心」對齊格子。畫布大小含揮武器的範圍，人不在畫布正中間，照畫布中間裁會切到頭（使用者 2026-12-30） */
+    const body = paperdollFrame(parts[0], 'idle', 0), hp = parts.find(p => p.indexOf('head/') === 0), hf = hp && paperdollFrame(hp, 'idle', 0);
+    const at = body && hf ? paperdollAlign(hp, body, hf) : null, k = ALLY_SIDE_ZOOM;
+    const hx = cv._ox + (at ? at[0] + hf[2][1] : 0), hy = cv._oy + (at ? at[1] + hf[2][2] : -72);
+    cv.style.width = cv.width * k + 'px';
+    cv.style.height = cv.height * k + 'px';
+    cv.style.bottom = 'auto';
+    cv.style.left = `calc(50% - ${(hx * k).toFixed(1)}px)`;
+    cv.style.top = `calc(${parts.some(p => p.indexOf('hat/') === 0) ? 42 : 33}% - ${(hy * k).toFixed(1)}px)`;   // 下面留給職業名稱；有戴頭飾的上面多留一點
+  }
+  const ctx = cv.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const res = drawPaperdollFrame(ctx, parts, 'idle', 0, cv._ox || 0, cv._oy || 0);
+  cv._plAct = 'idle';
+  if (res && res.ready) cv._done = true;   // 圖層沒載完下次心跳再畫
+}
+const ALLY_SIDE_ZOOM = 0.85;
+/* 點一下（或滑鼠移上去）顯示完整名字與地點，跟狀態圖示同一套規則；欄寬固定，長地名只能在這裡看完 */
+const allySideTip = { i: -1, sticky: false, timer: 0 };
+function paintAllySideTip() {
+  const el = document.getElementById('ally-side');
+  if (!el) return;
+  const row = allySideTip.i >= 0 && el.querySelector(`.ally-side-row[data-i="${allySideTip.i}"]`);
+  let tip = el.querySelector('.ally-side-tip');
+  if (!row) { if (tip) tip.remove(); return; }
+  if (!tip) {
+    tip = document.createElement('div');
+    tip.className = 'buff-tip ally-side-tip';
+    el.appendChild(tip);
+  }
+  if (tip._row !== row) { tip._row = row; tip.style.left = row.offsetWidth + 'px'; tip.style.top = row.offsetTop + 'px'; }
+  if (tip.textContent !== row._tip) tip.textContent = row._tip;
+}
+function openAllySideTip(i, sticky) {
+  allySideTip.i = i;
+  if (sticky) {
+    allySideTip.sticky = true;
+    clearTimeout(allySideTip.timer);
+    allySideTip.timer = setTimeout(() => { allySideTip.sticky = false; allySideTip.i = -1; paintAllySideTip(); }, 3200);
+  }
+  paintAllySideTip();
+}
+function leaveAllySideTip() {
+  if (allySideTip.sticky) return;
+  allySideTip.i = -1;
+  paintAllySideTip();
+}
+/* 要不要顯示隊友欄：在「隊伍」視窗切換，記在這台裝置。沒選過時，手機不顯示、電腦顯示（使用者 2026-12-31） */
+const allySideOn = () => { let v = null; try { v = localStorage.getItem('roAllySide'); } catch (_) {} return v === null ? !matchMedia('(max-width: 860px)').matches : v === '1'; };
+function toggleAllySide() {
+  try { localStorage.setItem('roAllySide', allySideOn() ? '0' : '1'); } catch (_) {}
+  renderAllySide((state && state.allies) || []);
+  renderAllyPanel();
+}
+function renderAllySide(list) {
+  if (!allySideOn()) list = [];
+  const scene = document.getElementById('battle-scene');
+  if (!scene) return;
+  let el = document.getElementById('ally-side');
+  if (!el) {
+    if (!list.length) return;
+    el = document.createElement('div');
+    el.id = 'ally-side';
+    el.className = 'ally-side';
+    bfTopStack(scene).appendChild(el);
+  }
+  const shown = list.slice(0, 2);
+  const sig = shown.map(allyLookKey).join('|');
+  if (sig !== allySideSig) {
+    allySideSig = sig;
+    el.innerHTML = shown.map(allySideHtml).join('');
+  }
+  const setText = (n, t) => { if (n.textContent !== t) n.textContent = t; };
+  const setW = (n, v, max) => {
+    const w = Math.round(Math.max(0, Math.min(100, v / Math.max(1, max) * 100))) + '%';
+    if (n._w !== w) { n._w = w; n.style.width = w; }
+  };
+  shown.forEach((a, i) => {
+    const row = el.children[i];
+    if (!row) return;
+    drawAllySideFace(row, a);
+    const away = !allyOnThisMap(a), down = !!a._downed && !away;
+    row.classList.toggle('away', away);
+    row.classList.toggle('downed', down);
+    const job = (JOB_TREE[a.jobId] || {}).name || a.jobId, tag = row.querySelector('.ally-side-face small');
+    setText(tag, job);
+    tag.style.setProperty('--n', job.length);   // 字多就縮小，放在一行
+    setText(row.querySelector('.ally-side-name b'), String(a.baseLevel));
+    setText(row.querySelector('.ally-side-name span'), a._allyName);
+    setW(row.querySelector('.hp i'), a.hp, a.maxHp);
+    setW(row.querySelector('.sp i'), a.sp, a.maxSp);
+    setText(row.querySelector('.ally-side-where'), away ? '📍 ' + mapNameOf(allyHomeMap(a)) : down ? '💀 倒下' : '');
+    row._tip = `${a._allyName}\n${(JOB_TREE[a.jobId] || {}).name || a.jobId}　Lv.${a.baseLevel}\nHP ${Math.max(0, Math.round(a.hp))} / ${a.maxHp}\nSP ${Math.round(a.sp)} / ${a.maxSp}\n📍 ${mapNameOf(away ? allyHomeMap(a) : state.mapId)}`;
+  });
+  if (allySideTip.i >= 0) paintAllySideTip();
+}
 function renderAllySprites() {
   const list = (state && state.allies) || [];
+  renderAllySide(list);
   const sig = [0, 1].map(i => allyLookKey(list[i])).join('|');
   if (sig !== allySpriteSig) {
     allySpriteSig = sig;
@@ -1183,14 +1316,11 @@ function renderAllySprites() {
     const tip = `${a._allyName}（${(JOB_TREE[a.jobId] || {}).name || a.jobId}）Lv.${a.baseLevel}`;
     if (fig.title !== tip) fig.title = tip;
     const tag = fig.querySelector('.ally-tag');
-    const txt = (away ? '' : (a._downed ? '💀 ' : '')) + a._allyName
-      + (away ? (' · ' + mapNameOf(allyHomeMap(a))) : '');
-    if (tag && tag.textContent !== txt) tag.textContent = txt;
     const bar = fig.querySelector('.ally-hp-fill');
     if (bar) bar.style.width = Math.max(0, Math.min(100, (a.hp / Math.max(1, a.maxHp)) * 100)) + '%';
     const spBar = fig.querySelector('.ally-sp-fill');
     if (spBar) spBar.style.width = Math.max(0, Math.min(100, (a.sp / Math.max(1, a.maxSp)) * 100)) + '%';
-    if (tag) syncAilBubble(fig, away ? { hp: 0 } : a, tag.offsetTop - ALLY_CHAR_H);
+    if (tag) syncAilBubble(fig, away ? { hp: 0 } : a, () => tag.offsetTop - ALLY_CHAR_H);
     // 隊友的詠唱條（跟玩家同一套 casting 欄位）
     const castEl = fig.querySelector('.ally-cast');
     if (castEl) {
@@ -1199,7 +1329,7 @@ function renderAllySprites() {
       if (c) {
         // 放在頭頂：名牌在腳底下，往上一個角色高度就是頭（跟玩家的詠唱條同一個算法）
         const tagEl = fig.querySelector('.ally-tag');
-        if (tagEl) castEl.style.top = (tagEl.offsetTop - ALLY_CHAR_H - castEl.offsetHeight - 2) + 'px';
+        if (tagEl && castEl._cast !== c) { castEl._cast = c; castEl.style.top = (tagEl.offsetTop - ALLY_CHAR_H - castEl.offsetHeight - 2) + 'px'; }   // 一次詠唱只量一次
         const sk = SKILLS[c.skillId];
         const nm = sk ? skillDisplayName(sk) : c.skillId;
         const nameEl = castEl.querySelector('.ally-cast-name');
@@ -1446,7 +1576,8 @@ function renderAllyPanel() {
   const leaf = ITEMS[ALLY_REVIVE_ITEM];
   const safe = inSafeZone();
 
-  let html = `<div class="ally-note" id="ally-exp-status"></div>
+  let html = `<div class="ally-side-opt"><span>戰鬥畫面左側顯示隊友血量</span><button class="btn-small" aria-pressed="${allySideOn()}" onclick="toggleAllySide()">${allySideOn() ? '開' : '關'}</button></div>
+    <div class="ally-note" id="ally-exp-status"></div>
     <div class="ally-note">隊伍最多 3 人（自己＋${ALLY_MAX} 名自己的角色）。組隊不扣錢。
     ${safe ? '' : '<b>組隊要回安全區</b>，同步與喝水在這裡就能改。'}</div>`;
 
@@ -2057,7 +2188,16 @@ function updateBuffCountdown() {
   if (spirits >= 0) {
     html += `<button type="button" class="buff-chip" data-key="spirits" data-tip="氣球體 ${spirits}/${state.spiritsMax}" onclick="openBuffTip(this, true)" onmouseenter="openBuffTip(this, false)" onmouseleave="leaveBuffTip()">🔵<span class="buff-chip-t">${spirits}</span></button>`;
   }
-  el.innerHTML = html;
+  // 圖示沒增減就只改秒數和說明，不整欄重建
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  const next = [...tpl.content.children], old = [...el.children];
+  if (next.length === old.length && next.every((n, i) => n.dataset.key === old[i].dataset.key && n.className === old[i].className)) {
+    next.forEach((n, i) => {
+      if (old[i].dataset.tip !== n.dataset.tip) old[i].dataset.tip = n.dataset.tip;
+      setTxt(old[i].querySelector('.buff-chip-t'), n.querySelector('.buff-chip-t').textContent);
+    });
+  } else el.replaceChildren(...next);
   paintBuffTip();
 }
 
@@ -2142,17 +2282,19 @@ function expPctLabel(cur, need) {
   return p.toFixed(2);
 }
 
+/* 內容沒變就不寫：重寫一樣的字也會讓整個版面重算一次（手機實測，2026-12-29） */
+function setTxt(el, t) { if (el && el.textContent !== t) el.textContent = t; }
 function renderTopBar() {
   const job = currentJob();
   const bCap = state.baseLevel >= baseLevelCapOf();
   const jCap = state.jobLevel >= job.jobLevelMax;
   const bPct = bCap ? '100.00' : expPctLabel(state.baseExp, expToNextBaseLevel(state.baseLevel));
   const jPct = jCap ? '100.00' : expPctLabel(state.jobExp, expToNextJobLevel(state.jobLevel, job.tier));
-  document.getElementById('hud-name').textContent = state.name;
-  document.getElementById('hud-job').textContent = `${job.name} Lv. ${state.baseLevel} ( ${bPct}% ) / JLv. ${state.jobLevel} (${jPct}%)`;
-  document.getElementById('hud-gold').textContent = `Zeny : ${Number(state.gold || 0).toLocaleString()}`;
+  setTxt(document.getElementById('hud-name'), state.name);
+  setTxt(document.getElementById('hud-job'), `${job.name} Lv. ${state.baseLevel} ( ${bPct}% ) / JLv. ${state.jobLevel} (${jPct}%)`);
+  setTxt(document.getElementById('hud-gold'), `Zeny : ${Number(state.gold || 0).toLocaleString()}`);
   const cashEl = document.getElementById('hud-cash');
-  if (cashEl) cashEl.textContent = `💎 ${cashPoints().toLocaleString()}`;
+  setTxt(cashEl, `💎 ${cashPoints().toLocaleString()}`);
   paintHudBar('hud-hp-bar', 'hud-hp-text', 'hud-hp-pct', state.hp, state.maxHp);
   paintHudBar('hud-sp-bar', 'hud-sp-text', 'hud-sp-pct', state.sp, state.maxSp);
   syncQuestTabDot();
@@ -2177,8 +2319,8 @@ function paintHudBar(barId, textId, pctId, val, max) {
     bar.style.width = p + '%';
     bar.classList.toggle('low', p < 25);
   }
-  if (text) text.textContent = `${v} / ${Math.floor(m)}`;
-  if (pctEl) pctEl.textContent = `${Math.round(p)}%`;
+  setTxt(text, `${v} / ${Math.floor(m)}`);
+  setTxt(pctEl, `${Math.round(p)}%`);
 }
 
 // 根據職業+性別更新玩家圖片與攻擊動畫
@@ -3420,7 +3562,7 @@ function updateMonsterHp() {
     const hpBar = document.getElementById(`monster-hp-bar-${mon.id}`);
     const hpText = document.getElementById(`monster-hp-text-${mon.id}`);
     if (hpBar) hpBar.style.width = pct(mon.hp, mon.maxHp) + '%';
-    if (hpText) hpText.textContent = `${Math.max(0, mon.hp)}/${mon.maxHp}`;
+    setTxt(hpText, `${Math.max(0, mon.hp)}/${mon.maxHp}`);
     // 異常狀態圖示（跟著 HP 條一起刷新，不用另外開一條計時器）
     const ailEl = document.getElementById(`monster-ail-${mon.id}`);
     if (ailEl && typeof ailList === 'function') {
@@ -4041,7 +4183,7 @@ function bfZoomLevel() {
   let k = null;
   try { k = localStorage.getItem(BF_ZOOM_KEY); } catch (e) { k = null; }
   const hit = BF_ZOOM_LEVELS.find(o => o.k === k);
-  return hit || BF_ZOOM_LEVELS[window.innerWidth <= 860 ? 1 : 0];
+  return hit || BF_ZOOM_LEVELS[_narrow ? 1 : 0];   // 不讀 innerWidth：每輪都會呼叫，會逼版面重算
 }
 function cycleBfZoom() {
   const i = BF_ZOOM_LEVELS.indexOf(bfZoomLevel());
@@ -4390,7 +4532,8 @@ function syncAilBubble(host, o, headTop) {
     el.innerHTML = shown.slice(0, 3).map(ailEmoteHtml).join('');
     el.title = shown.map(t => PLAYER_AILMENTS[t].name).join('、');
   }
-  const top = Math.round(headTop - (o.casting ? 26 : 2)) + 'px';   // 詠唱條出現時往上讓
+  const top = Math.round((typeof headTop === 'function' ? headTop() : headTop) - (o.casting ? 26 : 2)) + 'px';   // 傳函式＝真的要畫才去讀位置（讀位置會逼版面重算）
+    // 詠唱條出現時往上讓
   if (el.style.top !== top) el.style.top = top;
 }
 /* 詠唱條：掛在玩家立繪上方 */
@@ -4522,6 +4665,7 @@ function layoutBattlefield() {
 }
 function layoutBattlefieldInner() {
   bfPrefetch(document.getElementById('player-sprite'), (state && state.monsters) || []);
+  flushLogScroll();
   bfRefitCells();
   const now = gameNow();
   const dt = bfLast ? Math.min(0.12, (now - bfLast) / 1000) : 0;
@@ -4547,7 +4691,7 @@ function layoutBattlefieldInner() {
     const local = sceneToLocal(psParent, bfPlayer.x, bfPlayer.y);
     if (local) {
       const w = psBox.w, h = psBox.h;   // 先讀再寫，免得每個屬性各重排一次
-      ps.classList.add('bf-on');
+      if (!ps.classList.contains('bf-on')) ps.classList.add('bf-on');
       ps.style.position = 'absolute';
       ps.style.margin = '0';
       ps.style.left = (local.x - w / 2) + 'px';
@@ -5143,12 +5287,15 @@ function syncLogPauseBar(lane) {
 let _sceneVh = null;
 /* 螢幕寬度與手機判斷只在 resize 時重抓：每次畫面更新都讀 innerWidth 會逼瀏覽器先排版（手機實測每次 4ms） */
 const _mqNarrow = window.matchMedia('(max-width: 860px)');
+// 每次讀 .matches 都會逼版面重算（主迴圈每輪都問，手機很吃力）：記下來，寬度變了才更新
+let _narrow = _mqNarrow.matches;
+_mqNarrow.addEventListener('change', e => { _narrow = e.matches; });
 let _winW = null;
 function fitBattleSceneHeight(ev) {
-  if (_winW == null || (ev && ev.type === 'resize')) _winW = window.innerWidth;
+  if (_winW == null || (ev && ev.type === 'resize')) { _winW = window.innerWidth; _narrow = _mqNarrow.matches; }
   const sc = document.getElementById('battle-scene');
   if (!sc) return;
-  const mobile = _mqNarrow.matches;
+  const mobile = _narrow;
   if (!mobile || document.body.classList.contains('manual-play') || document.body.classList.contains('watch-play')) {
     if (sc.style.height) sc.style.height = '';
     return;
@@ -5193,7 +5340,10 @@ function _ensureLogScrollWatch(lane, el) {
   if (el._roLogWatch) return;
   el._roLogWatch = true;
   el.addEventListener('scroll', () => {
+    // 新訊息剛寫進來、還沒捲到底：不是玩家往上捲，不要當成暫停
+    if (_logScrollPend.has(el) && el.scrollTop >= (el._scrolledTo || 0) - LOG_BOTTOM_SLACK) return;
     const atBottom = _logAtBottom(el);
+    if (!atBottom) _logScrollPend.delete(el);
     const was = _logStuck[lane] !== false;
     _logStuck[lane] = atBottom;
     if (atBottom && !was) { _logDirty = true; renderLogNow(); }
@@ -5216,8 +5366,15 @@ function renderLogNow() {
     writeLogPane(lane, el);
     written.push(el);
   });
-  const heights = written.map(el => el.scrollHeight);
-  written.forEach((el, i) => { el.scrollTop = heights[i]; });
+  written.forEach(el => _logScrollPend.add(el));
+}
+/* 捲到底留到下一幀開頭、版面本來就要算的時候一起做（layoutBattlefield 呼叫），不在主迴圈中途逼版面重算 */
+const _logScrollPend = new Set();
+function flushLogScroll() {
+  if (!_logScrollPend.size) return;
+  const els = [..._logScrollPend], hs = els.map(el => [el.scrollHeight, el.clientHeight]);
+  _logScrollPend.clear();
+  els.forEach((el, i) => { el._scrolledTo = hs[i][0] - hs[i][1]; el.scrollTop = hs[i][0]; });
 }
 const _logStale = new Set();
 function logPaneShown(lane, el) {
@@ -5326,16 +5483,18 @@ function renderMapYieldBox() {
 let _yieldBoxAt = 0;
 /* 趕路框跟著擊殺數更新 */
 function refreshMapTravelBox() {
+  if (activeTab !== 'map') return;
   const el = document.getElementById('map-travel-box');
-  if (!el || !el.offsetParent) return;
+  if (!el) return;
   const html = mapTravelBox();
   if (!html) { el.remove(); return; }
   if (el._html !== html) { el.outerHTML = html; const n = document.getElementById('map-travel-box'); if (n) n._html = html; }
 }
 function refreshMapYieldBox() {
   if (gameNow() - _yieldBoxAt < 10000) return;
+  if (activeTab !== 'map') return;
   const el = document.getElementById('map-yield-box');
-  if (!el || !el.offsetParent) return;
+  if (!el) return;
   _yieldBoxAt = gameNow();
   el.outerHTML = renderMapYieldBox();
 }
@@ -8161,8 +8320,9 @@ function bossChallengeBox(map, mini, mvp) {
    開始／結束挑戰、解鎖數變了才整塊重畫 */
 let _bossChKey = '';
 function refreshBossChallengeBox() {
+  if (activeTab !== 'map') return;
   const el = document.getElementById('boss-ch-box');
-  if (!el || !el.offsetParent) return;
+  if (!el) return;
   const c = state.bossChallenge;
   const h = state.bossHunt;
   const key = (c ? c.defId : 'none') + '|' + (h ? h.defId + h.startAt : '') + '|' + Object.keys(state.bossUnlocked || {}).length;
@@ -12833,8 +12993,9 @@ function syncForgeTabBtn() {
   const btn = document.getElementById('tab-btn-forge');
   if (!btn) return;
   const ok = forgeAvailable();
-  btn.disabled = !ok;
-  btn.title = ok ? '開啟鍛造' : '需先學會鍛造相關技能';
+  if (btn.disabled !== !ok) btn.disabled = !ok;
+  const tip = ok ? '開啟鍛造' : '需先學會鍛造相關技能';
+  if (btn.title !== tip) btn.title = tip;
   if (!ok && forgeIsOpen()) closeForge();
 }
 
@@ -12998,44 +13159,6 @@ function doCraftMaterial(kind, times) {
   craftMaterial(kind, times);
   showCraftingPanel();
   renderTopBar();
-}
-
-function openRenameWindow() {
-  let win = document.getElementById('rename-window');
-  if (!win) {
-    win = document.createElement('div');
-    win.id = 'rename-window';
-    win.innerHTML = `<div id="rename-frame" class="wh-frame" style="max-width:340px;">
-        <header id="rename-drag" class="wh-header">
-          <div><h3>✎ 修改名稱</h3><span class="wh-sub">雙擊名稱可再次開啟</span></div>
-          <button class="btn-small ghost" onclick="closeRenameWindow()">✕ 關閉</button>
-        </header>
-        <div class="wh-body" style="display:flex;flex-direction:column;gap:10px;">
-          <input id="rename-window-input" type="text" maxlength="12" placeholder="新名稱(最多12字)" style="padding:6px 8px;width:100%;box-sizing:border-box;">
-          <div style="display:flex;gap:8px;justify-content:flex-end;">
-            <button class="btn-small ghost" onclick="closeRenameWindow()">取消</button>
-            <button class="btn-small" onclick="confirmRename()">確認</button>
-          </div>
-        </div>
-      </div>`;
-    win.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.35);z-index:1200;';
-    win.addEventListener('click', e => { if (e.target === win) closeRenameWindow(); });
-    document.body.appendChild(win);
-    makeDraggable(document.getElementById('rename-drag'), document.getElementById('rename-frame'));
-  }
-  win.classList.remove('hidden');
-  win.style.display = 'flex';
-  const inp = document.getElementById('rename-window-input');
-  if (inp) { inp.value = state.name; setTimeout(() => { inp.focus(); inp.select(); }, 30); inp.onkeydown = e => { if (e.key === 'Enter') confirmRename(); if (e.key === 'Escape') closeRenameWindow(); }; }
-}
-function closeRenameWindow() {
-  const win = document.getElementById('rename-window');
-  if (win) { win.classList.add('hidden'); win.style.display = 'none'; }
-}
-function confirmRename() {
-  const inp = document.getElementById('rename-window-input');
-  if (!inp) return;
-  if (renameCharacter(inp.value)) { renderTopBar(); renderCharacterTab(); closeRenameWindow(); }
 }
 
 /* ---------------- 雙欄清單的兩個體感修正（#139）----------------
@@ -13969,7 +14092,7 @@ function syncManualHud() {
   document.body.classList.toggle('watch-play', watch);
   document.body.classList.toggle('manual-log-off', (on || watch) && !!state.manualLogOff);
   fitBattleSceneHeight();   // 手操、觀戰的戰鬥畫面高度自己算，一般畫面對齊狀態圖示
-  if (!on && !watch) document.body.classList.remove('manual-drawer');
+  if (!on && !watch && document.body.classList.contains('manual-drawer')) document.body.classList.remove('manual-drawer');
   const wt = document.getElementById('bf-watch-toggle');
   if (wt) {
     wt.classList.toggle('hidden', on);

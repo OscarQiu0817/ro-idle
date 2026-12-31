@@ -28,6 +28,8 @@ const NOTICE_TEXT = {
   CHALLENGE_FAILED: "人機驗證失敗，請再試一次",
   BANNED: "你已被禁止使用聊天室",
   NAME_INVALID: "角色名稱無法用於聊天室",
+  NAME_REQUIRED: "要先幫角色取名（雙擊角色名稱）才能進入聊天室",
+  LOGIN_REQUIRED: "登入已失效，請重新登入雲端帳號",
   KICKED: "連線已中斷，請重新進入聊天室",
 };
 
@@ -46,6 +48,7 @@ export function createWorldChat(options) {
   let turnstileContainer = options.turnstileContainer; // 也可以之後再設定（例如由 UI 面板指定）
   const identityStore = options.identityStore ?? localStorageStore(IDENTITY_KEY);
   const accountToken = () => options.accountToken?.() ?? null;
+  const character = () => options.character?.() ?? null;   // 角色編號：server 用這隻角色登記的名字
   const wsBase = baseUrl.replace(/^http/, "ws");
 
   const listeners = {};
@@ -102,7 +105,9 @@ export function createWorldChat(options) {
       ? { name: playerName, identity }
       : { name: playerName, turnstile: await getTurnstileToken(turnstileSiteKey, turnstileContainer) };
     const account = accountToken();
+    const char = character();
     if (account) body.account = account;
+    if (char) body.char = char;
     const res = await fetch(`${baseUrl}/session`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -116,7 +121,7 @@ export function createWorldChat(options) {
     }
     if (!res.ok) throw new Error(data.error ?? "NETWORK");
     identityStore.save(data.identity);
-    return { ...data, account };
+    return { ...data, account, char };
   }
 
   function scheduleRetry(delay) {
@@ -138,13 +143,13 @@ export function createWorldChat(options) {
     const gen = ++connectGen;
     setStatus("connecting");
 
-    if (!session || session.account !== accountToken() || Date.now() > session.expiresAt - SESSION_REFRESH_MARGIN) {
+    if (!session || session.account !== accountToken() || session.char !== character() || Date.now() > session.expiresAt - SESSION_REFRESH_MARGIN) {
       try {
         session = await requestSession();
       } catch (err) {
         if (gen !== connectGen) return;
         const code = err.message === "INVALID_INPUT" ? "NAME_INVALID" : err.message;
-        if (["NAME_INVALID", "CHALLENGE_FAILED", "BANNED"].includes(code)) {
+        if (["NAME_INVALID", "NAME_REQUIRED", "LOGIN_REQUIRED", "CHALLENGE_FAILED", "BANNED"].includes(code)) {
           // 重試也不會成功：停下來，等玩家處理
           active = false;
           setStatus("stopped");

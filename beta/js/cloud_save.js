@@ -79,7 +79,7 @@ function cloudDeviceId() {
   return id;
 }
 async function cloudPost(path, body, keepalive) {
-  const core = !path.startsWith('/feedback') && !path.startsWith('/faq') && !path.startsWith('/race') && !path.startsWith('/flip');   // 意見回饋、Q&A、小遊戲壞掉不算連不上雲端，不能因此暫停遊戲
+  const core = !path.startsWith('/feedback') && !path.startsWith('/faq') && !path.startsWith('/race') && !path.startsWith('/flip') && !path.startsWith('/name');   // 意見回饋、Q&A、小遊戲壞掉不算連不上雲端，不能因此暫停遊戲
   const sentAt = Date.now();
   let res;
   try {
@@ -576,6 +576,7 @@ async function cloudGate() {
     uiAlert('☁ 連不上雲端，暫時不能進遊戲。\n為了避免進度對不上，雲端恢復後才能繼續玩，請稍後再試。');
     return false;
   }
+  await nameSyncAll();   // js/char_name.js
   return true;
 }
 /* ---------------- 停權 ----------------

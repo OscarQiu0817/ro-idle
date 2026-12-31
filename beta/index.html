@@ -190,10 +190,11 @@
         </div>
       </div>
     </div>
-    <input id="char-name-input" class="name-input" type="text" maxlength="12" placeholder="輸入角色名稱">
+    <input id="char-name-input" class="name-input" type="text" maxlength="12" placeholder="輸入角色名稱（2～12 字）">
+    <p id="create-name-hint" class="name-why"></p>
     <div class="create-actions">
       <button class="btn btn-secondary" onclick="showScreen('screen-title')">取消</button>
-      <button class="btn btn-primary" onclick="confirmCreate()">確定</button>
+      <button class="btn btn-primary" id="create-ok" onclick="confirmCreate()">確定</button>
     </div>
     <p class="disclaimer-inline" id="create-disclaimer"></p>
   </div>
@@ -554,6 +555,7 @@
 <script src="beta/js/minimap_box.js"></script>
 <script src="beta/js/field_deco.js"></script>
 <script src="beta/js/cloud_save.js"></script>
+<script src="beta/js/char_name.js"></script>
 <script src="beta/js/online_count.js"></script>
 <script src="beta/js/feedback.js"></script>
 <script src="beta/js/poll.js"></script>

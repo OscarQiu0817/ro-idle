@@ -62,6 +62,11 @@ const TICK_MS = 100;
 let gameClockOffset = 0;
 function setGameClockOffset(ms) { gameClockOffset = Number.isFinite(ms) ? ms : 0; }
 function gameNow() { return Date.now() + gameClockOffset; }
+/* 判斷「今天、這週」用的時間（台灣日期見 gmt.js gmtDayOf）：連過雲端就從雲端給的時間往後數，沒連過用遊戲時鐘 */
+let _dayAnchor = null;
+const monoNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+function noteServerDay(serverNow) { _dayAnchor = { at: serverNow, mono: monoNow() }; }
+function dayNow() { return _dayAnchor ? _dayAnchor.at + (monoNow() - _dayAnchor.mono) : gameNow(); }
 let _rngState = 0;
 function rng() {
   if (!_rngState) return Math.random();
@@ -592,7 +597,7 @@ function createCharacter(name, statAlloc, gender, look) {
     muted: false,
     lastAttackTime: gameNow(),
     attackAccumulator: 0,
-    createdAt: gameNow(),
+    createdAt: (look && look.createdAt) || gameNow(),
     lastActiveAt: gameNow(),
     lastExpAt: gameNow(),
     lastLootAt: gameNow()
@@ -15836,7 +15841,7 @@ function evolvePet(id) {
 /* 每天第一次上線自動發獎，20 天一輪。天數用 UTC+8。全帳號一份（使用者 2026-12-21）：進度在錢包，當天先上線的角色拿。 */
 function tickAttendance() {
   if (!state || typeof ATTENDANCE_REWARDS === 'undefined' || !ATTENDANCE_REWARDS.length) return;
-  const day = Math.floor((gameNow() + 8 * 3600 * 1000) / 86400000);
+  const day = Math.floor((dayNow() + 8 * 3600 * 1000) / 86400000);
   const at = sharedAttendance();
   if (at.day === day) return;
   at.day = day;

@@ -364,6 +364,8 @@ body:has(> .cloud-banned) #feedback-modal { z-index: 9600; }
 .hud-meters .bar-track { height: 18px; }
 .bar-track.small { height: 10px; }
 .bar-fill { height: 100%; transition: width .3s ease; }
+/* 戰鬥中的血條一直在變，漸變會讓整個版面每一幀都重算（手機很吃力） */
+.monster-slot .monster-hp-fill, #hud-hp-bar, #hud-sp-bar { transition: none !important; }
 .hp-fill { background: linear-gradient(90deg, var(--crimson), var(--crimson-soft)); }
 .sp-fill { background: linear-gradient(90deg, var(--teal), var(--teal-soft)); }
 .bexp-fill { background: linear-gradient(90deg, #8a6d1f, var(--gold)); }
@@ -461,6 +463,44 @@ body.power-save { --fig-shadow: none; }   /* 省電模式：人物、怪物不�
   position: relative; z-index: 2;
   font-size: 11px; font-weight: 700; color: #f4f0e4; text-align: center; white-space: nowrap;
   text-shadow: 0 1px 2px #000, 0 0 4px #000;
+}
+/* 左側隊友欄（js/ui.js renderAllySide）：排在左上按鈕列的最下面，自己占一行 */
+.ally-side { position: relative; order: 99; flex: 0 0 100%; display: grid; grid-template-columns: fit-content(152px); gap: 4px; }   /* 欄寬跟著最長的名字或地名，最寬 152px */
+.bf-top-stack > .ally-side { pointer-events: none; }
+.ally-side:empty { display: none; }
+.bf-top-stack .ally-side-tip { right: auto; margin: 0 0 0 8px; }
+.ally-figure.away > * { visibility: hidden !important; }   /* 不在同一張圖：場上什麼都不畫，看左側欄 */
+.ally-tag { height: 15px; }   /* 名字搬到左側欄；高度留著，詠唱條和異常圖示靠它算頭頂位置 */
+.ally-side-row { pointer-events: auto; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 5px 3px 3px; text-align: left; cursor: pointer;
+  color: #f4f0e4; background: rgba(10,12,20,.62); border: 1px solid rgba(255,255,255,.2); border-radius: 8px; }
+.ally-side-row:hover { border-color: var(--gold); }
+.ally-side-face { position: relative; flex: none; width: 42px; height: 42px; overflow: hidden; border-radius: 6px; background: rgba(255,255,255,.08); }
+.ally-side-face canvas { position: absolute; image-rendering: pixelated; }
+.ally-side-face img { width: 100%; height: 100%; object-fit: contain; }
+.ally-side-face small { position: absolute; left: 0; right: 0; bottom: 0; padding: 1px 0; font-size: min(10px, calc(40px / var(--n))); line-height: 1.1; text-align: center; white-space: nowrap; overflow: hidden; color: #fff; background: rgba(0,0,0,.72); }
+.ally-side-opt { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 13px; }
+.ally-side-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ally-side-name { display: flex; gap: 5px; font-size: 12px; line-height: 1.25; }
+.ally-side-name b { color: var(--gold-soft); }
+.ally-side-name span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ally-side-bar { display: block; height: 5px; border-radius: 3px; background: rgba(0,0,0,.6); overflow: hidden; }
+.ally-side-bar.sp { height: 3px; }
+.ally-side-bar i { display: block; height: 100%; }
+.ally-side-bar.hp i { background: linear-gradient(90deg, #d94f4f, #ff8a6b); }
+.ally-side-bar.sp i { background: linear-gradient(90deg, #3a6fd9, #6fa8ff); }
+.ally-side-where { font-size: 11px; line-height: 1.2; color: #d8cfb8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* 欄寬固定，血條才會一樣長；地名太長就裁切 */
+.ally-side-where:empty { display: none; }
+.ally-side-row.away { opacity: .6; }
+.ally-side-row.downed { border-color: #d94f4f; }
+.ally-side-row.downed .ally-side-face { filter: grayscale(1) brightness(.6); }
+body.manual-play .ally-side-row { pointer-events: none; }   /* 手操：不擋搖桿 */
+@media (max-width: 860px) {
+  .ally-side { grid-template-columns: fit-content(136px); }
+  .ally-side-row { gap: 5px; }
+  .bf-top-stack .ally-side-tip { left: 0 !important; top: 100% !important; margin: 4px 0 0; max-width: 140px; padding: 6px 8px; font-size: 12px; }   /* 手機：放在隊友欄下面，不擋中間的角色 */
+  .ally-side-face { width: 38px; height: 38px; }
+  .ally-side-face small { font-size: min(9px, calc(36px / var(--n))); }
+  .ally-side-name { font-size: 11px; }
 }
 .ally-hp { height: 3px; border-radius: 2px; background: rgba(0,0,0,0.55); overflow: hidden; }
 .ally-hp-fill { height: 100%; background: linear-gradient(90deg, #d94f4f, #ff8a6b); }
@@ -3438,7 +3478,7 @@ img#player-transform { transform: translateX(-50%); image-rendering: pixelated; 
 .dojo-go-btn:disabled { opacity: .45; filter: grayscale(.8); cursor: not-allowed; box-shadow: none; }
 .dojo-why { margin-top: 4px; text-align: center; font-size: 12px; color: #ff9a8a; }
 .dojo-shop-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; }
-.dojo-st-time { text-align: center; margin: 2px 0 6px; font-size: 14px; }
+.dojo-st-time { flex: 0 0 auto; text-align: center; margin: 2px 0 6px; font-size: 14px; }
 .dojo-st-time b { color: #ffd479; }
 .dojo-st-times { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 12px; margin-bottom: 8px; font-size: 12px; color: var(--ink-dim); }
 .dojo-st-total { color: #ffd479; font-weight: 700; }
@@ -3647,3 +3687,13 @@ body:has(#ship-dlg) #ship-bar { display: none; }
 .ship-shake { animation: ship-shake .15s 6; }
 @keyframes ship-bob { 50% { transform: translateY(-6px); } }
 @keyframes ship-shake { 25% { transform: translate(-6px, 3px); } 75% { transform: translate(6px, -3px); } }
+
+/* 取名、改名（js/char_name.js） */
+.name-window { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.35); z-index: 1200; }
+.name-window .wh-frame { max-width: 340px; height: auto; min-height: 0; }
+.name-window .wh-body { display: flex; flex-direction: column; gap: 10px; }
+.name-window .name-input { width: 100%; margin: 0; box-sizing: border-box; }
+.name-why { margin: 0; color: #c0392b; font-size: 13px; text-align: center; }
+.name-why:empty { display: none; }
+.name-hint { margin: 0; font-size: 12px; opacity: 0.8; }
+.name-btns { display: flex; gap: 8px; justify-content: flex-end; }

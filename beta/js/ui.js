@@ -782,6 +782,8 @@ async function goCreateNew() {
   creationAlloc = { str: 0, agi: 0, vit: 0, int: 0, dex: 0, luk: 0 };
   creationBudget = CREATE_FREE_POINTS;
   createHair = { style: 1, color: 0 };
+  document.getElementById('char-name-input').value = '';
+  document.getElementById('create-name-hint').textContent = '';
   renderCreationStats();
   showScreen('screen-create');
   renderCreateLook();
@@ -881,11 +883,17 @@ function selectGender(g) {
   renderCreateLook();
 }
 
-function confirmCreate() {
-  const nameInput = document.getElementById('char-name-input');
-  const name = (nameInput.value || '').trim().slice(0, 12) || '無名冒險者';
+async function confirmCreate() {
+  const nameInput = document.getElementById('char-name-input'), btn = document.getElementById('create-ok');
+  if (btn.disabled) return;
+  const name = nameInput.value.trim(), createdAt = gameNow();
+  btn.disabled = true;
+  const err = await nameClaim(String(createdAt), name);   // js/char_name.js
+  btn.disabled = false;
+  document.getElementById('create-name-hint').textContent = err || '';
+  if (err) { nameInput.focus(); return; }
   unseenPatchNotes();   // 第一隻角色：趁還沒有存檔先記成看過，免得更新內容蓋住歡迎視窗
-  createCharacter(name, creationAlloc, selectedGender, { hairStyle: createHair.style, hairColor: createHair.color });
+  createCharacter(name, creationAlloc, selectedGender, { hairStyle: createHair.style, hairColor: createHair.color, createdAt });
   shipBegin();   // 沉船開場（js/ship_tutorial.js）
   enterGame();
   if (typeof cloudUpload === 'function') cloudUpload({ reason: 'create' });   // 雲端帳號：從剛建好的樣子開始比對
@@ -1016,6 +1024,8 @@ function enterGame() {
     if (state.tut || !document.getElementById('ship-dlg')) shipShow();   // 已經在看別的劇情就不要清掉
     while (gifts.length && (document.getElementById('patch-notes') || (gameScreenOn() && state.tut))) await new Promise(r => setTimeout(r, 300));   // 更新內容關掉才跳，不然被蓋住
     gifts.forEach(x => showItemGain(x.items.map(([id, qty]) => ({ id, qty })), x.why, true));
+    while (gameScreenOn() && (state.tut || document.getElementById('ship-dlg') || document.getElementById('patch-notes'))) await new Promise(r => setTimeout(r, 300));
+    if (gameScreenOn()) nameAskIfNeeded();   // js/char_name.js
   });
   if (unseenPatchNotes().some(n => n.big)) openPatchNotes();
 }
@@ -1164,7 +1174,7 @@ function allyLookKey(a) {
 let allySideSig = '';
 function allySideHtml(a, i) {
   return `<button type="button" class="ally-side-row" data-i="${i}" onclick="event.stopPropagation();openAllySideTip(${i},true)" onmouseenter="openAllySideTip(${i},false)" onmouseleave="leaveAllySideTip()">
-    <span class="ally-side-face"><canvas></canvas></span>
+    <span class="ally-side-face"><canvas></canvas><small></small></span>
     <span class="ally-side-info">
       <span class="ally-side-name"><b></b><span></span></span>
       <span class="ally-side-bar hp"><i></i></span>
@@ -1193,7 +1203,7 @@ function drawAllySideFace(row, a) {
     cv.style.height = cv.height * k + 'px';
     cv.style.bottom = 'auto';
     cv.style.left = `calc(50% - ${(hx * k).toFixed(1)}px)`;
-    cv.style.top = `calc(56% - ${(hy * k).toFixed(1)}px)`;
+    cv.style.top = `calc(${parts.some(p => p.indexOf('hat/') === 0) ? 42 : 33}% - ${(hy * k).toFixed(1)}px)`;   // 下面留給職業名稱；有戴頭飾的上面多留一點
   }
   const ctx = cv.getContext('2d');
   ctx.imageSmoothingEnabled = false;
@@ -1233,7 +1243,15 @@ function leaveAllySideTip() {
   allySideTip.i = -1;
   paintAllySideTip();
 }
+/* 要不要顯示隊友欄：在「隊伍」視窗切換，記在這台裝置。沒選過時，手機不顯示、電腦顯示（使用者 2026-12-31） */
+const allySideOn = () => { let v = null; try { v = localStorage.getItem('roAllySide'); } catch (_) {} return v === null ? !matchMedia('(max-width: 860px)').matches : v === '1'; };
+function toggleAllySide() {
+  try { localStorage.setItem('roAllySide', allySideOn() ? '0' : '1'); } catch (_) {}
+  renderAllySide((state && state.allies) || []);
+  renderAllyPanel();
+}
 function renderAllySide(list) {
+  if (!allySideOn()) list = [];
   const scene = document.getElementById('battle-scene');
   if (!scene) return;
   let el = document.getElementById('ally-side');
@@ -1262,6 +1280,9 @@ function renderAllySide(list) {
     const away = !allyOnThisMap(a), down = !!a._downed && !away;
     row.classList.toggle('away', away);
     row.classList.toggle('downed', down);
+    const job = (JOB_TREE[a.jobId] || {}).name || a.jobId, tag = row.querySelector('.ally-side-face small');
+    setText(tag, job);
+    tag.style.setProperty('--n', job.length);   // 字多就縮小，放在一行
     setText(row.querySelector('.ally-side-name b'), String(a.baseLevel));
     setText(row.querySelector('.ally-side-name span'), a._allyName);
     setW(row.querySelector('.hp i'), a.hp, a.maxHp);
@@ -1555,7 +1576,8 @@ function renderAllyPanel() {
   const leaf = ITEMS[ALLY_REVIVE_ITEM];
   const safe = inSafeZone();
 
-  let html = `<div class="ally-note" id="ally-exp-status"></div>
+  let html = `<div class="ally-side-opt"><span>戰鬥畫面左側顯示隊友血量</span><button class="btn-small" aria-pressed="${allySideOn()}" onclick="toggleAllySide()">${allySideOn() ? '開' : '關'}</button></div>
+    <div class="ally-note" id="ally-exp-status"></div>
     <div class="ally-note">隊伍最多 3 人（自己＋${ALLY_MAX} 名自己的角色）。組隊不扣錢。
     ${safe ? '' : '<b>組隊要回安全區</b>，同步與喝水在這裡就能改。'}</div>`;
 
@@ -13137,44 +13159,6 @@ function doCraftMaterial(kind, times) {
   craftMaterial(kind, times);
   showCraftingPanel();
   renderTopBar();
-}
-
-function openRenameWindow() {
-  let win = document.getElementById('rename-window');
-  if (!win) {
-    win = document.createElement('div');
-    win.id = 'rename-window';
-    win.innerHTML = `<div id="rename-frame" class="wh-frame" style="max-width:340px;">
-        <header id="rename-drag" class="wh-header">
-          <div><h3>✎ 修改名稱</h3><span class="wh-sub">雙擊名稱可再次開啟</span></div>
-          <button class="btn-small ghost" onclick="closeRenameWindow()">✕ 關閉</button>
-        </header>
-        <div class="wh-body" style="display:flex;flex-direction:column;gap:10px;">
-          <input id="rename-window-input" type="text" maxlength="12" placeholder="新名稱(最多12字)" style="padding:6px 8px;width:100%;box-sizing:border-box;">
-          <div style="display:flex;gap:8px;justify-content:flex-end;">
-            <button class="btn-small ghost" onclick="closeRenameWindow()">取消</button>
-            <button class="btn-small" onclick="confirmRename()">確認</button>
-          </div>
-        </div>
-      </div>`;
-    win.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.35);z-index:1200;';
-    win.addEventListener('click', e => { if (e.target === win) closeRenameWindow(); });
-    document.body.appendChild(win);
-    makeDraggable(document.getElementById('rename-drag'), document.getElementById('rename-frame'));
-  }
-  win.classList.remove('hidden');
-  win.style.display = 'flex';
-  const inp = document.getElementById('rename-window-input');
-  if (inp) { inp.value = state.name; setTimeout(() => { inp.focus(); inp.select(); }, 30); inp.onkeydown = e => { if (e.key === 'Enter') confirmRename(); if (e.key === 'Escape') closeRenameWindow(); }; }
-}
-function closeRenameWindow() {
-  const win = document.getElementById('rename-window');
-  if (win) { win.classList.add('hidden'); win.style.display = 'none'; }
-}
-function confirmRename() {
-  const inp = document.getElementById('rename-window-input');
-  if (!inp) return;
-  if (renameCharacter(inp.value)) { renderTopBar(); renderCharacterTab(); closeRenameWindow(); }
 }
 
 /* ---------------- 雙欄清單的兩個體感修正（#139）----------------

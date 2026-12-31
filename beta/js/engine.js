@@ -597,7 +597,7 @@ function createCharacter(name, statAlloc, gender, look) {
     muted: false,
     lastAttackTime: gameNow(),
     attackAccumulator: 0,
-    createdAt: gameNow(),
+    createdAt: (look && look.createdAt) || gameNow(),
     lastActiveAt: gameNow(),
     lastExpAt: gameNow(),
     lastLootAt: gameNow()

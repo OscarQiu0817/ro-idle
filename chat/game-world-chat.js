@@ -193,6 +193,7 @@ function mountWorldChatLog(root, chat) {
       if (typeof openCloudModal === 'function') openCloudModal();
       return;
     }
+    if (nameNeeded()) { openRenameWindow(); return; }   // js/char_name.js
     noticeEl.hidden = true;
     phaseHint = '';
     chat.start(getPlayerName());
@@ -296,6 +297,7 @@ export function initWorldChatLog() {
     baseUrl: WORLD_CHAT_BASE,
     turnstileSiteKey: TURNSTILE_SITE_KEY,
     identityStore: chatIdentityStore(),
+    character: () => (typeof state !== 'undefined' ? charIdOf(state) : null),
     accountToken: () => (typeof cloudConf === 'function' && cloudConf() ? cloudConf().token : null),
   });
   mountWorldChatLog(root, chat);
