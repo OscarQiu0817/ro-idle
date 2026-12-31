@@ -24,6 +24,21 @@ function pollLogHtml(log, name) {
   return `<details><summary>改過票（${l.length} 筆紀錄）</summary>${l.map(x =>
     `<div><small>${new Date(x.at).toLocaleString()}　${x.before === null ? '第一次投' : `選項 ${x.before + 1} →`} 選項 ${x.after + 1}</small></div>`).join('')}</details>`;
 }
+/* 到截止時間自動換成結果：橫條收掉、開著的投票頁重新讀取（錯開幾秒，免得大家同時問伺服器） */
+let _pollCloseTimer = null, _pollCloseAt = 0;
+function pollArmClose(at) {
+  const wait = at - Date.now();
+  if (at === _pollCloseAt || wait <= 0 || wait > 864e5) return;
+  _pollCloseAt = at;
+  clearTimeout(_pollCloseTimer);
+  _pollCloseTimer = setTimeout(async () => {
+    pollBar();
+    await new Promise(res => setTimeout(res, 500 + Math.random() * 3000));
+    const m = document.getElementById('feedback-modal');
+    if (m && !m.classList.contains('hidden') && feedback.tab === 'poll' && !poll.edit) await pollLoad();
+    feedbackCheck();
+  }, wait);
+}
 /* 常駐公告：有資格、還沒投、還沒截止時，掛在頂部狀態列下面，投完才收起來。跟紅點同一次詢問更新 */
 function pollBar() {
   const head = document.querySelector('#screen-game .hud-bar'), next = feedback.pollNext;
@@ -36,6 +51,7 @@ function pollBar() {
     bar.onclick = openPollTab;
     head.after(bar);
   }
+  pollArmClose(next.closesAt);
   const d = new Date(next.closesAt), p2 = n => String(n).padStart(2, '0');
   const html = `<span class="poll-bar-t">🗳️ 投票中：${shopEsc(next.title)}</span><span class="poll-bar-d">${d.getMonth() + 1}/${d.getDate()} ${p2(d.getHours())}:${p2(d.getMinutes())} 截止</span><b>去投票</b>`;
   if (bar._html !== html) bar.innerHTML = bar._html = html;
@@ -61,6 +77,7 @@ async function pollLoad() {
   const d = await pollPost('/poll/list', {});
   if (d) {
     poll.list = d.polls;
+    poll.list.filter(p => p.status === 'open').forEach(p => pollArmClose(p.closesAt));
     if (pollResultNew()) { try { localStorage.setItem(POLL_SEEN_KEY, String(feedback.pollDoneAt)); } catch (e) { /* 存不了就下次再亮 */ } feedbackRefreshDot(); }
   }
   poll.loading = false;

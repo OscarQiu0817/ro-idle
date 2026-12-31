@@ -306,7 +306,7 @@ async function hubSendLook() {
   const look = base0 && Object.assign({}, base0, hubPetLook());
   if (look === undefined || (look === null && !state.hubHide)) return;
   try {
-    await fetch(base + '/hub/look', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chatToken, look }) });
+    await fetch(base + '/hub/look', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: (cloudConf() || {}).token, chatToken, look }) });
   } catch (e) { /* 連不上就算了，下次連線再送 */ }
 }
 function setHubHide(on) {
@@ -320,7 +320,7 @@ function hubPlayers() {
   const base = hubServerBase();
   if (base && !_hubPlayers.busy && Date.now() - _hubPlayers.at > HUB_PLAYERS_TTL_MS) {
     _hubPlayers.busy = true;
-    fetch(base + '/hub/list', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+    fetch(base + '/hub/list', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: (cloudConf() || {}).token }) })
       .then(r => (r.ok ? r.json() : null))
       .then(d => {
         if (!d || !Array.isArray(d.players)) return;

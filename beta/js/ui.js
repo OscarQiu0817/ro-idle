@@ -171,8 +171,9 @@ function titleLocalOnly() {
 }
 function showTitleMenu() {
   const noCloud = typeof cloudConf !== 'function';
-  if (noCloud || cloudConf() || (titleLocalOnly() && !cloudOwner())) showSlotSelect();
+  if (noCloud || cloudConf() || (titleLocalOnly() && !cloudOwner()) || maintParked() || (maintSkipped() && !cloudOwner())) showSlotSelect();
   else showTitleLogin();
+  if (!noCloud) maintAsk();   // js/maintenance.js
 }
 function showTitleLogin() {
   document.getElementById('slot-select').classList.add('hidden');

@@ -27,7 +27,7 @@ const CLOUD_RETRY_MS = 30 * 1000;
 const CLOUD_GATE_MS = 8000;
 
 const cloud = { status: 'off', busy: false, msg: '', turnstileToken: null, turnstileWidget: null,
-  failAt: 0, paused: false, banned: null };   // failAt：從什麼時候開始連不上；paused：因此暫停中
+  failAt: 0, paused: false, banned: null, maint: null };   // failAt：從什麼時候開始連不上；paused：因此暫停中
 
 function cloudConf() {
   try { return JSON.parse(localStorage.getItem(CLOUD_KEY) || 'null'); } catch (e) { return null; }
@@ -80,6 +80,8 @@ function cloudDeviceId() {
 }
 async function cloudPost(path, body, keepalive) {
   const core = !path.startsWith('/feedback') && !path.startsWith('/faq') && !path.startsWith('/race') && !path.startsWith('/flip') && !path.startsWith('/name');   // 意見回饋、Q&A、小遊戲壞掉不算連不上雲端，不能因此暫停遊戲
+  const conf = path.startsWith('/account') ? null : cloudConf();
+  if (conf && !('token' in body)) body = Object.assign({ token: conf.token }, body);   // 停機中伺服器靠登入憑證認管理員
   const sentAt = Date.now();
   let res;
   try {
@@ -91,6 +93,7 @@ async function cloudPost(path, body, keepalive) {
   let data = null;
   try { data = await res.json(); } catch (e) { /* 沒有內容 */ }
   if (data && typeof data.serverNow === 'number') cloudNoteClock(data.serverNow, sentAt);
+  if (data && data.error === 'MAINTENANCE') cloudSetMaintenance(data);
   return { status: res.status, data: data || {} };
 }
 function cloudNoteReach(ok) {
@@ -108,6 +111,7 @@ const CLOUD_ERRORS = {
   TOO_LARGE: '存檔太大，無法上傳。',
   INVALID_TOKEN: '登入已失效，請重新登入。',
   SERVER_ERROR: '伺服器發生錯誤，請稍後再試。',
+  MAINTENANCE: '伺服器維護中，暫時不能登入，請稍後再試。',
   UPDATE_REQUIRED: '遊戲版本太舊，雲端不收存檔，請更新遊戲。',
 };
 const cloudErr = code => CLOUD_ERRORS[code] || ('連不上雲端（' + (code || '網路錯誤') + '）');
@@ -301,7 +305,7 @@ function cloudInGame() {
 async function cloudUpload(opts) {
   opts = opts || {};
   const c = cloudConf();
-  if (!c || cloud.status === 'other_device' || cloud.banned || cloud.busy) return false;
+  if (!c || cloud.status === 'other_device' || cloud.banned || cloud.maint || cloud.busy) return false;
   if (typeof gameUpdateRequired === 'function' && gameUpdateRequired()) return false;   // 版本太舊：伺服器也不收
   if (cloudInGame() && typeof saveGame === 'function') saveGame();
   const { data, extra } = cloudSplitSave(buildFullBackup());
@@ -401,13 +405,13 @@ async function cloudBoot() {
 /* 切回分頁時（ui.js 的 visibilitychange 呼叫）：登入中就先問伺服器，還是這台才結算離線收益。
    回傳 true＝由這裡接手（之後會呼叫 resume 或等玩家回答）；false＝沒登入，照原本流程。 */
 function cloudBeforeResume(resume) {
-  if (cloud.banned) return true;
+  if (cloud.banned || cloud.maint) return true;
   if (!cloudConf() || cloud.status === 'other_device') {
     if (cloud.status === 'other_device') { cloudShowOtherDevice(); return true; }
     return false;
   }
   cloudCheckDevice().then(() => {
-    if (cloud.status === 'other_device' || cloud.banned || cloud.paused || !cloudConf()) return;   // 等玩家選、等連線恢復、要重新登入
+    if (cloud.status === 'other_device' || cloud.banned || cloud.maint || cloud.paused || !cloudConf()) return;   // 等玩家選、等連線恢復、要重新登入
     resume();
   });
   return true;
@@ -571,7 +575,7 @@ async function cloudGate() {
     await Promise.race([cloudBootPromise, new Promise(res => setTimeout(res, CLOUD_GATE_MS))]);
   }
   if (cloud.status === 'other_device') { cloudShowOtherDevice(); return false; }
-  if (!cloudConf() || cloud.banned) return false;
+  if (!cloudConf() || cloud.banned || cloud.maint) return false;
   if (cloud.booting || cloud.failAt || cloud.status !== 'ok') {
     uiAlert('☁ 連不上雲端，暫時不能進遊戲。\n為了避免進度對不上，雲端恢復後才能繼續玩，請稍後再試。');
     return false;
@@ -619,7 +623,7 @@ function cloudFeedbackToken() {
 
 let _cloudRetrying = false;
 async function cloudWatchdog() {
-  if (!cloudConf() || !cloudInGame() || cloud.status === 'other_device' || cloud.banned || _cloudRetrying) return;
+  if (!cloudConf() || !cloudInGame() || cloud.status === 'other_device' || cloud.banned || cloud.maint || _cloudRetrying) return;
   if (gameUpdateRequired()) { cloudSetPaused(false); return; }   // 更新視窗會處理
   if (!cloud.failAt) { cloudSetPaused(false); return; }
   if (!cloud.paused && Date.now() - cloud.failAt >= CLOUD_DOWN_MS) cloudSetPaused(true);
@@ -647,6 +651,8 @@ function cloudSetPaused(on) {
 function openCloudModal() {
   const m = document.getElementById('cloud-modal');
   if (!m) return;
+  if (maintParked() && cloudInGame()) { showToast('☁ 回到標題畫面，才能換回雲端角色'); return; }
+  if (maintParked()) { sessionStorage.removeItem(MAINT_SKIP_KEY); maintAsk(); return; }   // 雲端角色收著：不能另外登入，會蓋掉
   cloud.view = cloud.status === 'other_device' ? 'other' : null;
   renderCloudModal();
   m.classList.remove('hidden');

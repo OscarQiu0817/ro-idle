@@ -162,6 +162,17 @@ body:has(> .cloud-banned) #feedback-modal { z-index: 9600; }
 .forced-update.waiting .forced-update-count { margin: 0; font-size: 13px; }
 .forced-update-count { min-height: 1.4em; color: var(--gold-soft); font-weight: 700; }
 .forced-update-ver { font-size: 12px; color: var(--ink-dim); }
+.maint .forced-update-box { width: 460px; max-width: calc(100% - 24px); max-height: calc(100vh - 24px); overflow-y: auto; box-sizing: border-box; }
+.maint-poll { margin: 12px 0; text-align: left; font-size: 13px; }
+.maint-poll-t { font-weight: 700; color: var(--gold-soft); }
+.maint .cloud-btns { justify-content: center; }
+.maint .cloud-btns .btn { margin: 0; }
+.maint-bar > span { min-width: 0; white-space: pre-line; font-size: 13px; }
+.maint-msg { display: inline-block; margin: 4px 0; text-align: left; white-space: pre-line; font-size: 14px; line-height: 1.7; }
+.maint-rule { margin-top: 8px; padding: 8px 10px; border-radius: 6px; background: rgba(255,255,255,.05); font-size: 12px; line-height: 1.7; }
+.maint-rule ol { margin: 2px 0 0; padding-left: 20px; }
+.maint-rule b { color: var(--gold-soft); }
+.maint-note { margin: 8px 0 0; font-size: 12px; color: var(--ink-dim); }
 .update-game-hint { position: relative; font: inherit; font-size: 12px; color: var(--ink-dim); margin-top: 4px; padding: 4px 8px; background: none; border: 0; cursor: pointer; }
 .update-game-hint::after { content: '　📜 更新內容'; color: var(--gold-soft); text-decoration: underline; }
 .update-game-hint.has-unseen::before { content: ''; position: absolute; top: 3px; right: 0; width: 8px; height: 8px; border-radius: 50%; background: #e5484d; }
