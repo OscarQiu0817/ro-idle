@@ -33,9 +33,10 @@ if (typeof MAPS !== 'undefined' && !MAPS.some(m => m.id === GMT_ARENA)) {
   MAPS.push({ id: GMT_ARENA, imgId: 0, name: '吉芬魔法大賽競技場', monsters: [], bg: 'map-city', lv: '', arena: true });
 }
 
-function gmtToday() { return gmtDayOf(new Date()); }
-function gmtDayOf(d) {
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+// 日期一律用台灣時間，不看電腦設的時區
+function gmtToday() { return gmtDayOf(dayNow()); }
+function gmtDayOf(ms) {
+  return new Date(ms + 8 * 3600000).toISOString().slice(0, 10);
 }
 function gmtDaySeed(day) {
   let h = 2166136261;

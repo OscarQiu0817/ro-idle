@@ -62,6 +62,11 @@ const TICK_MS = 100;
 let gameClockOffset = 0;
 function setGameClockOffset(ms) { gameClockOffset = Number.isFinite(ms) ? ms : 0; }
 function gameNow() { return Date.now() + gameClockOffset; }
+/* 判斷「今天、這週」用的時間（台灣日期見 gmt.js gmtDayOf）：連過雲端就從雲端給的時間往後數，沒連過用遊戲時鐘 */
+let _dayAnchor = null;
+const monoNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+function noteServerDay(serverNow) { _dayAnchor = { at: serverNow, mono: monoNow() }; }
+function dayNow() { return _dayAnchor ? _dayAnchor.at + (monoNow() - _dayAnchor.mono) : gameNow(); }
 let _rngState = 0;
 function rng() {
   if (!_rngState) return Math.random();
@@ -125,12 +130,12 @@ function saveWarehouse(wh) {
 /* 身上和倉庫互搬：兩份存檔要嘛都寫進去，要嘛都還原（2026-12-30）。
    fn 改 state 並回傳 saveWarehouse() 的結果 */
 function warehouseMove(fn) {
-  const raw = localStorage.getItem(WAREHOUSE_KEY), zeny = Object.assign({}, _zeny);
+  const raw = localStorage.getItem(WAREHOUSE_KEY), zeny = Object.assign({}, zenyBook());
   const keep = JSON.stringify([state.inventory, state.instances || {}, state.gold]);
   if (fn() && saveGame()) return true;
   try { if (raw === null) localStorage.removeItem(WAREHOUSE_KEY); else localStorage.setItem(WAREHOUSE_KEY, raw); } catch (e) { noteSaveFailure(e); }
   [state.inventory, state.instances, state.gold] = JSON.parse(keep);
-  _zeny = zeny;
+  _zenyBooks.set(state, zeny);
   logMsg('⚠️ 存檔寫不進去，這次沒有搬動倉庫的東西。');
   return false;
 }
@@ -138,22 +143,26 @@ function warehouseMove(fn) {
    加錢之後呼叫 zenyIn(來源, 數量)；存檔時跟上次比，沒標來源的增加記 other、減少記 out。
      sell 賣商店  buy 假人收購  trade 交易所  hunt 討伐令  race 賽跑淨賺  flip 翻牌  task 任務成就簽到
      event 隨機事件  castle 攻城  mob 打怪 */
-let _zeny = { st: null, base: 0, src: {} };
-function zenyOpen() { _zeny = { st: state, base: (state && state.gold) || 0, src: {} }; }
+/* 還沒寫進錢包的部分照角色物件分開放：中途暫時換成別人（重建同伴、結算隊友）不會弄丟主角的 */
+const _zenyBooks = new WeakMap();
+function zenyOpen() { if (state) _zenyBooks.set(state, { base: state.gold || 0, src: {} }); }
+function zenyBook(n) {   // n：剛加進鋅幣的數量，第一次記的時候要扣回來當起點
+  if (!_zenyBooks.has(state)) { zenyOpen(); _zenyBooks.get(state).base -= n || 0; }
+  return _zenyBooks.get(state);
+}
 function zenyIn(src, n) {
   if (!n || !state || _allyActing || _offlineSampling) return;
-  if (_zeny.st !== state) { zenyOpen(); _zeny.base -= n; }
-  _zeny.src = Object.assign({}, _zeny.src, { [src]: (_zeny.src[src] || 0) + n });
+  const z = zenyBook(n);
+  z.src = Object.assign({}, z.src, { [src]: (z.src[src] || 0) + n });
 }
 function zenyMoved(n) {   // 跟倉庫互搬，總數沒變
-  if (_zeny.st !== state) { zenyOpen(); _zeny.base -= n; }
-  _zeny.base += n;
+  zenyBook(n).base += n;
 }
 function zenySettle() {
   if (typeof wallet !== 'function') return;
-  if (_zeny.st !== state) { zenyOpen(); return; }
-  const src = _zeny.src;
-  const rest = (state.gold || 0) - _zeny.base - Object.values(src).reduce((a, b) => a + b, 0);
+  if (!_zenyBooks.has(state)) { zenyOpen(); return; }
+  const { base, src } = zenyBook();
+  const rest = (state.gold || 0) - base - Object.values(src).reduce((a, b) => a + b, 0);
   const add = Object.assign({}, src);
   if (rest >= 1) add.other = rest; else if (rest <= -1) add.out = -rest;
   if (Object.keys(add).length) {
@@ -169,18 +178,19 @@ function zenySettle() {
      dojo 道館  gmt 魔法大賽  castle 攻城  event 隨機事件  flip 翻牌  fake 假人攤位  trade 交易所  skill 被動技能
      gift 補發  start 新角色  back 從裝備上卸下或拆卡  other 沒標的；move＝倉庫領出，不記 */
 const ITEM_SRC_SELL = 5000;
-let _itemIn = { st: null, src: {} };
+const _itemIns = new WeakMap();   // 角色物件 → 還沒寫進錢包的 { 來源: { 道具: 數量 } }
 function itemIn(src, id, n) {
   if (!(n > 0) || !state || !ITEMS[id] || src === 'move' || _offlineSampling) return;
   const st = allyOwnerState();
-  if (_itemIn.st !== st) _itemIn = { st, src: {} };
+  if (!_itemIns.has(st)) _itemIns.set(st, {});
+  const all = _itemIns.get(st);
   const sell = ITEMS[id].sell || 0, one = !sell || sell >= ITEM_SRC_SELL;
-  const b = _itemIn.src[src] || (_itemIn.src[src] = {}), k = one ? id : '_';
+  const b = all[src] || (all[src] = {}), k = one ? id : '_';
   b[k] = (b[k] || 0) + (one ? n : n * sell);
 }
 function itemInSettle() {
-  const add = _itemIn.st === state ? _itemIn.src : {};
-  _itemIn = { st: state, src: {} };
+  const add = _itemIns.get(state) || {};
+  _itemIns.delete(state);
   if (typeof wallet !== 'function' || !Object.keys(add).length) return;
   const w = wallet(), all = w.is && typeof w.is === 'object' ? w.is : (w.is = {});
   Object.keys(add).forEach(s => {
@@ -8473,7 +8483,7 @@ function summonBossSlaves(bossDef, bossMon, entry) {
   const e = entry || (tbl && tbl.spawn);
   if (!e || !e.mobs || !e.mobs.length) return 0;
   const guard = bossRule(bossMon) === 'official';
-  const cap = guard ? bossGuardCap(!!bossDef.dojo) : BOSS_SLAVE_CAP;
+  const cap = Math.min(guard ? bossGuardCap(!!bossDef.dojo) : BOSS_SLAVE_CAP, bossMon.tw ? TOWER_SLAVES : Infinity);
   const room = cap - bossSlaveCount(bossMon);
   const n = Math.min(e.n, room);
   const start = Math.floor(rng() * e.mobs.length);
@@ -11151,6 +11161,7 @@ function settleAllyBeforeMove(ally) {
     logMsg = () => {};
     currentSlot = ally._slot;
     state = JSON.parse(JSON.stringify(raw));
+    zenyOpen();
     if (!state.lastExpAt) state.lastExpAt = state.lastActiveAt || gameNow();
     if (!state.lastLootAt) state.lastLootAt = state.lastActiveAt || gameNow();
     recomputeDerived(false);
@@ -11158,7 +11169,11 @@ function settleAllyBeforeMove(ally) {
     off = computeOfflineProgress(OFFLINE_MIN_MS, { excludeSlots: [String(ownerSlot)] });
     if (off) { off.expPrepaid = takeExpPrepaidNote(); pushOfflineLog(off); }
     stampPlayedClocks();
-    writeSaveSlot(currentSlot, state);
+    if (writeSaveSlot(currentSlot, state)) {   // 他拿到的也要記來源
+      zenySettle();
+      itemInSettle();
+      if (typeof walletSave === 'function') walletSave();
+    }
   } catch (e) {
     console.error('隊友換圖前結算失敗', e);
     off = null;
@@ -15826,7 +15841,7 @@ function evolvePet(id) {
 /* 每天第一次上線自動發獎，20 天一輪。天數用 UTC+8。全帳號一份（使用者 2026-12-21）：進度在錢包，當天先上線的角色拿。 */
 function tickAttendance() {
   if (!state || typeof ATTENDANCE_REWARDS === 'undefined' || !ATTENDANCE_REWARDS.length) return;
-  const day = Math.floor((gameNow() + 8 * 3600 * 1000) / 86400000);
+  const day = Math.floor((dayNow() + 8 * 3600 * 1000) / 86400000);
   const at = sharedAttendance();
   if (at.day === day) return;
   at.day = day;
@@ -16702,8 +16717,89 @@ const EQUIP_PREVIEW_FIELDS = [
   ['maxHp', '最大HP'], ['maxSp', '最大SP'],
   ['hit', '命中'], ['flee', '迴避'], ['critRate', '暴擊率'], ['aspd', '攻速'],
 ];
+/* 清單一次比很多件（背包、裝備頁）：結果記住，角色狀態沒變就直接拿來用。
+   不比對的欄位＝打怪時一直在變、又不影響能力值的；沒列到的欄位變了只是重算一次，不會顯示舊數字。
+   instances 只看身上穿的，不然賣掉一件就全部重算。 */
+const EQUIP_PREVIEW_SKIP = new Set(['hp', 'sp', 'gold', 'baseExp', 'jobExp', 'inventory', 'instances', 'monster', 'monsters', 'mobField', 'groundUnits',
+  'allies', 'codex', 'achievements', 'huntBoard', 'periodQuest', 'liveRate', 'dpsTracker', 'monsterIdCounter', 'cooldowns', 'casting', 'acdUntil', 'acdFrom',
+  'lastAttackTime', 'attackAccumulator', 'lastActiveAt', 'lastExpAt', 'lastLootAt', 'worldX', 'worldY', 'roamDir', 'spiritRefillAt', 'songProcReadyAt',
+  'autoSkillConfig', 'autoSellConfig', 'lockedItems']);
+let _equipPreview = { st: null, sig: '', map: new Map(), on: false };
+function equipPreviewSig() {
+  const o = {};
+  for (const k in state) if (!EQUIP_PREVIEW_SKIP.has(k) && !/^_(last|walk|target|proc|dodge|manual|gvg|saw|prev|no)/.test(k)) o[k] = state[k];
+  const guild = typeof isGuildMember === 'function' && isGuildMember(state) ? guildData() : null;
+  return JSON.stringify([o, Object.values(state.equip || {}).map(id => (state.instances || {})[id] || 0),
+    guild && [guild.lv, guild.skills, guild.recruits], Math.floor((gameNow() + 8 * 3600e3) / 864e5)]);
+}
+function equipPreviewKey(itemId, instanceId, look) {
+  if (instanceId) { const i = state.instances && state.instances[instanceId]; return i ? JSON.stringify(i) : null; }
+  return look && (look.refine > 0 || (look.cards || []).length) ? null : itemId;
+}
+/* rows＝[{ item, instanceId }]。fn 執行期間 previewEquipDelta 會用記住的結果 */
+function withEquipPreviews(rows, fn) {
+  const p = _equipPreview;
+  let sig = null;
+  try { sig = equipPreviewSig(); } catch (e) { /* 比不了就照舊逐件算 */ }
+  if (sig == null) return fn();
+  if (p.st !== state || p.sig !== sig || p.map.size > 3000) Object.assign(p, { st: state, sig, map: new Map() });
+  const jobs = [];
+  rows.forEach(r => {
+    const key = equipPreviewKey(r.item, r.instanceId);
+    if (key == null || p.map.has(key)) return;
+    p.map.set(key, null);
+    const slot = equipPreviewSlot(r.item);
+    if (slot) jobs.push({ key, slot, item: r.item, on: r.instanceId || r.item });
+  });
+  if (jobs.length) {   // 全部算完才還原一次，不用每件都還原
+    try { equipPreviewRun(jobs).forEach((v, i) => p.map.set(jobs[i].key, v)); }
+    catch (e) { p.map = new Map(); throw e; }
+  }
+  p.on = true;
+  try { return fn(); } finally { p.on = false; }
+}
+function equipPreviewSlot(itemId) {
+  const def = ITEMS[itemId];
+  if (!def || (def.type !== 'weapon' && def.type !== 'armor') || equipBlockReason(itemId)) return null;
+  return resolveEquipSlotFor(itemId) || null;
+}
+/* jobs＝[{ slot, item, on }]，on 是要放進裝備欄的編號；回傳同順序的 { slot, changes } */
+function equipPreviewRun(jobs) {
+  const snap = () => {
+    const o = {};
+    EQUIP_PREVIEW_FIELDS.forEach(([k]) => { o[k] = state[k]; });
+    return o;
+  };
+  const before = snap(), savedEquip = state.equip, savedHp = state.hp, savedSp = state.sp;
+  try {
+    return jobs.map(({ slot, item, on }) => {
+      state.equip = Object.assign({}, savedEquip);
+      // 雙手武器會佔掉左手，比較時也要把盾牌拿下來，不然會多算一份盾的 DEF
+      if (slot === 'weapon' && isTwoHanded(item)) state.equip.shield = null;
+      headConflicts(item).forEach(s => { state.equip[s] = null; });
+      state.equip[slot] = on;
+      state.hp = savedHp; state.sp = savedSp;
+      recomputeDerived(false);
+      const after = snap();
+      const changes = EQUIP_PREVIEW_FIELDS
+        .map(([k, label]) => ({ key: k, label, before: before[k] || 0, after: after[k] || 0 }))
+        .map(c => Object.assign(c, { delta: Math.round(c.after) - Math.round(c.before) }))
+        .filter(c => c.delta !== 0);
+      return { slot, changes };
+    });
+  } finally {
+    state.equip = savedEquip;
+    state.hp = savedHp; state.sp = savedSp;
+    recomputeDerived(false);
+    state.hp = savedHp; state.sp = savedSp;
+  }
+}
 function previewEquipDelta(itemId, instanceId, look) {
   if (!state) return null;
+  if (_equipPreview.on && _equipPreview.st === state) {
+    const key = equipPreviewKey(itemId, instanceId, look);
+    if (key != null && _equipPreview.map.has(key)) return _equipPreview.map.get(key);
+  }
   if (instanceId) {
     const inst = state.instances && state.instances[instanceId];
     if (!inst) return null;
@@ -16711,46 +16807,14 @@ function previewEquipDelta(itemId, instanceId, look) {
   } else if (look && (look.refine > 0 || (look.cards || []).length)) {
     instanceId = '_preview';
   }
-  const def = ITEMS[itemId];
-  if (!def || (def.type !== 'weapon' && def.type !== 'armor')) return null;
-  if (equipBlockReason(itemId)) return null;
-  const slot = resolveEquipSlotFor(itemId);
+  const slot = equipPreviewSlot(itemId);
   if (!slot) return null;
-
-  const snap = () => {
-    const o = {};
-    EQUIP_PREVIEW_FIELDS.forEach(([k]) => { o[k] = state[k]; });
-    return o;
-  };
-  const before = snap();
-  const savedEquip = Object.assign({}, state.equip);
-  const savedHp = state.hp, savedSp = state.sp;
-
-  let after;
   try {
     if (instanceId === '_preview') state.instances._preview = { item: itemId, refine: look.refine || 0, cards: (look.cards || []).slice() };
-    state.equip[slot] = instanceId || itemId;
-    // 雙手武器會佔掉左手，比較時也要把盾牌拿下來，不然會多算一份盾的 DEF
-    if (slot === 'weapon' && isTwoHanded(itemId)) state.equip.shield = null;
-    const on = state.equip[slot];
-    state.equip[slot] = savedEquip[slot];
-    headConflicts(itemId).forEach(s => { state.equip[s] = null; });
-    state.equip[slot] = on;
-    recomputeDerived(false);
-    after = snap();
+    return equipPreviewRun([{ slot, item: itemId, on: instanceId || itemId }])[0];
   } finally {
     delete state.instances._preview;
-    state.equip = savedEquip;
-    state.hp = savedHp; state.sp = savedSp;
-    recomputeDerived(false);
-    state.hp = savedHp; state.sp = savedSp;
   }
-
-  const changes = EQUIP_PREVIEW_FIELDS
-    .map(([k, label]) => ({ key: k, label, before: before[k] || 0, after: after[k] || 0 }))
-    .map(c => Object.assign(c, { delta: Math.round(c.after) - Math.round(c.before) }))
-    .filter(c => c.delta !== 0);
-  return { slot, changes };
 }
 
 function equipItem(itemId) {
@@ -17916,9 +17980,8 @@ function setAutoSellEnabled(v) {
    但新角色從零開始一項一項點太累，而多數人只是想把主力那份搬過來，
    所以不改成共用，只加一條「抄過來」的路。
 
-   抄之前要過濾三種東西，不然抄完的清單看起來有效、實際上是壞的：
+   抄之前要過濾兩種東西，不然抄完的清單看起來有效、實際上是壞的：
      · 本作已經沒有的 id（舊存檔留下的）——永遠賣不掉，只是佔位
-     · 賣不掉的（sell <= 0）——同上
      · **這個角色鎖定的道具**——鎖定是角色自己的設定，
        不能因為別人的清單裡有就被拖進去賣（賣出那一步雖然也會擋，
        但清單上看得到卻永遠不賣，比直接不收更難懂） */
@@ -17948,7 +18011,7 @@ function readAutoSellList(slot) {
   const items = []; let locked = 0, dropped = 0;
   raw.forEach(id => {
     const def = ITEMS[id];
-    if (!def || !(def.sell > 0)) { dropped++; return; }
+    if (!def) { dropped++; return; }
     if (isItemLocked(id)) { locked++; return; }
     if (items.indexOf(id) < 0) items.push(id);
   });
@@ -18574,7 +18637,6 @@ function loadGame() {
     if (!raw) return false;
     state = renameSavedItems(slimSaveSnapshots(JSON.parse(raw)));
     zenyOpen();
-    _itemIn = { st: state, src: {} };
     _leftGame = false;
     state._manualDir = null; state._manualTo = null;   // 按著方向鍵離開的，回來不要自己一直走
     // 管理員圓盾換成一般圓盾後，這個職業穿不了的（例：妖術師）放回背包
@@ -19098,7 +19160,7 @@ function computeOfflineProgress(minMs, opts) {
     inventory: JSON.parse(JSON.stringify(state.inventory || [])),
     codex: state.codex ? JSON.parse(JSON.stringify(state.codex)) : null,
     shared: JSON.stringify(codexShared()),
-    itemIn: _itemIn.st === state ? JSON.parse(JSON.stringify(_itemIn.src)) : {},
+    itemIn: JSON.parse(JSON.stringify(_itemIns.get(state) || {})),
     bossKills: state.bossKills ? JSON.parse(JSON.stringify(state.bossKills)) : null,
   } : null;
 
@@ -19498,7 +19560,7 @@ function computeOfflineProgress(minMs, opts) {
   if (expOnlyKeep) {
     state.gold = expOnlyKeep.gold;
     state.inventory = expOnlyKeep.inventory;
-    _itemIn = { st: state, src: expOnlyKeep.itemIn };
+    _itemIns.set(state, expOnlyKeep.itemIn);
     state.codex = expOnlyKeep.codex;
     _codex = JSON.parse(expOnlyKeep.shared);
     state.bossKills = expOnlyKeep.bossKills;

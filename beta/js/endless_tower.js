@@ -7,8 +7,9 @@
      - 4 小時只算人在塔裡、遊戲開著的時間；不能離線打。不強制組隊，隊友可以一起進。
      - 開層時整層的怪一次擺好、散在整張圖上，跟野外一樣走到附近才會動（使用者 2026-12-27）；血量攻擊照官方原值。
      - 骨刺不用清，當骷髏觸角魔的護衛，王倒下就消失。
-   無盡噩夢之塔（使用者 2026-12-28）：同一座塔，怪物血量 ×5、攻擊 ×3；這個帳號登頂過普通塔才能進，每天另外算一趟。
-     首領的紅圈傷害照我方最大 HP 的比例算，不放大。
+     - 小而精（使用者 2026-12-31：三轉特效多，怪一多就卡）：小怪減半（TOWER_CUT，比例不變，最少留 TOWER_MOBS_MIN 隻），少掉的換成每隻更強；首領的護衛最多 TOWER_SLAVES 隻。
+   無盡噩夢之塔（使用者 2026-12-28）：這個帳號登頂過普通塔才能進，每天另外算一趟。
+     自己一份怪物表 TOWER_NM_FLOORS（使用者 2026-12-31：換成別的強怪、首領變多，不是放大數字）。
    進度存在 state.tower（正在爬或最近爬的那座，nm＝噩夢），另一座放 state.towerAlt；
    帳號那份存在錢包：tower／towerNm＝今天誰進過、towerTop＝登頂過普通塔。
    這個檔案在 daily_quests.js 之後載入。 */
@@ -18,8 +19,10 @@ let TOWER_OPEN = true;
 const TOWER_MAP = 'endless_tower';
 const TOWER_NAME = '無盡之塔';
 const TOWER_NM_NAME = '無盡噩夢之塔';
-const TOWER_NM_HP = 5, TOWER_NM_ATK = 3;
-/* 普通塔後段的首領樓層：攻擊打折（含護衛），數字減不掉的單隻首領才用（使用者 2026-12-28）；噩夢塔不打折 */
+const TOWER_NM_HP = 1.5, TOWER_NM_ATK = 2;   // 換怪之後再乘的（模擬 160 級隊伍調的）
+const TOWER_NM_EASE = { 90: 0.5, 99: 0.35, 100: 0.35, 101: 0.6 };   // 首領特別重的樓層，攻擊打折（含護衛）
+const TOWER_CUT = 0.5, TOWER_MOBS_MIN = 12, TOWER_SLAVES = 5;
+/* 普通塔後段的首領樓層：攻擊打折（含護衛），數字減不掉的單隻首領才用（使用者 2026-12-28）；噩夢塔另有一份 */
 const TOWER_EASE = { 80: 0.7, 85: 0.7, 90: 0.35, 95: 0.6, 99: 0.7, 100: 0.2, 101: 0.5 };
 const TOWER_MIN_LV = 50;
 const TOWER_FEE = 10000;
@@ -138,6 +141,110 @@ const TOWER_FLOORS = [
 const TOWER_F99 = [
   'katrinn 2', 'seyren 2', 'magaleta 2', 'eremes 2', 'harword 2', 'shecil 2', 'morocc_1 5', 'morocc_4 5', 'morocc_2 5', 'morocc_3 5', 'tower_valkyrie 2', 'skeggiold 10', 'skeggiold_ 10', 'seyren 5', 'bloody_knight 10', 'knight_of_abyss 10', 'wander_man 10', 'sword_guardian 10', 'bow_guardian 6', 'katrinn 6', 'elder 10', 'rawrel 6', 'wind_ghost 10', 'shecil 2', 'bow_guardian 6', 'kavac 10', 'retribution 10', 'solace 10', 'fake_angel 10',
 ];
+// 噩夢塔：從 105 級的怪起跳，每 5 層一組首領，80 層以後幾乎層層都是首領級
+const TOWER_NM_FLOORS = [
+  'dullahan 5,raydric 5',
+  'deleter 5,deleter_ 5',
+  'pinguicula 4,nepenthes 4,pinguicula_d 2',
+  'dimik_1 3,dimik_2 3,dimik_3 3,dimik_4 3',
+  'bloody_murderer 5,loli_ruri 4,dracula 1,doppelganger 1',
+  'magmaring 6,salamander 2',
+  'naga 5,king_dramoh 5',
+  'zakudam 5,tikbalang 5',
+  'venatu_1 3,venatu_2 3,venatu_3 3,venatu_4 3',
+  'khalitzburg 5,knight_of_abyss 4,knight_of_windstorm 1,dark_lord 1',   // 10
+  'violy 5,cornus 5',
+  'plasma_r 3,plasma_b 3,plasma_g 3,plasma_y 3',
+  'banshee_master 5,wraith_dead 5',
+  'fanat 5,beholder_master 5',
+  'centipede 5,centipede_larva 4,boitata 1,gopinich 1',
+  'apocalips 5,hell_apocalips 5',
+  'aqua_elemental 6,ice_titan 4',
+  'hodremlin 5,hillsrion 5',
+  'succubus 5,incubus 5',
+  'hillsrion 5,hodremlin 3,tendrilrion 1,leak 1',   // 20
+  'isilla 4,vanberk 4,seeker 3',
+  'zombie_slaughter 5,ragged_zombie 5',
+  'ferus 4,ferus_ 4',
+  'skogul 4,frus 4,knocker 3',
+  'retribution 3,solace 3,shelter 2,garm 1,ktullanux 1',
+  'agav 4,echio 4,rata 2',
+  'imp 9',
+  'acidus 4,acidus_ 4',
+  'banshee 4,necromancer 4',
+  'dimik_3 4,venatu_3 3,rsx_0806 1,kiel_ 1',   // 30
+  'tatacho 5,aqua_elemental 4',
+  'bradium_golem 8',
+  'horn_scaraba 4,horn_scaraba2 3',
+  'whikebain 2,erend 2,rawrel 2,armaia 2,kavac 2,ygnizem 2',
+  'antler_scaraba 2,rake_scaraba 2,queen_scaraba 1,tao_gunka 1',
+  'salamander 4,kasa 4',
+  'duneyrr 4,byorgue 3',
+  'tha_odium 2,tha_despero 2,tha_maero 2,tha_dolor 2',
+  'mysteltainn 4,tirfing 3,executioner 3',
+  'ygnizem 4,b_ygnizem 1,s_nydhog 1',   // 40
+  'gemini 6',
+  'skeggiold 4,skeggiold_ 4',
+  'sword_guardian 4,bow_guardian 4',
+  'morocc_1 2,morocc_2 2,morocc_3 2,morocc_4 2',
+  'tha_odium 1,tha_despero 1,tha_maero 1,tha_dolor 1,thanatos 1,dark_snake_lord 1',
+  'killer_mantis 5,giant_spider 5',
+  'ill_ice_titan 5,ice_titan 3',
+  'gaster 5,knocker 3',
+  'seyren 2,eremes 2,harword 2',
+  'lost_dragon 2,detale 1,gloomundernight 1',   // 50
+  'magaleta 2,shecil 2,katrinn 2',
+  'randel 2,celia 2,chen 2',
+  'gertie 2,alphoccio 2,trentini 2',
+  'lost_dragon 3',
+  'hell_apocalips 5,apocalips_h 1,rsx_0806 1,kiel_ 1',
+  'ill_ice_titan 7',
+  'ep17_2_bookworm 3,ep17_2_roaming_splbook 3',
+  'horn_scaraba2 3,antler_scaraba 2,rake_scaraba 2',
+  'seyren 2,magaleta 2,shecil 2',
+  'hardrock_mommoth 1,ktullanux 1,ill_ice_titan 4',   // 60
+  'ill_assulter 2,ill_solider 2',
+  'arc_elder 3,big_bell 2',
+  'ill_obeaune 4',
+  'immortal_co_cmder 3,g_seyren 1',
+  'necromancer 4,fallingbishop 1,dark_lord 1',
+  'owl_viscount 3,owl_marquees 2',
+  'randel 2,chen 2,gertie 2',
+  'seyren 2,harword 2,katrinn 2,g_eremes 1',
+  'ill_giearth 2,ill_soldier_andr 2',
+  'g_harword 1,g_magaleta 1,gloomundernight 1',   // 70
+  'ill_obeaune 3,ill_assulter 2',
+  'big_bell 4,arc_elder 2',
+  'n_amon_ra 1,pharaoh 1,amon_ra 1',
+  'ep17_1_dolor2 3',
+  'queen_scaraba 1,mechaspider 1,gemini 3',
+  'immortal_co_cmder 4',
+  'owl_marquees 3,owl_viscount 2',
+  'g_shecil 1,g_katrinn 1,katrinn 2',
+  'ill_giearth 2,ill_obeaune 2',
+  'fallingbishop 1,gloomundernight 1,apocalips_h 1',   // 80
+  'v_alphoccio 1,v_celia 1',
+  'ill_giearth 2,ill_soldier_andr 2',
+  'ifrit 1,kiel_ 1,salamander 3',
+  'v_gertie 1,v_chen 1',
+  'g_seyren 1,g_eremes 1,g_harword 1',
+  'nightmare_terror_h 3',
+  'v_katrinn 1,v_magaleta 1,v_randel 1',
+  'b_shecil 1,b_katrinn 1',
+  'v_eremes 1,v_seyren 1,v_harword 1',
+  'randgris 1,tower_valkyrie 1,detale 1',   // 90
+  'raydric_h 2',
+  'wander_man_h 2',
+  'morocc_ 1,morocc_1 1,morocc_2 1,morocc_3 1,morocc_4 1',
+  'v_seyren 1,v_magaleta 1,v_chen 1,v_katrinn 1',
+  'beelzebub_ 1,beelzebub 1',
+  'tower_valkyrie 3',
+  'morocc 1,s_nydhog 1',
+  'v_seyren 1,v_eremes 1,v_harword 1,v_magaleta 1,v_gertie 1,v_katrinn 1',
+  'b_seyren 1,b_eremes 1,b_harword 1,b_magaleta 1,b_shecil 1,b_katrinn 1',
+  'entweihen 1,fallingbishop 1',   // 100
+  'naght_sieger 1,dark_lord 1,s_nydhog 1',
+];
 const TOWER_TOP = TOWER_FLOORS.length;
 
 if (typeof MAPS !== 'undefined' && !MAPS.some(m => m.id === TOWER_MAP)) {
@@ -203,17 +310,37 @@ function towerInside() { return !!(state && state.tower && state.mapId === TOWER
 // 這個角色今天的進度（昨天的不算；人還在塔裡跨過 0 點可以繼續打完）
 function towerRun(nm) { return (state && [state.tower, state.towerAlt].find(d => d && d.day === gmtToday() && !!d.nm === !!nm)) || null; }
 function towerName(nm) { return nm ? TOWER_NM_NAME : TOWER_NAME; }
-// 噩夢塔的怪（召喚的護衛跟著首領）：血量與攻擊倍率
+// 塔裡的怪：血量與攻擊倍率（召喚的護衛跟著首領）。few＝隻數減少換來的攻擊
 function towerNmHp(mon) { return mon && mon.nm ? TOWER_NM_HP : 1; }
-function towerNmAtk(mon) { return mon ? (mon.nm ? TOWER_NM_ATK : mon.ease || 1) : 1; }
+function towerNmAtk(mon) { return mon ? (mon.nm ? TOWER_NM_ATK : 1) * (mon.ease || 1) * (mon.few || 1) : 1; }
 function towerNmOpen() { return !!wallet().towerTop || (state.towerBest || 0) >= TOWER_TOP; }
 function towerParse(row) { return row ? row.split(',').map(x => { const [id, n] = x.split(' '); return [id, +n]; }) : []; }
-function towerFloorMobs(floor) {
+function towerRawMobs(floor, nm) {
+  if (nm) return towerParse(TOWER_NM_FLOORS[floor - 1]);
   if (floor !== 99) return towerParse(TOWER_FLOORS[floor - 1]);
   const sum = {};
   for (let i = 0; i < 7; i++) towerParse(TOWER_F99[Math.floor(rng() * TOWER_F99.length)]).forEach(([id, n]) => { sum[id] = (sum[id] || 0) + n; });
   return Object.entries(sum);
 }
+/* 普通塔的小怪照比例減半（每種至少 1 隻），MVP 不動；噩夢塔的表本來就少，不減 */
+function towerFloorMobs(floor, nm) {
+  if (nm == null) nm = !!(state && state.tower && state.tower.nm);
+  const raw = towerRawMobs(floor, nm);
+  if (nm) return raw;
+  const small = raw.filter(([id]) => !MONSTERS[id].isMvp), sum = small.reduce((t, [, n]) => t + n, 0);
+  const k = Math.max(sum * TOWER_CUT, TOWER_MOBS_MIN) / sum;
+  if (!(k < 1)) return raw;
+  return raw.map(([id, n]) => [id, MONSTERS[id].isMvp ? n : Math.max(1, Math.round(n * k))]);
+}
+/* 換到某一層：排怪，並記下小怪少了幾倍（d.few），出場時換成血量與攻擊 */
+function towerSetFloor(d, floor) {
+  d.floor = floor;
+  d.left = towerFloorMobs(floor, !!d.nm);
+  const n = d.left.reduce((t, [id, c]) => t + (MONSTERS[id].isMvp ? 0 : c), 0);
+  const was = d.nm ? 0 : floor === 99 ? 33 : towerRawMobs(floor, false).reduce((t, [id, c]) => t + (MONSTERS[id].isMvp ? 0 : c), 0);
+  d.few = n && was > n ? was / n : 1;
+}
+const towerFewHp = k => Math.pow(k || 1, 0.5), towerFewAtk = k => Math.pow(k || 1, 0.25);
 function towerBlockReason(nm) {
   if (!TOWER_OPEN) return '還沒開放。';
   const d = towerRun(nm);
@@ -250,8 +377,9 @@ function towerEnter(nm) {
   } else {
     state.gold -= TOWER_FEE;
     const day = gmtToday();
-    state.tower = { day, floor: 1, left: towerFloorMobs(1), usedMs: 0, ashes: TOWER_ASHES };
+    state.tower = { day, floor: 1, left: [], usedMs: 0, ashes: TOWER_ASHES };
     if (nm) state.tower.nm = true;
+    towerSetFloor(state.tower, 1);
     wallet()[nm ? 'towerNm' : 'tower'] = { day, name: state.name };
     walletTouch();
     questCount('dungeon', 1);
@@ -393,11 +521,14 @@ function towerSpawn() {
     if (dist > mobActiveDist()) return;
     const def = MONSTERS[e.id];
     state.monsterIdCounter = (state.monsterIdCounter || 0) + 1;
-    const nm = !!state.tower.nm, hp = def.hp * towerNmHp({ nm });
+    const nm = !!state.tower.nm, few = def.isMvp ? 1 : state.tower.few || 1;
+    const hp = Math.round(def.hp * towerNmHp({ nm }) * towerFewHp(few));
     const mon = Object.assign({ defId: e.id, hp, maxHp: hp, id: state.monsterIdCounter, spawnedAt: gameNow(), tw: e.id, tk: e.k }, rollMonsterSpot());
     mon.d = dist; mon.a = Math.atan2(y, x);
+    if (few > 1) mon.few = towerFewAtk(few);
     if (nm) mon.nm = true;
-    else if (TOWER_EASE[state.tower.floor]) mon.ease = TOWER_EASE[state.tower.floor];
+    const ease = (nm ? TOWER_NM_EASE : TOWER_EASE)[state.tower.floor];
+    if (ease) mon.ease = ease;
     if (def.towerOnly) mon.noLoot = true;
     if (def.isBoss) mon.fieldBoss = true;   // 不當成離線的首領擊殺時間
     state.monsters.push(mon);
@@ -441,8 +572,7 @@ function tickTower(now) {
     }
     if (state.towerManual && !d.go) return;   // 手動上樓：清光後留在原地，等玩家按「上樓」
     d.go = false;
-    d.floor++;
-    d.left = towerFloorMobs(d.floor);
+    towerSetFloor(d, d.floor + 1);
     if (d.floor % 10 === 1 && typeof dojoNotify === 'function') dojoNotify(`🗼 突破第 ${d.floor - 1} 層！`, '');
     towerStartFloor();
     saveGame();

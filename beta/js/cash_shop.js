@@ -338,10 +338,9 @@ function addSpanByDay(add, n, fromMs, toMs) {
   if (!(toMs > fromMs)) return add(n);
   let got = 0, given = 0;
   for (let t = fromMs; t < toMs;) {
-    const d = new Date(t);
-    const end = Math.min(toMs, new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime());
+    const end = Math.min(toMs, (Math.floor((t + 8 * 3600000) / 86400000) + 1) * 86400000 - 8 * 3600000);   // 台灣時間的半夜 12 點
     const upto = Math.round(n * (end - fromMs) / (toMs - fromMs));
-    got += add(upto - given, gmtDayOf(d));
+    got += add(upto - given, gmtDayOf(t));
     given = upto;
     t = end;
   }

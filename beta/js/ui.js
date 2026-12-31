@@ -1023,14 +1023,15 @@ function enterGame() {
 /* ---------------- 主畫面渲染 ---------------- */
 if (typeof applyProbNotes === 'function') applyProbNotes();   // gmt_cards.js 的卡片也補上實際機率（late_fixes.js）
 let _charStatSig = '';
-/* 手指還按在角色頁上就先不重畫：按下到放開之間換掉按鈕，那一下會點不到。放開後留一點時間等點擊送達 */
-let _charHoldUntil = 0;
+/* 手指還按在分頁或彈窗上就先不自動重畫：按下到放開之間換掉按鈕，那一下會點不到。放開後留一點時間等點擊送達 */
+let _uiHoldUntil = 0;
 document.addEventListener('pointerdown', e => {
-  if (e.target.closest && e.target.closest('#tab-character')) _charHoldUntil = Date.now() + 10000;
+  if (e.target.closest && e.target.closest('.tab-panel, .modal-overlay, .wh-frame')) _uiHoldUntil = Date.now() + 10000;
 }, { passive: true });
 ['pointerup', 'pointercancel'].forEach(n => document.addEventListener(n, () => {
-  if (_charHoldUntil) _charHoldUntil = Date.now() + 300;
+  if (_uiHoldUntil) _uiHoldUntil = Date.now() + 300;
 }, { passive: true }));
+function uiHeld() { return Date.now() < _uiHoldUntil; }
 function charStatSig() {
   return [state.critRate, state.atk, state.matkMin, state.matkMax, state.hit, state.flee, state.aspd, state.defHard,
     state.defSoft, state.mdefHard, state.mdefSoft, state.perfectDodge, state.statPoints, state.maxHp, state.maxSp, buffMult('acdcut').flatBonus].join('|');
@@ -1050,31 +1051,33 @@ function onTickUI() {
     }
     updateSkillAura();
     updateBuffCountdown();
-    refreshMapYieldBox();
-    refreshMapTravelBox();
-    refreshBossChallengeBox();
-    refreshMapHateBox();
+    if (!uiHeld()) {
+      refreshMapYieldBox();
+      refreshMapTravelBox();
+      refreshBossChallengeBox();
+      refreshMapHateBox();
+    }
     updatePlayerSprite();   // 換武器要即時換騎乘圖；key 沒變時這個函式會直接 return
     updateTransformSprite();
     syncForgeTabBtn();        // 轉職／學會鍛造技能後，分頁列上的「🔨 鍛造」要自己出現
-    if (forgeIsOpen()) refreshForgeIfChanged();   // 掛機中材料與鋅幣會變，數字要跟著走
+    if (forgeIsOpen() && !uiHeld()) refreshForgeIfChanged();   // 掛機中材料與鋅幣會變，數字要跟著走
     renderAllySprites();
     updateAllyPanelLive();   // 只改數字，整個重畫會把展開中的下拉選單刪掉
     if (activeTab === 'autobattle') updateAutoSkillLive();
     // 卡片／裝備機率觸發的暫時加成（CRI+100 這類）要即時反映在角色面板，不用切分頁
-    if (activeTab === 'character' && Date.now() >= _charHoldUntil && charStatSig() !== _charStatSig
+    if (activeTab === 'character' && !uiHeld() && charStatSig() !== _charStatSig
         && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#tab-character input, #tab-character select'))) {
       renderCharacterTab();
     }
     syncManualHud();
     renderStandoffCountdown();
-    if (activeTab === 'quests' && huntTabSig() !== _huntSig
+    if (activeTab === 'quests' && !uiHeld() && huntTabSig() !== _huntSig
         && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#tab-quests'))) {
       renderQuestsTab();
     }
-    if (document.getElementById('attendance-modal') && !document.getElementById('attendance-modal').classList.contains('hidden')
+    if (!uiHeld() && document.getElementById('attendance-modal') && !document.getElementById('attendance-modal').classList.contains('hidden')
         && attendanceSig() !== _attendanceSig) renderAttendanceModal();
-    if (activeTab === 'pets' && petsSig() !== _petsSig
+    if (activeTab === 'pets' && !uiHeld() && petsSig() !== _petsSig
         && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#tab-pets .pet-release'))) {
       renderPetsTab();
     }
@@ -1157,8 +1160,120 @@ function allyLookKey(a) {
   for (let i = 0; i < slots.length; i++) bits.push(equipRefItem(a, slots[i]) || '');
   return bits.join(':');
 }
+/* 左側隊友欄：頭像、等級、名字、HP/SP。角色腳下只留細條，名字不再跟怪物、傷害數字疊在一起 */
+let allySideSig = '';
+function allySideHtml(a, i) {
+  return `<button type="button" class="ally-side-row" data-i="${i}" onclick="event.stopPropagation();openAllySideTip(${i},true)" onmouseenter="openAllySideTip(${i},false)" onmouseleave="leaveAllySideTip()">
+    <span class="ally-side-face"><canvas></canvas></span>
+    <span class="ally-side-info">
+      <span class="ally-side-name"><b></b><span></span></span>
+      <span class="ally-side-bar hp"><i></i></span>
+      <span class="ally-side-bar sp"><i></i></span>
+      <span class="ally-side-where"></span>
+    </span></button>`;
+}
+function drawAllySideFace(row, a) {
+  const cv = row.querySelector('canvas');
+  if (!cv || cv._done) return;
+  const parts = typeof paperdollLookParts === 'function' ? paperdollLookParts(a) : null;
+  if (!parts) {
+    const img = document.createElement('img');
+    img.src = `images/player_${a.jobId}.svg`;
+    img.alt = '';
+    cv.replaceWith(img);
+    return;
+  }
+  if (!cv._plAct) {
+    layoutPaperdoll(cv, parts, 0, 0);
+    /* 照「頭的中心」對齊格子。畫布大小含揮武器的範圍，人不在畫布正中間，照畫布中間裁會切到頭（使用者 2026-12-30） */
+    const body = paperdollFrame(parts[0], 'idle', 0), hp = parts.find(p => p.indexOf('head/') === 0), hf = hp && paperdollFrame(hp, 'idle', 0);
+    const at = body && hf ? paperdollAlign(hp, body, hf) : null, k = ALLY_SIDE_ZOOM;
+    const hx = cv._ox + (at ? at[0] + hf[2][1] : 0), hy = cv._oy + (at ? at[1] + hf[2][2] : -72);
+    cv.style.width = cv.width * k + 'px';
+    cv.style.height = cv.height * k + 'px';
+    cv.style.bottom = 'auto';
+    cv.style.left = `calc(50% - ${(hx * k).toFixed(1)}px)`;
+    cv.style.top = `calc(56% - ${(hy * k).toFixed(1)}px)`;
+  }
+  const ctx = cv.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const res = drawPaperdollFrame(ctx, parts, 'idle', 0, cv._ox || 0, cv._oy || 0);
+  cv._plAct = 'idle';
+  if (res && res.ready) cv._done = true;   // 圖層沒載完下次心跳再畫
+}
+const ALLY_SIDE_ZOOM = 0.85;
+/* 點一下（或滑鼠移上去）顯示完整名字與地點，跟狀態圖示同一套規則；欄寬固定，長地名只能在這裡看完 */
+const allySideTip = { i: -1, sticky: false, timer: 0 };
+function paintAllySideTip() {
+  const el = document.getElementById('ally-side');
+  if (!el) return;
+  const row = allySideTip.i >= 0 && el.querySelector(`.ally-side-row[data-i="${allySideTip.i}"]`);
+  let tip = el.querySelector('.ally-side-tip');
+  if (!row) { if (tip) tip.remove(); return; }
+  if (!tip) {
+    tip = document.createElement('div');
+    tip.className = 'buff-tip ally-side-tip';
+    el.appendChild(tip);
+  }
+  if (tip._row !== row) { tip._row = row; tip.style.left = row.offsetWidth + 'px'; tip.style.top = row.offsetTop + 'px'; }
+  if (tip.textContent !== row._tip) tip.textContent = row._tip;
+}
+function openAllySideTip(i, sticky) {
+  allySideTip.i = i;
+  if (sticky) {
+    allySideTip.sticky = true;
+    clearTimeout(allySideTip.timer);
+    allySideTip.timer = setTimeout(() => { allySideTip.sticky = false; allySideTip.i = -1; paintAllySideTip(); }, 3200);
+  }
+  paintAllySideTip();
+}
+function leaveAllySideTip() {
+  if (allySideTip.sticky) return;
+  allySideTip.i = -1;
+  paintAllySideTip();
+}
+function renderAllySide(list) {
+  const scene = document.getElementById('battle-scene');
+  if (!scene) return;
+  let el = document.getElementById('ally-side');
+  if (!el) {
+    if (!list.length) return;
+    el = document.createElement('div');
+    el.id = 'ally-side';
+    el.className = 'ally-side';
+    bfTopStack(scene).appendChild(el);
+  }
+  const shown = list.slice(0, 2);
+  const sig = shown.map(allyLookKey).join('|');
+  if (sig !== allySideSig) {
+    allySideSig = sig;
+    el.innerHTML = shown.map(allySideHtml).join('');
+  }
+  const setText = (n, t) => { if (n.textContent !== t) n.textContent = t; };
+  const setW = (n, v, max) => {
+    const w = Math.round(Math.max(0, Math.min(100, v / Math.max(1, max) * 100))) + '%';
+    if (n._w !== w) { n._w = w; n.style.width = w; }
+  };
+  shown.forEach((a, i) => {
+    const row = el.children[i];
+    if (!row) return;
+    drawAllySideFace(row, a);
+    const away = !allyOnThisMap(a), down = !!a._downed && !away;
+    row.classList.toggle('away', away);
+    row.classList.toggle('downed', down);
+    setText(row.querySelector('.ally-side-name b'), String(a.baseLevel));
+    setText(row.querySelector('.ally-side-name span'), a._allyName);
+    setW(row.querySelector('.hp i'), a.hp, a.maxHp);
+    setW(row.querySelector('.sp i'), a.sp, a.maxSp);
+    setText(row.querySelector('.ally-side-where'), away ? '📍 ' + mapNameOf(allyHomeMap(a)) : down ? '💀 倒下' : '');
+    row._tip = `${a._allyName}\n${(JOB_TREE[a.jobId] || {}).name || a.jobId}　Lv.${a.baseLevel}\nHP ${Math.max(0, Math.round(a.hp))} / ${a.maxHp}\nSP ${Math.round(a.sp)} / ${a.maxSp}\n📍 ${mapNameOf(away ? allyHomeMap(a) : state.mapId)}`;
+  });
+  if (allySideTip.i >= 0) paintAllySideTip();
+}
 function renderAllySprites() {
   const list = (state && state.allies) || [];
+  renderAllySide(list);
   const sig = [0, 1].map(i => allyLookKey(list[i])).join('|');
   if (sig !== allySpriteSig) {
     allySpriteSig = sig;
@@ -1180,9 +1295,6 @@ function renderAllySprites() {
     const tip = `${a._allyName}（${(JOB_TREE[a.jobId] || {}).name || a.jobId}）Lv.${a.baseLevel}`;
     if (fig.title !== tip) fig.title = tip;
     const tag = fig.querySelector('.ally-tag');
-    const txt = (away ? '' : (a._downed ? '💀 ' : '')) + a._allyName
-      + (away ? (' · ' + mapNameOf(allyHomeMap(a))) : '');
-    if (tag && tag.textContent !== txt) tag.textContent = txt;
     const bar = fig.querySelector('.ally-hp-fill');
     if (bar) bar.style.width = Math.max(0, Math.min(100, (a.hp / Math.max(1, a.maxHp)) * 100)) + '%';
     const spBar = fig.querySelector('.ally-sp-fill');
@@ -5742,6 +5854,23 @@ function sellAllClick(btn, id) {
   const d = ITEMS[id] || {};
   const run = () => { sellItemAll(id); renderInventoryTab(); renderTopBar(); };
   if (CARDS[id] || (d.sell || 0) >= 500) armClick(btn, run); else run();
+}
+/* 背包直接設定自動販賣（玩家建議 2026-12-31）：跟自動販賣視窗同一份清單 */
+function inAutoSell(id) { return !!(state.autoSellConfig && (state.autoSellConfig.items || []).includes(id)); }
+function autoSellTag(id) {
+  if (!inAutoSell(id)) return '';
+  const on = state.autoSellConfig.enabled;
+  return ` <button type="button" class="inv-autosell-tag${on ? '' : ' off'}" title="開啟自動販賣設定" onclick="event.stopPropagation();showAutoSellWindow()">🏷️ 自動賣${on ? '' : '（未啟用）'}</button>`;
+}
+function bagAutoSellClick(btn, id) {
+  if (inAutoSell(id)) { asRemove(id); return; }
+  const add = async () => {
+    await asAdd(id);
+    if (!inAutoSell(id)) return;
+    showToast(state.autoSellConfig.enabled ? '🏷️ 已加入，每 30 秒自動賣出' : '🏷️ 已加入，但自動販賣還沒啟用：點名稱旁的標記去開啟');
+  };
+  // 貴的跟「全部賣出」一樣要按兩次；賣價 0 的 asAdd 自己會問
+  if (CARDS[id] || (ITEMS[id].sell || 0) >= 500) armClick(btn, add); else add();
 }
 function armClick(btn, run) {
   if (!btn) return;
@@ -10505,7 +10634,7 @@ function renderEquipTab() {
       return (ITEMS[a.item].name || '').localeCompare(ITEMS[b.item].name || '', 'zh-Hant');
     });
 
-    const listHtml = rows.length ? rows.map(r => {
+    const listHtml = rows.length ? withEquipPreviews(rows, () => rows.map(r => {
       const d = ITEMS[r.item];
       const inst = r.instanceId ? (state.instances || {})[r.instanceId] : null;
       if (r.instanceId && !inst) return '';
@@ -10536,7 +10665,7 @@ function renderEquipTab() {
         </div>
         <button class="btn-small" onclick="event.stopPropagation();${action};renderEquipTab();renderTopBar();">裝備</button>
       </div>`;
-    }).join('') : `<div class="equip-pick-empty">${equipPickCat === 'costume' ? '背包裡沒有服飾。' : equipPickCat === 'shadow' ? `背包裡沒有${currentJob().name}穿得上的影子裝備（商城轉蛋可以抽）。` : `背包裡沒有${currentJob().name}穿得上的${equipPickCat === 'weapon' ? '武器' : '防具'}。`}</div>`;
+    }).join('')) : `<div class="equip-pick-empty">${equipPickCat === 'costume' ? '背包裡沒有服飾。' : equipPickCat === 'shadow' ? `背包裡沒有${currentJob().name}穿得上的影子裝備（商城轉蛋可以抽）。` : `背包裡沒有${currentJob().name}穿得上的${equipPickCat === 'weapon' ? '武器' : '防具'}。`}</div>`;
 
     /* 裝備欄與「武器／防具」切換鈕包在同一個 sticky 容器裡。
        以前只有 .equip-fixed 是 sticky，切換鈕會跟著清單一起捲走——
@@ -10606,6 +10735,20 @@ function questItemsHtml() {
       <div class="inv-info"><div class="inv-name">${shopEsc(SQ_ITEMS[id].name)}${bag[id] > 1 ? ' x' + bag[id] : ''}</div><div class="inv-desc">${shopEsc(SQ_ITEMS[id].desc)}</div></div>
     </div></div>`).join('')}</div>` : '';
 }
+/* 畫面外的列不排版（css .inv-row 的 content-visibility）。重畫會換掉整份清單，
+   先記下每列原本的高度給新的用，捲動位置才不會跳 */
+function invRowSizer(el) {
+  const old = new Map(), first = el.querySelector('.inv-row');
+  if (first) {
+    const cs = getComputedStyle(first);
+    const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
+    el.querySelectorAll('.inv-row').forEach(r => old.set(r.dataset.k, r.getBoundingClientRect().height - pad));
+  }
+  return row => {
+    const k = row.instanceId || row.item, h = old.get(k);
+    return ` data-k="${k}"${h > 0 ? ` style="contain-intrinsic-size:auto ${h}px"` : ''}`;
+  };
+}
 function renderInventoryTab() {
   const el = document.getElementById('tab-inventory');
   if (!el) return;
@@ -10662,7 +10805,8 @@ function renderInventoryTab() {
          </div>`
       : '';
 
-    const items = rows.map(row => {
+    const rowSize = invRowSizer(el);
+    const items = withEquipPreviews(rows, () => rows.map(row => {
       const def = ITEMS[row.item];
       const rowInst = row.instanceId && state.instances ? state.instances[row.instanceId] : null;
       const displayName = rowInst ? getEquipNameWithCards(row.item, rowInst.cards) : getItemDisplayName(row.item);
@@ -10681,7 +10825,7 @@ function renderInventoryTab() {
         const cardsHtml = iCards.length
           ? `<div class="inv-cardslot"><div class="socket-card-count">插槽 ${iCards.length}/${maxSlots}</div>${socketedCardsHtml(iCards)}</div>`
           : '';
-        return `<div class="inv-row${iLocked ? ' locked' : ''}${invMoreAll ? ' more-open' : ''}">
+        return `<div class="inv-row${iLocked ? ' locked' : ''}${invMoreAll ? ' more-open' : ''}"${rowSize(row)}>
           <div class="inv-row-main">
             <div class="inv-icon"><img src="${itemImgSrc(row.item)}" alt="${displayName}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(def))}'"></div>
             <div class="inv-info">
@@ -10711,11 +10855,11 @@ function renderInventoryTab() {
       const locked = isItemLocked(row.item);
       // 只有能穿的裝備才做比較，素材消耗品沒有比較的意義
       const compareHtml = (def.type === 'weapon' || def.type === 'armor') ? renderCompareBadge(row.item) : '';
-      return `<div class="inv-row${locked ? ' locked' : ''}${invMoreAll ? ' more-open' : ''}">
+      return `<div class="inv-row${locked ? ' locked' : ''}${invMoreAll ? ' more-open' : ''}"${rowSize(row)}>
         <div class="inv-row-main">
           <div class="inv-icon"><img src="${itemImgSrc(row.item)}" alt="${displayName}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(def))}'"></div>
           <div class="inv-info">
-            <div class="inv-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showBagInfo(event,'${row.item}')">ⓘ</button>${locked ? '<span class="inv-lock-tag">🔒</span> ' : ''}${displayName} x${row.qty}${elemTag}</div>
+            <div class="inv-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showBagInfo(event,'${row.item}')">ⓘ</button>${locked ? '<span class="inv-lock-tag">🔒</span> ' : ''}${displayName} x${row.qty}${elemTag}${autoSellTag(row.item)}</div>
             <div class="inv-desc">${cardBonus || shopEsc(def.desc || '')}</div>
             ${isCard ? `<div class="inv-cardslot">插槽：${cardSlotLabel(CARDS[row.item])}</div>` : ''}
             ${compareHtml}
@@ -10743,11 +10887,12 @@ function renderInventoryTab() {
             onclick="toggleItemLock('${row.item}');renderInventoryTab();">${locked ? '🔒' : '🔓'}</button>
           ${locked ? '' : `<button class="btn-small ghost" onclick="sellItem('${row.item}',1);renderInventoryTab();renderTopBar();">賣出(${def.sell})</button>`}
           ${locked ? '' : `<button class="btn-small ghost" onclick="sellAllClick(this, '${row.item}')">全部賣出</button>`}
+          ${locked ? '' : `<button class="btn-small ${inAutoSell(row.item) ? '' : 'ghost'}" onclick="bagAutoSellClick(this, '${row.item}')" title="每 30 秒自動賣掉這種道具">🏷️ ${inAutoSell(row.item) ? '取消自動賣' : '自動賣'}</button>`}
           <button class="btn-small ghost" onclick="shareItemToChat('${row.item}','')">分享</button>
           </span>
         </div>
       </div>`;
-    }).join('');
+    }).join(''));
 
     const emptyMsg = invSearch
       ? '沒有符合搜尋的道具。'
@@ -13390,8 +13535,11 @@ function onAsSearch(v, ev) {
   refocusSearch('as-search');
 }
 // 把道具移進「要自動賣」（點左邊那格）
-function asAdd(itemId) {
+async function asAdd(itemId) {
   if (isItemLocked(itemId)) { showToast('🔒 已鎖定，無法加入自動販賣。'); return; }
+  // 賣價 0 的有不少是兌換用道具，賣了拿不到錢也拿不回來
+  if (!(ITEMS[itemId].sell > 0) && !await uiConfirm(`「${getItemDisplayName(itemId)}」賣價是 0 鋅幣。\n\n加入後每次都會全部賣掉，拿不到錢也拿不回來。要加入嗎？`)) return;
+  if (state.autoSellConfig && state.autoSellConfig.items.includes(itemId)) return;
   toggleAutoSellItem(itemId);
   markListRecent('right', itemId);      // 剛移過去的排到右欄最上面（#139）
   renderAutoSellWindow();
@@ -13405,7 +13553,7 @@ function asClearAll() {
   saveGame();
   renderAutoSellWindow();
 }
-// 一鍵全加入：把當前篩選的左邊全部移去右邊
+// 一鍵全加入：把當前篩選的左邊全部移去右邊；賣價 0 的不帶，要自己點
 function asAddAll() {
   if (!state.autoSellConfig) state.autoSellConfig = { enabled: false, items: [] };
   const cfg = state.autoSellConfig;
@@ -13413,7 +13561,7 @@ function asAddAll() {
   let left = all.filter(r => !cfg.items.includes(r.item) && !isItemLocked(r.item));
   if (asCategory !== 'all') left = left.filter(r => invCategoryOf(r.item) === asCategory);
   if (asSearch) left = left.filter(r => (ITEMS[r.item].name || '').toLowerCase().includes(asSearch));
-  if (!left.length) { showToast('沒有可加入的道具'); return; }
+  if (!left.length) { showToast('沒有可加入的道具（賣價 0 的要自己點）'); return; }
   left.forEach(r => { if (!cfg.items.includes(r.item)) cfg.items.push(r.item); });
   saveGame();
   renderAutoSellWindow();
@@ -13518,6 +13666,7 @@ async function doAutoSellSync(slot, mode) {
 
 function renderAutoSellWindow() {
   keepListScroll('autosell-body', renderAutoSellWindowInner);   // 同倉庫（#139）
+  if (activeTab === 'inventory') renderInventoryTab();   // 背包的標記跟著換
 }
 function renderAutoSellWindowInner() {
   const body = document.getElementById('autosell-body');
@@ -13526,14 +13675,14 @@ function renderAutoSellWindowInner() {
   const cfg = state.autoSellConfig;
   const readyIn = Math.max(0, Math.ceil(((state.autoSellReadyAt || 0) - gameNow()) / 1000));
 
-  // 左邊：背包裡可賣、而且**不在**自動賣清單的道具（還留著）
-  const all = state.inventory.filter(r => !r.instanceId && ITEMS[r.item] && (ITEMS[r.item].sell || 0) > 0);
+  // 左邊：背包裡**不在**自動賣清單的道具（還留著），賣價 0 的也列
+  const all = state.inventory.filter(r => !r.instanceId && ITEMS[r.item]);
   const left = all.filter(r => !cfg.items.includes(r.item));
   /* 右邊＝自動賣清單的「紀錄」：就算已經賣光、背包暫時沒有，也照樣列著，
      之後再打到就會被自動賣掉。點一下才移回左邊（取消自動賣）。 */
   const right = cfg.items
     .map(id => ({ item: id, qty: (state.inventory.find(r => r.item === id && !r.instanceId) || {}).qty || 0 }))
-    .filter(r => ITEMS[r.item] && (ITEMS[r.item].sell || 0) > 0);
+    .filter(r => ITEMS[r.item]);
   const inCat = list => asCategory === 'all' ? list
     : list.filter(r => invCategoryOf(r.item) === asCategory);
   const apply = (list, side) => {
@@ -13552,7 +13701,7 @@ function renderAutoSellWindowInner() {
         return `<div class="wh-row" onclick="${action}" title="${side === 'left' ? '點一下＝移去右邊開始自動賣' : '點一下＝移回左邊不再自動賣'}">
           <img src="${itemImgSrc(r.item)}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(d))}'">
           <span class="wh-row-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showBagInfo(event,'${r.item}','')">ⓘ</button>${locked ? '🔒 ' : ''}${getItemDisplayName(r.item)}</span>
-          <span class="wh-row-qty">${qtyText}　<span style="color:var(--ink-dim)">${hint}</span></span>
+          <span class="wh-row-qty">${d.sell > 0 ? '' : '0z　'}${qtyText}　<span style="color:var(--ink-dim)">${hint}</span></span>
         </div>`;
       }).join('')
     : `<div class="empty-hint">${side === 'left' ? '左邊沒有可留的道具。' : '右邊沒有要自動賣的道具。'}</div>`;
@@ -14573,7 +14722,7 @@ function setTowerNmSel(on) { towerNmSel = on; openTownNpc('tower', true); }
 function towerNpcPanelHtml(n, back) {
   const nm = towerNmSel, d = towerRun(nm), why = towerBlockReason(nm), best = state[nm ? 'towerBestNm' : 'towerBest'];
   const tabs = [false, true].map(x => `<button class="btn-small ${x === nm ? 'active' : ''}" onclick="setTowerNmSel(${x})">${x && !towerNmOpen() ? '🔒 ' : ''}${towerName(x)}</button>`).join('');
-  const mvps = TOWER_FLOORS.map((row, i) => [i + 1, towerParse(row).map(([id]) => id).filter(id => MONSTERS[id].isMvp)]).filter(x => x[1].length);
+  const mvps = (nm ? TOWER_NM_FLOORS : TOWER_FLOORS).map((row, i) => [i + 1, towerParse(row).map(([id]) => id).filter(id => MONSTERS[id].isMvp)]).filter(x => x[1].length);
   const list = mvps.map(([f, ids]) => ids.map(id => `<span class="dojo-mvp" title="第 ${f} 層　${shopEsc(MONSTERS[id].name)}"><img src="${monsterImgSrc(id)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span>${shopEsc(MONSTERS[id].name)}</span><small>${f} 層</small></span>`).join('')).join('');
   return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🗼 ${shopEsc(n.name)}</h3></div>
     <div class="town-npc-say">霧裡那座島上有座塔，${nm ? '沒有人說得清它有多高。起霧的夜裡，同一座塔會變成另一副樣子……你確定要去？' : '沒有人說得清它有多高。捐一點船資，我就載你過去。'}</div>
@@ -14581,7 +14730,7 @@ function towerNpcPanelHtml(n, back) {
     <div class="dojo-tier">
       <div class="dojo-info">
         <div><span>${nm ? '條件' : '等級'}</span><b>${nm ? `這個帳號登頂過${TOWER_NAME}` : `Lv${TOWER_MIN_LV} 以上`}</b></div>
-        ${nm ? `<div><span>強度</span><b>魔物的血量 ${TOWER_NM_HP} 倍、攻擊 ${TOWER_NM_ATK} 倍</b></div>` : ''}
+        ${nm ? `<div><span>強度</span><b>魔物全部換成更強的，首領也更多</b></div>` : ''}
         <div><span>船資</span><b>${TOWER_FEE.toLocaleString()}z</b>　<small class="dim">整趟只收一次</small></div>
         <div><span>次數</span><b>全帳號每天 1 趟（凌晨 0 點更新）</b>　<small class="dim">兩座塔分開算</small></div>
         <div><span>時間</span><b>在塔裡合計 4 小時</b>　<small class="dim">離開、關掉遊戲不算時間</small></div>

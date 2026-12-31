@@ -26,9 +26,8 @@ const WEEKLY_QUESTS = [
 ];
 
 function questWeekKey() {
-  const d = new Date();
-  const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
-  return mon.getFullYear() + '-' + String(mon.getMonth() + 1).padStart(2, '0') + '-' + String(mon.getDate()).padStart(2, '0');
+  const now = dayNow(), dow = new Date(now + 8 * 3600000).getUTCDay();
+  return gmtDayOf(now - (dow + 6) % 7 * 86400000);   // 這週的星期一
 }
 function ensurePeriodQuests() {
   const w = wallet();

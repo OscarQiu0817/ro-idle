@@ -4,6 +4,7 @@
 const SHOP_SELL_RATE = 0.5;
 (function applyShopSellRate() {
   new Set(Object.values(ITEMS)).forEach(it => {   // 同一個物件可能掛在兩個代號上，只打一次折
-    if (it && it.sell > 0) it.sell = Math.max(1, Math.floor(it.sell * SHOP_SELL_RATE));
+    if (it && !(it.sell > 0)) it.sell = 0;   // 有幾種資料裡沒寫賣價
+    else if (it) it.sell = Math.max(1, Math.floor(it.sell * SHOP_SELL_RATE));
   });
 })();
