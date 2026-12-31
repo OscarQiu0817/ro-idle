@@ -1041,7 +1041,7 @@ body.power-save { --fig-shadow: none; }   /* 省電模式：人物、怪物不�
 .equip-slot { flex: 1; padding: 10px; background: var(--bg-panel-2); border: 1px dashed var(--line); border-radius: 8px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
 .equip-icon { width: 26px; height: 26px; object-fit: contain; border-radius: 5px; }
 .inv-list { display: flex; flex-direction: column; gap: 8px; }
-.inv-row { display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--bg-panel-2); border: 1px solid var(--line); border-radius: 8px; }
+.inv-row { content-visibility: auto; contain-intrinsic-size: auto 90px; display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--bg-panel-2); border: 1px solid var(--line); border-radius: 8px; }
 .inv-row-main { display: flex; align-items: center; gap: 10px; }
 .inv-icon { width: 34px; height: 34px; flex-shrink: 0; }
 .inv-icon img { width: 100%; height: 100%; object-fit: contain; border-radius: 6px; }
@@ -2397,6 +2397,8 @@ img.shop-item-icon { object-fit: contain; image-rendering: pixelated; }
 /* ---------------- 道具鎖定 / 裝備比較 ---------------- */
 .inv-row.locked { border-color: var(--gold); background: #262b45; }
 .inv-lock-tag { font-size: 11px; }
+.inv-autosell-tag { padding: 1px 7px; font: inherit; font-size: 11px; color: #1c1c26; background: var(--gold); border: 1px solid var(--gold); border-radius: 9px; cursor: pointer; vertical-align: middle; }
+.inv-autosell-tag.off { color: var(--ink-dim); background: transparent; border-color: var(--line); }
 .inv-compare {
   display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline;
   font-size: 10px; color: var(--ink-dim); margin-top: 4px;

@@ -1023,14 +1023,15 @@ function enterGame() {
 /* ---------------- 主畫面渲染 ---------------- */
 if (typeof applyProbNotes === 'function') applyProbNotes();   // gmt_cards.js 的卡片也補上實際機率（late_fixes.js）
 let _charStatSig = '';
-/* 手指還按在角色頁上就先不重畫：按下到放開之間換掉按鈕，那一下會點不到。放開後留一點時間等點擊送達 */
-let _charHoldUntil = 0;
+/* 手指還按在分頁或彈窗上就先不自動重畫：按下到放開之間換掉按鈕，那一下會點不到。放開後留一點時間等點擊送達 */
+let _uiHoldUntil = 0;
 document.addEventListener('pointerdown', e => {
-  if (e.target.closest && e.target.closest('#tab-character')) _charHoldUntil = Date.now() + 10000;
+  if (e.target.closest && e.target.closest('.tab-panel, .modal-overlay, .wh-frame')) _uiHoldUntil = Date.now() + 10000;
 }, { passive: true });
 ['pointerup', 'pointercancel'].forEach(n => document.addEventListener(n, () => {
-  if (_charHoldUntil) _charHoldUntil = Date.now() + 300;
+  if (_uiHoldUntil) _uiHoldUntil = Date.now() + 300;
 }, { passive: true }));
+function uiHeld() { return Date.now() < _uiHoldUntil; }
 function charStatSig() {
   return [state.critRate, state.atk, state.matkMin, state.matkMax, state.hit, state.flee, state.aspd, state.defHard,
     state.defSoft, state.mdefHard, state.mdefSoft, state.perfectDodge, state.statPoints, state.maxHp, state.maxSp, buffMult('acdcut').flatBonus].join('|');
@@ -1050,31 +1051,33 @@ function onTickUI() {
     }
     updateSkillAura();
     updateBuffCountdown();
-    refreshMapYieldBox();
-    refreshMapTravelBox();
-    refreshBossChallengeBox();
-    refreshMapHateBox();
+    if (!uiHeld()) {
+      refreshMapYieldBox();
+      refreshMapTravelBox();
+      refreshBossChallengeBox();
+      refreshMapHateBox();
+    }
     updatePlayerSprite();   // 換武器要即時換騎乘圖；key 沒變時這個函式會直接 return
     updateTransformSprite();
     syncForgeTabBtn();        // 轉職／學會鍛造技能後，分頁列上的「🔨 鍛造」要自己出現
-    if (forgeIsOpen()) refreshForgeIfChanged();   // 掛機中材料與鋅幣會變，數字要跟著走
+    if (forgeIsOpen() && !uiHeld()) refreshForgeIfChanged();   // 掛機中材料與鋅幣會變，數字要跟著走
     renderAllySprites();
     updateAllyPanelLive();   // 只改數字，整個重畫會把展開中的下拉選單刪掉
     if (activeTab === 'autobattle') updateAutoSkillLive();
     // 卡片／裝備機率觸發的暫時加成（CRI+100 這類）要即時反映在角色面板，不用切分頁
-    if (activeTab === 'character' && Date.now() >= _charHoldUntil && charStatSig() !== _charStatSig
+    if (activeTab === 'character' && !uiHeld() && charStatSig() !== _charStatSig
         && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#tab-character input, #tab-character select'))) {
       renderCharacterTab();
     }
     syncManualHud();
     renderStandoffCountdown();
-    if (activeTab === 'quests' && huntTabSig() !== _huntSig
+    if (activeTab === 'quests' && !uiHeld() && huntTabSig() !== _huntSig
         && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#tab-quests'))) {
       renderQuestsTab();
     }
-    if (document.getElementById('attendance-modal') && !document.getElementById('attendance-modal').classList.contains('hidden')
+    if (!uiHeld() && document.getElementById('attendance-modal') && !document.getElementById('attendance-modal').classList.contains('hidden')
         && attendanceSig() !== _attendanceSig) renderAttendanceModal();
-    if (activeTab === 'pets' && petsSig() !== _petsSig
+    if (activeTab === 'pets' && !uiHeld() && petsSig() !== _petsSig
         && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#tab-pets .pet-release'))) {
       renderPetsTab();
     }
@@ -5714,6 +5717,23 @@ function sellAllClick(btn, id) {
   const d = ITEMS[id] || {};
   const run = () => { sellItemAll(id); renderInventoryTab(); renderTopBar(); };
   if (CARDS[id] || (d.sell || 0) >= 500) armClick(btn, run); else run();
+}
+/* 背包直接設定自動販賣（玩家建議 2026-12-31）：跟自動販賣視窗同一份清單 */
+function inAutoSell(id) { return !!(state.autoSellConfig && (state.autoSellConfig.items || []).includes(id)); }
+function autoSellTag(id) {
+  if (!inAutoSell(id)) return '';
+  const on = state.autoSellConfig.enabled;
+  return ` <button type="button" class="inv-autosell-tag${on ? '' : ' off'}" title="開啟自動販賣設定" onclick="event.stopPropagation();showAutoSellWindow()">🏷️ 自動賣${on ? '' : '（未啟用）'}</button>`;
+}
+function bagAutoSellClick(btn, id) {
+  if (inAutoSell(id)) { asRemove(id); return; }
+  const add = async () => {
+    await asAdd(id);
+    if (!inAutoSell(id)) return;
+    showToast(state.autoSellConfig.enabled ? '🏷️ 已加入，每 30 秒自動賣出' : '🏷️ 已加入，但自動販賣還沒啟用：點名稱旁的標記去開啟');
+  };
+  // 貴的跟「全部賣出」一樣要按兩次；賣價 0 的 asAdd 自己會問
+  if (CARDS[id] || (ITEMS[id].sell || 0) >= 500) armClick(btn, add); else add();
 }
 function armClick(btn, run) {
   if (!btn) return;
@@ -10476,7 +10496,7 @@ function renderEquipTab() {
       return (ITEMS[a.item].name || '').localeCompare(ITEMS[b.item].name || '', 'zh-Hant');
     });
 
-    const listHtml = rows.length ? rows.map(r => {
+    const listHtml = rows.length ? withEquipPreviews(rows, () => rows.map(r => {
       const d = ITEMS[r.item];
       const inst = r.instanceId ? (state.instances || {})[r.instanceId] : null;
       if (r.instanceId && !inst) return '';
@@ -10507,7 +10527,7 @@ function renderEquipTab() {
         </div>
         <button class="btn-small" onclick="event.stopPropagation();${action};renderEquipTab();renderTopBar();">裝備</button>
       </div>`;
-    }).join('') : `<div class="equip-pick-empty">${equipPickCat === 'costume' ? '背包裡沒有服飾。' : equipPickCat === 'shadow' ? `背包裡沒有${currentJob().name}穿得上的影子裝備（商城轉蛋可以抽）。` : `背包裡沒有${currentJob().name}穿得上的${equipPickCat === 'weapon' ? '武器' : '防具'}。`}</div>`;
+    }).join('')) : `<div class="equip-pick-empty">${equipPickCat === 'costume' ? '背包裡沒有服飾。' : equipPickCat === 'shadow' ? `背包裡沒有${currentJob().name}穿得上的影子裝備（商城轉蛋可以抽）。` : `背包裡沒有${currentJob().name}穿得上的${equipPickCat === 'weapon' ? '武器' : '防具'}。`}</div>`;
 
     /* 裝備欄與「武器／防具」切換鈕包在同一個 sticky 容器裡。
        以前只有 .equip-fixed 是 sticky，切換鈕會跟著清單一起捲走——
@@ -10577,6 +10597,20 @@ function questItemsHtml() {
       <div class="inv-info"><div class="inv-name">${shopEsc(SQ_ITEMS[id].name)}${bag[id] > 1 ? ' x' + bag[id] : ''}</div><div class="inv-desc">${shopEsc(SQ_ITEMS[id].desc)}</div></div>
     </div></div>`).join('')}</div>` : '';
 }
+/* 畫面外的列不排版（css .inv-row 的 content-visibility）。重畫會換掉整份清單，
+   先記下每列原本的高度給新的用，捲動位置才不會跳 */
+function invRowSizer(el) {
+  const old = new Map(), first = el.querySelector('.inv-row');
+  if (first) {
+    const cs = getComputedStyle(first);
+    const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
+    el.querySelectorAll('.inv-row').forEach(r => old.set(r.dataset.k, r.getBoundingClientRect().height - pad));
+  }
+  return row => {
+    const k = row.instanceId || row.item, h = old.get(k);
+    return ` data-k="${k}"${h > 0 ? ` style="contain-intrinsic-size:auto ${h}px"` : ''}`;
+  };
+}
 function renderInventoryTab() {
   const el = document.getElementById('tab-inventory');
   if (!el) return;
@@ -10633,7 +10667,8 @@ function renderInventoryTab() {
          </div>`
       : '';
 
-    const items = rows.map(row => {
+    const rowSize = invRowSizer(el);
+    const items = withEquipPreviews(rows, () => rows.map(row => {
       const def = ITEMS[row.item];
       const rowInst = row.instanceId && state.instances ? state.instances[row.instanceId] : null;
       const displayName = rowInst ? getEquipNameWithCards(row.item, rowInst.cards) : getItemDisplayName(row.item);
@@ -10652,7 +10687,7 @@ function renderInventoryTab() {
         const cardsHtml = iCards.length
           ? `<div class="inv-cardslot"><div class="socket-card-count">插槽 ${iCards.length}/${maxSlots}</div>${socketedCardsHtml(iCards)}</div>`
           : '';
-        return `<div class="inv-row${iLocked ? ' locked' : ''}${invMoreAll ? ' more-open' : ''}">
+        return `<div class="inv-row${iLocked ? ' locked' : ''}${invMoreAll ? ' more-open' : ''}"${rowSize(row)}>
           <div class="inv-row-main">
             <div class="inv-icon"><img src="${itemImgSrc(row.item)}" alt="${displayName}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(def))}'"></div>
             <div class="inv-info">
@@ -10682,11 +10717,11 @@ function renderInventoryTab() {
       const locked = isItemLocked(row.item);
       // 只有能穿的裝備才做比較，素材消耗品沒有比較的意義
       const compareHtml = (def.type === 'weapon' || def.type === 'armor') ? renderCompareBadge(row.item) : '';
-      return `<div class="inv-row${locked ? ' locked' : ''}${invMoreAll ? ' more-open' : ''}">
+      return `<div class="inv-row${locked ? ' locked' : ''}${invMoreAll ? ' more-open' : ''}"${rowSize(row)}>
         <div class="inv-row-main">
           <div class="inv-icon"><img src="${itemImgSrc(row.item)}" alt="${displayName}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(def))}'"></div>
           <div class="inv-info">
-            <div class="inv-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showBagInfo(event,'${row.item}')">ⓘ</button>${locked ? '<span class="inv-lock-tag">🔒</span> ' : ''}${displayName} x${row.qty}${elemTag}</div>
+            <div class="inv-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showBagInfo(event,'${row.item}')">ⓘ</button>${locked ? '<span class="inv-lock-tag">🔒</span> ' : ''}${displayName} x${row.qty}${elemTag}${autoSellTag(row.item)}</div>
             <div class="inv-desc">${cardBonus || shopEsc(def.desc || '')}</div>
             ${isCard ? `<div class="inv-cardslot">插槽：${cardSlotLabel(CARDS[row.item])}</div>` : ''}
             ${compareHtml}
@@ -10714,11 +10749,12 @@ function renderInventoryTab() {
             onclick="toggleItemLock('${row.item}');renderInventoryTab();">${locked ? '🔒' : '🔓'}</button>
           ${locked ? '' : `<button class="btn-small ghost" onclick="sellItem('${row.item}',1);renderInventoryTab();renderTopBar();">賣出(${def.sell})</button>`}
           ${locked ? '' : `<button class="btn-small ghost" onclick="sellAllClick(this, '${row.item}')">全部賣出</button>`}
+          ${locked ? '' : `<button class="btn-small ${inAutoSell(row.item) ? '' : 'ghost'}" onclick="bagAutoSellClick(this, '${row.item}')" title="每 30 秒自動賣掉這種道具">🏷️ ${inAutoSell(row.item) ? '取消自動賣' : '自動賣'}</button>`}
           <button class="btn-small ghost" onclick="shareItemToChat('${row.item}','')">分享</button>
           </span>
         </div>
       </div>`;
-    }).join('');
+    }).join(''));
 
     const emptyMsg = invSearch
       ? '沒有符合搜尋的道具。'
@@ -13491,6 +13527,7 @@ async function doAutoSellSync(slot, mode) {
 
 function renderAutoSellWindow() {
   keepListScroll('autosell-body', renderAutoSellWindowInner);   // 同倉庫（#139）
+  if (activeTab === 'inventory') renderInventoryTab();   // 背包的標記跟著換
 }
 function renderAutoSellWindowInner() {
   const body = document.getElementById('autosell-body');

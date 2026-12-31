@@ -16712,8 +16712,89 @@ const EQUIP_PREVIEW_FIELDS = [
   ['maxHp', '最大HP'], ['maxSp', '最大SP'],
   ['hit', '命中'], ['flee', '迴避'], ['critRate', '暴擊率'], ['aspd', '攻速'],
 ];
+/* 清單一次比很多件（背包、裝備頁）：結果記住，角色狀態沒變就直接拿來用。
+   不比對的欄位＝打怪時一直在變、又不影響能力值的；沒列到的欄位變了只是重算一次，不會顯示舊數字。
+   instances 只看身上穿的，不然賣掉一件就全部重算。 */
+const EQUIP_PREVIEW_SKIP = new Set(['hp', 'sp', 'gold', 'baseExp', 'jobExp', 'inventory', 'instances', 'monster', 'monsters', 'mobField', 'groundUnits',
+  'allies', 'codex', 'achievements', 'huntBoard', 'periodQuest', 'liveRate', 'dpsTracker', 'monsterIdCounter', 'cooldowns', 'casting', 'acdUntil', 'acdFrom',
+  'lastAttackTime', 'attackAccumulator', 'lastActiveAt', 'lastExpAt', 'lastLootAt', 'worldX', 'worldY', 'roamDir', 'spiritRefillAt', 'songProcReadyAt',
+  'autoSkillConfig', 'autoSellConfig', 'lockedItems']);
+let _equipPreview = { st: null, sig: '', map: new Map(), on: false };
+function equipPreviewSig() {
+  const o = {};
+  for (const k in state) if (!EQUIP_PREVIEW_SKIP.has(k) && !/^_(last|walk|target|proc|dodge|manual|gvg|saw|prev|no)/.test(k)) o[k] = state[k];
+  const guild = typeof isGuildMember === 'function' && isGuildMember(state) ? guildData() : null;
+  return JSON.stringify([o, Object.values(state.equip || {}).map(id => (state.instances || {})[id] || 0),
+    guild && [guild.lv, guild.skills, guild.recruits], Math.floor((gameNow() + 8 * 3600e3) / 864e5)]);
+}
+function equipPreviewKey(itemId, instanceId, look) {
+  if (instanceId) { const i = state.instances && state.instances[instanceId]; return i ? JSON.stringify(i) : null; }
+  return look && (look.refine > 0 || (look.cards || []).length) ? null : itemId;
+}
+/* rows＝[{ item, instanceId }]。fn 執行期間 previewEquipDelta 會用記住的結果 */
+function withEquipPreviews(rows, fn) {
+  const p = _equipPreview;
+  let sig = null;
+  try { sig = equipPreviewSig(); } catch (e) { /* 比不了就照舊逐件算 */ }
+  if (sig == null) return fn();
+  if (p.st !== state || p.sig !== sig || p.map.size > 3000) Object.assign(p, { st: state, sig, map: new Map() });
+  const jobs = [];
+  rows.forEach(r => {
+    const key = equipPreviewKey(r.item, r.instanceId);
+    if (key == null || p.map.has(key)) return;
+    p.map.set(key, null);
+    const slot = equipPreviewSlot(r.item);
+    if (slot) jobs.push({ key, slot, item: r.item, on: r.instanceId || r.item });
+  });
+  if (jobs.length) {   // 全部算完才還原一次，不用每件都還原
+    try { equipPreviewRun(jobs).forEach((v, i) => p.map.set(jobs[i].key, v)); }
+    catch (e) { p.map = new Map(); throw e; }
+  }
+  p.on = true;
+  try { return fn(); } finally { p.on = false; }
+}
+function equipPreviewSlot(itemId) {
+  const def = ITEMS[itemId];
+  if (!def || (def.type !== 'weapon' && def.type !== 'armor') || equipBlockReason(itemId)) return null;
+  return resolveEquipSlotFor(itemId) || null;
+}
+/* jobs＝[{ slot, item, on }]，on 是要放進裝備欄的編號；回傳同順序的 { slot, changes } */
+function equipPreviewRun(jobs) {
+  const snap = () => {
+    const o = {};
+    EQUIP_PREVIEW_FIELDS.forEach(([k]) => { o[k] = state[k]; });
+    return o;
+  };
+  const before = snap(), savedEquip = state.equip, savedHp = state.hp, savedSp = state.sp;
+  try {
+    return jobs.map(({ slot, item, on }) => {
+      state.equip = Object.assign({}, savedEquip);
+      // 雙手武器會佔掉左手，比較時也要把盾牌拿下來，不然會多算一份盾的 DEF
+      if (slot === 'weapon' && isTwoHanded(item)) state.equip.shield = null;
+      headConflicts(item).forEach(s => { state.equip[s] = null; });
+      state.equip[slot] = on;
+      state.hp = savedHp; state.sp = savedSp;
+      recomputeDerived(false);
+      const after = snap();
+      const changes = EQUIP_PREVIEW_FIELDS
+        .map(([k, label]) => ({ key: k, label, before: before[k] || 0, after: after[k] || 0 }))
+        .map(c => Object.assign(c, { delta: Math.round(c.after) - Math.round(c.before) }))
+        .filter(c => c.delta !== 0);
+      return { slot, changes };
+    });
+  } finally {
+    state.equip = savedEquip;
+    state.hp = savedHp; state.sp = savedSp;
+    recomputeDerived(false);
+    state.hp = savedHp; state.sp = savedSp;
+  }
+}
 function previewEquipDelta(itemId, instanceId, look) {
   if (!state) return null;
+  if (_equipPreview.on && _equipPreview.st === state) {
+    const key = equipPreviewKey(itemId, instanceId, look);
+    if (key != null && _equipPreview.map.has(key)) return _equipPreview.map.get(key);
+  }
   if (instanceId) {
     const inst = state.instances && state.instances[instanceId];
     if (!inst) return null;
@@ -16721,46 +16802,14 @@ function previewEquipDelta(itemId, instanceId, look) {
   } else if (look && (look.refine > 0 || (look.cards || []).length)) {
     instanceId = '_preview';
   }
-  const def = ITEMS[itemId];
-  if (!def || (def.type !== 'weapon' && def.type !== 'armor')) return null;
-  if (equipBlockReason(itemId)) return null;
-  const slot = resolveEquipSlotFor(itemId);
+  const slot = equipPreviewSlot(itemId);
   if (!slot) return null;
-
-  const snap = () => {
-    const o = {};
-    EQUIP_PREVIEW_FIELDS.forEach(([k]) => { o[k] = state[k]; });
-    return o;
-  };
-  const before = snap();
-  const savedEquip = Object.assign({}, state.equip);
-  const savedHp = state.hp, savedSp = state.sp;
-
-  let after;
   try {
     if (instanceId === '_preview') state.instances._preview = { item: itemId, refine: look.refine || 0, cards: (look.cards || []).slice() };
-    state.equip[slot] = instanceId || itemId;
-    // 雙手武器會佔掉左手，比較時也要把盾牌拿下來，不然會多算一份盾的 DEF
-    if (slot === 'weapon' && isTwoHanded(itemId)) state.equip.shield = null;
-    const on = state.equip[slot];
-    state.equip[slot] = savedEquip[slot];
-    headConflicts(itemId).forEach(s => { state.equip[s] = null; });
-    state.equip[slot] = on;
-    recomputeDerived(false);
-    after = snap();
+    return equipPreviewRun([{ slot, item: itemId, on: instanceId || itemId }])[0];
   } finally {
     delete state.instances._preview;
-    state.equip = savedEquip;
-    state.hp = savedHp; state.sp = savedSp;
-    recomputeDerived(false);
-    state.hp = savedHp; state.sp = savedSp;
   }
-
-  const changes = EQUIP_PREVIEW_FIELDS
-    .map(([k, label]) => ({ key: k, label, before: before[k] || 0, after: after[k] || 0 }))
-    .map(c => Object.assign(c, { delta: Math.round(c.after) - Math.round(c.before) }))
-    .filter(c => c.delta !== 0);
-  return { slot, changes };
 }
 
 function equipItem(itemId) {
