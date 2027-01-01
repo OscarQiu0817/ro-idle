@@ -17,7 +17,7 @@ const styles = [...html.matchAll(/<link rel="stylesheet" href="(css\/[^"]+)"/g)]
 const pad = n => String(n).padStart(2, '0'), d = new Date();
 const build = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 // 還沒在正式站開放的內容，測試站打開
-const OPEN = { 'js/endless_tower.js': ['let TOWER_OPEN = false;', 'let TOWER_OPEN = true;'] };
+const OPEN = {};   // '檔名': ['關著的那行', '打開的那行']
 const src = f => {
   const s = read(f), o = OPEN[f];
   if (o && s.split(o[0]).length !== 2) throw new Error(f + ' 找不到：' + o[0]);

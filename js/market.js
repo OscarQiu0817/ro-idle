@@ -23,16 +23,44 @@ function marketLockedIds() {
   const other = id => gearHasOtherSource(id) || cards.has(id);
   // 箱子本身有其他來源（老舊收集冊怪物會掉）：開出來的也算有其他來源
   const poolIds = id => { const p = ITEMS[id].boxOpen && boxPool(ITEMS[id].boxOpen); return p ? p.ids : []; };
-  const free = new Set(shop.filter(other).flatMap(poolIds));
+  // 具有魔力的卡片冊子：開出來的都當一般卡片（使用者 2027-01-01；751 張裡只有異種神木沒有別的來源）
+  const free = new Set(shop.filter(id => other(id) || id === 'magic_card_album').flatMap(poolIds));
   shop.forEach(id => { lock.add(id); poolIds(id).forEach(x => { if (!other(x) && !free.has(x)) lock.add(x); }); });
   return (_marketLocked = lock);
 }
 function marketLocked(item, detail) {
   const L = marketLockedIds();
-  return L.has(item) || ((detail && detail.cards) || []).some(c => L.has(c));
+  return L.has(item) || ((detail && detail.cards) || []).some(c => L.has(c)) || hasDropEnch(detail);   // 掉落附魔的裝備先不能交易
 }
 
+/* 商城物品的手續費（使用者 2027-01-01）：成交時買家另付給系統，單抽價的 5 倍；跟賣價分開，賣家自己選鋅幣或商城點數標價。
+   好幾種轉蛋都有的照最便宜的算。伺服器用同一份（scripts/gen_cloud_rules.js 的 fee），改了要重產、伺服器先部署。 */
+const SHOP_FEE_MULT = 5, SHOP_FEE_ENCHANT = 100;   // 附魔石固定收 100（使用者 2027-01-01）
+const MARKET_CASH_MAX = 10000, MARKET_CASH_WEEKLY = 500;   // 點數標價的總價上限、每週最多領多少，跟伺服器一致
+/* 開放商城交易後還是不能賣的（使用者 2027-01-01）：沒開的轉蛋、卡冊，和換得到轉蛋的碎片——賣這些等於直接送點數 */
+function shopNoTrade() { return ['relic_box', GACHA_SHARD].concat(CASH_SHOP.flatMap(c => c.items.map(([id]) => id)).filter(id => ITEMS[id].boxOpen)); }
+let _shopFees = null;
+function shopFees() {
+  if (_shopFees) return _shopFees;
+  const lock = marketLockedIds(), no = new Set(shopNoTrade()), out = {}, set = (id, p) => { if (lock.has(id) && !no.has(id)) out[id] = Math.min(out[id] || Infinity, ENCHANTS[id] ? SHOP_FEE_ENCHANT : p * SHOP_FEE_MULT); };
+  CASH_SHOP.flatMap(c => c.items).forEach(([id, p]) => {
+    set(id, p);
+    const pool = ITEMS[id].boxOpen && boxPool(ITEMS[id].boxOpen);
+    if (pool) pool.ids.forEach(x => set(x, p));
+  });
+  return (_shopFees = out);
+}
+/* 道具、插著的卡、裝著的附魔各算各的 */
+function marketFeeOf(item, detail) {
+  const F = shopFees(), d = detail || {};
+  return [item].concat(d.cards || [], d.enchants || []).reduce((s, id) => s + (F[id] || 0), 0);
+}
+const marketPriceText = (n, cur) => cur === 'cash' ? `💎 ${n.toLocaleString()}` : `${n.toLocaleString()} z`;
+
 const MARKET_ERRORS = {
+  FEE_CHANGED: '手續費有變動，請重新整理再買。',
+  CASH_SHOP_ONLY: `只有商城物品可以用${CASH_POINT_NAME}標價。`,
+  NOT_ENOUGH_POINTS: `${CASH_POINT_NAME}不夠。`,
   NAME_REQUIRED: '要先幫角色取名（雙擊角色名稱）才能交易。',
   NOT_TRADABLE: `${MARKET_LOCK_TEXT}。`,
   ILLEGAL_ITEM: '這件裝備的精煉或插卡資料不正確，不能上架。',
@@ -175,10 +203,12 @@ async function marketBuy(id) {
   const el = document.getElementById('market-qty-' + id);
   const qty = l.stallId ? Math.floor(Number(el && el.value) || 0) : l.qty;
   if (qty < 1 || qty > l.qty) { market.msg = `數量要在 1～${l.qty.toLocaleString()}。`; renderMarket(); return; }
-  const total = l.stallId ? l.price * qty : l.price;
-  if (state && total > (state.gold || 0)) { market.msg = `鋅幣不夠，需要 ${total.toLocaleString()}。`; renderMarket(); return; }
-  if (!await uiConfirm(`用 ${total.toLocaleString()} 鋅幣購買 ${marketItemLabel(l.item, l.detail, qty)}？`)) return;
-  const r = await marketAct('/market/buy', l.stallId ? { id, qty } : { id }, '購買成功，已放進背包。');
+  const total = l.stallId ? l.price * qty : l.price, fee = (l.fee || 0) * qty, cash = l.cur === 'cash', points = fee + (cash ? total : 0);
+  if (state && !cash && total > (state.gold || 0)) { market.msg = `鋅幣不夠，需要 ${total.toLocaleString()}。`; renderMarket(); return; }
+  if (state && points > cashPoints()) { market.msg = `${CASH_POINT_NAME}不夠，總共要 ${points.toLocaleString()}，你有 ${cashPoints().toLocaleString()}。`; renderMarket(); return; }
+  const pay = cash ? `💎 ${total.toLocaleString()} ${CASH_POINT_NAME}` : `${total.toLocaleString()} 鋅幣`;
+  if (!await uiConfirm(`用 ${pay}購買 ${marketItemLabel(l.item, l.detail, qty)}？` + (fee ? `\n另付系統手續費：💎 ${fee.toLocaleString()}\n總共要付：💎 ${points.toLocaleString()}${cash ? '' : ` ＋ ${total.toLocaleString()} 鋅幣`}` : ''))) return;
+  const r = await marketAct('/market/buy', l.stallId ? { id, qty, ...(l.fee ? { fee: l.fee } : {}) } : { id }, '購買成功，已放進背包。');
   if (!r) return;
   l.qty -= qty;
   if (l.qty <= 0) [market.listings, market.stall ? market.stall.listings : []].forEach(a => { const i = a.findIndex(x => x.id === id); if (i >= 0) a.splice(i, 1); });
@@ -224,7 +254,7 @@ function stallPick(item, instanceId) {
   renderMarket();
 }
 function stallUnpick(i) { stallDraft().items.splice(i, 1); renderMarket(); }
-function stallSet(i, k, v) { const x = stallDraft().items[i]; if (x) x[k] = Math.floor(Number(v) || 0); }
+function stallSet(i, k, v) { const x = stallDraft().items[i]; if (x) x[k] = k === 'cur' ? v : Math.floor(Number(v) || 0); }
 async function stallOpenSubmit() {
   const d = stallDraft(), bad = t => { market.msg = t; renderMarket(); };
   const title = d.title.trim();
@@ -236,12 +266,14 @@ async function stallOpenSubmit() {
     const name = marketItemLabel(x.item, x.instanceId && state.instances[x.instanceId], 1);
     if (x.qty < 1) return bad(`「${name}」的數量要在 1～${x.max.toLocaleString()}。`);
     if (!(x.price >= 1)) return bad(`「${name}」還沒填單價。`);
+    if (x.cur === 'cash' && x.price * x.qty > MARKET_CASH_MAX) return bad(`「${name}」的總價最多 ${MARKET_CASH_MAX.toLocaleString()} ${CASH_POINT_NAME}。`);
     if (x.price * x.qty > MARKET_MAX_PRICE) return bad(`「${name}」的總價太高了。`);
   }
-  const total = d.items.reduce((a, x) => a + x.price * x.qty, 0);
-  if (!await uiConfirm(`在 ${d.spot} 號開攤「${title}」：${d.items.length} 種道具，全部賣完實拿約 ${Math.floor(total * (1 - MARKET_FEE)).toLocaleString()} 鋅幣？\n道具會先移到攤位上，最多擺 3 天，沒賣完的可以領回。`)) return;
+  const sum = cur => d.items.filter(x => (x.cur === 'cash') === cur).reduce((a, x) => a + x.price * x.qty, 0), zeny = sum(false), cash = sum(true);
+  const get = [zeny ? `約 ${Math.floor(zeny * (1 - MARKET_FEE)).toLocaleString()} 鋅幣` : '', cash ? `💎 ${cash.toLocaleString()} ${CASH_POINT_NAME}` : ''].filter(Boolean).join('、');
+  if (!await uiConfirm(`在 ${d.spot} 號開攤「${title}」：${d.items.length} 種道具，全部賣完實拿${get}？${cash ? `\n${CASH_POINT_NAME}每週最多領 ${MARKET_CASH_WEEKLY}，超過的留到之後領。` : ''}\n道具會先移到攤位上，最多擺 3 天，沒賣完的可以領回。`)) return;
   const look = typeof paperdollLookOf === 'function' ? paperdollLookOf(state) : null;
-  const r = await marketAct('/market/stall/open', { spot: d.spot, title, look, items: d.items.map(x => ({ item: x.item, instanceId: x.instanceId, qty: x.qty, price: x.price })) }, '開攤了！可以繼續打怪或離線，攤位會留著。');
+  const r = await marketAct('/market/stall/open', { spot: d.spot, title, look, items: d.items.map(x => ({ item: x.item, instanceId: x.instanceId, qty: x.qty, price: x.price, ...(x.cur === 'cash' ? { cur: 'cash' } : {}) })) }, '開攤了！可以繼續打怪或離線，攤位會留著。');
   await hubStallFetch();   // 號碼被搶走時，格子狀態也要更新
   if (r) { market.draft = null; hubStallState.page = Math.floor((d.spot - 1) / HUB_STALL_SPOTS.length); marketMine(); } else renderMarket();
 }
@@ -346,7 +378,7 @@ function marketBuyRowHtml(l, showSeller) {
   return `<div class="stall-row">
       <img src="${itemImgSrc(l.item)}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${placeholderImgSrc('item')}'">
       <div class="stall-main"><div>${marketInfoBtn(l.item, l.detail)}${shopEsc(marketItemLabel(l.item, l.detail, l.stallId ? 1 : l.qty))}</div>
-        <div class="stall-sub"><span class="market-price">${l.price.toLocaleString()} z${l.stallId ? '' : '（整筆）'}</span>${l.stallId ? `<span>剩 ${l.qty.toLocaleString()}</span>` : ''}${seller}</div></div>
+        <div class="stall-sub"><span class="market-price">${marketPriceText(l.price, l.cur)}${l.stallId ? '' : '（整筆）'}</span>${l.fee ? `<span class="market-fee">手續費 💎 ${l.fee.toLocaleString()}</span>` : ''}${l.stallId ? `<span>剩 ${l.qty.toLocaleString()}</span>` : ''}${seller}</div></div>
       ${l.stallId && l.qty > 1 ? `<input id="market-qty-${l.id}" class="ab-select stall-num" type="number" min="1" max="${l.qty}" value="1" aria-label="數量">` : `<input id="market-qty-${l.id}" type="hidden" value="1">`}
       <button class="btn-small" ${dis} onclick="marketBuy(${l.id})">購買</button></div>`;
 }
@@ -354,12 +386,13 @@ function stallOpenFormHtml() {
   const d = stallDraft(), max = vendSlots();
   if (hubStallState.stalls.some(s => s.spot === d.spot)) d.spot = 0;   // 選好之後被別人擺走
   const picked = d.items.map((x, i) => {
-    const inst = x.instanceId && state.instances[x.instanceId];
+    const inst = x.instanceId && state.instances[x.instanceId], fee = marketFeeOf(x.item, inst);
     return `<div class="stall-row">
       <img src="${itemImgSrc(x.item)}" alt="" onerror="this.onerror=null;this.src='${placeholderImgSrc('item')}'">
       <div class="stall-main"><div>${marketInfoBtn(x.item, inst)}${shopEsc(marketItemLabel(x.item, inst, 1))}</div>
         <div class="stall-sub"><label>單價 <input class="ab-select stall-num wide" type="number" min="1" value="${x.price || ''}" oninput="stallSet(${i},'price',this.value)"></label>
-          ${x.instanceId ? '' : `<label>數量 <input class="ab-select stall-num" type="number" min="1" max="${x.max}" value="${x.qty}" oninput="stallSet(${i},'qty',this.value)">／${x.max.toLocaleString()}</label>`}</div></div>
+          ${fee ? `<select class="ab-select" aria-label="用什麼收錢" onchange="stallSet(${i},'cur',this.value)"><option value="zeny">鋅幣</option><option value="cash" ${x.cur === 'cash' ? 'selected' : ''}>💎 ${CASH_POINT_NAME}</option></select>` : ''}
+          ${x.instanceId ? '' : `<label>數量 <input class="ab-select stall-num" type="number" min="1" max="${x.max}" value="${x.qty}" oninput="stallSet(${i},'qty',this.value)">／${x.max.toLocaleString()}</label>`}${fee ? `<span class="market-fee">買家另付手續費 💎 ${fee.toLocaleString()}</span>` : ''}</div></div>
       <button class="btn-small ghost" onclick="stallUnpick(${i})">拿掉</button></div>`;
   }).join('');
   return `<input class="ab-select market-sell-q" maxlength="${STALL_TITLE_MAX}" placeholder="攤位名稱（顯示在招牌上）" value="${shopEsc(d.title)}" oninput="stallDraft().title=this.value">
@@ -381,14 +414,15 @@ function marketMineHtml() {
   const waiting = market.mine.filter(l => l.status === 'open' && l.expiresAt <= now).length;
   const got = market.orders.filter(o => o.got > o.claimed).length;
   const refund = market.orders.reduce((a, o) => a + (o.status === 'open' && o.expiresAt <= now ? o.left * o.price : 0), 0);
-  let html = `<div class="market-mail"><span>待領：${(market.mail.gold + refund).toLocaleString()} 鋅幣${waiting ? `，${waiting} 種到期道具` : ''}${got ? `，${got} 種收購到的道具` : ''}</span>
-    <button class="btn-small" ${dis || (market.mail.count || waiting || got || refund ? '' : 'disabled')} onclick="marketCollect()">領取</button></div>
+  const cash = market.mail.cash || 0, canCash = Math.min(cash, market.mail.cashLeft || 0);
+  let html = `<div class="market-mail"><span>待領：${(market.mail.gold + refund).toLocaleString()} 鋅幣${cash ? `，💎 ${cash.toLocaleString()}（這週還能領 ${(market.mail.cashLeft || 0).toLocaleString()}）` : ''}${waiting ? `，${waiting} 種到期道具` : ''}${got ? `，${got} 種收購到的道具` : ''}</span>
+    <button class="btn-small" ${dis || (market.mail.gold || canCash || (!cash && market.mail.count) || waiting || got || refund ? '' : 'disabled')} onclick="marketCollect()">領取</button></div>
     <div class="cloud-btns market-tabs">${[['sell', '🏪 賣攤'], ['buy', '🛒 收購攤']].map(([k, t]) => `<button class="btn-small ${market.side === k ? '' : 'ghost'}" onclick="marketSide('${k}')">${t}</button>`).join('')}</div>`;
   if (market.side === 'buy') return html + buyMineHtml();
   const own = l => `<div class="stall-row">
       <img src="${itemImgSrc(l.item)}" alt="" onerror="this.onerror=null;this.src='${placeholderImgSrc('item')}'">
       <div class="stall-main"><div>${marketInfoBtn(l.item, l.detail)}${shopEsc(marketItemLabel(l.item, l.detail, l.stallId ? 1 : l.qty))}</div>
-        <div class="stall-sub"><span class="market-price">${l.price.toLocaleString()} z${l.stallId ? '' : '（整筆）'}</span>${l.stallId ? `<span>剩 ${l.qty.toLocaleString()}</span>` : ''}</div></div>
+        <div class="stall-sub"><span class="market-price">${marketPriceText(l.price, l.cur)}${l.stallId ? '' : '（整筆）'}</span>${l.fee ? `<span class="market-fee">買家另付手續費 💎 ${l.fee.toLocaleString()}</span>` : ''}${l.stallId ? `<span>剩 ${l.qty.toLocaleString()}</span>` : ''}</div></div>
       <button class="btn-small ghost" ${dis} onclick="marketCancel(${l.id})">下架</button></div>`;
   if (rows.length) {
     const h = Math.max(1, Math.ceil((rows[0].expiresAt - now) / 3600000));
@@ -402,7 +436,7 @@ function marketMineHtml() {
   if (old.length) html += `<div class="stall-head">以前的掛單（賣完或到期為止）</div>${old.map(own).join('')}`;
   if (market.log.length) html += `<div class="stall-head">最近賣出</div><div class="stall-log">${market.log.map(x => {
     const [, id, n] = /^(.*)×(\d+)$/.exec(x.note) || [null, x.note, 1];
-    return `<div><span>${shopEsc(marketItemLabel(id, null, Number(n)))}</span><span class="market-price">+${x.gold.toLocaleString()} z</span></div>`;
+    return `<div><span>${shopEsc(marketItemLabel(id, null, Number(n)))}</span><span class="market-price">+${x.cash ? marketPriceText(x.cash, 'cash') : marketPriceText(x.gold, 'zeny')}</span></div>`;
   }).join('')}</div>`;
   return html;
 }

@@ -28,9 +28,17 @@ function onlineCountSync() {
   onlineCountSet(null);
   onlineCountConnect();
 }
+// 停機畫面出現時呼叫（js/maintenance.js）：不再算線上
+function onlineCountStop() {
+  clearTimeout(onlineCount.timer);
+  const ws = onlineCount.ws;
+  onlineCount.ws = null;
+  if (ws) ws.close(1000);
+  onlineCountSet(null);
+}
 function onlineCountConnect() {
   clearTimeout(onlineCount.timer);
-  if (!onlineCount.token || onlineCount.ws) return;
+  if (!onlineCount.token || onlineCount.ws || cloud.maint) return;   // 停機中不連，開放後網頁會重新整理
   // 憑證放子協定，不放網址（網址會留在紀錄裡）
   const ws = new WebSocket(CLOUD_BASE.replace(/^http/, 'ws') + '/online', ['online', onlineCount.token]);
   onlineCount.ws = ws;

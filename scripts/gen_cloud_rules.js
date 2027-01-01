@@ -22,7 +22,7 @@ const ev = s => vm.runInContext(s, g);
 
 const KILLS_PER_HOUR = 7500;    // 實測單體 2,500／時 × 3（範圍技、隊伍）
 const DROP_MULT_MAX = 12;       // 地圖仇恨 ×4 × 泡泡糖 ×2 × 週末 ×1.5＝12（卡片、馴鷹等小加成由寬容倍數吸收）
-const RARE_CHANCE = 0.001;      // 最高掉率低於這個＝稀有
+const RARE_CHANCE = 0.0005;     // 最高掉率低於這個＝稀有（裝備 2027-01-01 改照官方機率，門檻跟著減半）
 const LEVEL_REACH = 30;         // 角色等級 + 30 以內的地圖
 const MAX_LEVEL = 175;
 
@@ -51,7 +51,7 @@ for (const [id, it] of Object.entries(ITEMS)) {
 }
 
 /* ---- 商城道具的點數價值（第 4 欄，2026-12-29）：只有商城點數、碎片換得到的才有 ----
-   轉蛋、卡冊＝售價；開出來的＝開得到它的轉蛋裡最便宜的售價；碎片＝最貴的轉蛋 ÷ 兌換片數。
+   轉蛋、卡冊＝售價；開出來的＝開得到它的轉蛋裡最便宜的售價；碎片＝各種轉蛋「售價 ÷ 兌換片數」最高的。
    這樣買、換、開都不會讓「點數＋商城道具」的總值變多，雲端只要比總值（world-chat save-check.ts）。
    其他箱子也開得到、怪物會掉的不算。 */
 const shopPrice = Object.fromEntries(ev('CASH_SHOP').flatMap(c => c.items));
@@ -66,7 +66,7 @@ for (const [id, p] of Object.entries(shopPrice)) {
   putPts(id, p);
   if (ITEMS[id].boxOpen && !elsewhere.has(id)) boxIds(ITEMS[id].boxOpen).forEach(x => putPts(x, p));
 }
-const shardPts = Math.max(...ev('shardShopIds()').map(id => shopPrice[id])) / ev('GACHA_SHARD_COST');
+const shardPts = Math.max(...ev('shardShopIds()').map(id => shopPrice[id] / ev('shardCost')(id)));
 shopPts[ev('GACHA_SHARD')] = shardPts;
 for (const [id, p] of Object.entries(shopPts)) items[id].push(p);
 
@@ -160,8 +160,50 @@ const rules = {
   killsPerHour: KILLS_PER_HOUR,
   caps, mainQuest, mainQuestClaims: ev('MQ_POINT_CLAIMS'), mainQuestSide: MQ.map((s, i) => (s.side ? i : -1)).filter(i => i >= 0), daily, oneTime, dojo, vend, jobs, items,
 };
+/* ---- 商城帳本（docs/SHOP_LEDGER_PLAN.md、world-chat src/shop.ts）：價目、抽獎名單、點數來源，另存 shop-rules.json ----
+   track＝伺服器記數量的道具：商城來源、而且沒有伺服器不知道的來源（簽到由伺服器給，算知道；打不到的怪不算來源）。
+   loose＝其他地方也拿得到、記不了數量，但一樣可以交易的。信物箱兩邊都不在，不能交易。
+   沒有任何道具能打開的卡池（album）不算來源，所以比 shopPts 多了部位收集冊、具有魔力的卡片冊子 */
+const granted = new Set();
+const grantAll = list => (list || []).forEach(x => granted.add(Array.isArray(x) ? x[0] : x.item || x));
+MQ.forEach(q => { grantAll((q.reward || {}).items); grantAll(q.capped); });
+ev('MVP_SHOP').forEach(c => grantAll(c.items));
+grantAll(ev('DOJO_SHOP').filter(e => e.item).map(e => e.item));
+ev('ACCOUNT_GIFTS').forEach(x => grantAll(x.items));
+const SHARD = ev('GACHA_SHARD');
+const openable = new Set(Object.values(ITEMS).map(it => it.boxOpen).filter(Boolean));
+Object.keys(ev('BOX_POOLS')).filter(k => !paidBox.has(k) && openable.has(k)).flatMap(boxIds).forEach(id => granted.add(id));
+ev('[...reachableLootMonsters()]').forEach(k => { grantAll((MONSTERS[k] || {}).drops); if (MCD[k]) granted.add(MCD[k].card); });
+const track = [SHARD, ...[...locked].filter(id => id !== SHARD && ITEMS[id] && !granted.has(id))];
+const loose = [...locked].filter(id => ITEMS[id] && !track.includes(id) && id !== 'relic_box');
+const trackSet = new Set(track);
+const poolOf = kind => {
+  const p = g.boxPool(kind);
+  if (!p || p.split != null) throw new Error('帳本不支援這種卡池：' + kind);
+  return p.cum ? { ids: p.ids, w: p.ids.map(id => +ev('BOX_POOLS')[kind].weight(id).toFixed(6)) } : { ids: p.ids };
+};
+const shopRules = {
+  version: 2, prices: shopPrice, track, loose,
+  shard: { id: SHARD, cost: Object.fromEntries(ev('shardShopIds()').map(id => [id, ev('shardCost')(id)])) },
+  openMax: ev('BOX_OPEN_ALL_MAX'),
+  pools: Object.fromEntries(track.filter(id => shopPrice[id] && ITEMS[id].boxOpen).map(id => [id, poolOf(ITEMS[id].boxOpen)])),
+  attendance: ATT.map(r => ({ points: r.points || 0, zeny: r.zeny || 0, items: r.items || [] })),
+  daily: Object.fromEntries(DQ.map(x => [x.id, x.pts])), weekly: Object.fromEntries(WQ.map(x => [x.id, x.pts])),
+  kill: { every: ev('KILL_POINT_EVERY'), each: ev('KILL_POINT_EACH'), cap: ev('KILL_POINT_DAILY_CAP') },
+  dojoCap: ev('DOJO_POINT_DAILY_CAP'), castles: Object.fromEntries(GVG.map(c => [c.id, c.points || 0])),
+  mainQuest: MQ.map(q => (q.reward || {}).points || 0), mainQuestClaims: ev('MQ_POINT_CLAIMS'), gmtFirst: ev('GMT_FIRST_CLEAR_POINTS'),
+  recycle: { n: ev('COSTUME_RECYCLE_N'), gacha: Object.fromEntries(ev('costumeList()').map(id => [id, ev('costumeRecycleGacha')(id)]).filter(r => r[1])) },
+  recruitCost: ev('GUILD_RECRUIT_COST'),
+  noTrade: ev('shopNoTrade()'),   // 開放交易後還是不能賣的
+  fee: ev('shopFees()'),   // 成交時買家另付的手續費（js/market.js）
+};
+const noFee = [...locked].filter(id => ITEMS[id] && !shopRules.noTrade.includes(id) && !(shopRules.fee[id] > 0));
+if (noFee.length) throw new Error('可以交易卻沒有手續費：' + noFee.join('、'));
+const SHOP_OUT = path.join(path.dirname(OUT), 'shop-rules.json');
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify(rules));
+fs.writeFileSync(SHOP_OUT, JSON.stringify(shopRules));
+console.log(`帳本 ${SHOP_OUT}：記數量 ${track.length} 種、只開放交易 ${loose.length} 種、卡池 ${Object.keys(shopRules.pools).length} 個、${(fs.statSync(SHOP_OUT).size / 1024).toFixed(0)} KB；商城有賣但不記的：${Object.keys(shopPrice).filter(id => !trackSet.has(id)).join('、')}`);
 console.log('商城道具點數價值', Object.keys(shopPts).length, '種，碎片', shardPts);
 const rareCount = Object.values(items).filter(r => r[1] & 4).length;
 console.log(`寫入 ${OUT}：道具 ${Object.keys(items).length}（稀有 ${rareCount}）、職業 ${Object.keys(jobs).length}、${(fs.statSync(OUT).size / 1024).toFixed(0)} KB`);

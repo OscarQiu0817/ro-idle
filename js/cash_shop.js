@@ -194,23 +194,21 @@ function grantAttendance(idx) {
   return got;
 }
 
-/* 各部位裝備轉蛋（使用者 2026-11-13）：很多頭飾等裝備原本只有神秘箱子開得到。
-   每顆轉蛋只開「該部位、沒有怪物掉落也沒有 NPC 販賣」的裝備，均勻抽。要求等級 100 以上的另歸三轉裝備轉蛋（2026-12-04）。
-   池子用 boxEligible 同一套過濾（中文名、非時裝）。 */
+/* 裝備轉蛋（使用者 2026-11-13；2027-01-01 從十種併成六種）：只開沒有怪物掉落也沒有 NPC 販賣的裝備，均勻抽。
+   要求等級 100 以上的歸三轉一種，免得沒三轉的玩家開到穿不了的；三轉刻意不分部位、也比較貴，不然一般轉蛋沒人抽。池子用 boxEligible 同一套過濾（中文名、非時裝）。
+   頭上件數太多，照代號固定切成 A、B：以後加裝備，原有的不會換池。 */
+const gachaHalf = id => { let h = 2166136261; for (const ch of id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); h ^= h >>> 15; return h & 1; };
+const isHeadTop = d => d.armorType === 'headgear' && headgearPos(d).includes('t');   // 佔多格的歸最上面那格；位置照 headgearPos
+const isWeaponAcc = d => d.type === 'weapon' || d.armorType === 'accessory';
+const isBodyArmor = d => ['leather', 'shield', 'garment', 'footgear'].includes(d.armorType);
 const GEAR_GACHA = [
-  // [道具 id, 名稱, 圖, 商城點數, 篩選]
-  // 佔多格的歸最上面那格（頭上＞頭中＞頭下）；位置用 headgearPos（說明沒寫的照 rAthena，使用者 2026-11-28）
-  ['gacha_head_top', '頭上裝備轉蛋', 14800, 20, d => d.armorType === 'headgear' && headgearPos(d).includes('t')],
-  ['gacha_head_mid', '頭中裝備轉蛋', 12947, 20, d => d.armorType === 'headgear' && headgearPos(d)[0] === 'm'],
-  ['gacha_head_low', '頭下裝備轉蛋', 16228, 20, d => d.armorType === 'headgear' && headgearPos(d) === 'b'],
-  ['gacha_armor', '鎧甲轉蛋', 23766, 20, d => d.armorType === 'leather'],
-  ['gacha_shield', '盾牌轉蛋', 23538, 20, d => d.armorType === 'shield'],
-  ['gacha_garment', '披肩轉蛋', 617, 20, d => d.armorType === 'garment'],
-  ['gacha_shoes', '鞋子轉蛋', 17347, 20, d => d.armorType === 'footgear'],
-  ['gacha_acc', '飾品轉蛋', 644, 20, d => d.armorType === 'accessory'],
-  ['gacha_weapon', '武器轉蛋', 12623, 20, d => d.type === 'weapon'],
-  // 三轉開放（2026-12-04）：要求等級 100 以上的裝備不分部位另開一顆，上面九顆只開 99 以下，免得沒三轉的玩家開到穿不了的
-  ['gacha_third', '三轉裝備轉蛋', 12106, 20, d => d.type === 'weapon' || d.type === 'armor', true],
+  // [道具 id, 名稱, 圖, 商城點數, 篩選, 三轉, 內容說明]
+  ['gacha_head_top', '頭上裝備轉蛋 A', 14800, 20, d => isHeadTop(d) && !gachaHalf(d.id), false, '頭上裝備（A、B 兩種內容不同）'],
+  ['gacha_head_top_b', '頭上裝備轉蛋 B', 16228, 20, d => isHeadTop(d) && !!gachaHalf(d.id), false, '頭上裝備（A、B 兩種內容不同）'],
+  ['gacha_head_mid', '頭中頭下裝備轉蛋', 12947, 20, d => d.armorType === 'headgear' && !isHeadTop(d), false, '頭中或頭下裝備'],
+  ['gacha_weapon', '武器飾品轉蛋', 12623, 20, isWeaponAcc, false, '武器或飾品'],
+  ['gacha_armor', '防具轉蛋', 23766, 20, isBodyArmor, false, '鎧甲、盾牌、披肩或鞋子'],
+  ['gacha_third', '三轉裝備轉蛋', 12106, 40, d => d.type === 'weapon' || d.type === 'armor', true, '需求等級 100 以上的裝備，不分部位'],
 ];
 const gearGachaLevelOk = (d, third) => third ? (d.reqLevel || 0) >= 100 : (d.reqLevel || 0) <= 99;
 let _gearSourced = null;
@@ -220,6 +218,7 @@ function reachableLootMonsters() {
   const ids = new Set();
   MAPS.forEach(mp => (mp.monsters || []).forEach(x => ids.add(x.id || x)));
   if (typeof MVP_MAP_DATA !== 'undefined') Object.values(MVP_MAP_DATA).forEach(l => l.forEach(id => ids.add(id)));
+  if (typeof TOWER_OPEN !== 'undefined' && TOWER_OPEN) towerMobIds().forEach(id => ids.add(id));   // 無盡之塔開放後，塔裡的怪也算（使用者 2027-01-01）
   for (let grew = true; grew;) {
     grew = false;
     const add = id => { if (MONSTERS[id] && !ids.has(id)) { ids.add(id); grew = true; } };
@@ -241,10 +240,10 @@ function gearHasOtherSource(id) {
   }
   return _gearSourced.has(id);
 }
-GEAR_GACHA.forEach(([id, name, img, , pick, third]) => {
+GEAR_GACHA.forEach(([id, name, img, , pick, third, what]) => {
   ITEMS[id] = {
     id, imgId: img, name, type: 'consumable', icon: '🎁', weight: 1, sell: 0, boxOpen: 'gear_' + id,
-    desc: `打開後隨機獲得一件${name.replace('轉蛋', '')}（只開沒有怪物掉落、商店也不賣的裝備）。`,
+    desc: `打開後隨機獲得一件${what}（只開沒有怪物掉落、商店也不賣的裝備）。`,
   };
   BOX_POOLS['gear_' + id] = {
     build: () => Object.keys(ITEMS).filter(k => pick(ITEMS[k]) && gearGachaLevelOk(ITEMS[k], third) && !gearHasOtherSource(k) && boxEligible(k)),   // 便宜的先篩
@@ -254,14 +253,16 @@ CASH_SHOP.find(c => c.cat === '轉蛋').items.push(...GEAR_GACHA.map(([id, , , p
 
 /* 轉蛋碎片（使用者 2026-11-18）：讓放置本身也拿得到轉蛋專屬裝備。
    一般怪（含迷你王）每隻 GACHA_SHARD_RATE 機率掉 1 片，MVP GACHA_SHARD_MVP_RATE（1%）；線上、離線同一套（離線照期望值）。
-   不吃掉寶糖。商城「碎片兌換」GACHA_SHARD_COST 片換商城任一種轉蛋。道館複製體、虛擬對手不掉。 */
+   不吃掉寶糖。商城「碎片兌換」換商城任一種轉蛋，片數見 shardCost。道館複製體、虛擬對手不掉。 */
 const GACHA_SHARD = 'gacha_shard';
 const GACHA_SHARD_RATE = 0.0001;   // 每秒殺 1 隻掛一天約 8.6 片
 const GACHA_SHARD_MVP_RATE = 0.01;   // 使用者 2026-11-18：原本 MVP 必掉，改 1%
 const GACHA_SHARD_COST = 10;
+const GACHA_SHARD_COST_HIGH = { gacha_third: 15, gacha_shadow: 15, gacha_shadow_third: 15 };   // 三轉裝備、影子比較貴（使用者 2027-01-01）
+const shardCost = id => GACHA_SHARD_COST_HIGH[id] || GACHA_SHARD_COST;
 ITEMS[GACHA_SHARD] = {
   id: GACHA_SHARD, imgId: 7445, name: '轉蛋碎片', type: 'material', icon: '🧩', weight: 0, sell: 0,
-  desc: `打倒魔物偶爾掉落，MVP 掉率較高。集滿 ${GACHA_SHARD_COST} 片到商城「碎片兌換」換任一種轉蛋。`,
+  desc: `打倒魔物偶爾掉落，MVP 掉率較高。到商城「碎片兌換」換轉蛋：一般 ${GACHA_SHARD_COST} 片，三轉裝備和影子 ${shardCost('gacha_third')} 片。`,
 };
 // 每隻怪期望掉幾片（離線結算用）
 function gachaShardRate(def) {
@@ -278,15 +279,15 @@ function rollGachaShard(def) {
 }
 /* 使用者 2026-12-06：商城「轉蛋」分類裡的全部都能用碎片換（附魔、服飾、影子轉蛋在後面的檔案才加進去，所以每次現讀） */
 const shardShopIds = () => CASH_SHOP.find(c => c.cat === '轉蛋').items.map(([id]) => id);
-const SHARD_SHOP = [{ cat: '碎片兌換', get items() { return shardShopIds().map(id => [id, GACHA_SHARD_COST]); } }];
+const SHARD_SHOP = [{ cat: '碎片兌換', get items() { return shardShopIds().map(id => [id, shardCost(id)]); } }];
 function buyShardItem(itemId, qty) {
   const def = ITEMS[itemId];
   if (!def || !shardShopIds().includes(itemId)) return false;
-  const n = Math.min(qty || 1, Math.floor(getItemQty(GACHA_SHARD) / GACHA_SHARD_COST));
-  if (n <= 0) { logMsg(`⚠️ ${ITEMS[GACHA_SHARD].name}不足，要 ${GACHA_SHARD_COST} 片。`); return false; }
-  removeItem(GACHA_SHARD, GACHA_SHARD_COST * n);
+  const cost = shardCost(itemId), n = Math.min(qty || 1, Math.floor(getItemQty(GACHA_SHARD) / cost));
+  if (n <= 0) { logMsg(`⚠️ ${ITEMS[GACHA_SHARD].name}不足，要 ${cost} 片。`); return false; }
+  removeItem(GACHA_SHARD, cost * n);
   addItem(itemId, n, 'swap');
-  logMsg(`🧩 用 ${GACHA_SHARD_COST * n} 片${ITEMS[GACHA_SHARD].name}換到 ${def.name} ×${n}。`, 'loot');
+  logMsg(`🧩 用 ${cost * n} 片${ITEMS[GACHA_SHARD].name}換到 ${def.name} ×${n}。`, 'loot');
   saveGame();
   return true;
 }

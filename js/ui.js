@@ -2009,7 +2009,7 @@ function skillLevelTableHtml(sk) {
   if (!isDamage && multAs && Array.isArray(sk.mult)) cols.push({ label: multAs[0], val: i => { const v = pick(sk.mult, i); return v ? String(multAs[1](v)) : ''; } });
   for (const [k, [label, fmt]] of Object.entries(SKILL_LV_COLS)) {
     if (!Array.isArray(sk[k]) || typeof sk[k][0] !== 'number') continue;
-    if ((k === 'mult' || k === 'mult2') && !isDamage) continue;
+    if ((k === 'mult' || k === 'mult2') && (!isDamage || sk.misc)) continue;
     cols.push({ label: k === 'zenyCost' && sk.bottleItems ? '沒瓶子時 Zeny' : label, val: i => { const v = pick(sk[k], i); return v ? String(fmt ? fmt(v) : v) : ''; } });
   }
   cols.push(...skillBuffCols(sk));
@@ -4483,25 +4483,40 @@ function syncGroundUnits() {
   }
 }
 /* 趕路的傳點（D1b）：ring_yellow 貼圖做成轉動的光柱。元素常駐、只改位置，動畫才不會每拍重來 */
-function syncTravelPortal(scene, at) {
-  let el = document.getElementById('bf-portal');
-  const p = typeof travelPortalPolar === 'function' ? travelPortalPolar() : null;
-  if (!p) { if (el) el.style.display = 'none'; return; }
+function portalEl(id, scene) {
+  let el = document.getElementById(id);
   if (!el) {
     el = document.createElement('div');
-    el.id = 'bf-portal';
+    el.id = id;
+    el.className = 'bf-portal';
     el.innerHTML = '<i class="glow"></i><i class="col"></i><i class="col b"></i><em></em>';
     scene.appendChild(el);
   }
-  const pt = at(p.d, p.a);
+  return el;
+}
+function placePortal(el, pt, label, blue) {
   el.style.display = '';
   el.style.left = pt.x + '%';
   el.style.top = pt.y + '%';
-  el.classList.toggle('blue', state.travel.portal.color === 'blue');   // 傳送之陣是藍色，走路的傳點是黃色
-  const to = state.travel.portal.to;
-  const label = '→ ' + ((MAPS.find(m => m.id === to) || {}).name || to) + travelFightText(true);
+  el.classList.toggle('blue', blue);   // 傳送之陣是藍色，走路的傳點是黃色
   const em = el.querySelector('em');
   if (em.textContent !== label) em.textContent = label;
+}
+function syncTravelPortal(scene, at) {
+  const p = typeof travelPortalPolar === 'function' ? travelPortalPolar() : null;
+  if (p) {
+    const { to, color } = state.travel.portal;
+    placePortal(portalEl('bf-portal', scene), at(p.d, p.a), '→ ' + ((MAPS.find(m => m.id === to) || {}).name || to) + travelFightText(true), color === 'blue');
+  } else {
+    const el = document.getElementById('bf-portal');
+    if (el) el.style.display = 'none';
+  }
+  // 手操：這張圖的每個出口（js/manual_play.js mapExits），只畫畫面附近的
+  const far = typeof VIEW_CELLS !== 'undefined' && VIEW_CELLS ? Math.hypot(VIEW_CELLS.x, Math.max(VIEW_CELLS.up, VIEW_CELLS.down)) + 4 : 30;
+  const list = typeof mapExits === 'function' ? mapExits() : [];
+  const seen = list.map(e => [e, e.x - (state.worldX || 0), e.y - (state.worldY || 0)]).filter(([, x, y]) => Math.hypot(x, y) < far);
+  seen.forEach(([e, x, y], i) => placePortal(portalEl('bf-exit-' + i, scene), at(Math.hypot(x, y), Math.atan2(y, x)), '→ ' + e.name, false));
+  for (let i = seen.length, el; (el = document.getElementById('bf-exit-' + i)); i++) el.style.display = 'none';
 }
 /* 頭上的異常狀態（比照 RO），主角與隊友共用。
    官方有動畫的五種用圖集（scripts/gen_ail_emotes.py 產生，寬高／格數／每格毫秒照它印的）；其他用圖示泡泡；石化、冰凍直接變色 */
@@ -5863,6 +5878,9 @@ function petsSig() {
 function petBonusText(def, tier) {
   const b = (def && def[tier]) || {};
   const bits = Object.keys(b).map(k => formatCardBonus(k, b[k], b)).filter(Boolean);
+  const fx = (def && def.fx && def.fx[tier]) || {};
+  (fx.autoSpell || []).forEach(e => bits.push(`${e.on === 'hit' ? '被打' : '攻擊'}時 ${e.chance}% 施放${(SKILLS[e.skill] || {}).name || e.skill} Lv${e.lv}`));
+  (fx.autoBonus || []).forEach(e => bits.push(`${e.on === 'magic' ? '魔法攻擊' : '攻擊'}時 ${e.chance}% ${e.durMs / 1000} 秒內${Object.keys(e.bonus).map(k => /^regenTick[HS]p$/.test(k) ? `約回復 ${e.bonus[k] * e.durMs / 10000} ${k.slice(-2).toUpperCase()}` : formatCardBonus(k, e.bonus[k], e.bonus)).filter(Boolean).join('、')}`));
   return bits.length ? bits.join('、') : '—';
 }
 /* M3（使用者 2026-12-06）：手機背包每列只露主要按鈕，賣出／分享收進「更多」；全部賣出要按兩次 */
@@ -6117,7 +6135,7 @@ function renderPetsTab() {
           <div class="acv-name">${shopEsc(def.name)}${isOn ? ' <span class="acv-check">跟隨中</span>' : ''}　<span class="acv-desc">${tierLabel(tier)}</span></div>
           <div class="acv-desc">親密度 ${rec.intim} / 1000　飼料：${shopEsc((ITEMS[def.food] || { name: def.food }).name)}（背包 ${getItemQty(def.food)}）</div>
           <div class="acv-bar"><div class="acv-bar-fill" style="width:${pc}%"></div></div>
-          <div class="acv-desc">親密：${petBonusText(def, 'cordial')}　|　忠誠：${petBonusText(def, 'loyal')}</div>
+          <div class="acv-desc">${def.neutral ? `普通：${petBonusText(def, 'neutral')}　|　` : ''}親密：${petBonusText(def, 'cordial')}　|　忠誠：${petBonusText(def, 'loyal')}</div>
           ${petAccLine(rec)}
         </div>
         <div class="acv-side">
@@ -6262,6 +6280,7 @@ function openCashShopModal() {
 }
 function closeCashShopModal() {
   const m = document.getElementById('cash-shop-modal');
+  boxPeek = null;
   if (m) m.classList.add('hidden');
 }
 function cashShopBuy(id, n) {
@@ -6296,10 +6315,54 @@ function shopGridHtml(shop, pts, icon, buyFn) {
           <button class="btn-small" ${pts < p ? 'disabled' : ''} onclick="${buyFn}('${id}',1)">買 1</button>
           <button class="btn-small ghost" ${pts < p * 10 ? 'disabled' : ''} onclick="${buyFn}('${id}',10)">×10</button>
         </div>
+        ${boxPeekable(id) ? `<button class="btn-small ghost cash-peek" onclick="openBoxPeek('${id}')">🔍 內容</button>` : ''}
       </div>`;
     }).join('');
     return `<h4 class="cash-cat">${shopEsc(c.cat)}</h4><div class="att-grid">${cells}</div>`;
   }).join('');
+}
+/* 轉蛋內容查詢（使用者 2027-01-01）：商城裡看得到、搜得到每種轉蛋開出什麼與機率。
+   開著時蓋掉商城內容；打字只重畫清單，輸入框不會失焦 */
+let boxPeek = null;   // { id, q, sub }
+const PEEK_MAX = 100;
+const boxPeekable = id => !!(ITEMS[id] && ITEMS[id].boxOpen) && boxOdds(ITEMS[id].boxOpen).length > 1;
+function openBoxPeek(id) { boxPeek = { id, q: '', sub: 'all' }; renderCashShopModal(); }
+function closeBoxPeek() { boxPeek = null; renderCashShopModal(); }
+function setBoxPeekSub(s) { boxPeek.sub = s; renderCashShopModal(); }
+function setBoxPeekQ(v) { boxPeek.q = v; renderBoxPeekList(); }
+function switchBoxPeek(id) { boxPeek = { id, q: boxPeek.q, sub: 'all' }; renderCashShopModal(); }
+/* 部位名稱：頭飾再分頭上／頭中／頭下 */
+function peekSlotLabel(id) {
+  const d = ITEMS[id];
+  if (d.armorType === 'headgear') return { t: '頭上', m: '頭中', b: '頭下' }[headgearPos(d)[0]] || '頭飾';
+  return d.type === 'weapon' ? '武器' : invSubLabel(invCategoryOf(id), invSubOf(id));
+}
+const peekHit = (id, q) => (ITEMS[id].name || '').toLowerCase().includes(q);
+const peekPct = p => `${(p * 100).toFixed(p < 0.001 ? 3 : 2)}%`;
+function boxPeekHtml() {
+  const odds = boxOdds(ITEMS[boxPeek.id].boxOpen), n = {};
+  odds.forEach(o => { const k = peekSlotLabel(o.id); n[k] = (n[k] || 0) + 1; });
+  const subs = Object.keys(n);
+  const chip = (k, label, c) => `<button class="btn-chip ${boxPeek.sub === k ? 'active' : ''}" onclick="setBoxPeekSub('${shopEsc(k)}')">${shopEsc(label)} ${c}</button>`;
+  return `<div class="peek-head"><button class="btn-small" onclick="closeBoxPeek()">← 返回</button><b>${shopEsc(ITEMS[boxPeek.id].name)}</b><span>共 ${odds.length} 種</span></div>
+    <input id="peek-q" class="peek-q" type="search" placeholder="搜尋名稱" value="${shopEsc(boxPeek.q)}" oninput="setBoxPeekQ(this.value)">
+    ${subs.length > 1 ? `<div class="inv-subs cash-subs">${chip('all', '全部', odds.length)}${subs.map(k => chip(k, k, n[k])).join('')}</div>` : ''}
+    <div class="cash-pane" id="peek-list"></div>`;
+}
+function renderBoxPeekList() {
+  const el = document.getElementById('peek-list');
+  if (!el || !boxPeek) return;
+  const q = boxPeek.q.trim().toLowerCase();
+  const rows = boxOdds(ITEMS[boxPeek.id].boxOpen).filter(o => (boxPeek.sub === 'all' || peekSlotLabel(o.id) === boxPeek.sub) && (!q || peekHit(o.id, q)));
+  // 搜尋時順便指出其他轉蛋也有符合的，不用一種一種點開找
+  const others = !q ? [] : CASH_SHOP.flatMap(c => c.items.map(([id]) => id)).filter(id => id !== boxPeek.id && boxPeekable(id))
+    .map(id => [id, boxOdds(ITEMS[id].boxOpen).filter(o => peekHit(o.id, q)).length]).filter(x => x[1]);
+  el.innerHTML = (others.length ? `<div class="peek-other">其他也有：${others.map(([id, c]) => `<button class="btn-chip" onclick="switchBoxPeek('${id}')">${shopEsc(ITEMS[id].name)} ${c}</button>`).join('')}</div>` : '')
+    + (rows.slice(0, PEEK_MAX).map(({ id, p }) => `<div class="wh-row" onclick="showItemInfo(event,'${id}')">
+      <img src="${itemImgSrc(id)}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${placeholderImgSrc('item')}'">
+      <span class="wh-row-name">${shopEsc(ITEMS[id].name)}${ITEMS[id].reqLevel ? ` <small>Lv.${ITEMS[id].reqLevel}</small>` : ''}</span><span class="wh-row-qty">${peekPct(p)}</span></div>`).join('')
+      || '<div class="empty-hint">這裡沒有符合的</div>')
+    + (rows.length > PEEK_MAX ? `<div class="empty-hint">還有 ${rows.length - PEEK_MAX} 種，請用搜尋或部位縮小範圍</div>` : '');
 }
 /* 商城分頁（使用者 2026-11-18）：上排大項（商城／碎片兌換／MVP 點數），下排子分類，一次只列一類 */
 let cashTab = 'cash';
@@ -6313,7 +6376,7 @@ function cashShopTabs() {
   if (typeof SHARD_SHOP !== 'undefined') {
     const n = getItemQty(GACHA_SHARD);
     tabs.push({ key: 'shard', icon: '🧩', name: '碎片兌換', shop: SHARD_SHOP, pts: n, buy: 'shardShopBuy',
-      hint: `持有 <b>🧩 ${n.toLocaleString()}</b> 片${ITEMS[GACHA_SHARD].name}。打倒魔物偶爾掉落（掛機、離線都算），MVP 1%；${GACHA_SHARD_COST} 片換一顆轉蛋（商城轉蛋分類全部都能換）。` });
+      hint: `持有 <b>🧩 ${n.toLocaleString()}</b> 片${ITEMS[GACHA_SHARD].name}。打倒魔物偶爾掉落（掛機、離線都算），MVP 1%；商城的轉蛋全部都能換，一般 ${GACHA_SHARD_COST} 片、三轉裝備和影子 ${shardCost('gacha_third')} 片。` });
   }
   if (typeof MVP_SHOP !== 'undefined') tabs.push({ key: 'mvp', icon: '🏅', name: 'MVP 點數', shop: MVP_SHOP, pts: mvpPoints(), buy: 'mvpShopBuy',
     hint: `持有 <b>🏅 ${mvpPoints().toLocaleString()}</b> ${MVP_POINT_NAME}。打倒 MVP 得 1 點，全帳號每天合計最多 ${MVP_POINT_DAILY_CAP} 點（今天已得 ${mvpPointsToday()}）。` });
@@ -6322,6 +6385,7 @@ function cashShopTabs() {
 function renderCashShopModal() {
   const el = document.getElementById('cash-shop-modal-body');
   if (!el || !state) return;
+  if (boxPeek) { el.dataset.view = 'peek'; el.innerHTML = boxPeekHtml(); renderBoxPeekList(); return; }
   const tabs = cashShopTabs();
   if (!tabs.length) return;
   const tab = tabs.find(t => t.key === cashTab) || tabs[0];
@@ -6969,7 +7033,7 @@ function introGuideHtml() {
   return `<div class="town-npc-say">歡迎來到諸神放置錄！角色會自己找怪、打怪、撿東西，你只要決定去哪裡、怎麼變強。</div>
     ${sec('🎮 基礎玩法', [
     '<b>出發</b>：找旁邊的卡普拉職員傳送到各城，再從地圖分頁選練功地點，角色會自己走過去打',
-    `<b>自動戰鬥</b>：攻擊技能最多放 ${AUTO_SKILL_SLOTS} 格，可以設施放條件；輔助技能另外勾選，不佔格子`,
+    `<b>自動戰鬥</b>：攻擊技能最多放 ${AUTO_SKILL_SLOTS} 格，可以設定施放條件；輔助技能另外勾選，不佔格子`,
     '<b>變強</b>：升級拿素質點和技能點；裝備可以精煉、插卡、附魔',
     `<b>組隊</b>：用自己的其他角色當隊友，最多帶 ${ALLY_MAX} 位，等級相近就平分經驗`,
     `<b>離線收益</b>：關掉遊戲也會繼續練，每個角色最多累積 ${h} 小時`,
@@ -6977,7 +7041,7 @@ function introGuideHtml() {
   ])}
     ${sec('✨ 跟正式版不一樣的地方', [
     `<b>錢</b>：打怪不會直接掉錢，要把掉落物賣給商店；商店收購價是正式版的 ${SHOP_SELL_RATE * 100}%`,
-    '<b>掉寶</b>：怪物掉的東西照正式版，多數掉落物的機率是 2 倍；另外有本作自己加的變異系列卡片',
+    '<b>掉寶</b>：怪物掉的東西照正式版，素材和消耗品最多 1.5 倍機率、裝備照正式版機率；另外有本作自己加的變異系列卡片',
     `<b>週末加倍</b>：週六、週日經驗和掉寶 ×${WEEKEND_BOOST}`,
     `<b>升級</b>：Lv.1～99 升級所需經驗是正式版的 ${expReqScale(EXP_REQ_SCALE.base, 1)} 倍，職業等級和三轉後照正式版`,
     `<b>等級</b>：三轉前上限 99，三轉後 ${BASE_LEVEL_CAP_ADVANCED}，素質上限 ${STAT_CAP_ADVANCED}`,
@@ -6987,6 +7051,8 @@ function introGuideHtml() {
   ])}
     ${sec('🏰 練功以外', [
     '<b>副本區</b>：攻城戰、道館挑戰、吉芬魔法大賽',
+    ...(TOWER_OPEN ? [`<b>無盡之塔</b>：${TOWER_MIN_LV} 級以上找副本區的詹森船長，共 ${TOWER_FLOORS.length} 層，清光一層才能往上；每個帳號每天一趟，登頂後開放噩夢塔`] : []),
+    ...(SHOP_LEDGER ? ['<b>商城</b>：登入雲端帳號的角色，買東西、開轉蛋和隨機附魔都要連線'] : []),
     ...(GVG_SHARED_OPEN ? ['<b>共有城</b>：登入雲端帳號後，跟全服玩家搶同一座城，照佔領時間領獎'] : []),
     `<b>交易所</b>：搜尋並購買所有玩家攤位上的道具；要登入雲端帳號`,
     `<b>露天市集</b>：商人系或超級初學者學會「露天商店」就能擺攤賣東西，也能開收購攤跟別人收道具（想收的身上要先有 1 個，開攤先押錢）；最多擺 3 天，成交由賣東西的人付 ${MARKET_FEE * 100}% 手續費`,
@@ -7006,23 +7072,28 @@ function eventNpcPanelHtml(n, back) {
     <div class="mg-event ${w.on ? 'on' : ''}"><b>🎉 週末加倍</b><span>每週六、週日　經驗 ×${WEEKEND_BOOST}、掉寶 ×${WEEKEND_BOOST}</span></div>
     <div class="town-npc-hint">自動開始，不用報名；隊友、離線掛機也算（離線只算落在週末的那段）。可以跟經驗書、掉寶糖疊加。</div></div>`;
 }
-/* 小遊戲管理員（js/minigames.js）：怪物賽跑、卡片翻牌 */
+/* 小遊戲管理員（js/minigames.js、js/hilo_game.js）：怪物比大小（開了就取代賽跑）、卡片翻牌 */
 let _mgView = 'menu', _mgRaceSel = 0, _mgRaceBet = RACE_BETS[0], _mgRaceAnim = null;
 function minigameNpcPanelHtml(n, back) {
   const q = minigameDay();
   const head = `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🎪 ${shopEsc(n.name)}</h3></div>`;
-  const tabs = `<div class="mg-tabs">
-    <button class="btn-small ${_mgView === 'race' ? 'active' : ''}" onclick="mgOpen('race')">🏁 怪物賽跑（${q.race}/${RACE_DAILY}）</button>
+  const race = !HILO_OPEN || state.racePend;   // 有押了還沒開獎的賽跑，先留著讓玩家領完
+  if (_mgView === 'race' && !race && !_mgRaceAnim) _mgView = 'hilo';
+  const tabs = `<div class="mg-tabs">${HILO_OPEN ? `
+    <button class="btn-small ${_mgView === 'hilo' ? 'active' : ''}" onclick="mgOpen('hilo')">🔢 怪物比大小（${q.hilo || 0}/${HILO_DAILY}）</button>` : ''}${race ? `
+    <button class="btn-small ${_mgView === 'race' ? 'active' : ''}" onclick="mgOpen('race')">🏁 怪物賽跑（${q.race}/${RACE_DAILY}）</button>` : ''}
     <button class="btn-small ${_mgView === 'flip' ? 'active' : ''}" onclick="mgOpen('flip')">🃏 卡片翻牌（${q.flip}/${FLIP_DAILY}）</button></div>`;
   let body = '';
   if (_mgView === 'race') body = mgRaceHtml(q);
+  else if (_mgView === 'hilo') body = hiloHtml();
   else if (_mgView === 'flip') body = mgFlipHtml(q);
-  else body = `<div class="town-npc-say">來玩玩看吧！賽跑押中有鋅幣，翻牌翻得快送轉蛋碎片。</div>`;
+  else body = `<div class="town-npc-say">來玩玩看吧！${HILO_OPEN ? '比大小猜對越多拿越多' : '賽跑押中有鋅幣'}，翻牌翻得快送轉蛋碎片。</div>`;
   return head + tabs + body + '</div>';
 }
 function mgOpen(v) {
   _mgView = v;
   _race.msg = _flipInfo.msg = '';   // 重新點進來就再試一次
+  if (_hiloInfo.msg) _hiloInfo.slot = null;
   openTownNpc('minigame');
 }
 function mgMonName(id) { return (MONSTERS[id] && MONSTERS[id].name) || id; }
@@ -8521,8 +8592,9 @@ function renderSkillsTab() {
     const cur = state.plagiarismSkillId || '';
     const curSk = cur ? SKILLS[cur] : null;
     const total = groups.reduce((n, g) => n + g.skills.length, 0);
+    const shadow = skillLv('sc_autoshadowspell') > 0;
     const opt = s => `<option value="${s.id}"${s.id === cur ? ' selected' : ''}>`
-      + `${s.name}（上限 Lv${Math.min(state.plagiarismLv, s.maxLv || 1)}）</option>`;
+      + `${s.name}（上限 Lv${Math.min(state.plagiarismLv, s.maxLv || 1)}${shadow && AUTOSHADOW_SKILLS.includes(s.id) ? '・可自動念咒' : ''}）</option>`;
     html += `<div class="skill-job-section expanded">
       <div class="skill-job-header">📖 抄襲<span class="skill-job-tier">可用到 Lv${state.plagiarismLv}</span></div>
       <div class="skill-list">
@@ -9172,6 +9244,7 @@ function renderCodexDetail(id) {
     if (!d) return '';
     const kills = book.mon[id] || 0;
     const maps = getMonsterMaps(id);
+    const towerSpots = typeof TOWER_OPEN !== 'undefined' && TOWER_OPEN ? towerFloorTexts(id) : [];
     const drops = (d.drops || []).slice().sort((a, b) => b.chance - a.chance);
     const cd = (typeof MONSTER_CARD_DROPS !== 'undefined') ? MONSTER_CARD_DROPS[id] : null;
     const dropRows = drops.map(x => {
@@ -9219,9 +9292,8 @@ function renderCodexDetail(id) {
       </div>
       <div class="codex-detail-sec">出沒地圖<span class="codex-sec-hint">照出現率排序，點「前往」直接過去</span></div>
       ${maps.some(m => m.mvp) ? '<div class="codex-sec-hint codex-mvp-note">標「BOSS 模式」的要先在自動戰鬥頁面開啟 BOSS 模式才會出現。</div>' : ''}
-      <div class="codex-spots">${maps.length
-        ? maps.map(m => codexMapRow(m)).join('')
-        : '<div class="dim">目前無地圖配置</div>'}</div>
+      <div class="codex-spots">${maps.map(m => codexMapRow(m)).join('') + towerSpots.map(x => `<div class="codex-spot"><span class="codex-spot-name">🗼 ${x}</span></div>`).join('')
+        || '<div class="dim">目前無地圖配置</div>'}</div>
       <div class="codex-detail-sec">掉落物</div>
       <div class="codex-drops">${cardRow}${dropRows || (cardRow ? '' : '<div class="dim">沒有掉落物</div>')}</div>
     </div>`;
@@ -9246,7 +9318,12 @@ function renderCodexDetail(id) {
       <span class="codex-spot-pct" title="${s.mvp ? '需開啟 MVP 模式，開著時 20% 從該圖的 MVP 名單裡抽' : '這張圖抽到牠的機率'}">${s.spawnPct < 1 ? s.spawnPct.toFixed(1) : s.spawnPct.toFixed(0)}%</span>
       <button class="codex-go" onclick="event.stopPropagation();codexGoToMap('${s.mapId}')">前往</button>
     </div>`;
-  }).join('');
+  }).join('') + getItemTowerSpots(id).slice(0, 10).map(s => `<div class="codex-spot">
+      <img class="codex-spot-icon" src="${monsterImgSrc(s.mon)}" onerror="this.onerror=null;this.src='${placeholderImgSrc('monster')}'">
+      <span class="codex-spot-mon">${MONSTERS[s.mon].name}<span class="codex-src-lv">Lv.${MONSTERS[s.mon].level || '?'}</span></span>
+      <span class="codex-drop-rate" title="掉落率">${(s.chance * 100).toFixed(2)}%</span>
+      <span class="codex-spot-name">🗼 ${s.text}</span>
+    </div>`).join('');
   const shopRows = Object.values(NPC_SHOPS)
     .filter(sh => (sh.items || []).includes(id))
     .map(sh => `<div class="codex-spot shop"><span class="codex-spot-mon">🏪 ${sh.name || '商店'}</span>
@@ -9317,7 +9394,7 @@ function codexOtherSourcesHtml(id) {
   }
   // 商城另外兩個分頁與大賽兌換（使用者 2026-12-20：鐵匠的祝福在 MVP 點數那頁，圖鑑沒列）
   const spot = (tag, text) => rows.push(`<div class="codex-spot shop"><span class="codex-spot-mon">${tag}</span><span class="codex-spot-name">${text}</span></div>`);
-  if (typeof shardShopIds === 'function' && shardShopIds().includes(id)) spot('🧩 商城', `碎片兌換：${GACHA_SHARD_COST} 片${shopEsc(ITEMS[GACHA_SHARD].name)}`);
+  if (typeof shardShopIds === 'function' && shardShopIds().includes(id)) spot('🧩 商城', `碎片兌換：${shardCost(id)} 片${shopEsc(ITEMS[GACHA_SHARD].name)}`);
   if (typeof mvpShopPrice === 'function' && mvpShopPrice(id)) spot('🏅 商城', `MVP 點數分頁：${mvpShopPrice(id)} ${MVP_POINT_NAME}`);
   const gmt = typeof GMT_SHOP !== 'undefined' && GMT_SHOP.find(x => x.item === id);
   if (gmt) spot('🏟️ 魔法大賽', `${gmt.price} 枚${shopEsc(ITEMS[GMT_COIN].name)}`);
@@ -10061,6 +10138,9 @@ function itemUseOf(itemId) {
   return 'etc';
 }
 
+/* 背包專用的分類：帶附魔（掉落附帶的，js/drop_enchant.js），同一件也還在武器／防具裡 */
+const INV_BAG_CATEGORIES = INV_CATEGORIES.concat(DROP_ENCHANT_ON ? [{ key: 'ench', name: '附魔', icon: '💠' }] : []);
+const invInCat = (r, c) => c === 'ench' ? !!r.instanceId && hasDropEnch((state.instances || {})[r.instanceId]) : invCategoryOf(r.item) === c;
 let invCategory = 'weapon';
 let invSub = 'all';
 let invSearch = '';        // 四個分類共用同一個搜尋字串
@@ -10092,6 +10172,7 @@ function invSubOf(itemId) {
   return itemUseOf(itemId);
 }
 function invSubLabel(cat, sub) {
+  if (cat === 'ench') return WEAPON_TYPE_LABELS[sub] || ARMOR_TYPE_LABELS[sub] || '其他';
   if (cat === 'weapon') return WEAPON_TYPE_LABELS[sub] || '其他';
   if (cat === 'armor') return ARMOR_TYPE_LABELS[sub] || '其他';
   if (cat === 'card') return CARD_SLOT_LABELS[sub] || sub;
@@ -10206,7 +10287,7 @@ function renderCompareBadge(itemId, newRefine, instanceId, compact, cards) {
 // 不認識的分類就退回第一類：下面 renderInventoryTab() 有一處 INV_CATEGORIES.find(...).name，
 // 傳進沒有的 key 會直接讓整個背包分頁掛掉
 function setInvCategory(c) {
-  invCategory = INV_CATEGORIES.some(x => x.key === c) ? c : INV_CATEGORIES[0].key;
+  invCategory = INV_BAG_CATEGORIES.some(x => x.key === c) ? c : INV_CATEGORIES[0].key;
   invSub = 'all';
   renderInventoryTab();
 }
@@ -10403,7 +10484,7 @@ function openCostumeSlotPanel(event, id) {
   if (!tt || !ITEMS[id]) return;
   equipSlotTipPinned = true;
   bagTipPinned = false;
-  tt.innerHTML = itemTooltipHtml(id, {}) + `<div class="tt-actions">
+  tt.innerHTML = itemTooltipHtml(id, {}) + costumeEnchTipHtml(id) + `<div class="tt-actions">
     <button type="button" class="btn-small" onclick="closeEquipSlotPanel();takeOffCostume('${id}');renderEquipTab()">卸下</button></div>`;
   const slotEl = event && event.target && event.target.closest ? event.target.closest('.rowin-row') : null;
   placeEquipTooltip(tt, slotEl || (event && event.currentTarget));
@@ -10784,9 +10865,10 @@ function renderInventoryTab() {
     const catCount = {};
     INV_CATEGORIES.forEach(c => { catCount[c.key] = 0; });
     known.forEach(r => { catCount[invCategoryOf(r.item)]++; });
+    catCount.ench = known.filter(r => invInCat(r, 'ench')).length;
 
     // 目前分類底下的子分類清單（只列真的持有的）
-    const inCat = known.filter(r => invCategoryOf(r.item) === invCategory);
+    const inCat = known.filter(r => invInCat(r, invCategory));
     const subCount = {};
     inCat.forEach(r => { const s = invSubOf(r.item); subCount[s] = (subCount[s] || 0) + 1; });
     // 道具照固定順序排（找東西靠位置記憶），其他分類照數量
@@ -10817,7 +10899,7 @@ function renderInventoryTab() {
       return (b.instanceId ? 1 : 0) - (a.instanceId ? 1 : 0);
     });
 
-    const catTabs = INV_CATEGORIES.map(c =>
+    const catTabs = INV_BAG_CATEGORIES.map(c =>
       `<button class="btn-small ${invCategory === c.key ? 'active' : ''}" onclick="setInvCategory('${c.key}')">${c.icon} ${c.name} <span class="inv-cat-n">${catCount[c.key]}</span></button>`
     ).join('');
 
@@ -10852,9 +10934,9 @@ function renderInventoryTab() {
           <div class="inv-row-main">
             <div class="inv-icon"><img src="${itemImgSrc(row.item)}" alt="${displayName}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(def))}'"></div>
             <div class="inv-info">
-              <div class="inv-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showBagInfo(event,'${row.item}','${row.instanceId}')">ⓘ</button>${iLocked ? '<span class="inv-lock-tag">🔒</span> ' : ''}${refTag}${displayName}${elemTag}</div>
+              <div class="inv-name${dropEnchNameClass(inst)}"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showBagInfo(event,'${row.item}','${row.instanceId}')">ⓘ</button>${iLocked ? '<span class="inv-lock-tag">🔒</span> ' : ''}${refTag}${displayName}${elemTag}</div>
               <div class="inv-desc">${shopEsc(def.desc || '')}</div>
-              ${cardsHtml}
+              ${dropEnchLineHtml(inst)}${cardsHtml}
               ${renderCompareBadge(row.item, inst.refine, row.instanceId)}
             </div>
           </div>
@@ -10919,7 +11001,7 @@ function renderInventoryTab() {
 
     const emptyMsg = invSearch
       ? '沒有符合搜尋的道具。'
-      : (inCat.length === 0 ? `背包裡還沒有${INV_CATEGORIES.find(c => c.key === invCategory).name}。` : '這個子分類沒有東西。');
+      : (inCat.length === 0 ? `背包裡還沒有${INV_BAG_CATEGORIES.find(c => c.key === invCategory).name}。` : '這個子分類沒有東西。');
 
     const invHtml = `
       <div class="inv-cats">${catTabs}</div>
@@ -10963,7 +11045,7 @@ function renderInventoryTab() {
       <button class="btn-small" onclick="showAutoSellWindow()">設定自動販賣</button>
     </div>`;
 
-    el.innerHTML = `${vendingHtml}${craftingHtml}${warehouseHtml}${autoSellHtml}`
+    el.innerHTML = `${vendingHtml}${craftingHtml}${warehouseHtml}${autoSellHtml}${dropEnchPanelHtml()}`
       + `<h3 class="panel-title">背包（${known.length}）</h3>${invHtml}`;
   } catch (e) {
     el.innerHTML = `<div class="empty-hint">背包載入錯誤：${e.message}</div>`;
@@ -12317,6 +12399,7 @@ function showOfflineModal(off) {
       <div>鋅幣 +${(off.goldGained || 0).toLocaleString()}${off.autoSoldGold > 0 ? `（自動販賣 ${off.autoSoldGold.toLocaleString()}）` : ''}</div>
     </div>
     ${prepaidHtml}
+    ${(off.enchDrops || []).length ? `<details class="offline-spoils-all"><summary>💠 帶附魔的裝備 ${off.enchDrops.length} 件</summary><div class="offline-items">${off.enchDrops.map(n => `<span class="offline-item">${shopEsc(n)}</span>`).join('')}</div></details>` : ''}
     <div class="offline-spoils-box">${itemsHtml}</div>`;
   document.getElementById('offline-modal').classList.remove('hidden');
 }
@@ -13453,7 +13536,7 @@ function renderWarehouseInner() {
             : `whWithdrawInstance('${r.instanceId}')`;
           return `<div class="wh-row" onclick="${action}">
             <img src="${itemImgSrc(r.item)}" onerror="this.onerror=null;this.src='${placeholderImgSrc(itemPlaceholderKind(d))}'">
-            <span class="wh-row-name"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showBagInfo(event,'${r.item}','${r.instanceId}')">ⓘ</button>${locked ? '🔒 ' : ''}${refine > 0 ? `+${refine} ` : ''}${shopEsc(getEquipNameWithCards(r.item, cards))}${cards.length ? `　🃏${cards.length}` : ''}</span>
+            <span class="wh-row-name${dropEnchNameClass(inst)}"><button type="button" class="wh-info-btn" aria-label="看完整說明" onclick="showBagInfo(event,'${r.item}','${r.instanceId}')">ⓘ</button>${locked ? '🔒 ' : ''}${refine > 0 ? `+${refine} ` : ''}${shopEsc(getEquipNameWithCards(r.item, cards))}${cards.length ? `　🃏${cards.length}` : ''}${hasDropEnch(inst) ? dropEnchLineHtml(inst) : ''}</span>
             <span class="wh-row-qty">×1</span>
             <button type="button" class="btn-small ghost wh-row-all" onclick="event.stopPropagation();${action}">全部</button>
           </div>`;
@@ -14457,7 +14540,8 @@ function gvgSharedEnterUi() {
 function showGvgStats(st) {
   closeGvgStats();
   if (!st || !st.rows) return;
-  const n = v => (v || 0).toLocaleString();
+  // 塔一層打掉上千萬，手機的欄位放不下：滿百萬寫成萬、滿億寫成億
+  const n = v => st.kind !== 'tower' || !(v >= 1e6) ? (v || 0).toLocaleString() : v >= 1e8 ? (v / 1e8).toFixed(1) + '億' : Math.round(v / 1e4).toLocaleString() + '萬';
   const fate = r => {
     // 無盡之塔的怪：同一種併一列，寫剩幾隻
     if (r.guard) return '<span class="dim">護衛</span>';
@@ -14497,7 +14581,7 @@ function showGvgStats(st) {
   m.innerHTML = `<div class="modal-box gvg-stats">
     <h3 class="modal-title">${tower ? '🗼' : boss ? '👑' : dojo ? '🥋' : '🏰'} ${shopEsc(tower || dojo || boss ? st.title : (st.castle || '攻城戰'))} 戰鬥統計<small>${res}${st.why ? `：${shopEsc(st.why.replace(/^攻城失敗/, '').replace(/^（(.*)）。?$/, '$1'))}` : ''}</small></h3>
     ${boss ? `<div class="dojo-st-time">⏱ 用時 <b>${fmtMs(st.ms)}</b>${st.win || st.hpPct == null ? '' : `　首領剩 <b>${st.hpPct}%</b> 血`}${st.partial ? '<br><span class="dim">中途重新整理過，只算到之後的傷害</span>' : ''}</div>` : ''}
-    ${tower ? `<div class="dojo-st-time">⏱ 這層用時 <b>${fmtMs(st.ms)}</b>　還剩 <b>${st.left}</b> 隻<br><span class="dim">塔裡共用 ${towerClock(st.usedMs)}・最高通過第 ${st.best} 層${st.partial ? '<br>這層中途離開或重新整理過，只算回來之後的' : ''}</span>
+    ${tower ? `<div class="dojo-st-time">⏱ 這層用時 <b>${fmtMs(st.ms)}</b>　還剩 <b>${st.left}</b> 隻<br><span class="dim">塔裡合計 ${towerClock(st.usedMs)}・最高通過第 ${st.best} 層${st.partial ? '<br>這層中途離開或重新整理過，只算回來之後的' : ''}</span>
       <div>${st.back ? `找詹森船長用 1 個黑暗之灰（剩 ${st.ashes} 個），可以從第 ${st.floor} 層接著打` : st.over ? '已經換日，這趟結束了，新的一趟從第 1 層開始' : '這趟結束了，明天再來'}</div></div>` : ''}
     ${dojo && st.ms != null ? `<div class="dojo-st-time">⏱ 這關用時 <b>${fmtMs(st.ms)}</b></div>` : ''}
     ${dojo && st.floorTimes && st.floorTimes.length > 1 ? `<div class="dojo-st-times">${st.floorTimes.map(f => `<span>第 ${f.floor} 關 ${fmtMs(f.ms)}${f.clear ? '' : '（未過）'}</span>`).join('')}<span class="dojo-st-total">合計 ${fmtMs(st.floorTimes.reduce((a, f) => a + f.ms, 0))}</span></div>` : ''}
@@ -14615,10 +14699,10 @@ function enchantNpcPanelHtml(n, back) {
       <img class="shop-item-icon" src="${itemImgSrc(iid)}" alt="" onerror="this.onerror=null;this.src='${placeholderImgSrc('item')}'">
       <div class="town-npc-name">${shopEsc(ITEMS[iid].name)}</div>${holes.join('')}${open}</div>`;
   }).join('');
-  return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">💠 ${shopEsc(n.name)}</h3></div>
-    <div class="town-npc-say">每件裝備最多 ${ENCHANT_MAX_SLOTS} 個附魔孔，不佔卡片孔。有附魔石就直接裝；沒有就隨機附魔。孔上已經有的會被換掉。隨機附魔要道館代幣。　持有 ${(state.gold || 0).toLocaleString()}z・💰 ${getItemQty(DOJO_TOKEN)}</div>
+  return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">💠 ${shopEsc(n.name)}</h3></div>${enchNpcTabsHtml()}
+    ${costumeEnchOn && enchNpcTab === 'costume' ? costumeEnchPanelHtml() + '</div>' : `<div class="town-npc-say">每件裝備最多 ${ENCHANT_MAX_SLOTS} 個附魔孔，不佔卡片孔。有附魔石就直接裝；沒有就隨機附魔。孔上已經有的會被換掉。隨機附魔要道館代幣。　持有 ${(state.gold || 0).toLocaleString()}z・💰 ${getItemQty(DOJO_TOKEN)}</div>
     <div class="town-npc-list">${rows || '<div class="empty-hint">身上沒有裝備。</div>'}</div>
-    ${enchantPoolHtml()}</div>`;
+    ${enchantPoolHtml()}</div>`}`;
 }
 /* 隨機附魔的清單（玩家回報 2026-12-22：沒地方看附魔效果）。
    202 種太長（使用者 2026-12-22）：分四類分頁，同系列併成一列（點開看各級效果與機率） */
@@ -14706,7 +14790,7 @@ function setTowerNmSel(on) { towerNmSel = on; openTownNpc('tower', true); }
 function towerNpcPanelHtml(n, back) {
   const nm = towerNmSel, d = towerRun(nm), why = towerBlockReason(nm), best = state[nm ? 'towerBestNm' : 'towerBest'];
   const tabs = [false, true].map(x => `<button class="btn-small ${x === nm ? 'active' : ''}" onclick="setTowerNmSel(${x})">${x && !towerNmOpen() ? '🔒 ' : ''}${towerName(x)}</button>`).join('');
-  const mvps = TOWER_FLOORS.map((row, i) => [i + 1, towerParse(row).map(([id]) => id).filter(id => MONSTERS[id].isMvp)]).filter(x => x[1].length);
+  const mvps = (nm ? TOWER_NM_FLOORS : TOWER_FLOORS).map((row, i) => [i + 1, towerParse(row).map(([id]) => id).filter(id => MONSTERS[id].isMvp)]).filter(x => x[1].length);
   const list = mvps.map(([f, ids]) => ids.map(id => `<span class="dojo-mvp" title="第 ${f} 層　${shopEsc(MONSTERS[id].name)}"><img src="${monsterImgSrc(id)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span>${shopEsc(MONSTERS[id].name)}</span><small>${f} 層</small></span>`).join('')).join('');
   return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🗼 ${shopEsc(n.name)}</h3></div>
     <div class="town-npc-say">霧裡那座島上有座塔，${nm ? '沒有人說得清它有多高。起霧的夜裡，同一座塔會變成另一副樣子……你確定要去？' : '沒有人說得清它有多高。捐一點船資，我就載你過去。'}</div>
@@ -14714,7 +14798,7 @@ function towerNpcPanelHtml(n, back) {
     <div class="dojo-tier">
       <div class="dojo-info">
         <div><span>${nm ? '條件' : '等級'}</span><b>${nm ? `這個帳號登頂過${TOWER_NAME}` : `Lv${TOWER_MIN_LV} 以上`}</b></div>
-        ${nm ? `<div><span>強度</span><b>魔物的血量 ${TOWER_NM_HP} 倍、攻擊 ${TOWER_NM_ATK} 倍</b></div>` : ''}
+        ${nm ? `<div><span>強度</span><b>魔物全部換成更強的，首領也更多</b></div>` : ''}
         <div><span>船資</span><b>${TOWER_FEE.toLocaleString()}z</b>　<small class="dim">整趟只收一次</small></div>
         <div><span>次數</span><b>全帳號每天 1 趟（凌晨 0 點更新）</b>　<small class="dim">兩座塔分開算</small></div>
         <div><span>時間</span><b>在塔裡合計 4 小時</b>　<small class="dim">離開、關掉遊戲不算時間</small></div>

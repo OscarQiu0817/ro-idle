@@ -132,6 +132,51 @@ function tickManualPlay(dt) {
   const moving = tickManualMove(dt);
   if (moving) { state._manualChase = false; state._manualQueued = null; }
   state._manualMoving = moving;
+  tickMapExits(moving);
+}
+/* ---------------- 手操的傳點（使用者 2026-12-31）----------------
+   手操時把這張圖的每個出口都畫出來，自己走進去就換圖；放置照舊用趕路。
+   位置：有原作小地圖資料的放在紅點上，沒有的照世界地圖的方位放在地圖邊上。存世界座標 */
+const MAP_EXIT_ENTER = 0.8, MAP_EXIT_LEAVE = 2;   // 走進幾格內換圖；剛過圖站在傳點上，要先離開幾格才算數
+let _mapExits = null;
+function mapExits() {
+  if (!manualActive() || state.bossChallenge || state.bossHunt || state.dojo || state.tut || (typeof towerInside === 'function' && towerInside())) return [];
+  const m = currentMap(), F = state.mobField;
+  if (!mobFieldOn(m) || !F || F.mapId !== m.id) return [];
+  const key = [m.id, F.cx, F.cy, F.half].join();
+  if (_mapExits && _mapExits.key === key) return _mapExits.list;
+  const A = mapAreaBounds(), W = A.x1 - A.x0, H = A.y1 - A.y0, list = [];
+  const add = (to, fx, fy) => {
+    let x = A.x0 + fx * W;
+    const y = A.y0 + fy * H, inward = fx > 0.5 ? -3 : 3;
+    while (list.some(p => p.to !== to && Math.hypot(p.x - x, p.y - y) < 2)) x += inward;   // 兩個出口在同一格：往裡面挪
+    list.push({ to, name: (MAPS.find(m2 => m2.id === to) || {}).name || to, x, y });
+  };
+  [...new Set(WORLD_ADJ[m.id] || [])].filter(to => MAPS.some(x => x.id === to)).forEach(to => {
+    const spots = warpSpotFracs(m.id, to);
+    if (spots.length) { spots.forEach(s => add(to, s.fx, s.fy)); return; }
+    const rk = worldMapRegion(m.id), a = worldMapPos(m.id, rk), b = worldMapPos(to, rk);
+    let ang = a && b && (a[0] !== b[0] || a[1] !== b[1]) ? Math.atan2(b[1] - a[1], b[0] - a[0]) : Math.PI / 2;
+    // 同一個方向已經有出口就往旁邊挪，免得疊在一起
+    const at = () => { const c = Math.cos(ang), s = Math.sin(ang), k = 0.44 / Math.max(Math.abs(c), Math.abs(s)); return [0.5 + c * k, 0.5 + s * k]; };
+    for (let i = 0; i < 12 && list.some(p => Math.hypot(p.x - A.x0 - at()[0] * W, p.y - A.y0 - at()[1] * H) < 5); i++) ang += Math.PI / 6;
+    add(to, ...at());
+  });
+  _mapExits = { key, list, ready: false };
+  return list;
+}
+// 每拍：自己走進傳點就換圖（追著怪跑過去不算）
+function tickMapExits(moving) {
+  const list = mapExits();
+  if (!list.length) return;
+  let near = null, d = Infinity;
+  list.forEach(p => { const x = Math.hypot(p.x - (state.worldX || 0), p.y - (state.worldY || 0)); if (x < d) { d = x; near = p; } });
+  if (d > MAP_EXIT_LEAVE) _mapExits.ready = true;
+  if (!moving || !_mapExits.ready || d > MAP_EXIT_ENTER) return;
+  state._manualTo = null;
+  state._manualMoving = false;
+  _mapExits = null;
+  if (changeMap(near.to, { party: true })) travelRedraw();
 }
 /* 取代 playerCombatStep：只打鎖定的目標，按了攻擊才追、才普攻 */
 function manualCombatStep(moveDt) {

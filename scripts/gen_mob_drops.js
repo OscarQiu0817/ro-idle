@@ -2,7 +2,9 @@
    node scripts/gen_mob_drops.js            只列出要改幾筆
    node scripts/gen_mob_drops.js --write    寫進 js/data.js（由 MOB_MOVE 供應掉落的怪改 js/mob_move.js）
    怪物、道具一律用官方編號對，不看名稱（以前用名稱對，管理員圓盾與租賃飾品因此混進掉落）。
-   - 已經正確的掉落不動機率；新增的＝官方機率 ×2、最低 0.1%（緋紅色武器用官方 0.5%；
+   - 裝備（武器、防具、飾品）一律照官方機率，不加倍、沒有下限（使用者 2027-01-01：錢太好賺）
+   - 素材、消耗品、箭矢最多官方 1.5 倍，本來就比較低的不動（使用者 2027-01-01）；卡片、服飾不動
+   - 新增的＝官方機率 ×1.5（緋紅色武器用官方 0.5%；
      現有掉落本來就照官方一倍的首領，新增的也用一倍）
    - 同名但編號不同的換成正確那件，沿用原本機率；官方沒有的一律拿掉；官方有但不掉的只有 SHOP_ONLY
    - 卡片只拿掉官方沒有的，不新增；沒填官方編號的卡片（變異凱美拉等）對不了編號，不動。
@@ -32,16 +34,19 @@ const official = list => {
   for (const d of list || []) { const n = aegisToId.get(String(d.Item).toLowerCase()); if (n) out.set(n, Math.max(d.Rate, out.get(n) || 0)); }
   return out;
 };
-const newChance = (it, rate, mult) => /^scarlet_/.test(it.id) ? rate / 10000 : Math.min(1, Math.max(0.001, round(rate * mult / 10000)));
+const newChance = (it, rate, mult) => /^scarlet_/.test(it.id) ? rate / 10000 : Math.min(1, round(rate * mult / 10000));
 // 這隻怪現有掉落是官方的幾倍（只看 0.5% 以上的，太低的有下限）
 function multOf(drops, off) {
   const l = drops.map(d => { const it = g.ITEMS[d.item], r = it && off.get(num(it)); return r >= 50 && d.chance < 1 ? d.chance / (r / 10000) : 0; }).filter(Boolean).sort((a, b) => a - b);
-  return l.length && l[l.length >> 1] < 1.5 ? 1 : 2;
+  return l.length && l[l.length >> 1] < 1.25 ? 1 : LOOT_MAX;
 }
+const isGear = it => (it.type === 'weapon' || it.type === 'armor') && !g.CARDS[it.id];
+const LOOT_MAX = 1.5;
+const isCostume = it => it.type === 'costume' || /^\(服飾\)/.test(it.name);
 const cardNum = it => { const n = num(it); return n >= 4001 && n !== 5000 ? n : 0; };
 
 const onMap = g.reachableLootMonsters();
-const stat = { 怪物: 0, 換成正確版: 0, 移除: 0, 新增: 0, 統一代號: 0, 卡片: 0 };
+const stat = { 怪物: 0, 換成正確版: 0, 移除: 0, 新增: 0, 統一代號: 0, 裝備機率: 0, 素材機率: 0, 卡片: 0 };
 
 function convert(id, drops, full) {
   const m = mobs.get(Number(g.MONSTERS[id].imgId));
@@ -65,6 +70,16 @@ function convert(id, drops, full) {
     if (i >= 0) { out.push({ item: byNum.get(missing[i]).id, chance: d.chance }); missing.splice(i, 1); stat.換成正確版++; } else stat.移除++;
   }
   if (full) for (const n of missing) { out.push({ item: byNum.get(n).id, chance: newChance(byNum.get(n), off.get(n), mult) }); stat.新增++; }
+  // 官方同一隻怪列兩次的裝備，本作只有一筆時機率相加
+  if (full) out.forEach((d, i) => {
+    const it = g.ITEMS[d.item];
+    if (!it || g.CARDS[it.id] || isCostume(it)) return;
+    const rates = [m.Drops, m.MvpDrops].map(l => (l || []).filter(x => aegisToId.get(String(x.Item).toLowerCase()) === num(it)).map(x => x.Rate)).find(l => l.length);
+    if (!rates) return;
+    const rate = round(rates.reduce((a, b) => a + b, 0) / 10000 / out.filter(x => x.item === d.item).length);
+    const chance = isGear(it) ? rate : Math.min(d.chance, round(rate * LOOT_MAX));
+    if (chance !== d.chance) { out[i] = { item: d.item, chance }; stat[isGear(it) ? '裝備機率' : '素材機率']++; }
+  });
   return JSON.stringify(out) === JSON.stringify(drops) ? null : out;
 }
 

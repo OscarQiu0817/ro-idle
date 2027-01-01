@@ -49,9 +49,9 @@ const THIRD_SKILLS = {
   sr_knucklearrow: {
     id: 'sr_knucklearrow', name: '修羅身彈 Knuckle Arrow', maxLv: 10, type: 'damage', rush: true,
     spCost: thirdRange(10, l => 10 + 2 * l), cooldown: [0], spiritCost: thirdRange(10, l => (l <= 5 ? 1 : 0)),
-    mult: thirdRange(10, l => 1.5 * l), tgtLvPre: 5, lvDiv: 150,
+    mult: thirdRange(10, l => 5 + l), bossMult: thirdRange(10, l => 5 + 2 * l), lvDiv: 100,
     boostBy: { skillId: 'sr_gentletouch_change', pct: 30 },
-    desc: '衝向目標猛擊：ATK (150×Lv + 目標等級×5)%×BaseLv/150。Lv1~5 消耗 1 顆氣球體。點穴-反期間 +30%。'
+    desc: '衝向目標猛擊：ATK (500+100×Lv)%×BaseLv/100，首領 (500+200×Lv)%。Lv1~5 消耗 1 顆氣球體。點穴-反期間 +30%。'
         + '（撞牆追加傷害本作沒有地形，不做）',
   },
   sr_windmill: {
@@ -154,9 +154,9 @@ const THIRD_SKILLS = {
   sr_gentletouch_energygain: {
     id: 'sr_gentletouch_energygain', name: '點穴-球 Gentle Touch-Energy Gain', maxLv: 5, type: 'buff_list',
     spCost: [40, 50, 60, 70, 80], cooldown: [0], duration: [240], hpCostPct: [1, 2, 3, 4, 5], mult: [1],
-    buffList: [{ type: 'gt_energygain', val: [15, 20, 25, 30, 35], label: '普攻／受傷時 {v}% 機率形成氣球體' }],
+    buffList: [{ type: 'gt_energygain', val: [15, 20, 25, 30, 35], label: '普攻／受傷時 {v}% 機率形成氣球體，猛龍誇強／伏虎拳／氣絕崩擊傷害 +50%' }],
     desc: '消耗 Lv% HP。240 秒內普攻或受到傷害時有 (10+5×Lv)% 機率形成 1 顆氣球體。'
-        + '（台服說明寫的增加猛龍誇強等傷害，rAthena 沒有實作，照 rAthena）',
+        + '期間猛龍誇強、伏虎拳、氣絕崩擊傷害 +50%。',
   },
   sr_gentletouch_change: {
     id: 'sr_gentletouch_change', name: '點穴-反 Gentle Touch-Change', maxLv: 5, type: 'buff_list',
@@ -756,9 +756,9 @@ const THIRD_SKILLS = {
     duration: [60, 80, 100, 120, 140, 160, 180, 200, 220, 300], mult: [1],
     buffList: [
       { type: 'matkflat', val: thirdRange(10, l => 5 * l), label: 'MATK +{v}' },
-      { type: 'autoshadow', val: thirdRange(10, l => 30 - 2 * l), label: '普攻 {v}% 機率放出抄襲技能' },
+      { type: 'autoshadow', val: thirdRange(10, l => (l >= 10 ? 15 : 30 - 2 * l)), label: '普攻 {v}% 機率放出抄襲的魔法' },
     ],
-    desc: 'MATK +5×Lv；普攻時 (30−2×Lv)% 機率免費放出抄襲來的技能（等級 3~7）。（官方只放魔法技能，本作抄得到的都能放）',
+    desc: 'MATK +5×Lv；普攻時 (30−2×Lv)% 機率（Lv10 為 15%）免費放出抄襲來的魔法（等級 3~7）。只能放法師與巫師的魔法，抄襲選單裡有標「可自動念咒」。',
   },
   sc_shadowform: {
     id: 'sc_shadowform', name: '魅影形態 Shadow Form', maxLv: 5,
@@ -987,7 +987,7 @@ const THIRD_SKILLS = {
     id: 'ra_clusterbomb', name: '榴霰彈 Cluster Bomb', maxLv: 5, type: 'damage_aoe', element: 'neutral',
     spCost: [20], cooldown: [0], mult: [0], formula: 'trap', ignoreDef: true,
     costItems: ['special_alloy_trap'], costQty: 1, payItems: true,
-    desc: '炸範圍內所有敵人，無視防禦：(Lv×DEX + INT×5)×BaseLv/150 × 陷阱研究Lv×20 ÷ 50（沒學陷阱研究沒傷害）。消耗 1 個特殊合金陷阱。',
+    desc: '炸範圍內所有敵人，無視防禦：(Lv×DEX + INT×5)×(1.5 + BaseLv/100) × 陷阱研究Lv×20 ÷ 50（沒學陷阱研究沒傷害）。消耗 1 個特殊合金陷阱。',
   },
   ra_firingtrap: {
     id: 'ra_firingtrap', name: '燃燒陷阱 Firing Trap', maxLv: 5, type: 'damage_aoe', element: 'fire',
@@ -1028,7 +1028,7 @@ const THIRD_SKILLS = {
   ra_researchtrap: {
     id: 'ra_researchtrap', name: '陷阱研究 Research Trap', maxLv: 10,
     type: 'passive', passiveStat: 'thirdProc', spCost: [0], cooldown: [0], mult: [0],
-    desc: '被動技能。MaxSP +200+20×Lv，遊俠陷阱傷害 ×(20×Lv)。（INT 加成與射程本作不做）',
+    desc: '被動技能。MaxSP +200+20×Lv，遊俠陷阱傷害 ×(20×Lv)，地雷、定時爆炸、爆散、霜凍陷阱傷害 +40×Lv。（INT 加成與射程本作不做）',
   },
   ra_wugmastery: {
     id: 'ra_wugmastery', name: '召狼術 Warg Mastery', maxLv: 1,
@@ -1098,8 +1098,8 @@ const THIRD_SKILLS = {
   so_spellfist: {
     id: 'so_spellfist', name: '魔力拳 Spell Fist', maxLv: 10, type: 'buff_list',
     spCost: thirdRange(10, l => 36 + 4 * l), cooldown: [0], duration: thirdRange(10, l => 30 + 15 * l), mult: [1],
-    buffList: [{ type: 'spellfist', val: 20, label: '普攻放出箭術（每次 {v} SP）' }],
-    desc: '普攻時免費放出學到的箭術（火箭／冰箭／雷擊，取等級最高的那支），每次扣 20 SP，SP 不夠就結束。持續 45~180 秒。'
+    buffList: [{ type: 'spellfist', val: 20, label: '普攻傷害換成箭術（每次 {v} SP）' }],
+    desc: '普攻的傷害換成學到的箭術（火箭／冰箭／雷擊，取等級最高的那支）：MATK (箭術Lv×100 + 魔力拳Lv×50 − 50)%。每次扣 20 SP，SP 不夠就結束，不觸發雙倍投擲。持續 45~180 秒。'
         + '（官方要先詠唱箭術再取消，本作直接開）',
   },
   so_earthgrave: {
@@ -1380,9 +1380,9 @@ const THIRD_SKILLS = {
   },
   gn_wallofthorn: {
     id: 'gn_wallofthorn', name: '荊棘之壁 Wall of Thorns', maxLv: 5, type: 'damage_aoe',
-    spCost: [40, 50, 60, 70, 80], cooldown: [5], mult: [0.1, 0.2, 0.3, 0.4, 0.5],
+    spCost: [40, 50, 60, 70, 80], cooldown: [5], mult: [1.1, 1.2, 1.3, 1.4, 1.5],
     costItems: ['seed_of_horny_plant'], costQty: 1, payItems: true,
-    desc: '荊棘牆刺周圍敵人 ATK 10×Lv%。消耗 1 個荊棘種子。（擋路、推開、燒成火牆本作不做）',
+    desc: '荊棘牆刺周圍敵人 ATK (100+10×Lv)%。消耗 1 個荊棘種子。（擋路、推開、燒成火牆本作不做）',
   },
   gn_crazyweed: {
     id: 'gn_crazyweed', name: '瘋狂野草 Crazy Weed', maxLv: 10, type: 'damage_aoe',

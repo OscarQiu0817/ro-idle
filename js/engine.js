@@ -81,7 +81,36 @@ function setRngSeed(seed) { _rngState = seed ? ((seed >>> 0) || 1) : 0; }
    'null'＝聖誕帽 2236（官方代號帶撇號，當初轉壞了）；後兩件是官方管理員專用道具（DEF 5000／ATK 5000），換成同名的一般版本 */
 const ITEM_ID_RENAMES = { 'null': 'santas_hat', ahura_mazda: 'buckler', angra_manyu: 'grand_cross',
   // 同編號的重複代號：寵物進化只認後者，以前多數怪掉的是前者
-  petite_diabl_ofs_wing: 'petite_diablofs_wing', petite_diabl_ofs_horn: 'petite_diablofs_horn' };
+  petite_diabl_ofs_wing: 'petite_diablofs_wing', petite_diabl_ofs_horn: 'petite_diablofs_horn',
+  // 裝備轉蛋合併（2027-01-01）：手上的舊轉蛋換成合併後那種
+  gacha_head_low: 'gacha_head_mid', gacha_shield: 'gacha_armor', gacha_garment: 'gacha_armor', gacha_shoes: 'gacha_armor', gacha_acc: 'gacha_weapon',
+  // 同一件裝備建了兩個代號，留一個（2027-01-01）
+  item_1: '1', blue_eye_shadow: 'blue_eyeshadow', tale_fing: 'tale_fing_', kind_heart: 'kindheart', ring_of_hero: 'ringofhero',
+  cone_hat: 'cone_hat_', yellow_bunny_hairband: 'yellowbunny_hairband', pink_bunny_hairband: 'pinkbunny_hairband', item_3d_glasses: '3d_glasses',
+  item_8_type_purgatorial_wing: '8_type_purgatorialwing', kardui_ear: 'karduiear', queen_anz_revenge: 'queenanzrevenge', dragon_a_red: 'dragona_red',
+  dragon_a_green: 'dragona_green', dragon_a_gold: 'dragona_gold', dragon_a_purple: 'dragona_purple', dragon_a_blue: 'dragona_blue',
+  dragon_a_silver: 'dragona_silver', cassock_a_str: 'cassocka_str', cassock_a_agi: 'cassocka_agi', cassock_a_vit: 'cassocka_vit',
+  cassock_a_dex: 'cassocka_dex', cassock_a_int: 'cassocka_int', cassock_a_luk: 'cassocka_luk', item_2012rmscno1: '2012rmscno1',
+  item_2012rmscno2: '2012rmscno2', item_2012rmscno3: '2012rmscno3', item_2012rmscno4: '2012rmscno4', love_love_balloon: 'lovelove_balloon',
+  rok_black_cat: 'rokblackcat', old_camo_rabbit_hood: 'old_camo_rabbithood', lu_bu_helmet: 'lubu_helmet', seraphim_coronet: 'seraphimcoronet',
+  gold_fish_hat: 'goldfish_hat', survive_orb_k: 'surviveorb_k', face_worm_breath: 'faceworm_breath', c_bear_balloon_tw: 'c_bearballoon_tw',
+  c_bapho_j_parachute_tw: 'c_baphoj_parachute_tw', rabbit_family_balloon: 'rabbitfamilyballoon', face_worm_skin: 'faceworm_skin',
+  manteau_of_cracks: 'manteauofcracks', amistr_bag_greed: 'amistrbag_greed', amistr_bag_incagi: 'amistrbag_incagi',
+  amistr_bag_hiding: 'amistrbag_hiding', vet_sliver_fox_boots: 'vet_sliverfox_boots', angel_poring_boots: 'angelporing_boots',
+  arch_priest_glove: 'archpriest_glove', see_otter_fan: 'seeotter_fan', fur_seal_fan: 'furseal_fan', ring_of_devil: 'ringofdevil',
+  happy_shield: 'happyshield', cannon_converter_tw: 'cannonconverter_tw', netty_heart_gum_tw: 'nettyheart_gum_tw', ignis_cap_k: 'ignis_capk',
+  dolor_hat_k: 'dolor_hatk', sagittarius_diadem_k: 'sagittarius_diademk', bio_weapon_helm_rk: 'bioweapon_helm_rk',
+  bio_weapon_helm_lg: 'bioweapon_helm_lg', item_2020maypay_05: '2020maypay_05', bio_weapon_helm_wl: 'bioweapon_helm_wl',
+  bio_weapon_helm_so: 'bioweapon_helm_so', bio_weapon_helm_nc: 'bioweapon_helm_nc', bio_weapon_helm_gn: 'bioweapon_helm_gn',
+  bio_weapon_helm_ra: 'bioweapon_helm_ra', bio_weapon_helm_wm: 'bioweapon_helm_wm', bio_weapon_helm_ab: 'bioweapon_helm_ab',
+  bio_weapon_helm_sr: 'bioweapon_helm_sr', bio_weapon_helm_sc: 'bioweapon_helm_sc', bio_weapon_helm_gc: 'bioweapon_helm_gc',
+  smoky_transform_hat_lt: 'smoky_transformhat_lt', item_2023seppay_06: '2023seppay_06', twin_cannon_tw: 'twincannon_tw',
+  elemental_boots_k: 'elemental_bootsk', walk_of_dark_void: 'walk_of_darkvoid', royal_gard_seal_ring: 'royalgard_seal_ring',
+  light_of_cardinal: 'lightofcardinal', wind_hawk_snip_ring: 'windhawk_snip_ring', amistr_bag_magnum: 'amistrbag_magnum',
+  amistr_bag_endure: 'amistrbag_endure', amistr_bag_concentrate: 'amistrbag_concentrate', gold_fish_hat_lt: 'goldfish_hat_lt',
+  item_2020maypay_06: '2020maypay_06',
+  hae_dong_gum: 'hae_dong_gum_', grimtooth: 'grimtooth_', cross_bow: 'crossbow', assassin_mask: 'assassin_mask_', mysteltainn_: 'mysteltainn',
+  repeting_crossbow: 'repeting_cross_bow', big_crossbow: 'big_cross_bow', velum_crossbow: 'velum_cross_bow' };
 const renameItemId = id => (typeof id === 'string' && Object.prototype.hasOwnProperty.call(ITEM_ID_RENAMES, id) ? ITEM_ID_RENAMES[id] : id);
 /* 道具列換代號；換完跟既有的那疊同代號就併成一疊（只併沒有其他欄位的堆疊列） */
 function renameItemRows(l) {
@@ -175,7 +204,7 @@ function zenySettle() {
 /* 道具來源累計，記在錢包 is = { 來源: { 道具: 數量 } }，存檔時才寫進去。
    不能賣或賣價 ITEM_SRC_SELL 以上的逐種記，其他的合成一個總賣價（鍵 _），免得存檔太大。
      mob 打怪掉落  npc 商店買  cash 商城  mvp MVP 商城  box 開箱  craft 製作合成  swap 兌換  task 任務簽到轉職
-     dojo 道館  gmt 魔法大賽  castle 攻城  event 隨機事件  flip 翻牌  fake 假人攤位  trade 交易所  skill 被動技能
+     dojo 道館  gmt 魔法大賽  castle 攻城  event 隨機事件  flip 翻牌  hilo 比大小  fake 假人攤位  trade 交易所  skill 被動技能
      gift 補發  start 新角色  back 從裝備上卸下或拆卡  other 沒標的；move＝倉庫領出，不記 */
 const ITEM_SRC_SELL = 5000;
 const _itemIns = new WeakMap();   // 角色物件 → 還沒寫進錢包的 { 來源: { 道具: 數量 } }
@@ -370,7 +399,8 @@ function depositInstanceToWarehouse(instanceId) {
       instanceId: 'wh_' + inst.item + '_' + gameNow() + '_' + Math.floor(rng() * 10000),
       refine: inst.refine || 0,
       cards: (inst.cards || []).slice(),
-      enchSlots: inst.enchSlots || 0, enchants: (inst.enchants || []).slice()
+      enchSlots: inst.enchSlots || 0, enchants: (inst.enchants || []).slice(),
+      ...(inst.dropLv ? { dropLv: inst.dropLv.slice() } : {})   // 掉落附帶的附魔（js/drop_enchant.js）
     });
     return saveWarehouse(wh);
   })) return false;
@@ -388,7 +418,7 @@ function withdrawInstanceFromWarehouse(whInstanceId) {
     if (!saveWarehouse(wh)) return false;
     if (!state.instances) state.instances = {};
     state.instances[id] = { item: row.item, refine: row.refine || 0, cards: (row.cards || []).slice(),
-      enchSlots: row.enchSlots || 0, enchants: (row.enchants || []).slice() };
+      enchSlots: row.enchSlots || 0, enchants: (row.enchants || []).slice(), ...(row.dropLv ? { dropLv: row.dropLv.slice() } : {}) };
     state.inventory.push({ item: row.item, qty: 1, instanceId: id });
     codexKeepCount(row.item, () => codexRecordItem(row.item, 1));
     returnMisfitCards(state.instances[id]);
@@ -1849,7 +1879,7 @@ function recomputeDerivedInner(fullHeal) {
         }
         case 'palmStrike': {
           state.palmStrike = {
-            name: sk.name, mult: val, strScale: sk.strScale || 200,
+            name: sk.name, mult: val,
             chance: at('chance', 20), stunSec: at('stunSec', 1),
             chainChance: at('chainChance', 20), cdSec: at('internalCooldown', 5),
           };
@@ -1984,7 +2014,6 @@ function recomputeDerivedInner(fullHeal) {
         case 'comboFinish': {
           state.comboFinish = {
             name: sk.name, mult: val, cost: sk.spiritCost || 1,
-            strScale: sk.strScale || 200,
             chance: Array.isArray(sk.procChance) ? sk.procChance[lv - 1] : sk.procChance,
           };
           break;
@@ -2819,6 +2848,11 @@ function recomputeDerivedInner(fullHeal) {
       (def.killDrop || []).forEach(e => { if (pass(e)) state.cardKillDrops.push(e); });
       (def.autoBonus || []).forEach(e => { if (pass(e) && state.cardAutoBonus[e.on]) state.cardAutoBonus[e.on].push(autoBonusAtRefine(e, d.refine, d.itemId)); });
     });
+  }
+  const petFx = activePetBonus(true);
+  if (petFx) {
+    (petFx.autoSpell || []).forEach(e => { if (state.cardAutoSpells[e.on]) state.cardAutoSpells[e.on].push(e); });
+    (petFx.autoBonus || []).forEach(e => { if (state.cardAutoBonus[e.on]) state.cardAutoBonus[e.on].push({ ...e, src: 'pet' }); });
   }
   state.cardHpRegenPct = 0;
   state.cardSpRegenPct = 0;
@@ -4133,6 +4167,14 @@ function drawFromBox(kind) {
   }
   return drawFromSub(p);
 }
+/* 箱子裡每一件的實際機率：[{ id, p }]，抽法跟 drawFromBox 一致（轉蛋內容查詢用）。自訂開法（roll）的箱子回傳空 */
+function boxOdds(kind) {
+  const spec = BOX_POOLS[kind];
+  const p = spec && !spec.roll ? boxPool(kind) : null;
+  if (!p || !p.ids.length) return [];
+  const of = (sub, rate) => sub.ids.map((id, i) => ({ id, p: rate * (sub.cum ? (sub.cum[i] - (i ? sub.cum[i - 1] : 0)) / sub.total : 1 / sub.ids.length) }));
+  return p.split != null && p.hit.ids.length && p.miss.ids.length ? [...of(p.hit, p.split), ...of(p.miss, 1 - p.split)] : of(p, 1);
+}
 
 /* ---------------- 玩家異常狀態 ----------------
    怪物端那套（MON_AILMENTS）的鏡像版本。放在 `state.playerAil = { 狀態: 結束時間戳 }`。
@@ -5368,8 +5410,7 @@ function tryMonkCombo(target, monDef) {
     if ((state.spirits || 0) < f.cost) return;
     state.spirits -= f.cost;
   }
-  // 猛龍誇強：官方傷害隨 STR 上升（STR 99 時約 +50%）
-  const fMult = f.mult * (1 + state.stats.str / f.strScale);
+  const fMult = (f.mult + state.stats.str / 100) * energyGainMult();   // 猛龍誇強：(550＋50×Lv＋STR)%
   if (!monkStrike(target, monDef, fMult, { name: f.name, icon: '🐲' })) return;
 
   // 武術宗師（#79）：猛龍誇強之後也可以接伏虎拳
@@ -5397,16 +5438,20 @@ function asuraAllowed(target) {
 function fireAsura(target, monDef, byItem) {   // byItem：裝備自動念咒，不用球；SP 照樣歸零（rAthena）
   const x = byItem || state.extremityFist;
   if (!x) return;
+  const over5 = !byItem && (state.spirits || 0) > 5;   // 發動前超過 5 顆球：倍率 ×2（rAthena）
   if (!byItem) state.spirits -= x.cost;
   const spSpent = state.sp;
   state.sp = 0;
-  const mult = x.mult + spSpent / x.spScale;
+  const mult = (x.mult + spSpent / x.spScale) * (over5 ? 2 : 1);
   logMsg(`💢 「${x.name}」！燃燒了 ${spSpent} SP。`);
   monkStrike(target, monDef, mult,
     { name: x.name, icon: '💢', ignoreDef: true, flat: x.flat, suffix: '（無視迴避與防禦）' });
   state.buffs = state.buffs.filter(b => b.skillId !== 'mo_explosionspirits');
   logMsg('🔥 爆氣狀態解除。');
 }
+
+/* 點穴-球期間：猛龍誇強、伏虎拳、氣絕崩擊 +50%（rAthena SC_GT_ENERGYGAIN） */
+function energyGainMult() { return thirdHasBuff('sr_gentletouch_energygain') ? 1.5 : 1; }
 
 /* ---------------- 武術宗師的連段延伸（#79）----------------
    兩個進入點：猛虎硬派山（普攻觸發，需爆氣）與猛龍誇強（既有連段的末端）。
@@ -5418,14 +5463,14 @@ function tryTigerFist(target, monDef) {
   if (rng() * 100 >= tf.chance) return false;
   if ((state.spirits || 0) < tf.cost) return false;
   state.spirits -= tf.cost;
-  if (!monkStrike(target, monDef, tf.mult, { name: tf.name, icon: '🐯' })) return true;
+  if (!monkStrike(target, monDef, tf.mult * energyGainMult(), { name: tf.name, icon: '🐯' })) return true;
   if (rng() * 100 < tf.stunChance) applyAilment(target, monDef, 'stun', { sec: tf.stunSec });
 
   const cc = state.chainCrush;
   if (!cc || rng() * 100 >= tf.chainChance) return false;
   if ((state.spirits || 0) < cc.cost) return false;
   state.spirits -= cc.cost;
-  if (!monkStrike(target, monDef, cc.mult, { name: cc.name, icon: '💥' })) return true;
+  if (!monkStrike(target, monDef, cc.mult * energyGainMult(), { name: cc.name, icon: '💥' })) return true;
 
   /* 氣絕崩擊之後可以接阿修羅（官方就有這條）。
      觸發機率與猛龍誇強那條相同（使用者 2026-08-15 指定），條件也一樣：爆氣中且球夠。 */
@@ -5438,7 +5483,7 @@ function tryTigerFist(target, monDef) {
   return false;
 }
 
-/* 猛虎硬派山：普攻觸發，只在爆氣狀態下。官方傷害隨 STR 與基本等級上升。 */
+/* 猛虎硬派山：普攻觸發，只在爆氣狀態下。傷害 (200＋100×Lv＋STR)%，超過 99 級再 ×基本等級/100。 */
 function tryChampionProcs(target, monDef) {
   if (!state.songProcReadyAt) state.songProcReadyAt = {};
   const now = gameNow();
@@ -5476,7 +5521,7 @@ function tryChampionProcs(target, monDef) {
   if (rng() * 100 >= ps.chance) return;
   if (!ready('ch_palmstrike', ps.cdSec)) return;
 
-  const mult = ps.mult * (1 + state.stats.str / ps.strScale) * (1 + state.baseLevel / 198);
+  const mult = (ps.mult + state.stats.str / 100) * lvDmgMod(100);
   if (!monkStrike(target, monDef, mult, { name: ps.name, icon: '🖐️' })) return;
   applyAilment(target, monDef, 'stun', { sec: ps.stunSec });
   tryChainSpells('ch_palmstrike');   // 三角幼獅獸之角拳套：接浸透勁
@@ -6009,6 +6054,7 @@ function playTarot(target, monDef) {
 
 /* 毒性感染引爆：對全場造成 ATK×mult 的毒屬性傷害（被動觸發、裝備自動念咒共用） */
 function venomSplash(mult) {
+  mult += 0.2 * skillLv('as_poisonreact');   // 毒性反彈每級 +20%（rAthena）
   logMsg(`💥 毒性感染引爆！`);
   for (let i = state.monsters.length - 1; i >= 0; i--) {
     const mon = state.monsters[i];
@@ -6330,7 +6376,7 @@ function tickFieldEffects() {
   if (state.activeFieldEffects && state.activeFieldEffects.length > 0) landProtectSweep();
   if (state.activeFieldEffects && state.activeFieldEffects.length > 0) {
     const now = gameNow();
-    state.activeFieldEffects = state.activeFieldEffects.filter(f => now < f.endsAt);
+    state.activeFieldEffects = state.activeFieldEffects.filter(f => now < f.endsAt && f.meteors !== 0);
     state.activeFieldEffects.forEach(f => fieldStatScope(f, () => {
       if (now < f.nextTickAt) return;
       /* **補跳**：這個迴圈住在每秒一次的慢心跳裡，但場域可以宣告比 1 秒更短的間隔
@@ -6377,8 +6423,15 @@ function tickFieldEffects() {
           }
         }
       } else if (f.kind === 'aoe_holydmg') {
-        if (state.monsters && state.monsters.length > 0) {
-          const inside = mon => !f.center || !Number.isFinite(mon.d) || planarDist(mon, f.center) <= f.radius + DIST_EPS;
+        // 隕石術：每跳一顆，落點在中心 ±3 格內隨機，各打落點周圍 7×7（rAthena）
+        const drops = f.meteors ? Math.min(ticks, f.meteors) : 1;
+        if (f.meteors) { f.meteors -= drops; f.ticksThisRound = 1; }
+        for (let n = 0; n < drops; n++) if (state.monsters && state.monsters.length > 0) {
+          const spot = f.meteors == null || !f.center ? null
+            : [0, 1].map(k => f.center.d * (k ? Math.sin(f.center.a || 0) : Math.cos(f.center.a || 0)) + Math.floor(rng() * 7) - 3);
+          const inside = mon => spot && Number.isFinite(mon.d)
+            ? Math.abs(mon.d * Math.cos(mon.a || 0) - spot[0]) <= 3 + DIST_EPS && Math.abs(mon.d * Math.sin(mon.a || 0) - spot[1]) <= 3 + DIST_EPS
+            : !f.center || !Number.isFinite(mon.d) || planarDist(mon, f.center) <= f.radius + DIST_EPS;
           state.monsters.filter(inside).forEach(mon => {
             const monDef = MONSTERS[mon.defId];
             const elemMult = getElementMultiplierVsMonster(f.element || 'holy', monDef, mon);
@@ -6392,7 +6445,8 @@ function tickFieldEffects() {
             if (f.mark && mon.hp > 0) mon[f.mark.key] = gameNow() + f.mark.sec * 1000;   // 雲殺：雲毒
             pushCombatLog(`  → 「${f.name}」對 ${monDef.name} 造成 ${dmg} 點傷害！`);
             // 場地魔法（隕石術、十字驅魔…）每一跳也照屬性上色
-            if (typeof showDamageFloatAt === 'function') showDamageFloatAt(mon.id, '-' + dmg, 'normal', f.element || 'holy');
+            if (f.hits > 1 && typeof showSkillHitNumbers === 'function') showSkillHitNumbers(mon.id, dmg, f.hits, f.element);
+            else if (typeof showDamageFloatAt === 'function') showDamageFloatAt(mon.id, '-' + dmg, 'normal', f.element || 'holy');
           });
           for (let i = state.monsters.length - 1; i >= 0; i--) {
             const mon = state.monsters[i];
@@ -7621,17 +7675,19 @@ function travelNextMapId() {
 /* 原作小地圖上的傳點（js/minimap_box.js，scripts/gen_minimaps.py 從紅點和 rAthena 傳點對出來）。
    回傳 { fx, fy }：在「這張圖的範圍」裡的比例（0～1），範圍＝野外的族群範圍、城鎮的可走範圍（mapAreaBounds）。
    同一個目的地有好幾個出口時挑離人最近的。沒資料回 null（照舊用方向推） */
-function warpSpotFrac(mapId, toId, near) {
-  if (typeof MINIMAP_WARPS === 'undefined' || typeof MINIMAP_BOX === 'undefined') return null;
+function warpSpotFracs(mapId, toId) {
+  if (typeof MINIMAP_WARPS === 'undefined' || typeof MINIMAP_BOX === 'undefined') return [];
   const list = MINIMAP_WARPS[mapId] && MINIMAP_WARPS[mapId][toId];
   const box = MINIMAP_BOX[mapId];
-  if (!list || !list.length || !box) return null;
-  const fr = ([u, v]) => ({
+  if (!list || !box) return [];
+  return list.map(([u, v]) => ({
     fx: Math.max(0.04, Math.min(0.96, (u - box[0]) / Math.max(0.01, box[2] - box[0]))),
     fy: Math.max(0.04, Math.min(0.96, (v - box[1]) / Math.max(0.01, box[3] - box[1]))),
-  });
-  const cand = list.map(fr);
-  if (!near || cand.length === 1) return cand[0];
+  }));
+}
+function warpSpotFrac(mapId, toId, near) {
+  const cand = warpSpotFracs(mapId, toId);
+  if (!near || cand.length < 2) return cand[0] || null;
   return cand.reduce((a, b) => Math.hypot(b.fx - near.fx, b.fy - near.fy) < Math.hypot(a.fx - near.fx, a.fy - near.fy) ? b : a);
 }
 /* 這張圖的範圍（世界座標）：野外＝地圖族群範圍；城鎮＝各區、NPC 外 5 格，補成正方形。小地圖、傳點位置共用 */
@@ -7930,15 +7986,32 @@ function pushBack(mon, n) {
   mon.d = Math.min(GROUND_PUSH_MAX, mon.d + n);
 }
 function wallCovers(w, mon) { return angDiff(w.a, mon.a) <= w.half; }
+/* 固定傷害技能（rAthena BF_MISC）：不吃 ATK、無視防禦，照樣吃屬性與裝備的技能加成（mult）。
+     blitz  每段 20×Lv＋鋼製喙＋AGI＋DEX/5，打 hits 段
+     falcon 同一條算式 ×5 段 ×(150＋70×Lv)%
+     trap   Lv×DEX×(3＋基本等級/100)×(1＋INT/35)，±10%，＋陷阱研究Lv×40，splashSplit 由受害者平分 */
+function miscSkillDamage(sk, lv, mon, mult, elemMult, hits) {
+  let v;
+  if (sk.misc === 'trap') {
+    v = lv * thirdStat('dex') * (3 + state.baseLevel / 100) * (1 + thirdStat('int') / 35);
+    v = v * (1 + (Math.floor(rng() * 20) - 10) / 100) + 40 * skillLv('ra_researchtrap');
+    if (sk.splashSplit) v /= hits || 1;
+  } else {
+    v = lv * 20 + (state.falconFlatBonus || 0) + Math.floor(thirdStat('agi') / 2) * 2 + Math.floor(thirdStat('dex') / 10) * 2;
+    v *= sk.misc === 'falcon' ? 5 * (150 + 70 * lv) / 100 : (hits || lv);
+  }
+  return mitigateDamage(v * mult * elemMult * ailDmgTakenMult(mon), 0, 0);
+}
 /* 場地物件造成的傷害；怪死了會被移出 state.monsters，呼叫端要用副本迭代 */
 function groundDamage(mon, u) {
   const def = MONSTERS[mon.defId];
   if (!def || mon.hp <= 0) return;
   const em = getElementMultiplierVsMonster(u.element || 'none', def, mon);
-  const dmg = u.magic && u.ignoreDef ? Math.max(1, Math.round(state.matk * u.mult * em))   // 火柱攻擊：無視魔防
+  const dmg = u.misc ? miscSkillDamage(SKILLS[u.skillId], u.lv, mon, u.mult, em, u.victims)
+    : u.magic && u.ignoreDef ? Math.max(1, Math.round(state.matk * u.mult * em))   // 火柱攻擊：無視魔防
     : u.magic
     ? mitigateDamage(state.matk * u.mult * em, ...defOf(def, 1, true))
-    : mitigateDamage(skillBaseDamage(false, def, em) * u.mult, ...defOf(def));
+    : mitigateDamage(skillBaseDamage(false, def, em) * u.mult + (u.flatAtk || 0) * em, ...defOf(def));
   noteMonsterDamage(mon, dmg);
   mon.hp -= dmg;
   pushCombatLog(`  → 「${u.name}」對 ${def.name} 造成 ${dmg} 點傷害${u.hits > 1 ? `（${u.hits} 段）` : ''}！`);
@@ -7958,6 +8031,7 @@ function triggerTrap(mon, t) {
 function triggerTrapInner(mon, t) {
   t.used = true;
   const victims = t.radius ? state.monsters.filter(m => m.hp > 0 && Number.isFinite(m.d) && planarDist(m, t) <= t.radius) : [mon];
+  t.victims = victims.length;
   logMsg(`💥 「${t.name}」觸發！`);
   for (const m of victims.slice()) {
     const def = MONSTERS[m.defId];
@@ -8483,7 +8557,7 @@ function summonBossSlaves(bossDef, bossMon, entry) {
   const e = entry || (tbl && tbl.spawn);
   if (!e || !e.mobs || !e.mobs.length) return 0;
   const guard = bossRule(bossMon) === 'official';
-  const cap = guard ? bossGuardCap(!!bossDef.dojo) : BOSS_SLAVE_CAP;
+  const cap = Math.min(guard ? bossGuardCap(!!bossDef.dojo) : BOSS_SLAVE_CAP, bossMon.tw ? TOWER_SLAVES : Infinity);
   const room = cap - bossSlaveCount(bossMon);
   const n = Math.min(e.n, room);
   const start = Math.floor(rng() * e.mobs.length);
@@ -8870,7 +8944,8 @@ function playerAttackInner() {
   const eleWeapon = state.buffs.find(b => b.type === 'eleweapon' && b.element);
   if (eleWeapon) atkElement = leftElement = eleWeapon.element;
   const elemMult = getElementMultiplierVsMonster(atkElement, monDef, target);
-  if (elemMult !== 1) {
+  const fist = thirdSpellFist(target, monDef);   // 魔力拳（妖術師）：這一下的傷害換成箭術
+  if (elemMult !== 1 && !fist) {
     const pctStr = Math.round(elemMult * 100);
     const tag = elemMult > 1 ? '💚 屬性克制！' : (elemMult < 1 && elemMult > 0 ? '💜 屬性被克…' : (elemMult === 0 ? '🚫 屬性免疫！' : ''));
     if (tag) logMsg(`${tag} ${ELEMENT_NAMES[atkElement]}攻 → ${ELEMENT_NAMES[monDef.element || 'none']}防 (${pctStr}%)`);
@@ -8926,9 +9001,10 @@ function playerAttackInner() {
 
   // 官方暴擊無視 DEF（也無視閃避）。以前暴擊照常吃減傷，等於只剩 1.5 倍那半邊效果，
   // 對高 DEF 的怪打起來跟普通攻擊差不了多少
-  let dmg = (isCrit ? Math.max(1, Math.round(raw)) : mitigateDamage(raw, monDefVal, monSoftVal)) + raceFlatBonus(monDef)
-    + thirdNormalFlat(monDef);   // 魔力劍（盧恩騎士）
-  if (isCrit) noteDealtDamage(dmg);
+  let dmg = fist ? fist.dmg
+    : (isCrit ? Math.max(1, Math.round(raw)) : mitigateDamage(raw, monDefVal, monSoftVal)) + raceFlatBonus(monDef)
+      + thirdNormalFlat(monDef);   // 魔力劍（盧恩騎士）
+  if (isCrit && !fist) noteDealtDamage(dmg);
 
   /* 怪物身上的增益（#36）：自動防禦擋下整下、防禦型增益減傷、反射盾把傷害彈回來。
      只有近距離攻擊會被反射（官方 CR_REFLECTSHIELD 就是這樣）。 */
@@ -8954,7 +9030,8 @@ function playerAttackInner() {
   noteMonsterDamage(target, dmg);
   target.hp -= dmg;
   state._lastNormalDmg = dmg;   // 吸血植物（基因學者）用
-  logMsg(`你對 ${monDef.name} 造成 ${dmg} 點傷害${isCrit ? '（暴擊！無視閃避與防禦）' : ''}`);
+  if (fist) logMsg(`你的魔力拳（${fist.name}）對 ${monDef.name} 造成 ${dmg} 點傷害`);
+  else logMsg(`你對 ${monDef.name} 造成 ${dmg} 點傷害${isCrit ? '（暴擊！無視閃避與防禦）' : ''}`);
   if (absorb.reflect > 0) takeReflectDamage(monDef, absorb.reflect);
   applyCardLeech(dmg);
   ailBreakOnDamage(target, monDef);   // 睡眠被打就醒
@@ -9006,7 +9083,7 @@ function playerAttackInner() {
   // 拳刃：普攻命中後附加一段傷害（本作 21%），獨立跳字、獨立放命中音效。
   // 暴擊與否跟著主攻擊那一次判定走（官方一次普攻只擲一次暴擊），
   // 所以 raw 裡已經含 ×1.5，這裡只要讓飄字與音效也用暴擊那一套。
-  if (state._katarEquipped) {
+  if (state._katarEquipped && !fist) {
     const katarDmg = mitigateDamage(raw * (KATAR_BONUS_DMG_PCT / 100), monDefVal, monSoftVal);
     noteMonsterDamage(target, katarDmg);
     target.hp -= katarDmg;
@@ -9036,8 +9113,9 @@ function playerAttackInner() {
       /* 暴擊與二刀連擊同一擲。第一段已經把 ×1.5 乘進 raw，
          第二段以前仍走 mitigateDamage，高防怪物會把暴擊吃掉。
          暴擊時第二段跟第一段一樣無視防禦。 */
-      const daDmg = isCrit ? Math.max(1, Math.round(daRaw)) : mitigateDamage(daRaw, monDefVal, monSoftVal);
-      if (isCrit) noteDealtDamage(daDmg);
+      const daDmg = fist ? fist.dmg   // 魔力拳：二刀第二段也是箭術傷害（rAthena DAMAGE_DIV_FIX）
+        : isCrit ? Math.max(1, Math.round(daRaw)) : mitigateDamage(daRaw, monDefVal, monSoftVal);
+      if (isCrit || fist) noteDealtDamage(daDmg);
       noteMonsterDamage(target, daDmg);
       target.hp -= daDmg;
       logMsg(`⚔️ 二刀連擊！對 ${monDef.name} 造成 ${daDmg} 點傷害！${isCrit ? '（暴擊）' : ''}`);
@@ -9134,24 +9212,20 @@ function playerAttackInner() {
     tryTrapProcs(target, monDef);
   }
 
-  // 閃電衝擊被動：普攻時依LUK機率額外觸發一次獵鷹單體攻擊。要有租獵鷹才會（使用者 2026-12-08）
-  const bbLv = state.falconRent ? (state.learnedSkills['ht_blitzbeat'] || 0) : 0;
+  // 閃電衝擊被動：拿弓普攻時 (LUK/3)% 額外觸發一次獵鷹單體攻擊（rAthena）。要有租獵鷹才會（使用者 2026-12-08）
+  const bbLv = state.falconRent && isBowWeapon(getEquipBaseItemId('weapon')) ? (state.learnedSkills['ht_blitzbeat'] || 0) : 0;
   if (bbLv > 0 && state.monsters.includes(target)) {
-    const luk = state.stats.luk || 1;
-    const bbChance = Math.min(30, 5 + (luk - 1) * 25 / 119);
-    if (rng() * 100 < bbChance) {
+    if (rng() * 1000 < Math.floor(thirdStat('luk') * 10 / 3) + 2) {
       const bbSkill = findSkillById('ht_blitzbeat');
-      const passiveMultVal = bbSkill.passiveMult[bbLv - 1];
       const bbElemMult = getElementMultiplierVsMonster(bbSkill.element || 'none', monDef, target);
-      let bbDmg = mitigateDamage(skillBaseDamage(false, monDef, bbElemMult) * passiveMultVal, ...defOf(monDef));
-      if (state.falconFlatBonus) bbDmg += state.falconFlatBonus;
+      // 段數：min(學到的等級, (Job Lv + 9) / 10)，遊俠固定最多 5；等級與段數同一個值
+      const bbHits = Math.max(1, Math.min(bbLv, state.jobId === 'ranger' ? 5 : Math.floor(((state.jobLevel || 1) + 9) / 10)));
+      const bbDmg = miscSkillDamage(bbSkill, bbHits, target, 1 + getCardBonus('skillDmg_ht_blitzbeat') / 100, bbElemMult);
       state._falconStrike = { at: gameNow(), monId: target.id };   // T52：畫面上獵鷹飛出去
       noteMonsterDamage(target, bbDmg);
       target.hp -= bbDmg;
-      /* 被動觸發也跟主動一樣拆段＋黃字總和（官方如此，使用者 2026-12-17）。
-         段數照 rAthena 自動閃電衝擊：min(學到的等級, (Job Lv + 9) / 10)，只影響顯示 */
+      /* 被動觸發也跟主動一樣拆段＋黃字總和（官方如此，使用者 2026-12-17） */
       if (!_allyActing && typeof showSkillHitNumbers === 'function') {
-        const bbHits = Math.max(1, Math.min(bbLv, Math.floor(((state.jobLevel || 1) + 9) / 10)));
         showSkillHitNumbers(target.id, bbDmg, bbHits, bbSkill.element);
       }
       logMsg(`🦅 獵鷹突襲！對 ${monDef.name} 造成 ${bbDmg} 點傷害！`);
@@ -9865,6 +9939,8 @@ function getCodexPool() {
   if (typeof MVP_MAP_DATA !== 'undefined') {
     Object.values(MVP_MAP_DATA).forEach(list => (list || []).forEach(id => { if (MONSTERS[id]) monSet.add(id); }));
   }
+  // 無盡之塔開放後，塔裡的怪也收（塔專用、不給經驗的不收；使用者 2027-01-01）
+  if (typeof TOWER_OPEN !== 'undefined' && TOWER_OPEN) towerMobIds().forEach(id => { if ((MONSTERS[id].exp || 0) > 0) monSet.add(id); });
   const itemSet = new Set();
   monSet.forEach(id => {
     (MONSTERS[id].drops || []).forEach(d => { if (ITEMS[d.item]) itemSet.add(d.item); });
@@ -9911,6 +9987,12 @@ function getItemSources(itemId) {
   const best = {};
   list.forEach(s => { if (!best[s.mon] || best[s.mon].chance < s.chance) best[s.mon] = s; });
   return Object.values(best).sort((a, b) => b.chance - a.chance);
+}
+
+/* 這個道具在塔裡誰會掉：[{ mon, chance, text: '無盡之塔 第 101 層' }]，掉落率高的在前 */
+function getItemTowerSpots(itemId) {
+  if (typeof TOWER_OPEN === 'undefined' || !TOWER_OPEN) return [];
+  return getItemSources(itemId).flatMap(s => towerFloorTexts(s.mon).map(text => ({ mon: s.mon, chance: s.chance, text })));
 }
 
 /* 哪些地圖有這隻怪，**帶出現率**。
@@ -10371,7 +10453,7 @@ function killMonster(def, monObj) {
      沒有另外的 MVP 獎勵，所以把 MVP 自己掉的東西（含卡片）都當 MVP 道具標出來：掉寶欄加 👑，戰鬥欄多一行彙總 */
   const mvpGot = def.isMvp ? [] : null;
   (def.drops || []).forEach(d => {
-    if (rng() < Math.min(1, d.chance * dropMult)) { addItem(d.item, 1, 'mob'); logDrop(def, d.item, d.chance, !!mvpGot); if (mvpGot) mvpGot.push(d.item); }
+    if (rng() < Math.min(1, d.chance * dropMult)) { logDrop(def, d.item, d.chance, !!mvpGot); addMobDropLog(d.item, def); if (mvpGot) mvpGot.push(d.item); }
   });
   if (!isRoamingBoss(monObj)) rollEtherDrop(def, mvpGot);
   // 脅持：擊殺 5%~25% 立刻生下一隻（跳過生怪等待）
@@ -10384,9 +10466,9 @@ function killMonster(def, monObj) {
   if (stealPct && def.drops && def.drops.length > 0 && rng() * 100 < stealPct) {
     const stolen = pickWeightedDrop(def.drops);
     if (stolen) {
-      addItem(stolen.item, 1, 'mob');
       const stolenName = ITEMS[stolen.item] ? ITEMS[stolen.item].name : stolen.item;
       logMsg(`🗡️ 偷竊發動！額外獲得了 ${stolenName}！`, 'loot');
+      addMobDropLog(stolen.item, def);
     }
   }
   // 尋找礦石被動：擊敗怪物時機率額外獲得隨機屬性礦石（供屬性石製造使用）
@@ -10401,9 +10483,9 @@ function killMonster(def, monObj) {
   if (greedPct && def.drops && def.drops.length > 0 && rng() * 100 < greedPct) {
     const bonus = pickWeightedDrop(def.drops);
     if (bonus) {
-      addItem(bonus.item, 1, 'mob');
       const bonusName = ITEMS[bonus.item] ? ITEMS[bonus.item].name : bonus.item;
       logMsg(`💰 貪婪發動！額外獲得了 ${bonusName}！`, 'loot');
+      addMobDropLog(bonus.item, def);
     }
   }
   // 卡片附加掉落（箱子、料理、精煉素材那一批）
@@ -13195,11 +13277,6 @@ function castSkillInnerBody(skillId, opts) {
      這個看的是**自己這一發的屬性**，而且只算魔法。放在 mult 上跟 skillDmg_ 同理。 */
   const magicElePct = useMag && skElement !== 'none' && skElement !== 'neutral'
     ? getCardBonus('magicEleDmg_' + skElement) : 0;
-  /* 聖十字攻擊：官方「裝備雙手矛時傷害會變成雙倍」（#66）。
-     乘進 mult 而不是另外算一份傷害，理由跟 skillDmg_ 那條完全一樣——
-     mult 是唯一能同時涵蓋直接傷害與場地／持續傷害的位置。 */
-  const twoHandSpear = (sk.twoHandSpearMult && aspdCategoryOf(getEquipBaseItemId('weapon')) === 'spear2')
-    ? sk.twoHandSpearMult : 1;
   /* 背刺（#69）：官方「裝備弓傷害減半、裝備短劍造成 2 次傷害」。
      短劍那條寫成 ×2 而不是真的打兩次——本作的傷害飄字與命中判定都是一次一發，
      打兩次要改成 damage_multi，但那樣就吃不到 `damage` 分支的暴擊與卡片加成了。 */
@@ -13207,7 +13284,7 @@ function castSkillInnerBody(skillId, opts) {
   const weaponSpecial = (sk.daggerMult && wCat === 'dagger') ? sk.daggerMult
     : (sk.bowMult && wCat === 'bow') ? sk.bowMult : 1;
   const mult = (Array.isArray(sk.mult) ? sk.mult[lv - 1] : sk.mult)
-    * (1 + skillDmgPct / 100) * (1 + magicElePct / 100) * twoHandSpear * weaponSpecial;
+    * (1 + skillDmgPct / 100) * (1 + magicElePct / 100) * weaponSpecial;
 
   // 各 case 推 buff 時常忘了標 skillId，導致「同 type 就算已生效」的判斷把不同來源
   // 混為一談（例：喝了集中藥水後，雙手劍加速因為都是 type:'aspd' 而永遠不再自動施放）。
@@ -13245,7 +13322,7 @@ function castSkillInnerBody(skillId, opts) {
       // 卡片屬性傷害加成
       const skEleDmgBonus = cardTargetDmgMult(def, useMag) - 1;
       let skillMult = mult * thirdSkillFactor(sk, lv, target, def);
-      let faExtraFlat = thirdSkillFlat(sk, lv, target, def);   // 獵鷹突擊：鋼製喙那份固定傷害，加在防禦之後
+      const flat = thirdSkillFlat(sk, lv, target, def);   // 固定傷害，加在防禦之後
       // 超音速投擲被動：音速投擲傷害+90%
       if (sk.id === 'as_sonicblow' && state.hasSonicblowBoost) {
         skillMult *= 1.9;
@@ -13276,18 +13353,6 @@ function castSkillInnerBody(skillId, opts) {
       if ((sk.id === 'mc_mammonite' || sk.id === 'mc_cartrevolution' || sk.id === 'ws_carttermination') && state.cartDmgBonusMult) {
         skillMult *= (1 + state.cartDmgBonusMult);
       }
-      /* 獵鷹突擊（#61）：官方**沒有給 ATK% 欄位**——它的傷害是從閃電衝擊推導的
-         （官方原文：「依技能等級、施展者的閃電衝擊傷害、鋼製喙等級和基本等級而增加」）。
-         所以這裡 `sk.mult` 是**係數**不是倍率：拿閃電衝擊當前等級的倍率乘上去，
-         鋼製喙的固定傷害也照同一個係數放大並加在防禦之後（跟閃電衝擊本體同一個位置）。
-         結果是：把前置練滿，這招才會變強——官方的設計意圖就是這個。 */
-      if (sk.id === 'sn_falconassault') {
-        const bLv = state.learnedSkills['ht_blitzbeat'] || 0;
-        const bSk = SKILLS.ht_blitzbeat;
-        const bMult = (bLv && bSk) ? (bSk.mult[bLv - 1] || 0) : 0;
-        skillMult *= bMult;
-        faExtraFlat = (state.falconFlatBonus || 0) * (Array.isArray(sk.mult) ? sk.mult[lv - 1] : 1);
-      }
       /* 螺旋擊刺（#58）：官方的傷害吃**武器重量**，而且無視體型修正。
          重量那份加在「武器 ATK」那一桶（`skillBaseDamage` → `weaponChainDamage` 的 wpn），
          所以它一樣會吃屬性與武器浮動——官方就是把重量算進 ATK，不是外掛一份固定傷害。 */
@@ -13316,10 +13381,10 @@ function castSkillInnerBody(skillId, opts) {
       }
 
       // matkVsDef：魔擊術（T9）——傷害用 MATK 算，但吃物理防禦
-      const dmg = mitigateDamage(
+      const dmg = sk.misc ? miscSkillDamage(sk, lv, target, skillMult, elemMult) : mitigateDamage(
         skillBaseDamage(useMag || !!sk.matkVsDef, def, elemMult, sk) * skillMult * (1 + skEleDmgBonus)
           * elementDmgMult(skElement) * critFactor * ailDmgTakenMult(target),
-        ...defOf(def, sk.ignoreDef ? 0 : 1, useMag, target)) + raceFlatBonus(def) + faExtraFlat;
+        ...defOf(def, sk.ignoreDef ? 0 : 1, useMag, target)) + raceFlatBonus(def) + flat;
       noteMonsterDamage(target, dmg);
       target.hp -= dmg;
       thirdSkillOnHit(sk, lv, target, def);   // 三轉：致命爪痕的傷口…
@@ -13398,12 +13463,6 @@ function castSkillInnerBody(skillId, opts) {
         // 負重量上升：加成手推車攻擊傷害
         let aoeMult = mult * thirdSkillFactor(sk, lv, mon, monDef);
         if (sk.id === 'mc_cartrevolution' && state.cartDmgBonusMult) aoeMult *= (1 + state.cartDmgBonusMult);
-        // 騎乘攻擊：依STR增加傷害（STR120封頂）
-        if (sk.id === 'kn_brandishspear') {
-          const strScaleMax = Array.isArray(sk.strScaleMax) ? sk.strScaleMax[lv - 1] : (sk.strScaleMax || 100);
-          const strBonusPct = Math.min(1, state.stats.str / 120) * (strScaleMax / 100);
-          aoeMult *= (1 + strBonusPct);
-        }
         /* 依基本等級／INT 遞增（跟單體分支同一組欄位，#61 銳利射擊要用）。 */
         if (sk.levelScaleMax || sk.intScaleMax) {
           const lvlPct = (state.baseLevel / 99) * (sk.levelScaleMax || 0);
@@ -13427,9 +13486,7 @@ function castSkillInnerBody(skillId, opts) {
           const cdm = (typeof sk.critDmgMult === 'number') ? sk.critDmgMult : 1;
           aoeMult *= 1 + (0.5 + (state.cardCritDmgPct || 0) / 100) * cdm;
         }
-        let dmg = mitigateDamage(skillBaseDamage(useMag, monDef, monElemMult) * aoeMult * (1 + monEleDmgBonus) * elementDmgMult(skElement) * ailDmgTakenMult(mon), ...defOf(monDef, sk.ignoreDef ? 0 : 1, useMag, mon)) + raceFlatBonus(monDef);
-        // 鋼製喙：閃電衝擊額外固定傷害（不受倍率影響）
-        if (sk.id === 'ht_blitzbeat' && state.falconFlatBonus) dmg += state.falconFlatBonus;
+        let dmg = sk.misc ? miscSkillDamage(sk, lv, mon, aoeMult, monElemMult) : mitigateDamage(skillBaseDamage(useMag, monDef, monElemMult) * aoeMult * (1 + monEleDmgBonus) * elementDmgMult(skElement) * ailDmgTakenMult(mon), ...defOf(monDef, sk.ignoreDef ? 0 : 1, useMag, mon)) + raceFlatBonus(monDef);
         dmg += thirdSkillFlat(sk, lv, mon, monDef);
         thirdSkillOnHit(sk, lv, mon, monDef);
         if (dmg > aoeTopDmg) aoeTopDmg = dmg;
@@ -14053,7 +14110,8 @@ function castSkillInnerBody(skillId, opts) {
       // 三轉（使用者 2026-11-25：火海、毒雲改場地）：倍率加成在放下時算好，標記每一跳都掛
       const fMult = mult * (tgt ? thirdSkillFactor(sk, lv, tgt, MONSTERS[tgt.defId]) : 1);
       const mark = sk.markSec ? { key: sk.markKey || 'earthshakerUntil', sec: lvArr(sk.markSec, lv) } : null;
-      state.activeFieldEffects.push({ kind: 'aoe_holydmg', fxSkillId: sk.id, name: sk.name, mult: fMult, element: skElement || 'holy', stunChance, stunSec, ailment: sk.fieldAilment || 'stun', tickIntervalSec: tickSec, nextTickAt: gameNow(), endsAt: gameNow() + dur * 1000,
+      state.activeFieldEffects.push({ kind: 'aoe_holydmg', fxSkillId: sk.id, name: sk.name, mult: fMult, element: skElement || 'holy', stunChance, stunSec, ailment: sk.fieldAilment || 'stun', tickIntervalSec: tickSec, nextTickAt: gameNow(), endsAt: gameNow() + (dur + (sk.meteor ? 1 : 0)) * 1000,   // 隕石看顆數結束，多留 1 秒避免心跳誤差少一顆
+        meteors: sk.meteor ? dur : null, hits: sk.meteor ? skillVisHits(sk, lv) : 1,
         center, radius: sk.fieldRadius || 0, knockback: row ? castLv(row.knockback, lv) || 0 : 0, mark });
       logMsg(`✨ 「${sk.name}」Lv${lv} 發動！`);
       break;
@@ -14085,6 +14143,7 @@ function castSkillInnerBody(skillId, opts) {
       const d = _castGround ? Math.min(range, tgt.d) : tgt.d <= 1.2 ? tgt.d : Math.max(1, Math.min(range, tgt.d - 1));
       if (!state.groundUnits) state.groundUnits = [];
       state.groundUnits.push({ kind: 'trap', skillId: sk.id, name: sk.name, d, a: tgt.a || 0,
+        misc: !!sk.misc, lv, flatAtk: sk.id === 'ht_freezingtrap' ? 40 * skillLv('ra_researchtrap') : 0,   // 霜凍陷阱：陷阱研究每級 ATK +40
         effect: sk.trapEffect, radius: row ? castLv(row.splash, lv) || 0 : 0,
         mult, element: skElement, magic: !!sk.trapMagic, ignoreDef: !!sk.ignoreDef, hits: lvArr(sk.trapHits, lv) || 1,
         stunSec: lvArr(sk.stunSec, lv) || 0, ailSec: lvArr(sk.ailSec, lv) || 0, rootSec: lvArr(sk.rootSec, lv) || 0,
@@ -14170,14 +14229,14 @@ function castSkillInnerBody(skillId, opts) {
         break;
       }
       const elemMult = getElementMultiplierVsMonster(skElement, def, target);
-      const dmg = mitigateDamage(skillBaseDamage(useMag, def, elemMult) * mult * ailDmgTakenMult(target), ...defOf(def, 1, false, target));
+      const dmg = mitigateDamage((skillBaseDamage(useMag, def, elemMult) * mult + (sk.flatPerLv || 0) * lv) * ailDmgTakenMult(target), ...defOf(def, 1, false, target));
       noteMonsterDamage(target, dmg);
       target.hp -= dmg;
       logMsg(`⚡ 「${sk.name}」Lv${lv} 造成 ${dmg} 點傷害！`);
       if (target.hp <= 0) { killMonster(def, target); break; }
       const procChance = Array.isArray(sk.procChance) ? sk.procChance[lv - 1] : sk.procChance;
       if (rng() * 100 < procChance) {
-        applyPoisonDot(target, def, skillBaseDamage(useMag, def, elemMult) * mult);
+        applyPoisonDot(target, def, skillBaseDamage(useMag, def, elemMult) * mult * (sk.dotMult || 1));
         logMsg(`☠️ ${def.name} 中毒了！`);
       }
       break;
@@ -14938,6 +14997,13 @@ function autoSlotAilments(sk) {
   if (sk.inflict) return String(sk.inflict.type).split('+');
   return sk.ailment ? [sk.ailment] : sk.stunChance ? ['stun'] : [];
 }
+/* 會扣道具或鋅幣的增益（致命塗毒的毒藥瓶、虔誠的聖水、盧恩石…）：場上有怪才自動補，不然在安全區站著會一直扣（使用者 2027-01-01）。
+   復活術是救人的，照放；手動施放不受限 */
+function supportWaitsMonster(sk, lv) {
+  const o = allyOwnerState();
+  if (o && (o.gvg || o.gmt || o.vDuel)) return false;   // 攻城戰、魔法大賽、決鬥的對手不算怪
+  return sk.type !== 'resurrection' && !(state.monsters && state.monsters.length) && !!(skillItemCost(sk, lv) || sk.zenyCost);
+}
 function autoSupportCondOk(sk) {
   const c = state.autoSupportCond && state.autoSupportCond[sk.id];
   if (!c) return true;
@@ -15046,6 +15112,7 @@ function tryAutoCastSupportSkills() {
       if (!weaponReqMet(sk.requiresWeapon)) continue;
       if (!equipReqMet(sk.requiresEquip)) continue;
       if (wastesResourceInTown(sk, lv)) continue;
+      if (supportWaitsMonster(sk, lv)) continue;
       if (!autoSupportCondOk(sk)) continue;
 
       const spCost = skillSpCost(sk, lv);
@@ -15628,14 +15695,15 @@ function petTier(rec) {
   const v = (rec && rec.intim) || 0;
   return v >= PET_INTIM_LOYAL ? 'loyal' : v >= PET_INTIM_CORDIAL ? 'cordial' : null;
 }
-function activePetBonus() {
+// fx＝true：觸發型（自動念咒、觸發加成），格式跟卡片一樣
+function activePetBonus(fx) {
   const ps = state.pets;
   if (!ps || !ps.active || typeof PETS_BY_ID === 'undefined') return null;
   const rec = ps.list.find(x => x.id === ps.active);
   const def = rec && PETS_BY_ID[rec.id];
   if (!def) return null;
-  const tier = petTier(rec);
-  return tier ? def[tier] : null;
+  const tier = petTier(rec) || ((rec.intim || 0) >= PET_START_INTIM ? 'neutral' : null);   // 普通：官方只有進化後的寵物有加成
+  return (tier && (fx ? def.fx || {} : def)[tier]) || null;
 }
 function petIdForEgg(eggId) {
   if (typeof PETS_BY_ID === 'undefined' || !eggId) return null;
@@ -17200,6 +17268,7 @@ function enchantSet(equipSlot, idx, stoneId) {
   const inst = state.instances[getOrCreateEquipInstance(equipSlot)];
   const old = inst.enchants[idx];
   inst.enchants[idx] = stoneId;
+  if (inst.dropLv) inst.dropLv[idx] = 0;   // 蓋掉掉落附帶的
   const nm = id => (CARDS[id] ? CARDS[id].name : id);
   logMsg(`💠 ${ITEMS[inst.item].name} 第 ${idx + 1} 孔：${old ? nm(old) + ' → ' : ''}${nm(stoneId)}`);
   recomputeDerived(false);
@@ -17509,7 +17578,7 @@ function effectiveGearBonusesKeyed() {
       ? state.pets.active + ':' + (petTier((state.pets.list || []).find(x => x.id === state.pets.active)) || '-')
       : '-');
   const ls = state.learnedSkills || {};
-  const key2 = key + '#' + (state.baseLevel || 1) + ',' + (state.jobLevel || 1)
+  const key2 = key + '#' + activeCostumeStones().join(',') + '#' + (state.baseLevel || 1) + ',' + (state.jobLevel || 1)
     + '#' + Object.keys(ls).length + ':' + Object.values(ls).reduce((a, b) => a + (b || 0), 0)
     + '#' + new Date(gameNow() + 8 * 3600 * 1000).getUTCMonth()
     + '#' + (state.buffs || []).filter(b => b.type === 'gearbonus').map(b => b.skillId).join(',');
@@ -17658,6 +17727,7 @@ function effectiveGearBonusesKeyed() {
       logSrc('套裝 ' + def.name);
     }
   }
+  applyCostumeEnchants(total, lo, sets, logSrc);   // 服飾附魔（js/costume_enchant.js）
   const petBonus = activePetBonus();
   if (petBonus) mergeBonus(total, petBonus);
   logSrc('寵物');
@@ -17871,13 +17941,9 @@ function getCardBonusRaw(stat, src) {   // src：只算某一個來源（說明�
   /* perSkill_<技能ID>_<每N級>_<目標>： 習得等級每+N時…（翡翠戒指） */
   for (const k in all) {
     if (!k.startsWith('perSkill_')) continue;
-    const rest = k.slice('perSkill_'.length);
-    const parts = rest.split('_');
-    if (parts.length < 3) continue;
-    const to = parts.pop();
-    const per = parts.pop();
-    const skillId = parts.join('_');
-    if (to !== stat) continue;
+    const m = /^perSkill_(.+?)_(\d+)_(.+)$/.exec(k);   // 目標可能含底線（skillDmg_xxx、sizeDmg_large）
+    if (!m || m[3] !== stat) continue;
+    const per = m[2], skillId = m[1];
     const lv = (state.learnedSkills && state.learnedSkills[skillId]) || 0;
     total += Math.floor(lv / (+per || 1)) * all[k];
   }
@@ -19433,7 +19499,9 @@ function computeOfflineProgress(minMs, opts) {
     * (1 + (state.trapLootPct || 0) / 100 * trapShare);
   const hateDrop = mapHateDropMult(live && live.kills > 0 ? (live.hateN || 0) / live.kills : 0);   // 地圖仇恨：跟擊殺速度同一段實測的平均等級；首領不吃
   const dropAgg = {};
-  const addExp2 = (id, n) => { if (n > 0 && ITEMS[id]) dropAgg[id] = (dropAgg[id] || 0) + n; };
+  const dropSrc = {}, bossSrc = {};   // 裝備是哪隻怪掉的（js/drop_enchant.js 抽附魔用）；沒有怪的（卡片附加掉落）記 null
+  const noteSrc = (src, id, n, def) => { if (isDropEnchGear(id)) (src[id] || (src[id] = [])).push([def || null, n]); };
+  const addExp2 = (id, n, def) => { if (n > 0 && ITEMS[id]) { dropAgg[id] = (dropAgg[id] || 0) + n; noteSrc(dropSrc, id, n, def); } };
   /* 加權掉落表的期望分佈：偷竊與貪婪都是「照掉落率加權抽一件」（pickWeightedDrop），
      所以每一件被抽中的機率是 該件掉落率 ÷ 全部掉落率之和——
      不是它自己的掉落率。抄成掉落率的話稀有物會被高估好幾個數量級。 */
@@ -19454,7 +19522,7 @@ function computeOfflineProgress(minMs, opts) {
     if (def.race) raceShare[def.race] = (raceShare[def.race] || 0) + spawnShare;
     (def.drops || []).forEach(d => {
       // 掉落倍率跟線上同樣夾在 1 以下
-      addExp2(d.item, Math.min(1, d.chance * dropMult * hateDrop) * spawnShare);
+      addExp2(d.item, Math.min(1, d.chance * dropMult * hateDrop) * spawnShare, def);
     });
     // 一般怪的卡片：線上走 MONSTER_CARD_DROPS，離線以前整條漏掉
     const cd = (typeof MONSTER_CARD_DROPS !== 'undefined') ? MONSTER_CARD_DROPS[m.id] : null;
@@ -19463,7 +19531,7 @@ function computeOfflineProgress(minMs, opts) {
     if (stealRate || greedRate) {
       const share = {};
       weightedShare(def.drops, share);
-      Object.entries(share).forEach(([id, p]) => addExp2(id, p * (stealRate + greedRate) * spawnShare));
+      Object.entries(share).forEach(([id, p]) => addExp2(id, p * (stealRate + greedRate) * spawnShare, def));
     }
   });
   // 轉蛋碎片（js/cash_shop.js）：照出沒權重的期望值
@@ -19494,10 +19562,10 @@ function computeOfflineProgress(minMs, opts) {
      所以直接把 `掉落率 × 該頭目的擊殺數` 加進去，單位一致。
      卡片走 MONSTER_CARD_DROPS 那條的也要補，不然頭目卡片離線永遠掉不出來。 */
   const bossDropAgg = {};
-  const addBoss = (id, n) => { if (n > 0 && ITEMS[id]) bossDropAgg[id] = (bossDropAgg[id] || 0) + n; };
+  const addBoss = (id, n, def) => { if (n > 0 && ITEMS[id]) { bossDropAgg[id] = (bossDropAgg[id] || 0) + n; noteSrc(bossSrc, id, n, def); } };
   lootBossList.forEach(b => {
     const bd = MONSTERS[b.id];
-    (bd.drops || []).forEach(d => addBoss(d.item, Math.min(1, d.chance * dropMult) * b.kills));
+    (bd.drops || []).forEach(d => addBoss(d.item, Math.min(1, d.chance * dropMult) * b.kills, bd));
     const cd = (typeof MONSTER_CARD_DROPS !== 'undefined') ? MONSTER_CARD_DROPS[b.id] : null;
     if (cd && cd.card) addBoss(cd.card, Math.min(1, cd.chance * dropMult) * b.kills);   // 線上有乘掉寶率（盤查 O3）
     /* 高密度礦石（#145）：只有頭目會掉，一次擲兩顆各自判定。
@@ -19509,7 +19577,7 @@ function computeOfflineProgress(minMs, opts) {
     if (stealRate || greedRate) {
       const share = {};
       weightedShare(bd.drops, share);
-      Object.entries(share).forEach(([id, pr]) => addBoss(id, pr * (stealRate + greedRate) * b.kills));
+      Object.entries(share).forEach(([id, pr]) => addBoss(id, pr * (stealRate + greedRate) * b.kills, bd));
     }
     (state.cardKillDrops || []).forEach(e => {
       if (e.race && bd.race !== e.race) return;
@@ -19535,15 +19603,16 @@ function computeOfflineProgress(minMs, opts) {
     if (rng() < (expected - qty)) qty++;
     return qty;
   };
-  const grant = (itemId, qty) => {
+  const enchKept = [];   // 帶附魔留下來的個體；代發經驗（expOnly）的收穫會整包丟掉，不抽
+  const grant = (itemId, qty, src) => {
     if (!(qty > 0) || !ITEMS[itemId]) return;
-    addItem(itemId, qty, 'mob');
+    enchKept.push(...addOfflineMobDrop(itemId, qty, expOnlyKeep ? null : src));
     const i = gainedIdx[itemId];
     if (i === undefined) { gainedIdx[itemId] = itemsGained.length; itemsGained.push({ item: itemId, qty }); }
     else itemsGained[i].qty += qty;
   };
-  Object.keys(dropAgg).forEach(itemId => grant(itemId, rollQty(dropAgg[itemId] * totalKills)));
-  Object.keys(bossDropAgg).forEach(itemId => grant(itemId, rollQty(bossDropAgg[itemId])));
+  Object.keys(dropAgg).forEach(itemId => grant(itemId, rollQty(dropAgg[itemId] * totalKills), dropSrc[itemId]));
+  Object.keys(bossDropAgg).forEach(itemId => grant(itemId, rollQty(bossDropAgg[itemId]), bossSrc[itemId]));
 
   // 離線擊殺也要記進圖鑑，依出沒權重分配到各怪物；掛機一整晚回來圖鑑卻沒動會很奇怪
   pool.forEach(m => {
@@ -19631,6 +19700,7 @@ function computeOfflineProgress(minMs, opts) {
     expGained, jobExpGained, goldGained, autoSoldGold,
     jobMaxed: jobFull,
     itemsGained,
+    enchDrops: enchKept.filter(id => state.instances[id]).map(id => describeInstance(state.instances[id])),
     baseLevelUps: state.baseLevel - beforeBaseLv,
     jobLevelUps: state.jobLevel - beforeJobLv,
     kills: Math.round(totalKills),

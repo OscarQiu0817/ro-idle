@@ -79,7 +79,7 @@ function cloudDeviceId() {
   return id;
 }
 async function cloudPost(path, body, keepalive) {
-  const core = !path.startsWith('/feedback') && !path.startsWith('/faq') && !path.startsWith('/race') && !path.startsWith('/flip') && !path.startsWith('/name');   // 意見回饋、Q&A、小遊戲壞掉不算連不上雲端，不能因此暫停遊戲
+  const core = !path.startsWith('/feedback') && !path.startsWith('/faq') && !path.startsWith('/race') && !path.startsWith('/flip') && !path.startsWith('/hilo') && !path.startsWith('/name');   // 意見回饋、Q&A、小遊戲壞掉不算連不上雲端，不能因此暫停遊戲
   const conf = path.startsWith('/account') ? null : cloudConf();
   if (conf && !('token' in body)) body = Object.assign({ token: conf.token }, body);   // 停機中伺服器靠登入憑證認管理員
   const sentAt = Date.now();
@@ -320,6 +320,11 @@ async function cloudUpload(opts) {
       cloudNoteTrust(c, r.data);
       cloudSetConf(c);
       cloud.status = 'ok'; cloud.msg = '';
+      if (r.data.save && typeof shopTakenBack === 'function') {   // 商城帳本收回東西，換上伺服器那份
+        const inGame = cloudInGame();
+        shopTakenBack(r.data);
+        if (inGame) return false;   // 正在重新載入：後面接著要做的（交易、分享）先不做
+      }
       return true;
     }
     cloudHandleError(r.data.error, r.data);

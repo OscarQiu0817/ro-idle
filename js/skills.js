@@ -60,7 +60,7 @@ const SKILLS = {
   ac_vulture: {"id":"ac_vulture","name":"蒼鷹之眼","maxLv":10,"type":"passive","passiveStat":"hitFlat","element":"neutral","spCost":[0],"cooldown":[0],"mult":[1,2,3,4,5,6,7,8,9,10],"aspdFlat":[1,1,1,1,2,2,2,2,2,3],"desc":"永久提升命中+1~10；並提升攻速（Lv1~4:+1、Lv5~9:+2、Lv10:+3，代表攻擊距離的簡化效果）。"},
   ac_concentration: {"id":"ac_concentration","name":"心神凝聚","maxLv":10,"type":"buff_statpct","spCost":[8,8,8,8,8,8,8,8,8,8],"cooldown":[18,18,18,18,18,18,18,18,18,18],"mult":[0.03,0.04,0.05,0.06,0.07,0.08,0.09,0.1,0.11,0.12],"duration":[60,80,100,120,140,160,180,200,220,240],"desc":"短暫提升DEX與AGI 3%~12%（依等級），持續60秒~240秒。"},
   ac_double: {"id":"ac_double","name":"二連矢","maxLv":10,"type":"damage","element":"neutral","spCost":[10,10,10,10,10,12,12,12,12,12],"cooldown":[3,3,3,3,3,3,3,3,3,3],"mult":[1,1.1,1.2,1.3,1.4,1.5,1.6,1.7,1.8,1.9],"hitMult":true,"desc":"連射兩箭，每箭 ATK 100%~190%（rAthena）。"},
-  ac_shower: {"id":"ac_shower","name":"箭雨","maxLv":10,"type":"damage_aoe","element":"neutral","spCost":[15,15,15,15,15,18,18,18,18,18],"cooldown":[4,4,4,4,4,4,4,4,4,4],"mult":[1,1.2,1.4,1.6,1.8,2,2.2,2.4,2.6,2.8],"desc":"向天空射出箭雨，造成範圍物理傷害。"},
+  ac_shower: {"id":"ac_shower","name":"箭雨","maxLv":10,"type":"damage_aoe","element":"neutral","spCost":[15,15,15,15,15,18,18,18,18,18],"cooldown":[4,4,4,4,4,4,4,4,4,4],"mult":[1.6,1.7,1.8,1.9,2,2.1,2.2,2.3,2.4,2.5],"desc":"向天空射出箭雨，造成 ATK 160%~250% 的範圍物理傷害。"},
   mc_vending: {"id":"mc_vending","name":"露天商店","maxLv":1,"type":"passive","passiveStat":"vending","spCost":[0],"cooldown":[0],"mult":[12],"desc":"被動技能。可以在主城的露天市集擺攤，把道具賣給其他玩家，最多擺 12 種道具。攤位最多擺 3 天，擺著的時候可以繼續打怪或離線。"},
   mc_identify: {"id":"mc_identify","name":"物品鑑定","maxLv":1,"isQuest":true,"type":"passive","passiveStat":"triStatBonus","spCost":[0],"cooldown":[0],"mult":[5],"desc":"被動技能，永久提升STR+5、INT+5、DEX+5。"},
   mc_changecart: {"id":"mc_changecart","name":"手推車改裝","maxLv":1,"isQuest":true,"type":"passive","passiveStat":"cartStyle","spCost":[0],"cooldown":[0],"mult":[0],"desc":"轉職自動習得。租了手推車後可以換外觀，基本等級越高，能選的款式越多。在主城租借服務員或裝備欄的手推車按鈕更換。"},
@@ -91,7 +91,7 @@ const SKILLS = {
   tf_double: {"id":"tf_double","name":"二刀連擊","maxLv":10,"type":"passive","passiveStat":"doubleAttack","element":"neutral","spCost":[0],"cooldown":[0],"mult":[1,1,1,1,1,1,1,1,1,1],"doubleAttackChance":[7,14,21,28,35,42,49,56,63,70],"hitBonus":[1,2,3,4,5,6,7,8,9,10],"desc":"被動技能，裝備短劍時普攻有 7%~70% 機率造成二連擊（傷害與第一段相同），並永久提升命中 +1~10。拿其他武器不會觸發（黑蛇卡片給的那份不受此限）。"},
   tf_miss: {"id":"tf_miss","name":"殘影","maxLv":10,"type":"passive","passiveStat":"fleeFlat","element":"neutral","spCost":[0],"cooldown":[0],"mult":[3,6,9,12,15,18,21,24,27,30],"assassinMult":[4,8,12,16,20,24,28,32,36,40],"desc":"永久提升迴避率 FLEE+3~30（轉職刺客系後提升為+4~40）。"},
   tf_hiding: {"id":"tf_hiding","name":"隱匿","maxLv":10,"type":"buff_flee","spCost":[10,10,10,10,10,10,10,10,10,10],"cooldown":[30,30,30,30,30,30,30,30,30,30],"mult":[1.3,1.35,1.4,1.45,1.5,1.55,1.6,1.65,1.7,1.75],"duration":[10,10,10,10,10,10,10,10,10,10],"desc":"短暫隱匿身形，大幅提升迴避。"},
-  tf_poison: {"id":"tf_poison","name":"施毒","maxLv":10,"type":"poison_proc","element":"poison","spCost":[12,12,12,12,12,12,12,12,12,12],"cooldown":[10,10,10,10,10,10,10,10,10,10],"mult":1.2,"procChance":[5,10,15,20,25,30,35,40,45,50],"desc":"主動技能，命中造成固定ATK120%傷害（不隨等級變化），另外有5%~50%（依等級）機率使敵人中毒，持續3秒，每秒造成ATK120%的中毒傷害（不會疊加）。毒屬性怪物免疫。"},
+  tf_poison: {"id":"tf_poison","name":"施毒","maxLv":10,"type":"poison_proc","element":"poison","spCost":[12,12,12,12,12,12,12,12,12,12],"cooldown":[10,10,10,10,10,10,10,10,10,10],"mult":1,"flatPerLv":15,"dotMult":1.2,"procChance":[5,10,15,20,25,30,35,40,45,50],"desc":"主動技能，命中造成ATK 100% ＋ 15×Lv 傷害，另外有5%~50%（依等級）機率使敵人中毒，持續3秒，每秒造成ATK120%的中毒傷害（不會疊加）。毒屬性怪物免疫。"},
   al_teleport: {"id":"al_teleport","name":"瞬間移動","maxLv":2,"type":"passive","passiveStat":"fleeFlat","spCost":[0],"cooldown":[0],"mult":[5,10],"desc":"被動技能，永久提升迴避+5~+10（依等級）。"},
   /* 傳送之陣（使用者 2026-11-05 實裝）：官方 AL_WARP，SP 35~26、固定詠唱 1 秒、藍色魔力礦石。
      官方是「儲存點＋Lv2~4 的 1~3 個記錄點」；本作沒有儲存點，改成 Lv1~4 可記 1~4 個地圖。
@@ -159,7 +159,7 @@ const SKILLS = {
     desc: '被動技能，需裝備長矛。目標在普攻距離外、投擲射程（3~11 格）內時，自動投擲長矛造成 ATK 150%~350% 的遠距離物理傷害（內部冷卻 2 秒），不耗 SP。'
   },
   /* 官方最高 10 級（使用者 2026-11-14 指正）：Renewal 倍率 400%＋100%×等級、SP 固定 24 */
-  kn_brandishspear: {"id":"kn_brandishspear","name":"騎乘攻擊 Brandish Spear","maxLv":10,"type":"damage_aoe","element":"neutral","spCost":[24,24,24,24,24,24,24,24,24,24],"cooldown":[3,3,3,3,3,3,3,3,3,3],"mult":[5,6,7,8,9,10,11,12,13,14],"strScaleMax":[100,100,100,100,100,100,100,100,100,100],"requiresWeapon":"spear","desc":"長矛專用技能，對全部敵人造成ATK500%~1400%傷害，並依STR增加傷害（STR120時+100%），需裝備矛類武器。"},
+  kn_brandishspear: {"id":"kn_brandishspear","name":"騎乘攻擊 Brandish Spear","maxLv":10,"type":"damage_aoe","element":"neutral","spCost":[24,24,24,24,24,24,24,24,24,24],"cooldown":[3,3,3,3,3,3,3,3,3,3],"mult":[5,6,7,8,9,10,11,12,13,14],"statPre":{"str":3},"requiresWeapon":"spear","desc":"長矛專用技能，對全部敵人造成 ATK (400+100×Lv + STR×3)% 傷害，需裝備矛類武器。"},
   kn_autocounter: {"id":"kn_autocounter","name":"反擊 Counter Attack","maxLv":10,"type":"passive","passiveStat":"counterAttack","element":"neutral","spCost":[0],"cooldown":[0],"mult":[15,18,21,24,27,29,31,33,35,35],"desc":"被攻擊時15%~35%機率完全迴避該次傷害並反擊一下必暴。"},
   wz_estimation: {"id":"wz_estimation","name":"怪物情報","maxLv":1,"isQuest":true,"type":"passive","passiveStat":"fleeFlat","spCost":[0],"cooldown":[0],"mult":[10],"intBonus":[5],"desc":"被動技能，永久提升迴避+10、INT+5。"},
   wz_sightrasher: {
@@ -172,7 +172,7 @@ const SKILLS = {
   },
   /* 放置模式轉被動：陷阱靠預判，改成敵人逼近時自動立 */
   wz_firepillar: {"id":"wz_firepillar","name":"火柱攻擊","maxLv":10,"type":"passive","trapEffect":"damage","trapMagic":true,"ignoreDef":true,"element":"fire","fieldCd":1,"maxUnits":5,"costItems":["blue_gemstone"],"costQty":1,"costMinLv":6,"spCost":[0],"cooldown":[0,0,0,0,0,0,0,0,0,0],"mult":[0.6,0.8,1,1.2,1.4,1.6,1.8,2,2.2,2.4],"trapHits":[3,4,5,6,7,8,9,10,11,12],"desc":"【耗材：Lv6 以上藍色魔力礦石×1】被動技能。敵人逼近 2 格內時，自動在敵人來路上立起火柱（持續 30 秒，場上最多 5 根，內部冷卻 2 秒），敵人踩到時爆發 Lv+2 段火焰，總計 MATK 60%~240% 火屬性傷害、無視魔法防禦；Lv1~5 打 3×3、Lv6~10 打 5×5。不耗 SP；Lv6 以上照原作消耗藍色魔力礦石 1 個（沒有就不觸發）。","passiveStat":"procCast","procType":"ground_trap","proc":{"on":"approach","dist":2,"icd":2}},
-  wz_meteor: {"id":"wz_meteor","name":"隕石術","maxLv":10,"type":"field_aoe_magic","fieldRadius":3,"element":"fire","fieldTickIntervalSec":1,"spCost":[20,24,30,34,40,44,50,54,60,64],"cooldown":[5,5,5,5,5,5,5,5,5,5],"mult":[1.25,1.67,2.08,2.5,2.92,3.33,3.75,4.17,4.58,5],"duration":[3,3,3,3,3,3,3,3,3,3],"stunChance":[30,30,30,30,30,30,30,30,30,30],"stunSec":[2,2,2,2,2,2,2,2,2,2],"desc":"在目標位置降下隕石（7×7），持續3秒每秒對範圍內造成火屬性魔法傷害125%~500%（依等級），每次都有30%機率使敵人暈眩2秒。"},
+  wz_meteor: {"id":"wz_meteor","name":"隕石術","maxLv":10,"type":"field_aoe_magic","fieldRadius":3,"element":"fire","fieldTickIntervalSec":1,"spCost":[20,24,30,34,40,44,50,54,60,64],"cooldown":[5,5,5,5,5,5,5,5,5,5],"mult":[2.5,3.75,3.75,5,5,6.25,6.25,7.5,7.5,8.75],"duration":[2,3,3,4,4,5,5,6,6,7],"meteor":true,"stunChance":[30,30,30,30,30,30,30,30,30,30],"stunSec":[2,2,2,2,2,2,2,2,2,2],"desc":"每秒落下 1 顆隕石，共 2~7 顆（依等級），落點在目標周圍 7×7 內隨機。每顆打落點周圍 7×7，造成火屬性魔法傷害 125%×2~7 段，並有 30% 機率使敵人暈眩 2 秒。"},
   wz_jupitel: {"id":"wz_jupitel","name":"雷鳴術","maxLv":10,"type":"magic","element":"wind","spCost":[20,23,26,29,32,35,38,41,44,47],"cooldown":[8,8,8,8,8,8,8,8,8,8],"mult":[3,4,5,6,7,8,9,10,11,12],"stunOnHit":true,"stunSec":[3,3,3,3,3,3,3,3,3,3],"desc":"無視地形的雷電打擊，造成風屬性魔法傷害300%~1200%（依等級），並使目標暈眩3秒。"},
   wz_vermilion: {"id":"wz_vermilion","name":"怒雷強擊","maxLv":10,"type":"magic_aoe","element":"wind","spCost":[34,36,38,40,42,44,46,48,50,52],"cooldown":[3,3,3,3,3,3,3,3,3,3],"mult":[5,6,7,8,9,10,11,12,13,14],"stunChance":[60,60,60,60,60,60,60,60,60,60],"stunSec":[1,1,1,1,1,1,1,1,1,1],"desc":"從天空降下雷電，對範圍造成風屬性魔法傷害500%~1400%（依等級），並有60%機率使敵人暈眩1秒。"},
   wz_waterball: {"id":"wz_waterball","name":"水球術","maxLv":5,"type":"magic","element":"water","spCost":[20,20,20,20,20],"cooldown":[5,5,5,5,5],"mult":[2.5,4.375,6.25,8.125,10],"desc":"投擲水球攻擊敵人，造成水屬性魔法傷害250%~1000%（依等級）。"},
@@ -184,28 +184,28 @@ const SKILLS = {
     type: 'passive', passiveStat: 'procCast', procType: 'magic_aoe', element: 'water',
     proc: { on: 'surrounded', dist: 3, count: 3, icd: 5 },
     spCost: [0], cooldown: [0],
-    mult: [0.73, 0.8, 0.87, 0.93, 1.0, 1.07, 1.13, 1.2, 1.27, 1.33],
+    mult: [1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0],
     inflict: { type: 'freeze', chance: [38, 43, 48, 53, 58, 63, 68, 73, 78, 83] },
-    desc: '被動技能。身邊 3 格內有 3 隻以上敵人時自動發動（內部冷卻 5 秒），對自身周圍 7×7 造成 MATK 73%~133% 的水屬性魔法傷害，38%~83% 機率使目標冰凍，不耗 SP。'
+    desc: '被動技能。身邊 3 格內有 3 隻以上敵人時自動發動（內部冷卻 5 秒），對自身周圍 7×7 造成 MATK 110%~200% 的水屬性魔法傷害，38%~83% 機率使目標冰凍，不耗 SP。'
   },
-  wz_stormgust: {"id":"wz_stormgust","name":"暴風雪","maxLv":10,"type":"field_aoe_magic","fieldRadius":4,"fieldAilment":"freeze","element":"water","fieldTickIntervalSec":1,"spCost":[40,40,40,40,40,42,42,42,42,42],"cooldown":[6,6,6,6,6,6,6,6,6,6],"mult":[1,1.44,1.89,2.33,2.78,3.22,3.67,4.11,4.56,5],"duration":[4,4,4,4,4,4,4,4,4,4],"stunChance":[60,60,60,60,60,60,60,60,60,60],"stunSec":[1,1,1,1,1,1,1,1,1,1],"desc":"在目標位置召喚暴風雪（9×9），每一跳擊退2格，持續4秒每秒對範圍內造成水屬性魔法傷害100%~500%（依等級），每次都有60%機率使敵人冰凍1秒（水屬性與不死系免疫）。"},
+  wz_stormgust: {"id":"wz_stormgust","name":"暴風雪","maxLv":10,"type":"field_aoe_magic","fieldRadius":4,"fieldAilment":"freeze","element":"water","fieldTickIntervalSec":1,"spCost":[40,40,40,40,40,42,42,42,42,42],"cooldown":[6,6,6,6,6,6,6,6,6,6],"mult":[1.2,1.7,2.2,2.7,3.2,3.7,4.2,4.7,5.2,5.7],"duration":[4,4,4,4,4,4,4,4,4,4],"stunChance":[60,60,60,60,60,60,60,60,60,60],"stunSec":[1,1,1,1,1,1,1,1,1,1],"desc":"在目標位置召喚暴風雪（9×9），每一跳擊退2格，持續4秒每秒對範圍內造成水屬性魔法傷害120%~570%（依等級），每次都有60%機率使敵人冰凍1秒（水屬性與不死系免疫）。"},
   wz_earthspike: {"id":"wz_earthspike","name":"地震術","maxLv":5,"type":"magic","element":"earth","spCost":[14,18,22,26,30],"cooldown":[6,6,6,6,6],"mult":[2,4,6,8,10],"desc":"造成地屬性魔法傷害200%~1000%（依等級）。"},
-  wz_heavendrive: {"id":"wz_heavendrive","name":"崩裂術","maxLv":5,"type":"field_aoe_magic","element":"earth","fieldTickIntervalSec":1,"spCost":[24,24,24,24,24],"cooldown":[6,6,6,6,6],"mult":[1,2,3,4,5],"duration":[3,3,3,3,3],"stunChance":[80,80,80,80,80],"stunSec":[0.5,0.5,0.5,0.5,0.5],"desc":"從天降下石塊，持續3秒每秒對範圍造成地屬性魔法傷害100%~500%（依等級），每次都有80%機率使敵人暈眩0.5秒。"},
+  wz_heavendrive: {"id":"wz_heavendrive","name":"崩裂術","maxLv":5,"type":"magic_aoe","element":"earth","spCost":[24,24,24,24,24],"cooldown":[6,6,6,6,6],"mult":[1.25,2.5,3.75,5,6.25],"stunChance":[80,80,80,80,80],"stunSec":[0.5,0.5,0.5,0.5,0.5],"desc":"從天降下石塊，對範圍造成地屬性魔法傷害 125%×Lv 段（最高 625%），並有 80% 機率使敵人暈眩 0.5 秒。"},
   /* 放置模式轉被動：改成敵人進入射程時自動放 */
   wz_quagmire: {"id":"wz_quagmire","name":"泥沼地","maxLv":5,"type":"passive","element":"earth","fieldCd":3,"maxUnits":1,"spCost":[0],"cooldown":[0,0,0,0,0],"slowPct":[50,50,50,50,50],"statCut":[10,20,30,40,50],"zoneRadius":2,"desc":"被動技能。敵人進入 9 格內時，自動在最近敵人的位置產生 5×5 泥沼（持續 5~25 秒，同時只有 1 個，內部冷卻 3 秒），區域內敵人移動速度減半、AGI／DEX −10~50（迴避與命中等量下降），不耗 SP。","passiveStat":"procCast","procType":"ground_zone","proc":{"on":"approach","dist":9,"icd":3}},
   ht_detecting: {"id":"ht_detecting","name":"獵鷹尋敵","maxLv":4,"type":"passive","passiveStat":"critRate","spCost":[0],"cooldown":[0],"mult":[1,2,3,4],"desc":"被動技能，永久提升暴擊率+1%~4%。"},
   ht_falcon: {"id":"ht_falcon","name":"馴鷹術","maxLv":1,"type":"passive","passiveStat":"falconLoot","spCost":[0],"cooldown":[0],"mult":[5],"desc":"被動技能。獵鷹幫忙撿拾，掉寶率 +5%。（也是閃電衝擊的前置技能）"},
-  ht_blitzbeat: {"id":"ht_blitzbeat","name":"閃電衝擊","maxLv":5,"type":"damage_aoe","alwaysHit":true,"element":"wind","spCost":[18,18,18,18,18],"cooldown":[3,3,3,3,3],"mult":[1,2,3,4,5],"passiveMult":[0.4,0.8,1.2,1.6,2],"requires":{"skillId":"ht_falcon","level":1},"desc":"主動：召喚獵鷹範圍攻擊，ATK 100%~500%（依等級）。被動：普攻時依LUK機率額外觸發一次獵鷹單體攻擊，ATK最高40%~200%（依等級）。需先學會馴鷹術。"},
-  ht_steelcrow: {"id":"ht_steelcrow","name":"鋼製喙","maxLv":10,"type":"passive","passiveStat":"falconFlatBonus","element":"neutral","spCost":[0],"cooldown":[0],"mult":[36,72,108,144,180,216,252,288,324,360],"desc":"被動技能，閃電衝擊（含被動觸發）傷害固定+36~360，不受倍率影響。"},
+  ht_blitzbeat: {"id":"ht_blitzbeat","name":"閃電衝擊","maxLv":5,"type":"damage_aoe","alwaysHit":true,"element":"neutral","misc":"blitz","spCost":[18,18,18,18,18],"cooldown":[3,3,3,3,3],"mult":[1,1,1,1,1],"requires":{"skillId":"ht_falcon","level":1},"desc":"主動：召喚獵鷹範圍攻擊 Lv 段，每段固定傷害 20×Lv + 鋼製喙Lv×6 + AGI + DEX/5，不吃 ATK、無視防禦。被動：拿弓普攻時有 (LUK/3)% 機率額外觸發一次獵鷹單體攻擊，段數最多為 Job Lv/10（遊俠 5 段）。需先學會馴鷹術。"},
+  ht_steelcrow: {"id":"ht_steelcrow","name":"鋼製喙","maxLv":10,"type":"passive","passiveStat":"falconFlatBonus","element":"neutral","spCost":[0],"cooldown":[0],"mult":[6,12,18,24,30,36,42,48,54,60],"desc":"被動技能，閃電衝擊（含被動觸發）與獵鷹突擊的每段固定傷害 +6~60。"},
   /* 放置模式轉被動：控場陷阱改成敵人逼近時自動布 */
-  ht_landmine: {"id":"ht_landmine","name":"地雷陷阱","maxLv":5,"type":"passive","fieldCd":1,"maxUnits":3,"costItems":["booby_trap"],"costQty":1,"trapEffect":"damage","element":"fire","spCost":[0],"cooldown":[0,0,0,0,0],"mult":[0.3,0.4,0.5,0.6,0.7],"stunSec":[1,1,1,1,1],"desc":"【耗材：設置用陷阱道具×1】被動技能。敵人逼近 4 格內時，自動在來路上布下地雷陷阱（場上最多 3 個，內部冷卻 8 秒），敵人踩到時受到火屬性傷害並暈眩 1 秒。不耗 SP，照原作消耗陷阱道具 1 個（沒有就不觸發）。","passiveStat":"procCast","procType":"ground_trap","proc":{"on":"approach","dist":4,"icd":8}},
+  ht_landmine: {"id":"ht_landmine","name":"地雷陷阱","maxLv":5,"type":"passive","fieldCd":1,"maxUnits":3,"costItems":["booby_trap"],"costQty":1,"trapEffect":"damage","element":"earth","misc":"trap","spCost":[0],"cooldown":[0,0,0,0,0],"mult":[1,1,1,1,1],"stunSec":[1,1,1,1,1],"desc":"【耗材：設置用陷阱道具×1】被動技能。敵人逼近 4 格內時，自動在來路上布下地雷陷阱（場上最多 3 個，內部冷卻 8 秒），敵人踩到時受到地屬性固定傷害並暈眩 1 秒，傷害 Lv×DEX×(3 + BaseLv/100)×(1 + INT/35)（±10%）＋陷阱研究Lv×40，無視防禦。不耗 SP，照原作消耗陷阱道具 1 個（沒有就不觸發）。","passiveStat":"procCast","procType":"ground_trap","proc":{"on":"approach","dist":4,"icd":8}},
   ht_skidtrap: {"id":"ht_skidtrap","name":"滑動陷阱","maxLv":5,"type":"passive","fieldCd":1,"maxUnits":3,"costItems":["booby_trap"],"costQty":1,"trapEffect":"knockback","element":"neutral","spCost":[0],"cooldown":[0,0,0,0,0],"desc":"【耗材：設置用陷阱道具×1】被動技能。敵人逼近 4 格內時，自動在來路上布下滑動陷阱（場上最多 3 個，內部冷卻 8 秒），敵人踩到時被往後滑開。不耗 SP，照原作消耗陷阱道具 1 個（沒有就不觸發）。","passiveStat":"procCast","procType":"ground_trap","proc":{"on":"approach","dist":4,"icd":8}},
   ht_flasher: {"id":"ht_flasher","name":"強光陷阱","maxLv":5,"type":"passive","fieldCd":1,"maxUnits":3,"costItems":["booby_trap"],"costQty":1,"trapEffect":"blind","element":"neutral","spCost":[0],"cooldown":[0,0,0,0,0],"ailSec":[10,10,10,10,10],"desc":"【耗材：設置用陷阱道具×1】被動技能。敵人逼近 4 格內時，自動在來路上布下強光陷阱（場上最多 3 個，內部冷卻 8 秒），敵人踩到時陷入黑暗。不耗 SP，照原作消耗陷阱道具 1 個（沒有就不觸發）。","passiveStat":"procCast","procType":"ground_trap","proc":{"on":"approach","dist":4,"icd":8}},
   ht_sandman: {"id":"ht_sandman","name":"睡魔陷阱","maxLv":5,"type":"passive","fieldCd":1,"maxUnits":3,"costItems":["booby_trap"],"costQty":1,"trapEffect":"sleep","element":"neutral","spCost":[0],"cooldown":[0,0,0,0,0],"ailSec":[10,10,10,10,10],"desc":"【耗材：設置用陷阱道具×1】被動技能。敵人逼近 4 格內時，自動在來路上布下睡魔陷阱（場上最多 3 個，內部冷卻 8 秒），踩到時周圍 5×5 的敵人陷入睡眠。不耗 SP，照原作消耗陷阱道具 1 個（沒有就不觸發）。","passiveStat":"procCast","procType":"ground_trap","proc":{"on":"approach","dist":4,"icd":8}},
-  ht_freezingtrap: {"id":"ht_freezingtrap","name":"霜凍陷阱","maxLv":5,"type":"passive","fieldCd":1,"maxUnits":3,"costItems":["booby_trap"],"costQty":1,"trapEffect":"freeze","element":"water","spCost":[0],"cooldown":[0,0,0,0,0],"mult":[0.3,0.4,0.5,0.6,0.7],"ailSec":[5,5,5,5,5],"desc":"【耗材：設置用陷阱道具×1】被動技能。敵人逼近 4 格內時，自動在來路上布下霜凍陷阱（場上最多 3 個，內部冷卻 8 秒），踩到時周圍 3×3 的敵人受到水屬性傷害並冰凍。不耗 SP，照原作消耗陷阱道具 1 個（沒有就不觸發）。","passiveStat":"procCast","procType":"ground_trap","proc":{"on":"approach","dist":4,"icd":8}},
-  ht_blastmine: {"id":"ht_blastmine","name":"定時爆炸陷阱","maxLv":5,"type":"ground_trap","fieldCd":1,"maxUnits":3,"costItems":["booby_trap"],"costQty":2,"trapEffect":"damageAoe","element":"wind","spCost":[10,10,10,10,10],"cooldown":[0,0,0,0,0],"mult":[0.3,0.4,0.5,0.6,0.7],"desc":"放置爆炸陷阱，踩到時周圍 3×3 的敵人受到風屬性傷害。"},
+  ht_freezingtrap: {"id":"ht_freezingtrap","name":"霜凍陷阱","maxLv":5,"type":"passive","fieldCd":1,"maxUnits":3,"costItems":["booby_trap"],"costQty":1,"trapEffect":"freeze","element":"water","spCost":[0],"cooldown":[0,0,0,0,0],"mult":[1,1,1,1,1],"ailSec":[5,5,5,5,5],"desc":"【耗材：設置用陷阱道具×1】被動技能。敵人逼近 4 格內時，自動在來路上布下霜凍陷阱（場上最多 3 個，內部冷卻 8 秒），踩到時周圍 3×3 的敵人受到水屬性傷害（ATK 100% + 陷阱研究Lv×40）並冰凍。不耗 SP，照原作消耗陷阱道具 1 個（沒有就不觸發）。","passiveStat":"procCast","procType":"ground_trap","proc":{"on":"approach","dist":4,"icd":8}},
+  ht_blastmine: {"id":"ht_blastmine","name":"定時爆炸陷阱","maxLv":5,"type":"ground_trap","fieldCd":1,"maxUnits":3,"costItems":["booby_trap"],"costQty":2,"trapEffect":"damageAoe","element":"wind","misc":"trap","splashSplit":true,"spCost":[10,10,10,10,10],"cooldown":[0,0,0,0,0],"mult":[1,1,1,1,1],"desc":"放置爆炸陷阱，踩到時周圍 3×3 的敵人受到風屬性固定傷害（由踩中的敵人平分）：Lv×DEX×(3 + BaseLv/100)×(1 + INT/35)（±10%）＋陷阱研究Lv×40，無視防禦。"},
   ht_anklesnare: {"id":"ht_anklesnare","name":"定位陷阱","maxLv":5,"type":"passive","fieldCd":1,"maxUnits":3,"costItems":["booby_trap"],"costQty":1,"trapEffect":"root","element":"neutral","spCost":[0],"cooldown":[0,0,0,0,0],"rootSec":[4,8,12,16,20],"desc":"【耗材：設置用陷阱道具×1】被動技能。敵人逼近 4 格內時，自動在來路上布下定位陷阱（場上最多 3 個，內部冷卻 8 秒），敵人踩到時被定在原地無法移動（首領時間減半）。不耗 SP，照原作消耗陷阱道具 1 個（沒有就不觸發）。","passiveStat":"procCast","procType":"ground_trap","proc":{"on":"approach","dist":4,"icd":8}},
-  ht_claymoretrap: {"id":"ht_claymoretrap","name":"爆散陷阱","maxLv":5,"type":"ground_trap","fieldCd":1,"maxUnits":3,"costItems":["booby_trap"],"costQty":2,"trapEffect":"damageAoe","element":"fire","spCost":[15,15,15,15,15],"cooldown":[0,0,0,0,0],"mult":[0.2,0.3,0.4,0.5,0.6],"desc":"放置爆炸陷阱，踩到時周圍 5×5 的敵人受到火屬性傷害。"},
+  ht_claymoretrap: {"id":"ht_claymoretrap","name":"爆散陷阱","maxLv":5,"type":"ground_trap","fieldCd":1,"maxUnits":3,"costItems":["booby_trap"],"costQty":2,"trapEffect":"damageAoe","element":"fire","misc":"trap","splashSplit":true,"spCost":[15,15,15,15,15],"cooldown":[0,0,0,0,0],"mult":[1,1,1,1,1],"desc":"放置爆炸陷阱，踩到時周圍 5×5 的敵人受到火屬性固定傷害（由踩中的敵人平分）：Lv×DEX×(3 + BaseLv/100)×(1 + INT/35)（±10%）＋陷阱研究Lv×40，無視防禦。"},
   ht_removetrap: {"id":"ht_removetrap","name":"陷阱移除","maxLv":1,"type":"passive","passiveStat":"trapCdReduction","spCost":[0],"cooldown":[0],"mult":[1],"desc":"被動技能。所有被動陷阱的內部冷卻 −1 秒。"},
   ht_talkiebox: {"id":"ht_talkiebox","name":"陷阱探查","maxLv":1,"type":"passive","spCost":[0],"cooldown":[0],"desc":"被動技能。被動陷阱打死的怪，掉寶率 +10%。","passiveStat":"trapLoot","mult":[10]},
   ht_beastbane: {"id":"ht_beastbane","name":"動物殺手","maxLv":10,"type":"passive","passiveStat":"animalDamageFlat","element":"neutral","spCost":[0],"cooldown":[0],"mult":[4,8,12,16,20,24,28,32,36,40],"desc":"被動技能，攻擊動物/昆蟲系怪物時固定傷害+4~40，不受DEF削減。"},
@@ -247,10 +247,10 @@ const SKILLS = {
   as_poisonreact: {"id":"as_poisonreact","name":"毒性反彈","maxLv":10,"type":"buff_gate","passiveStat":"poisonReact","element":"poison","spCost":[25,30,35,40,45,50,55,60,45,45],"cooldown":[0],"mult":[1.3,1.6,1.9,2.2,2.5,2.8,3.1,3.4,3.7,4],"internalCooldown":10,"duration":[20,25,30,35,40,45,50,55,60,60],"desc":"持續 20~60 秒內，被毒屬性攻擊時反擊，造成 ATK 130%~400% 傷害（冷卻 10 秒）。（官方另有被其他攻擊時施放施毒，本作尚未做）"},
   /* 放置模式轉被動：地面毒霧靠擺位，改成敵人進入射程時自動放 */
   as_venomdust: {"id":"as_venomdust","name":"病毒散播","maxLv":10,"type":"passive","element":"poison","fieldCd":1,"maxUnits":3,"costItems":["red_gemstone"],"costQty":1,"spCost":[0],"cooldown":[0,0,0,0,0,0,0,0,0,0],"poisonMult":[0.1,0.15,0.2,0.25,0.3,0.35,0.4,0.45,0.5,0.55],"zoneRadius":1.5,"desc":"【耗材：紅色魔力礦石×1】被動技能。敵人進入 9 格內時，自動在最近敵人腳下散出 3×3 毒霧（持續 5~50 秒，場上最多 3 處，內部冷卻 3 秒），霧裡的敵人持續中毒，每秒受到 ATK 10%~55% 傷害。不耗 SP，照原作消耗紅色魔力礦石 1 個（沒有就不觸發）。","passiveStat":"procCast","procType":"ground_zone","proc":{"on":"approach","dist":9,"icd":3}},
-  as_splasher: {"id":"as_splasher","name":"毒性感染","maxLv":10,"type":"passive","passiveStat":"venominfusionProc","element":"poison","spCost":[0],"cooldown":[0],"mult":[0.2,0.4,0.6,0.8,1,1.2,1.4,1.6,1.8,2],"procChance":20,"internalCooldown":10,"desc":"被動技能，攻擊已中毒的敵人時有20%機率引爆，對全體敵人造成ATK 20%~200%範圍傷害（依等級，冷卻10秒）。"},
+  as_splasher: {"id":"as_splasher","name":"毒性感染","maxLv":10,"type":"passive","passiveStat":"venominfusionProc","element":"poison","spCost":[0],"cooldown":[0],"mult":[5,6,7,8,9,10,11,12,13,14],"procChance":20,"internalCooldown":10,"desc":"被動技能，攻擊已中毒的敵人時有20%機率引爆，對全體敵人造成 ATK (400+100×Lv + 毒性反彈Lv×20)% 範圍傷害（冷卻10秒）。"},
   as_sonicaccel: {"id":"as_sonicaccel","name":"超音速投擲","maxLv":1,"isQuest":true,"type":"passive","passiveStat":"sonicblowBoost","element":"neutral","spCost":[0],"cooldown":[0],"mult":[1],"desc":"被動技能，使用音速投擲時命中率修正+90%、傷害+90%。"},
   /* 放置模式轉被動：官方是遠距離擲刀，改成目標在射程外時自動擲 */
-  as_venomknife: {"id":"as_venomknife","name":"毒刃","maxLv":1,"type":"passive","element":"poison","spCost":[0],"cooldown":[0],"mult":[2],"desc":"被動技能。目標在普攻距離外、9 格內時自動擲出毒刃，造成毒屬性 ATK 200% 傷害（內部冷卻 5 秒），不耗 SP。","passiveStat":"procCast","procType":"damage","proc":{"on":"outOfRange","icd":5}},
+  as_venomknife: {"id":"as_venomknife","name":"毒刃","maxLv":1,"type":"passive","element":"poison","spCost":[0],"cooldown":[0],"mult":[5],"desc":"被動技能。目標在普攻距離外、9 格內時自動擲出毒刃，造成毒屬性 ATK 500% 傷害（內部冷卻 5 秒），不耗 SP。","passiveStat":"procCast","procType":"damage","proc":{"on":"outOfRange","icd":5}},
   pr_macemastery: {"id":"pr_macemastery","name":"鈍器使用熟練度","maxLv":10,"type":"passive","passiveStat":"atkFlat","element":"neutral","spCost":[0],"cooldown":[0],"mult":[3,6,9,12,15,18,21,24,27,30],"critBonus":[1,2,3,4,5,6,7,8,9,10],"requiresWeapon":"mace","desc":"永久提升鈍器攻擊力+3~30、爆擊率+1%~10%（依等級，需裝備鈍器才生效）。"},
   pr_sanctuary: {"id":"pr_sanctuary","name":"光耀之堂","maxLv":10,"type":"field_heal","party":true,"undeadDmg":true,"cdFromDuration":true,"costItems":["blue_gemstone"],"fieldTickIntervalSec":1,"spCost":[15,18,21,24,27,30,33,36,39,42],"cooldown":[20,20,20,20,20,20,20,20,20,20],"healPerTick":[100,200,300,400,500,600,777,777,777,777],"duration":[4,7,10,13,16,19,22,25,28,31],"desc":"消耗藍色魔力礦石×1。跟著玩家的光耀之堂：**全體**每秒恢復100~777點HP，身邊的不死／惡魔怪受到回復量一半的傷害，持續4~31秒；冷卻＝持續時間。"},
   pr_magnificat: {"id":"pr_magnificat","name":"聖母之頌歌","maxLv":5,"type":"buff_sprate","party":true,"spCost":[40,40,40,40,40],"cooldown":[45,45,45,45,45],"mult":[2,2,2,2,2],"duration":[30,45,60,75,90],"desc":"使全體SP自然恢復速度變為2倍，持續30~90秒。"},
@@ -391,12 +391,12 @@ const SKILLS = {
     type: 'damage', element: 'neutral',
     spCost: [20, 22, 24, 26, 28], cooldown: [6, 6, 6, 6, 6],
     // rAthena：每段 (150 + 50×等級)%，打 5 段（hitMult），總倍率 1000%~2000%
-    mult: [2, 2.5, 3, 3.5, 4], hitMult: true,
+    mult: [2, 2.5, 3, 3.5, 4], hitMult: true, lvDiv: 100,
     requiresWeapon: 'spear_sword2',
     // 官方係數就是 0.8，乘的是**顯示重量**（引擎會把 ITEMS.weight 的 ×10 原始值除回來）
     weaponWeightMult: [0.8, 0.8, 0.8, 0.8, 0.8],
     ignoreSize: true,
-    desc: '矛類或雙手劍專用。旋轉貫穿 5 段，每段 ATK 200%~400%，額外加上「武器重量×0.8」的攻擊力，且無視體型懲罰。'
+    desc: '矛類或雙手劍專用。旋轉貫穿 5 段，每段 ATK 200%~400%，額外加上「武器重量×0.8」的攻擊力，且無視體型懲罰。基本等級超過 99 再 ×BaseLv/100。'
   },
   lk_aurablade: {
     id: 'lk_aurablade', name: '靈氣劍 Aura Blade', maxLv: 5,
@@ -466,7 +466,7 @@ const SKILLS = {
     desc: '消耗毒藥瓶×1，裝備 ATK ×280%~400%，持續 40~120 秒。'
   },
 
-  /* 官方：遠距離物理單體，ATK 150%~1500%，傷害隨基本等級與 INT 增加，
+  /* 官方：遠距離物理單體，ATK 150%~1500%，傷害加 STR、INT（%），超過 99 級再 ×基本等級/100，
      「以暴擊率的一半判定暴擊，且暴擊加成只有一半」——critRateMult / critDmgMult 就是為它做的。 */
   asc_breaker: {
     id: 'asc_breaker', name: '心靈震波 Soul Destroyer', maxLv: 10,
@@ -474,9 +474,9 @@ const SKILLS = {
     spCost: [24, 28, 32, 36, 40, 44, 48, 52, 56, 60],
     cooldown: [4, 4, 4, 4, 4, 4, 4, 4, 4, 4],
     mult: [1.5, 3, 4.5, 6, 7.5, 9, 10.5, 12, 13.5, 15],
-    levelScaleMax: 50, intScaleMax: 50,
+    statPre: { str: 1, int: 1 }, lvDiv: 100,
     critRateMult: 0.5, critDmgMult: 0.5,
-    desc: '對目標造成 ATK 150%~1500% 傷害，並依基本等級（最高+50%）與 INT（最高+50%，INT99）額外增傷。以暴擊率的一半判定暴擊，暴擊加成也只有一半。'
+    desc: '對目標造成 ATK (150×Lv + STR + INT)% 傷害，基本等級超過 99 再 ×BaseLv/100。以暴擊率的一半判定暴擊，暴擊加成也只有一半。'
   },
 
   /* 官方是主動範圍技，使用者改成**普攻 20% 機率觸發的被動**。
@@ -591,10 +591,10 @@ const SKILLS = {
     type: 'damage_aoe', element: 'neutral',
     spCost: [16, 18, 20, 22, 24], cooldown: [5, 5, 5, 5, 5],
     mult: [6, 9, 12, 15, 18],
-    levelScaleMax: 50,
+    lvDiv: 100,
     critRateFlat: 50, critDmgMult: 0.5,
     requiresWeapon: 'bow',
-    desc: '對全體敵人造成 ATK 600%~1800% 遠距離物理傷害，依基本等級最高再 +50%。以自身暴擊率 +50 判定暴擊，暴擊加成只有一半。需裝備弓。'
+    desc: '對全體敵人造成 ATK 600%~1800% 遠距離物理傷害，基本等級超過 99 再 ×BaseLv/100。以自身暴擊率 +50 判定暴擊，暴擊加成只有一半。需裝備弓。'
   },
 
   // 官方：30 秒內全素質 +5、ATK +2~20%、CRI +1~10、HIT +3~30
@@ -611,18 +611,14 @@ const SKILLS = {
     desc: '全素質 +5、攻擊力 +2%~20%、暴擊率 +1~10、命中 +3~30，持續 30 秒。'
   },
 
-  /* 官方**沒有給 ATK% 欄位**——傷害是從閃電衝擊推導的
-     （「依技能等級、施展者的閃電衝擊傷害、鋼製喙等級和基本等級而增加」）。
-     所以 `mult` 是**係數**：乘上閃電衝擊當前等級的倍率，鋼製喙的固定傷害也照同係數放大。
-     INT 遞增是使用者 2026-08-09 指定補的——官方獵鷹系列的傷害本來就吃 INT。 */
+  /* 固定傷害，公式見 engine.js 的 miscSkillDamage（rAthena battle_calc_misc_attack） */
   sn_falconassault: {
     id: 'sn_falconassault', name: '獵鷹突擊 Falcon Assault', maxLv: 5,
-    type: 'damage', element: 'neutral',
+    type: 'damage', element: 'neutral', misc: 'falcon', alwaysHit: true,
     spCost: [30, 34, 38, 42, 46], cooldown: [4, 4, 4, 4, 4],
-    mult: [2.0, 2.5, 3.0, 3.5, 4.0],     // 係數，不是 ATK 倍率
-    levelScaleMax: 50, intScaleMax: 100,
+    mult: [1, 1, 1, 1, 1],
     requires: { skillId: 'ht_blitzbeat', level: 1 },
-    desc: '單體重擊。傷害＝閃電衝擊當前等級的倍率 ×2.0~4.0，鋼製喙的固定傷害同樣放大，另依基本等級（最高+50%）與 INT（最高+100%，INT99）遞增。閃電衝擊與鋼製喙練得越滿，這一招越強。'
+    desc: '單體重擊，固定傷害 (20×Lv + 鋼製喙Lv×6 + AGI + DEX/5)×5×(150+70×Lv)%，不吃 ATK、無視防禦、必定命中。'
   },
 
   /* ---------------- 高等巫師 High Wizard（#63）----------------
@@ -656,9 +652,9 @@ const SKILLS = {
     type: 'magic_aoe', element: 'ghost',
     spCost: [30, 40, 50, 60, 70], cooldown: [4, 4, 4, 4, 4],
     mult: [0.7, 2.8, 6.3, 11.2, 17.5],
-    levelScaleMax: 50,
+    lvDiv: 100,
     inflict: { type: 'curse', chance: [5, 10, 15, 20, 25] },
-    desc: '對全體敵人造成 MATK 70%~1750% 念屬性魔法傷害，並有 5%~25% 機率使其陷入詛咒。依基本等級最高再 +50%。'
+    desc: '對全體敵人造成 MATK 70%~1750% 念屬性魔法傷害，並有 5%~25% 機率使其陷入詛咒。基本等級超過 99 再 ×BaseLv/100。'
   },
 
   /* 官方是「最大SP +2~20%，用單體魔法或普攻擊殺時依對方等級回 SP（110~245%）」。
@@ -701,8 +697,8 @@ const SKILLS = {
     type: 'magic_aoe', element: 'neutral',
     spCost: [60, 70, 80, 90, 100], cooldown: [10, 10, 10, 10, 10],
     mult: [2, 8, 18, 32, 50],
-    levelScaleMax: 50,
-    desc: '對全體敵人造成 MATK 200%~5000% 無屬性魔法傷害（官方是 100%~500% 打 2~10 次，本作合成一次打完），依基本等級最高再 +50%。'
+    lvDiv: 100,
+    desc: '對全體敵人造成 MATK 200%~5000% 無屬性魔法傷害（官方是 100%~500% 打 2~10 次，本作合成一次打完），基本等級超過 99 再 ×BaseLv/100。'
   },
 
   /* ---------------- 高階祭司 High Priest（#64）----------------
@@ -862,16 +858,16 @@ const SKILLS = {
     holyResist: [5, 10, 15, 20, 25, 30, 35, 40, 45, 50],
     desc: '被動技能，最大HP +200~+2000、受到的聖屬性傷害 −5%~−50%。'
   },
-  /* 官方：聖屬性近距離物理 135%~450%，黑暗 3%~30%，「裝備雙手矛時傷害會變成雙倍」。 */
+  /* 官方：聖屬性近距離物理 135%~450%，黑暗 3%~30%，雙手矛改用 (100+70×Lv)%（rAthena）。 */
   cr_holycross: {
     id: 'cr_holycross', name: '聖十字攻擊 Holy Cross', maxLv: 10,
     type: 'damage', element: 'holy',
     spCost: [11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
     cooldown: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
     mult: [1.35, 1.7, 2.05, 2.4, 2.75, 3.1, 3.45, 3.8, 4.15, 4.5],
-    twoHandSpearMult: 2,
+    weaponMult: { spear2: [1.7, 2.4, 3.1, 3.8, 4.5, 5.2, 5.9, 6.6, 7.3, 8] },
     inflict: { type: 'blind', chance: [3, 6, 9, 12, 15, 18, 21, 24, 27, 30] },
-    desc: '以聖十字對目標造成聖屬性 ATK 135%~450% 傷害，3%~30% 機率使其黑暗。裝備雙手矛時傷害加倍。'
+    desc: '以聖十字對目標造成聖屬性 ATK 135%~450% 傷害，3%~30% 機率使其黑暗。裝備雙手矛時改為 ATK 170%~800%。'
   },
   /* 官方是對友方單體施放，本作沒有隊友 → 改成自身 buff。
      兩個減傷都用既有的欄位（eleReduce_holy / raceDmgReduce_demon），不另開機制。 */
@@ -1433,10 +1429,10 @@ const SKILLS = {
     type: 'passive', passiveStat: 'comboFinish', element: 'neutral',
     spCost: [0], cooldown: [0],
     requires: { skillId: 'mo_chaincombo', level: 3 },
-    mult: [6, 7.5, 9, 10.5, 12],
-    procChance: [30, 30, 30, 30, 30], spiritCost: 1, strScale: 200,
+    mult: [6, 6.5, 7, 7.5, 8],
+    procChance: [30, 30, 30, 30, 30], spiritCost: 1,
     desc: '被動技能。連環全身掌觸發後有 30% 機率接上，消耗 1 顆氣球體，'
-        + 'ATK 600%~1200% 並隨 STR 再上升（STR 99 時約 +50%）。'
+        + 'ATK (550+50×Lv + STR)%。'
         + '（連段的倒數第二段：爆氣狀態下有機會再接上阿修羅霸凰拳）'
   },
   /* 金剛不壞：官方是消 5 球換「受傷 −90%，但期間不能用主動技、移速攻速 −25%」。
@@ -1479,7 +1475,7 @@ const SKILLS = {
   },
   /* 阿修羅霸凰拳：連段的終點，也是全遊戲最大的一發。
      官方是「消 5 球＋全部 SP，傷害隨消耗的 SP 大幅上升，無視迴避與大部分防禦，放完解除爆氣」。
-     本作照做，倍率寫成 `8 + 消耗SP/100`——SP 500 就是 1300%，再加官方那欄固定傷害 400~1000。 */
+     本作照做，倍率 `8 + 消耗SP/10`——SP 500 就是 5800%，再加固定傷害 400~1000。 */
   mo_extremityfist: {
     id: 'mo_extremityfist', name: '阿修羅霸凰拳 Asura Strike', maxLv: 5,
     type: 'passive', passiveStat: 'extremityFist', element: 'neutral',
@@ -1488,13 +1484,12 @@ const SKILLS = {
     mult: [8, 8, 8, 8, 8],
     /* 使用者 2026-08-22 指定（最終版）：
        直發機率 5%（爆氣中普攻）；連段接技 40% 維持。
-       SP 轉傷倍率 spScale 100→20（同樣 SP 換 5 倍傷害）。
-       flatBonus 同步 ×5：400/550/700/850/1000 → 2000/2750/3500/4250/5000。 */
+       倍率照 rAthena：(800 ＋ SP×10)%，固定傷害 250＋150×Lv；發動前氣球體超過 5 顆，倍率 ×2。 */
     procChance: [40, 40, 40, 40, 40], directChance: [5, 5, 5, 5, 5], spiritCost: 5,
-    spScale: 20, flatBonus: [2000, 2750, 3500, 4250, 5000],
+    spScale: 10, flatBonus: [400, 550, 700, 850, 1000],
     desc: '被動技能。必須在爆氣狀態：普攻有 5% 機率直接發動；猛龍誇強或氣絕崩擊觸發後也有 40% 機率接上。'
         + '發動時消耗 5 顆氣球體與**全部 SP**，造成無視迴避與防禦的巨大傷害'
-        + '（ATK 倍率 800% ＋ 消耗SP÷20，另加 2000~5000 點固定傷害），放完解除爆氣狀態。'
+        + '（ATK (800 + 消耗SP×10)%，另加 400~1000 點；發動前氣球體超過 5 顆時倍率 ×2），放完解除爆氣狀態。'
   },
   mo_bodyrelocation: {
     id: 'mo_bodyrelocation', name: '弓身彈影 Body Relocation', maxLv: 1,
@@ -1511,10 +1506,10 @@ const SKILLS = {
     id: 'mo_balkyoung', name: '發勁 Ki Explosion', maxLv: 1,
     type: 'passive', passiveStat: 'balkyoung', element: 'neutral', autoGrant: true,
     spCost: [0], cooldown: [0],
-    mult: [4], procChance: [20], hpCost: [200],
+    mult: [8], procChance: [20], hpCost: [200],
     stunChance: [50], stunSec: [1], internalCooldown: [10],
     desc: '被動技能，轉職時自動獲得。普通攻擊有 20% 機率發動（內部冷卻 10 秒）：消耗 200 HP，'
-        + '對目標造成 ATK 400% 傷害，並對全體有 50% 機率暈眩 1 秒。'
+        + '對目標造成 ATK 800% 傷害，並對全體有 50% 機率暈眩 1 秒。'
         + 'HP 低於 25% 時自動不放，而且自傷永遠留 1 HP。'
   },
   /* 振氣注入：官方 maxLv 0，效果是把自己的 1 顆氣球體給隊友。
@@ -1896,9 +1891,9 @@ const SKILLS = {
     requires: { skillId: 'am_pharmacy', level: 1 },
     bottleItems: ['fire_bottle'],
     zenyCost: [10000, 10000, 10000, 10000, 10000], alchemyCost: true,
-    mult: [0.6, 1.2, 1.8, 2.4, 3.0],
+    mult: [1.2, 1.4, 1.6, 1.8, 2.0],
     tickSec: 0.5, duration: [40, 45, 50, 55, 60],
-    desc: '消耗 1 個火煙瓶布下火場：對場上全體每 0.5 秒造成 ATK 60%~300% 的火屬性傷害，'
+    desc: '消耗 1 個火煙瓶布下火場：對場上全體每 0.5 秒造成 ATK 120%~200% 的火屬性傷害，'
         + '持續 40~60 秒。背包和倉庫都沒有火煙瓶時，改扣 10,000 鋅幣。'
   },
   am_acidterror: {
@@ -2039,7 +2034,7 @@ const SKILLS = {
   /* 官方：ATK 500%~1300%，「傷害會根據施展者的基本等級、盾牌重量和其精煉值而增加」。
      三個加成本作都有現成的欄位：盾重與精煉走迴旋盾擊那兩個（`shieldWeightMult` /
      `shieldRefineMult`，會併進武器那一桶，所以跟著吃屬性與體型），
-     基本等級走轉生術那個 `levelScaleMax`（基本等級 99 時吃滿）。 */
+     基本等級走 `lvDiv`（超過 99 級才 ×基本等級/100）。 */
   pa_shieldchain: {
     id: 'pa_shieldchain', name: '連續盾擊 Shield Chain', maxLv: 5,
     type: 'damage', element: 'neutral', requiresEquip: 'shield',
@@ -2047,10 +2042,10 @@ const SKILLS = {
     requires: { skillId: 'cr_shieldboomerang', level: 5 },
     mult: [5, 7, 9, 11, 13], hitMult: true,
     shieldWeightMult: 1.0, shieldRefineMult: 4,
-    levelScaleMax: 50,
+    lvDiv: 100,
     hitBonusOnCast: [20, 20, 20, 20, 20],
     desc: '需裝備盾牌。用盾牌連續攻擊，打 5 段、每段 ATK 500%~1300%，命中修正 +20，'
-        + '並依盾牌的重量與精煉值額外增傷，傷害另隨基本等級上升（99 級時 +50%）。'
+        + '並依盾牌的重量與精煉值額外增傷，基本等級超過 99 再 ×BaseLv/100。'
   },
   /* 官方：聖屬性魔法 MATK 650%~1250%，隨基本等級增加。
      **這招在坦身上不會痛**——十字軍線 matkMod 1.0、加點表 INT 只有 6 級。
@@ -2062,9 +2057,9 @@ const SKILLS = {
     spCost: [30, 35, 40, 45, 50], cooldown: [5, 5, 5, 5, 5],
     requires: { skillId: 'cr_trust', level: 5 },
     mult: [6.5, 8.0, 9.5, 11.0, 12.5], hitMult: true,
-    levelScaleMax: 50,
+    lvDiv: 100,
     desc: '從空中召喚巨型十字架壓制敵人，打 3 段、每段聖屬性 MATK 650%~1250%，'
-        + '傷害隨基本等級上升（99 級時 +50%）。'
+        + '基本等級超過 99 再 ×BaseLv/100。'
   },
   /* 官方：SP 100，下 5 次普攻每次消耗 9% 的 HP，用該數值 ×100%~140% 當傷害，
      無視迴避與防禦。使用者 2026-08-14 指定照官方做，只加兩件事：
@@ -2286,9 +2281,9 @@ const SKILLS = {
     cooldown: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
     requiresWeapon: 'instrument_whip', consumeAmmo: 1,
     mult: [6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
-    levelScaleMax: 50,
+    lvDiv: 100,
     desc: '需裝備樂器或鞭，消耗箭矢 ×1。連射造成 ATK 600%~1500% 傷害，'
-        + '傷害隨基本等級上升（99 級時 +50%）。'
+        + '基本等級超過 99 再 ×BaseLv/100。'
   },
 
   /* ---------------- 創造者 BC_（#78）----------------
@@ -2407,11 +2402,11 @@ const SKILLS = {
     type: 'passive', passiveStat: 'palmStrike',
     spCost: [0], cooldown: [0],
     requires: [{ skillId: 'mo_ironhand', level: 7 }, { skillId: 'mo_callspirits', level: 5 }],
-    mult: [3, 4, 5, 6, 7], strScale: 200,
+    mult: [3, 4, 5, 6, 7],
     chance: [20, 20, 20, 20, 20], stunSec: [1, 1, 1, 1, 1],
     chainChance: [20, 20, 20, 20, 20], internalCooldown: [5, 5, 5, 5, 5],
-    desc: '被動技能，需爆氣狀態。普攻時有 20% 機率造成 ATK 300%~700% 傷害並使目標暈眩 1 秒'
-        + '（傷害隨 STR 與基本等級上升，內部冷卻 5 秒），之後有 20% 機率接上伏虎拳。'
+    desc: '被動技能，需爆氣狀態。普攻時有 20% 機率造成 ATK (200+100×Lv + STR)% 傷害並使目標暈眩 1 秒'
+        + '（基本等級超過 99 再 ×BaseLv/100，內部冷卻 5 秒），之後有 20% 機率接上伏虎拳。'
   },
   ch_tigerfist: {
     id: 'ch_tigerfist', name: '伏虎拳 Tiger Fist', maxLv: 5,

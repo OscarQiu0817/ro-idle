@@ -20,7 +20,7 @@ function buyDraft() {
 function buySampleRows() {
   const picked = new Set(buyDraft().items.map(x => x.item)), seen = new Set();
   return (state.inventory || []).filter(r => {
-    if (!ITEMS[r.item] || seen.has(r.item) || picked.has(r.item) || marketLocked(r.item)) return false;
+    if (!ITEMS[r.item] || seen.has(r.item) || picked.has(r.item) || marketLockedIds().has(r.item)) return false;   // 商城物品要付手續費，收購攤不收
     seen.add(r.item);
     return true;
   });
@@ -73,7 +73,7 @@ async function buyStallClose() {
 }
 /* 領取、收攤後的訊息（js/market.js 也用） */
 function marketCollectText(d) {
-  const got = [d.gold ? `領到 ${d.gold.toLocaleString()} 鋅幣` : '', d.received ? `拿到 ${d.received} 種收購的道具` : '', d.returned ? `退回 ${d.returned} 種沒賣完的道具` : ''].filter(Boolean);
+  const got = [d.gold ? `領到 ${d.gold.toLocaleString()} 鋅幣` : '', d.cash ? `領到 💎 ${d.cash.toLocaleString()}` : '', d.cashWait ? `💎 ${d.cashWait.toLocaleString()} 超過這週上限，留到之後領` : '', d.received ? `拿到 ${d.received} 種收購的道具` : '', d.returned ? `退回 ${d.returned} 種沒賣完的道具` : ''].filter(Boolean);
   return got.length ? got.join('、') + '。' : '沒有可以領的。';
 }
 
