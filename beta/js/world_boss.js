@@ -60,10 +60,10 @@ const WORLD_BOSSES_60 = [
     moves: [{ use: 'pounce', name: '背後突刺', wind: 800, r: 1.8, dmg: .30 }, { use: 'beam', name: '影刃', wind: 1100, dmg: .32 }, { use: 'pounce', name: '背後突刺', wind: 800, r: 1.8, dmg: .30 }, { use: 'burst', name: '雙刃迴旋', wind: 1200 }] },
 ];
 /* 躲不掉的屬性大招：第 6 秒起每 9 秒一次，一次比一次重（最大 HP 的比例）。不吃防禦和 VIT，只看屬性準備（鎧甲屬性、屬性減傷、護盾） */
-/* 首領自己的圖：一列 6 格＝站立、舉起、打下、大招、受擊、倒下。pose＝晃動、前衝等用程式做（js/ui.js wbPoseMove） */
-const WB_ANIM = Object.fromEntries([['ash', [504, 514], [252, 487], [363, 460]]].map(([id, cell, anchor, fit]) => {
+/* 首領自己的圖：一列 8 格＝站立、舉起、打下、大招、受擊、倒下、站立、吸氣。點陣圖，px＝一格放大幾倍。pose＝晃動、前衝等用程式做（js/ui.js wbPoseMove） */
+const WB_ANIM = Object.fromEntries([['ash', [128, 136], [64, 130], [107, 123]]].map(([id, cell, anchor, fit]) => {
   const a = (start, frames, delay) => ({ start, frames, delay });
-  return ['wb_' + id, { cell, anchor, fit, cols: 6, pose: true, actions: { idle: a(0, 1, 1000), walk: a(0, 1, 1000), wind: a(1, 1, 1000), attack: a(1, 2, 190), strike: a(2, 1, 380), cast: a(3, 1, 1000), burst: a(3, 1, 500), hit: a(4, 1, 240), die: a(4, 2, 700) } }];
+  return ['wb_' + id, { cell, anchor, fit, px: 2, cols: 8, pose: true, actions: { idle: a(6, 2, 520), walk: a(0, 1, 1000), wind: a(1, 1, 1000), attack: a(1, 2, 190), strike: a(2, 1, 380), cast: a(3, 1, 1000), burst: a(3, 1, 500), hit: a(4, 1, 240), die: a(4, 2, 700) } }];
 }));
 function wbImgSrc(b) { return b.art ? resolveImgPath(`monsters/wb_${b.id}.png`) : monsterImgSrc(b.img); }
 const WB_NOVA = { first: 6000, every: 9000, wind: 2500, dmg: .34, grow: .06, minEle: .25, floor: .12 };

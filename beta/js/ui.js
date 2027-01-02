@@ -4038,7 +4038,7 @@ const MOB_MAX_H = 230;
 function mobBoxSize(def) {
   const d = MOB_ANIM && def && MOB_ANIM[String(def.imgId)];
   if (!d || !d.fit) return null;
-  const k = Math.min(MOB_PX_SCALE, MOB_MAX_H / d.fit[1]);
+  const k = d.px || Math.min(MOB_PX_SCALE, MOB_MAX_H / d.fit[1]);
   return [Math.max(8, Math.round(d.fit[0] * k)), Math.max(8, Math.round(d.fit[1] * k))];
 }
 /* 沒有動畫表的怪：靜態圖載入後照原圖像素定大小（佔位圖維持 56） */
@@ -4118,10 +4118,15 @@ function playMonsterHit(id) {
   mobHitPose(img);
 }
 function mobHitPose(img) {
-  if (img._maDef.pose) {   // 首領一直在挨打：出招時不打斷，受擊動作隔 2.5 秒才做一次
+  if (img._maDef.pose) {   // 首領一直在挨打：後仰 1.2 秒最多一次、不打斷出招；其他的閃白加抖動（一秒最多 4 次，不會狂閃）
     const now = gameNow();
-    if (!/idle|walk/.test(img._maAct) || now < (img._wbHitAt || 0)) return;
-    img._wbHitAt = now + 2500;
+    if (!/idle|walk/.test(img._maAct) || now < (img._wbHitAt || 0)) {
+      if (now - (img._wbFlashAt || 0) < 250) return;
+      img._wbFlashAt = now;
+      if (img.animate) img.animate([{ filter: 'brightness(1.7) saturate(.7)' }, { filter: 'brightness(1.7) saturate(.7)' }], 90);
+      return;
+    }
+    img._wbHitAt = now + 1200;
   }
   mobAnimPlay(img, 'hit', true);
 }
@@ -4140,14 +4145,15 @@ function wbPoseMove(img, mon, moved) {
   if (!/hit|die|attack|strike|burst/.test(act)) mobAnimPlay(img, c ? (c.id === 'nova' ? 'cast' : 'wind') : moved ? 'walk' : 'idle', false);
   const a = img._maAct, t = now - img._maT0, side = img._faceLeft ? -1 : 1, S = Math.sin;
   let x = 0, y = 0, sx = 1, sy = 1, r = 0;
-  if (a === 'idle') { sy = 1 + .012 * S(now / 420); sx = 1 - .006 * S(now / 420); }
-  else if (a === 'walk') { y = -Math.abs(S(now / 190)) * 5; r = S(now / 190) * 2.2; }
+  if (a === 'walk') y = -Math.round(Math.abs(S(now / 190)) * 2) * 2;
   else if (a === 'wind') { r = -side * Math.min(4, t / 90); sy = 1 + Math.min(.03, t / 9000); x = S(now / 22) * .8; }
   else if (a === 'strike' || (a === 'attack' && t > 190)) { const k = Math.max(0, 1 - (a === 'strike' ? t : t - 190) / 380); x = side * 16 * k; y = 3 * k; r = side * 5 * k; sy = 1 - .04 * k; }
   else if (a === 'attack') r = -side * 3;
   else if (a === 'cast') { x = S(now / 18) * Math.min(2.4, t / 800); sx = sy = 1 + Math.min(.06, t / 40000) + .01 * S(now / 110); }
   else if (a === 'burst') { const k = Math.max(0, 1 - t / 500); sx = sy = 1 + .14 * k; }
   else if (a === 'hit') { const k = Math.max(0, 1 - t / 240); x = -side * 7 * k; r = -side * 3 * k; }
+  const f = now - (img._wbFlashAt || 0);
+  if (f < 130) x += f < 45 ? -4 : f < 90 ? 4 : -2;
   const st = img.style, slot = img.closest('.monster-slot');
   if (slot && !slot.style.translate) slot.style.translate = '0 -58px';   // 往上移，角色才是站在牠腳邊，不是浮在胸口
   st.transformOrigin = `50% ${(d.anchor[1] / d.cell[1] * 100).toFixed(1)}%`;
@@ -15323,7 +15329,7 @@ function syncTransformSprite(faceRight) {
   const a = d.actions[act];
   if (!a) return;
   const f = a.start + Math.floor((now - t0) / (a.delay || 100)) % a.frames;
-  const k = Math.min(MOB_PX_SCALE, MOB_MAX_H / d.fit[1]);
+  const k = d.px || Math.min(MOB_PX_SCALE, MOB_MAX_H / d.fit[1]);
   const w = d.cell[0] * k, h = d.cell[1] * k, ax = d.anchor[0] * k, ay = d.anchor[1] * k;
   const key = def.imgId + ':' + f + ':' + (faceRight ? 1 : 0);
   if (bfTf.key === key) return;
