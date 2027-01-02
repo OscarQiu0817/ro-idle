@@ -561,6 +561,7 @@ function updateBlockingActivity() {
   if (!state || !document.getElementById('screen-game').classList.contains('active')) return null;
   if (state.gvg) return '攻城戰';
   if (state.gmt) return '魔法大賽';
+  if (state.dojo && state.dojo.wb) return '世界首領';
   if (state.dojo || sqInDojo()) return '道館';
   if (towerInside() && bossFightActive()) return '無盡之塔的首領';   // 其他時候重新整理會從同一層接著打
   if (state.bossChallenge || bossResultHeld()) return '首領挑戰';
@@ -2213,7 +2214,7 @@ const TAB_GROUP = {
   map: 'fight', autobattle: 'fight', quests: 'fight',
   character: 'grow', skills: 'grow', jobtree: 'grow',
   inventory: 'gear', equip: 'gear',
-  codex: 'social', pets: 'social', guild: 'social'
+  codex: 'social', pets: 'social', guild: 'social', titles: 'social'
 };
 const TAB_GROUP_FIRST = { fight: 'map', grow: 'character', gear: 'inventory', social: 'codex' };
 function setTabGroup(g) {
@@ -2263,6 +2264,7 @@ function switchTab(name) {
   if (name === 'quests') renderQuestsTab();
   if (name === 'pets') renderPetsTab();
   if (name === 'guild') renderGuildTab();
+  if (name === 'titles') renderTitleTab();
   if (name !== 'equip') syncEquipStatFloat();
   if (prevTab !== name) alignTabTop();
 }
@@ -2292,6 +2294,7 @@ function renderTopBar() {
   const bPct = bCap ? '100.00' : expPctLabel(state.baseExp, expToNextBaseLevel(state.baseLevel));
   const jPct = jCap ? '100.00' : expPctLabel(state.jobExp, expToNextJobLevel(state.jobLevel, job.tier));
   setTxt(document.getElementById('hud-name'), state.name);
+  paintMyTitle();
   setTxt(document.getElementById('hud-job'), `${job.name} Lv. ${state.baseLevel} ( ${bPct}% ) / JLv. ${state.jobLevel} (${jPct}%)`);
   setTxt(document.getElementById('hud-gold'), `Zeny : ${Number(state.gold || 0).toLocaleString()}`);
   const cashEl = document.getElementById('hud-cash');
@@ -3459,7 +3462,7 @@ function renderMonster() {
         <div class="monster-name${def.quest ? ' quest' : ''}" style="font-size:${isTarget ? '12' : '10'}px;">${def.name} Lv.${def.level}</div>
         <div class="monster-tags">${monsterTagsHtml(def)}</div>
         <div class="monster-hp-bar" style="width:${big ? 80 : (isTarget ? 60 : 48)}px;"><div id="monster-hp-bar-${mon.id}" class="monster-hp-fill" style="width:${pct(mon.hp, mon.maxHp)}%"></div></div>
-        <div id="monster-hp-text-${mon.id}" style="font-size:10px;color:var(--ink-dim);">${Math.floor(mon.hp)}/${mon.maxHp}</div>
+        <div id="monster-hp-text-${mon.id}" style="font-size:10px;color:var(--ink-dim);">${monHpText(mon)}</div>
         <div id="monster-ail-${mon.id}" class="monster-ail"></div>
       </div>`;
     slot = tmp.firstElementChild;
@@ -3556,6 +3559,8 @@ function showMvpBanner(def, items) {
   setTimeout(() => el.remove(), 3700);
 }
 
+// 世界首領打不死，腳下不寫血量（看上方的累計傷害）
+function monHpText(mon) { return (MONSTERS[mon.defId] || {}).worldBoss ? '' : `${Math.max(0, Math.floor(mon.hp))}/${mon.maxHp}`; }
 // 只更新 HP 條
 function updateMonsterHp() {
   if (!state.monsters || state.monsters.length === 0) return;
@@ -3563,7 +3568,7 @@ function updateMonsterHp() {
     const hpBar = document.getElementById(`monster-hp-bar-${mon.id}`);
     const hpText = document.getElementById(`monster-hp-text-${mon.id}`);
     if (hpBar) hpBar.style.width = pct(mon.hp, mon.maxHp) + '%';
-    setTxt(hpText, `${Math.max(0, mon.hp)}/${mon.maxHp}`);
+    setTxt(hpText, monHpText(mon));
     // 異常狀態圖示（跟著 HP 條一起刷新，不用另外開一條計時器）
     const ailEl = document.getElementById(`monster-ail-${mon.id}`);
     if (ailEl && typeof ailList === 'function') {
@@ -6681,7 +6686,7 @@ function hubDepthSort(scene, items) {
 function syncHubPlayers(scene, at) {
   const on = typeof isHubTown === 'function' && isHubTown() && typeof hubPlayers === 'function';
   const list = on ? hubPlayers() : [];
-  const key = list.map(p => p.name).join('|');
+  const key = list.map(p => p.name + (p.title || '')).join('|');
   if (!on || !_hubWalkers || _hubWalkers.key !== key || !_hubWalkers.items.every(w => w.el.isConnected)) {
     const old = _hubWalkers ? _hubWalkers.items : [];
     // 名單更新時還在的人照舊，只增減有變的。名字會重複（沒取名的都叫無名冒險者），所以每個只能配一次，沒配到的都要移除
@@ -6693,10 +6698,16 @@ function syncHubPlayers(scene, at) {
     _hubWalkers = null;
     if (!on || !list.length) return;
     _hubWalkers = { key, items: list.map((p, i) => {
-      if (had[i]) return had[i];
+      const w = had[i];
+      if (w && w.title !== p.title) {   // 換了稱號：只改名字後面
+        w.title = p.title;
+        w.el.querySelectorAll('.ttl').forEach(x => x.remove());
+        w.el.querySelector('em').insertAdjacentHTML('beforeend', titleTag(p.title));
+      }
+      if (w) return w;
       const el = document.createElement('div');
       el.className = 'bf-passer bf-hubp';
-      el.innerHTML = `<div class="bf-fake-body" style="height:${ALLY_CHAR_H}px"><canvas></canvas></div><em>${shopEsc(p.name)}</em>`;
+      el.innerHTML = `<div class="bf-fake-body" style="height:${ALLY_CHAR_H}px"><canvas></canvas></div><em><span>${shopEsc(p.name)}</span>${titleTag(p.title)}</em>`;
       scene.appendChild(el);
       return Object.assign(hubWalkerNew(p), { el, t: performance.now() });
     }) };
@@ -6708,7 +6719,7 @@ function syncHubPlayers(scene, at) {
       let no = 1;
       while (same.some(x => x.no === no)) no++;
       w.no = no;
-      w.el.querySelector('em').textContent = `${w.name} ${no}`;
+      w.el.querySelector('em > span').textContent = `${w.name} ${no}`;
     });
   }
   const now = performance.now();
@@ -7554,6 +7565,7 @@ function openTownNpc(id, noQuest) {
   if (n.role === 'gmt') { el.innerHTML = gmtNpcPanelHtml(n, back); scrollTabIntoView('tab-map'); return; }
   if (n.role === 'gvg') { el.innerHTML = gvgNpcPanelHtml(n, back); scrollTabIntoView('tab-map'); return; }
   if (n.role === 'dojo') { el.innerHTML = dojoNpcPanelHtml(n, back); scrollTabIntoView('tab-map'); return; }
+  if (n.role === 'worldboss') { el.innerHTML = worldBossPanelHtml(n, back); scrollTabIntoView('tab-map'); return; }
   if (n.role === 'tower') { el.innerHTML = towerNpcPanelHtml(n, back); scrollTabIntoView('tab-map'); return; }
   if (n.role === 'enchant') { el.innerHTML = enchantNpcPanelHtml(n, back); return; }
   if (n.role === 'peco') { el.innerHTML = pecoNpcPanelHtml(n, back); return; }
@@ -7638,7 +7650,7 @@ function renderMapTab() {
   const monsterPreview = isCity ? '' : renderMapMonsterChips(currentMapObj);
 
   el.innerHTML = `
-    <h3 class="panel-title">📍 ${shopEsc(currentMapObj.name)} <span class="map-here-lv">${isCity ? '（安全區）' : mapLvText(currentMapObj)}</span></h3>
+    <h3 class="panel-title">📍 ${state.dojo && state.dojo.wb ? '世界首領' : shopEsc(currentMapObj.name)} <span class="map-here-lv">${state.dojo ? '（戰鬥中）' : isCity ? '（安全區）' : mapLvText(currentMapObj)}</span></h3>
     <div class="map-actions">
       <button class="btn-small" onclick="openWorldMap()">🗺️ 世界地圖</button>
       ${typeof savePointId === 'function' && savePointId()
@@ -11761,7 +11773,8 @@ function renderMapBackground() {
   if (scroll) {
     scroll.classList.toggle('winter-hub', isHubTown() && winterOn());
     scroll.style.backgroundImage = `url("${mapImgSrc(state.mapId)}")`; bfBg.x = 0; bfBg.y = 0; scroll.style.backgroundPosition = '0px 0px';
-    scroll.style.backgroundSize = mapGrfFloor(state.mapId) ? `calc(${MAP_GRF_TILE_PX}px * var(--bf-zoom, 1)) calc(${MAP_GRF_TILE_PX}px * var(--bf-zoom, 1))` : '';   // 官方材質是小塊平鋪，跟著視野縮放
+    const wb = wbFloorSrc(), wbSize = `calc(480px * var(--bf-zoom, 1))`;
+    scroll.style.backgroundSize = wb ? `${wbSize} ${wbSize}` : mapGrfFloor(state.mapId) ? `calc(${MAP_GRF_TILE_PX}px * var(--bf-zoom, 1)) calc(${MAP_GRF_TILE_PX}px * var(--bf-zoom, 1))` : '';   // 官方材質是小塊平鋪，跟著視野縮放
   }
   /* 兩層都半透明：下面那張固定的 img 會透出來，看起來像一層跟著玩家的背景。
      拼貼層的圖載得到就藏掉 img，載不到才露出 img（預設圖） */
@@ -14571,22 +14584,22 @@ function showGvgStats(st) {
       <tr class="gvg-st-sum"><td>合計</td><td>${n(tot('dmg'))}</td><td>${n(tot('taken'))}</td><td>${n(tot('heal'))}</td><td>${n(tot('potion'))}</td></tr></tbody></table>`;
   };
   // 道館也用這張（使用者 2026-12-13，js/dojo.js dojoStatEnd）
-  const dojo = st.kind === 'dojo', boss = st.kind === 'boss', tower = st.kind === 'tower';
-  const res = tower ? '沒打贏' : boss ? (st.win ? `✅ 打贏${st.note ? '：' + st.note : ''}` : '沒打贏') : dojo ? (st.win ? '✅ 過關' : '結束') : st.spar ? (st.won ? '✅ 練習賽勝利' : '練習賽沒打贏，可以再找管理員挑戰') : st.captured ? '🎉 攻城成功' : st.win ? '守城隊伍已擊敗，但沒打破華麗金屬' : '攻城失敗';
+  const dojo = st.kind === 'dojo', boss = st.kind === 'boss', tower = st.kind === 'tower', wb = st.kind === 'wb';
+  const res = wb ? ({ 逃走: `${st.it}逃走了`, 打倒: `${st.it}倒下了` }[st.why] || st.why) : tower ? '沒打贏' : boss ? (st.win ? `✅ 打贏${st.note ? '：' + st.note : ''}` : '沒打贏') : dojo ? (st.win ? '✅ 過關' : '結束') : st.spar ? (st.won ? '✅ 練習賽勝利' : '練習賽沒打贏，可以再找管理員挑戰') : st.captured ? '🎉 攻城成功' : st.win ? '守城隊伍已擊敗，但沒打破華麗金屬' : '攻城失敗';
   const m = document.createElement('div');
   m.id = 'gvg-stats';
   m.className = 'modal-overlay';
   // 挑戰的結算要按關閉才重新生怪，點旁邊不算
   if (!boss || st.real) m.onclick = e => { if (e.target === m) closeGvgStats(); };
   m.innerHTML = `<div class="modal-box gvg-stats">
-    <h3 class="modal-title">${tower ? '🗼' : boss ? '👑' : dojo ? '🥋' : '🏰'} ${shopEsc(tower || dojo || boss ? st.title : (st.castle || '攻城戰'))} 戰鬥統計<small>${res}${st.why ? `：${shopEsc(st.why.replace(/^攻城失敗/, '').replace(/^（(.*)）。?$/, '$1'))}` : ''}</small></h3>
+    <h3 class="modal-title">${wb ? '🌍' : tower ? '🗼' : boss ? '👑' : dojo ? '🥋' : '🏰'} ${shopEsc(wb || tower || dojo || boss ? st.title : (st.castle || '攻城戰'))} 戰鬥統計<small>${res}${!wb && st.why ? `：${shopEsc(st.why.replace(/^攻城失敗/, '').replace(/^（(.*)）。?$/, '$1'))}` : ''}</small></h3>
     ${boss ? `<div class="dojo-st-time">⏱ 用時 <b>${fmtMs(st.ms)}</b>${st.win || st.hpPct == null ? '' : `　首領剩 <b>${st.hpPct}%</b> 血`}${st.partial ? '<br><span class="dim">中途重新整理過，只算到之後的傷害</span>' : ''}</div>` : ''}
     ${tower ? `<div class="dojo-st-time">⏱ 這層用時 <b>${fmtMs(st.ms)}</b>　還剩 <b>${st.left}</b> 隻<br><span class="dim">塔裡合計 ${towerClock(st.usedMs)}・最高通過第 ${st.best} 層${st.partial ? '<br>這層中途離開或重新整理過，只算回來之後的' : ''}</span>
       <div>${st.back ? `找詹森船長用 1 個黑暗之灰（剩 ${st.ashes} 個），可以從第 ${st.floor} 層接著打` : st.over ? '已經換日，這趟結束了，新的一趟從第 1 層開始' : '這趟結束了，明天再來'}</div></div>` : ''}
     ${dojo && st.ms != null ? `<div class="dojo-st-time">⏱ 這關用時 <b>${fmtMs(st.ms)}</b></div>` : ''}
     ${dojo && st.floorTimes && st.floorTimes.length > 1 ? `<div class="dojo-st-times">${st.floorTimes.map(f => `<span>第 ${f.floor} 關 ${fmtMs(f.ms)}${f.clear ? '' : '（未過）'}</span>`).join('')}<span class="dojo-st-total">合計 ${fmtMs(st.floorTimes.reduce((a, f) => a + f.ms, 0))}</span></div>` : ''}
-    <div class="gvg-st-body">${table('mine', '⚔️ 我方')}${table('foe', tower ? '👹 這一層的魔物' : boss ? '👹 首領（不含護衛）' : dojo ? '👹 這關的王' : '🛡️ 守城方')}
-      <div class="dim gvg-st-note">${tower || dojo || boss ? `數字是實際扣掉／補回的血量${boss && !st.real && st.why !== '倒下了' ? '。關閉後才會重新出現魔物' : ''}` : `數字是實際扣掉／補回的血量（已乘攻城倍率 ×${GVG_DMG_RATE}）`}</div></div>
+    <div class="gvg-st-body">${wb ? wbResultHtml(st) : ''}${table('mine', '⚔️ 我方')}${table('foe', wb ? '👹 世界首領' : tower ? '👹 這一層的魔物' : boss ? '👹 首領（不含護衛）' : dojo ? '👹 這關的王' : '🛡️ 守城方')}
+      <div class="dim gvg-st-note">${wb || tower || dojo || boss ? `數字是實際扣掉／補回的血量${boss && !st.real && st.why !== '倒下了' ? '。關閉後才會重新出現魔物' : ''}` : `數字是實際扣掉／補回的血量（已乘攻城倍率 ×${GVG_DMG_RATE}）`}</div></div>
     <div class="modal-confirm"><button class="btn-small active" onclick="closeGvgStats()">關閉</button></div></div>`;
   document.body.appendChild(m);
 }
@@ -14743,6 +14756,164 @@ function enchantPoolHtml() {
 }
 /* 道館館主（使用者 2026-12-13：四種難度改分頁、資訊重排、加 MVP 清單，挑戰鈕放最下面）。
    硬幣符號在部分裝置的字型畫不出來，代幣一律用道具圖示 */
+/* 世界首領（js/world_boss.js）：挑戰頁、戰鬥中的倒數與血條、結算 */
+let wbSel = null;
+const wbNum = n => n >= 1e8 ? (n / 1e8).toFixed(2).replace(/\.?0+$/, '') + ' 億' : n >= 1e4 ? Math.floor(n / 1e4).toLocaleString() + ' 萬' : Math.floor(n).toLocaleString();
+function setWbSel(id) { wbSel = id; openTownNpc('worldboss', true); }
+function wbBarHtml(pct) { return `<div class="wb-bar"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i><span>${pct.toFixed(1)}%</span></div>`; }
+// 還沒幫過諾雅：只看得到她和這條支線
+function wbIntroHtml(n, back) {
+  const k = wbQuestStep(), low = (state.baseLevel || 1) < WB_MIN_LV, sg = sqStage(k), seen = sideQuestSteps().includes(k);
+  return `<div class="npc-shop"><div class="npc-shop-header">${back}<h3 class="panel-title">🌍 ${shopEsc(n.name)}</h3></div>
+    <div class="town-npc-say">${low ? '「……二十九、三十。啊，你還太小了。等你再長大一點，我再告訴你。」' : sg ? '「……找到了嗎？不急。他們等得比我久。」' : '「……二十九、三十。又少了五個。」'}</div>
+    ${low || !seen ? `<div class="empty-hint">基本等級 ${WB_MIN_LV} 以上、轉職後再來找她。</div>` : sideQuestRow(k).replace(/<div class="acv-side">[\s\S]*?<\/div>/, `<div class="acv-side"><button class="btn-small active" onclick="${sg ? `mainQuestLead(${k})` : `sqBegin(${k}).then(() => openTownNpc('worldboss', true))`}">${sg ? '帶我去' : '問她怎麼了'}</button></div>`)}
+    ${WORLD_BOSS_OPEN || low ? '' : `<div class="town-npc-hint">本機試玩：<button class="btn-small ghost" onclick="wbSkipIntro();openTownNpc('worldboss',true)">略過支線，直接挑戰</button></div>`}</div>`;
+}
+function worldBossPanelHtml(n, back) {
+  if (!wbQuestOk()) return wbIntroHtml(n, back);
+  const live = WORLD_BOSS_OPEN;
+  _wbPanel = { n, back };
+  if (live && Date.now() - _wbAt > 15000) wbFetch();
+  if (live && (!_wbRank.at || Date.now() - _wbRank.at > 60000) && cloudConf()) wbRankFetch(_wbRank.prev);
+  const rd = wbRound(), b = WORLD_BOSS_OPEN ? rd.boss : wbDef(wbSel) || rd.boss, t = wbTrialOf(b.id), why = wbBlockReason(b.id);
+  wbSel = b.id;
+  const pc = (v, w) => `<b class="${v > 1 ? 'wb-good' : v < 1 ? 'wb-bad' : ''}">${w} ${Math.round(v * 100)}%</b>`;
+  return `<div class="npc-shop" data-wb-panel><div class="npc-shop-header">${back}<h3 class="panel-title">🌍 ${shopEsc(n.name)}</h3></div>
+    <div class="town-npc-say">「${shopEsc(wbInner(b.say))}」</div>
+    <div class="wb-round">這一輪 <b>${rd.boss.name}</b>，${wbLeftText(rd.endAt - gameNow())}後換成 <b>${rd.next.name}</b></div>
+    ${WORLD_BOSS_OPEN ? '' : `<div class="pet-filter dojo-tabs">${WORLD_BOSSES_60.map(x => `<button class="btn-small ${x.id === b.id ? 'active' : ''}" onclick="setWbSel('${x.id}')">${x.name}${x.id === rd.boss.id ? '・本輪' : ''}</button>`).join('')}</div>`}
+    <div class="dojo-tier">
+      <div class="wb-head"><img src="${monsterImgSrc(b.img)}" alt=""><div><h4 class="dojo-h">${shopEsc(b.name)}　<small class="dim">${b.type}型</small></h4>
+        <div class="dojo-info">
+          <div><span>特徵</span><b>${ELEMENT_NAMES[b.element] || b.element}屬性・${RACE_LABELS[b.race] || b.race}・${b.size === 'large' ? '大型' : '中型'}</b></div>
+          <div><span>受傷</span>${pc(b.phys, '物理')}${pc(b.magic, '魔法')}</div>
+        </div></div></div>
+      <div class="wb-story"><b>📍 ${shopEsc(b.place)}</b>${shopEsc(b.story)}</div>
+      <div class="wb-tip">💡 ${shopEsc(b.tip)}</div>
+      ${wbReadyHtml(b)}
+      ${wbBarHtml(t.left / WB_TOTAL_HP * 100)}
+      <div class="dojo-info"><div><span>血量</span><b>${wbNum(t.left)}／${wbNum(WB_TOTAL_HP)}</b>　<small class="dim">一次最多扣 ${WB_HIT_CAP * 100}%（${wbNum(WB_TOTAL_HP * WB_HIT_CAP)}）</small></div>
+        <div><span>最佳</span><b>${live ? wbMyBest() : t.fast ? `${(t.fast / 1000).toFixed(1)} 秒逼退` : t.best ? wbNum(t.best) : '還沒打過'}</b></div>${live && _wb ? `<div><span>今天</span><b>${_wb.used}／${_wb.daily} 次</b></div>` : ''}</div>
+      <div class="ttl-now"><div>🎖️ 這一輪打了 <b>${Math.min(titleHits(), TITLE_NEED)}／${TITLE_NEED}</b> 次，打滿拿 ${titleTag('join')}，前三名另有稱號</div><button class="btn-small" onclick="switchTab('titles')">我的稱號</button></div>
+      <button class="btn btn-primary dojo-go-btn" ${why || _wbStarting ? 'disabled' : ''} onclick="${live ? `wbStart('${b.id}').then(ok=>{if(ok)renderAll()})` : `if(wbEnter('${b.id}'))renderAll()`}">${_wbStarting ? '準備進場……' : '⚔️ 挑戰 60 秒'}</button>
+      ${why ? `<div class="dojo-why">${shopEsc(why)}</div>` : ''}
+    </div>
+    ${live ? wbRankHtml() : ''}
+    <div class="town-npc-hint">60 秒內打得越多越好；打掉 ${WB_HIT_CAP * 100}% ${b.it || '牠'}就會逃走，全隊倒下則提早結束，傷害照算。<br>每 3 天早上 4 點換下一隻，沒打完也會換。${live ? `<br>開打就算一次，每個帳號每天 ${_wb ? _wb.daily : 3} 次。排名比每秒傷害：打到牠逃走的照實際秒數算，其他都除以 60 秒。排行和結算公開，大家都看得到。</div></div>` : `<br>本機試玩版：五隻都能打，血條和紀錄只存在這台裝置，次數不限；名次稱號先到稱號頁用按鈕試拿。外觀先借現有首領。<br><button class="btn-small ghost" onclick="wbLend('${b.id}');openTownNpc('worldboss',true)">全隊借用${ELEMENT_NAMES[b.element] || ''}屬性鎧甲 10 分鐘</button> <button class="btn-small ghost" onclick="wbTrialSet('${b.id}',0.1);openTownNpc('worldboss',true)">血量調到剩 0.1%（看打倒的結局）</button><button class="btn-small ghost" onclick="wbTrialReset();openTownNpc('worldboss',true)">重設血條與紀錄</button></div></div>`}`;
+}
+function wbMyBest() {
+  const m = _wb && _wb.best;
+  return m ? `每秒 ${wbNum(m.dps)}・第 ${m.rank} 名</b>　<small class="dim">${wbNum(m.dmg)}，${(m.ms / 1000).toFixed(0)} 秒</small><b>` : '這一輪還沒打過';
+}
+const wbJob = id => (JOB_TREE[id] || {}).name || id;
+/* 公開排行：前 5 名、各職業第一、最近的挑戰，點了看完整結算 */
+function wbRankHtml() {
+  const q = _wbRank, d = q.data, btn = r => `<button class="btn-small ghost" onclick="wbShow('${shopEsc(r.run)}')">結算</button>`;
+  const row = (r, no) => `<div class="wb-rk"><b class="wb-rk-no">${no}</b><div><b>${shopEsc(r.name || '同伴')}</b> <small>Lv${r.lv} ${shopEsc(wbJob(r.job))}${r.team && r.team.length > 1 ? `　隊伍 ${r.team.length} 人` : ''}</small><small class="dim">${r.dmg != null ? `總傷害 ${wbNum(r.dmg)}・${(r.ms / 1000).toFixed(0)} 秒${r.why === '逃走' ? '逼退' : r.why === '打倒' ? '打倒' : ''}` : ''}</small></div><span>每秒 <b>${wbNum(r.dps)}</b></span>${btn(r)}</div>`;
+  const none = '<div class="dim">還沒有紀錄</div>', medal = ['🥇', '🥈', '🥉'];
+  return `<div class="dojo-tier"><div class="ttl-now"><h4 class="dojo-h">🏆 排行${d ? `　<small class="dim">${wbDef(d.boss).name}・${d.players} 人參加</small>` : ''}</h4>
+      <div class="ttl-mode"><button class="btn-small ${q.prev ? '' : 'active'}" onclick="wbRankFetch(false)">這一輪</button><button class="btn-small ${q.prev ? 'active' : ''}" onclick="wbRankFetch(true)">上一輪</button></div></div>
+    ${!d ? `<div class="dim">${shopEsc(q.msg)}</div>` : `<div class="wb-rk-h">傷害前 5 名（整隊）</div>${d.top.map((r, i) => row(r, medal[i] || i + 1)).join('') || none}
+    <div class="wb-rk-h">各職業第一（只算那個角色自己打的）</div>${d.jobs.map(r => row(r, '★')).join('') || none}
+    <div class="wb-rk-h">最近的挑戰</div>${d.recent.map(r => row(r, '·')).join('') || none}`}</div>`;
+}
+/* 伺服器的資料回來時重畫；玩家已經離開諾雅的畫面就不動 */
+function renderWbPanel() {
+  const el = document.getElementById('tab-map');
+  if (activeTab === 'titles') renderTitleTab();
+  if (activeTab === 'map' && el && el.querySelector('[data-wb-panel]')) el.innerHTML = worldBossPanelHtml(_wbPanel.n, _wbPanel.back);
+}
+let _wbPanel = {};
+/* 首領台詞：戰鬥畫面下方的字幕；不會說話的用旁白體 */
+let _wbLineT = 0;
+function showWbLine(b, text) {
+  const scene = document.getElementById('battle-scene'); if (!scene) return;
+  let el = document.getElementById('wb-line');
+  if (!el) { el = document.createElement('div'); el.id = 'wb-line'; scene.appendChild(el); }
+  el.className = b.narr ? 'narr' : '';
+  el.innerHTML = `${b.narr ? '' : `<b>${shopEsc(b.name)}</b>`}<span>${shopEsc(text)}</span>`;
+  el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+  clearTimeout(_wbLineT); _wbLineT = setTimeout(() => el.remove(), 4200);
+}
+/* 瞬間移動：留一個影子往上拉長、淡掉 */
+function playWbFlee(id) {
+  const slot = document.getElementById('monster-slot-' + id), scene = document.getElementById('battle-scene');
+  if (!slot || !scene) return;
+  const a = slot.getBoundingClientRect(), s = scene.getBoundingClientRect(), g = slot.cloneNode(true);
+  g.removeAttribute('id'); g.querySelectorAll('[id]').forEach(x => x.removeAttribute('id'));
+  const box = document.createElement('div'); box.className = 'wb-flee';
+  box.style.cssText = `left:${a.left - s.left + a.width / 2}px;top:${a.top - s.top + a.height / 2}px`;
+  box.appendChild(g); scene.appendChild(box); setTimeout(() => box.remove(), 1600);
+}
+function syncWorldBossHud(el, d) {
+  const html = `<span>🌍 ${wbDef(d.wb).name}</span><b class="wb-clock"></b><span>傷害 <b class="wb-dmg"></b></span>
+    <button class="bf-hud-btn" onclick="event.stopPropagation();uiConfirm('確定結束？已經打出的傷害照算。').then(ok=>{if(ok)dojoAbandon()})">結束</button>`;
+  if (el._html !== html) { el.innerHTML = html; el._html = html; }
+  const left = Math.max(0, Math.ceil((d.endAt - gameNow()) / 1000)), clock = el.querySelector('.wb-clock');
+  const put = (x, v) => { if (x.textContent !== v) x.textContent = v; };
+  put(clock, left + ' 秒'); clock.classList.toggle('low', left <= 10);
+  put(el.querySelector('.wb-dmg'), wbNum(wbDamage()));
+}
+function wbLeftText(ms) { const h = Math.max(1, Math.ceil(ms / 36e5)); return h > 24 ? `${Math.floor(h / 24)} 天${h % 24 ? ` ${h % 24} 小時` : ''}` : `${h} 小時`; }
+const wbInner = s => s.replace(/「/g, '『').replace(/」/g, '』');   // 引號裡的引號
+/* 備戰檢查：每個人吃屬性大招的倍率，和可以準備什麼 */
+function wbReadyHtml(b) {
+  const el = (ELEMENT_NAMES[b.element] || b.element) + '屬性', pct = m => Math.round(m * 100);
+  const mark = m => m > 1.1 ? ['bad', '被剋'] : m > .75 ? ['bad', '沒準備'] : m > .4 ? ['mid', '勉強'] : ['good', '準備好了'];
+  const names = ids => (ids || []).map(id => (CARDS[id] || ITEMS[id] || {}).name).filter(Boolean).join('、');
+  return `<div class="wb-ready"><div><b>🛡️ 備戰檢查</b>　${b.it || '牠'}的攻擊全是${el}，「${shopEsc(b.nova)}」躲不掉，一次比一次痛。</div>
+    <div class="wb-ready-row">${wbReadiness(b).map(x => { const [c, t] = mark(x.mult); return `<span class="${c}">${shopEsc(x.name)} <b>${pct(x.mult)}%</b> ${t}</span>`; }).join('')}</div>
+    <div class="dim">鎧甲卡：${names(b.armor)}${b.shield ? '　盾牌卡：' + names(b.shield) : ''}${b.potion ? '　藥水：' + names([b.potion]) + `（配藥 Lv${ELE_RESIST_PHARMACY_LV[b.element]} 的角色才能喝）` : ''}</div></div>`;
+}
+/* ---- 稱號（js/title.js）：名字後面的 [稱號]，樣式照名次分金銀銅藍 ---- */
+function titleTag(id) { const t = id && titleDef(id); return t ? `<span class="ttl ${t.id}" data-t="[${t.name}]"><u>[${t.name}]</u></span>` : ''; }
+// 聊天室：伺服器附在訊息裡；本機試玩版只有自己的，看現在戴的
+window.titleTagOf = m => {
+  if (WORLD_BOSS_OPEN) return titleTag(m.title);
+  const t = titleWorn(); return titleTag(m.title || (state && t && m.playerName === state.name ? t.id : null)); };
+/* 左上角名字後面、主城裡自己腳下的名字 */
+function paintMyTitle() {
+  const t = titleWorn(), id = t ? t.id : '', hud = document.getElementById('hud-title');
+  if (hud && hud.dataset.id !== id) { hud.dataset.id = id; hud.innerHTML = titleTag(id); }
+  const host = document.getElementById('player-sprite'), key = id && isHubTown() ? id + state.name : '';
+  let el = document.getElementById('my-name');
+  if (host && (el ? el.dataset.k : '') !== key) {
+    if (!key) { el.remove(); return; }
+    if (!el) { el = document.createElement('em'); el.id = 'my-name'; host.appendChild(el); }
+    el.dataset.k = key; el.innerHTML = `<span>${shopEsc(state.name)}</span>${titleTag(id)}`;
+  }
+}
+function titlePlate(t, w) { return `<span class="ttl-plate ${t.id}" style="width:${w}px"><img src="images/titles/title_${t.id}.png" alt=""><b>${t.name}</b></span>`; }
+function titleUiPick(id) { titlePick(id); renderTopBar(); }
+function renderTitleTab() {
+  const btn = document.getElementById('tab-btn-titles'), el = document.getElementById('tab-titles');
+  if (btn) btn.hidden = !worldBossOpen();
+  if (!el || activeTab !== 'titles') return;
+  const on = titleWorn(), d = titleData(), auto = d.pick == null, hits = titleHits();
+  const row = t => {
+    const left = titleLeft(t.id), o = d.own[t.id], worn = on && on.id === t.id;
+    return `<div class="ttl-row${left ? '' : ' none'}${worn ? ' on' : ''}">${titlePlate(t, innerWidth < 500 ? 110 : 150)}
+      <div class="ttl-info"><b>全能力 +${t.all}</b><small>${left ? `${t.rank}・${shopEsc((wbDef(o.boss) || {}).name || '')}<br>剩 ${wbLeftText(left)}` : t.how}</small></div>
+      ${left ? `<button class="btn-small ${worn ? 'active' : ''}" ${worn && !auto ? 'disabled' : ''} onclick="titleUiPick('${t.id}')">${worn ? (auto ? '固定戴' : '配戴中') : '換上'}</button>` : '<span class="dim">未取得</span>'}</div>`;
+  };
+  el.innerHTML = `<h3 class="panel-title">🎖️ 稱號</h3>
+    <div class="ttl-now"><div>現在顯示：<b>${shopEsc(state.name)}</b>${on ? titleTag(on.id) : '　<span class="dim">沒有稱號</span>'}</div>
+      <div class="ttl-mode"><button class="btn-small ${auto ? 'active' : ''}" onclick="titleUiPick(null)">${auto ? '✔ ' : ''}自動戴最強的</button><button class="btn-small ${d.pick === 'none' ? 'active' : ''}" onclick="titleUiPick('none')">${d.pick === 'none' ? '✔ ' : ''}不戴</button></div></div>
+    ${[...TITLES_WB].reverse().map(row).join('')}
+    <div class="town-npc-hint">這一輪世界首領打了 <b>${Math.min(hits, TITLE_NEED)}／${TITLE_NEED}</b> 次。每個稱號能用 4 天，再拿到同一種會重新算 4 天；只有戴著的那個有能力，隊友沒有。</div>
+    ${WORLD_BOSS_OPEN ? '' : `<div class="town-npc-hint">本機試玩版：名次要接上伺服器才有，先用按鈕拿。<br>${TITLES_WB.map(t => `<button class="btn-small ghost" onclick="titleGrant('${t.id}',wbRound().boss.id);renderTopBar()">拿到${t.name}</button>`).join(' ')} <button class="btn-small ghost" onclick="titleTrialReset();renderTopBar()">清空稱號</button></div>`}`;
+}
+function wbTitleHtml(r) {
+  if (!r) return '';
+  if (r.got) return `<div class="ttl-got">${titlePlate(titleDef(r.got), 240)}<div>拿到稱號 ${titleTag(r.got)}，可以用 4 天</div></div>`;
+  return r.hits < TITLE_NEED ? `<div class="dim">這一輪打了 ${r.hits}／${TITLE_NEED} 次，打滿就有稱號</div>` : '';
+}
+function wbResultHtml(st) {
+  const fled = st.why === '逃走';
+  return `<div class="wb-result">${st.line ? `<div class="wb-end ${st.narr ? 'narr' : ''}">${st.narr ? '' : '「'}${shopEsc(st.line)}${st.narr ? '' : '」'}</div>` : ''}${fled ? `<div class="dim">${st.it}的影子像被一條線往後扯，一眨眼就不見了。</div>` : ''}
+    <div class="wb-big">${fled && !st.pub ? (st.ms / 1000).toFixed(1) + ' 秒' : wbNum(st.dmg)}</div><div class="dim">${fled ? `打掉單次上限，把${st.it}逼退` : (st.ms / 1000).toFixed(0) + ' 秒內造成的傷害'}${st.best ? '・<b class="wb-good">新紀錄！</b>' : ''}</div>
+    ${wbBarHtml(st.after)}<div>首領血量 ${st.before.toFixed(1)}% → <b>${st.after.toFixed(1)}%</b>（扣 ${wbNum(st.cut)}${st.cut < st.dmg ? '，' + (st.why === '打倒' ? '已經見底' : '超過單次上限的不扣') : ''}）</div>${st.note ? `<div class="wb-note"><b>諾雅</b>「${shopEsc(wbInner(st.note))}」</div>` : ''}${st.dps ? `<div>每秒 <b>${wbNum(st.dps)}</b></div>` : ''}${st.unsent ? `<div class="wb-bad">${shopEsc(st.unsent)}</div>` : ''}${wbTitleHtml(st.honor)}</div>`;
+}
 let dojoTierSel = null;
 function setDojoTierSel(id) { dojoTierSel = id; openTownNpc('dojo', true); }
 function dojoTokenIcon() { return `<img class="dojo-tok" src="${itemImgSrc(DOJO_TOKEN)}" alt="道館代幣">`; }
@@ -14886,6 +15057,7 @@ function syncDojoHud() {
     if (el._html !== h) { el.innerHTML = h; el._html = h; }
     return;
   }
+  if (d.wb) { closeDojoIntro(); syncWorldBossHud(el, d); return; }
   const t = dojoTier(d.tier);
   const down = !(state.hp > 0) && d.downAt ? `　💀 倒下 ${Math.floor((gameNow() - d.downAt) / 1000)} 秒（等隊友復活術，或滿 ${DOJO_REVIVE_WAIT_MS / 1000} 秒用葉子）` : '';
   /* 館主 NPC 拿掉（使用者 2026-11-18）：關卡之間 HUD 上直接一顆「挑戰」，先看王的介紹再開打 */

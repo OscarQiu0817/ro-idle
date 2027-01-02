@@ -10,6 +10,7 @@ const SHIP_WHO = {
   refiner: { name: '精煉師', spr: '4_m_03' },
   dojo: { name: '道館館主', spr: '2_m_swordmaster' },
   enchanter: { name: '附魔師', spr: '4_m_sage_a' },
+  noah: { name: '諾雅', spr: '1_f_03' },
   gvg: { name: '攻城戰管理員', spr: '1_m_knightmaster' },
   valkyrie: { name: '女武神', art: 'valkyrie' },
   // 沒有立繪的先用城裡的站立圖（spr）；有了就加 art

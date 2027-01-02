@@ -498,6 +498,7 @@ function companionDismiss(a) {
 }
 function companionTick() {
   sideQuestTick();
+  if (typeof titleTick === 'function') titleTick();
   if (state.companionOut) { const id = state.companionOut; delete state.companionOut; companionFull(id); }   // 別的角色組隊把位置坐滿了
   if (state.mateBye && typeof mateByeTalk === 'function') mateByeTalk();
   const c = companionOf();

@@ -173,7 +173,7 @@ function bossCast(mon, skill, now) {
   const c = { uid: state.bossCastSeq, id, name: sk.name, monId: mon.id, zones, t0: now, end: now + sk.wind, dmg: sk.dmg, ang,
     kind: sk.kind || 'phys', share: id === 'share', nova: id === 'nova', heal: sk.heal || 0,
     elem: sk.elem || null, ail: sk.ails ? sk.ails[Math.floor(rng() * sk.ails.length)] : (sk.ail || null), ailPct: sk.ail || sk.ails ? (sk.ailPct || 50) : 0,   // ails：幾種隨機挑一種（龍之恐懼）
-    drain: !!sk.drain, fx: sk.fx || null, coma: sk.coma || 0 };
+    drain: !!sk.drain, fx: sk.fx || null, coma: sk.coma || 0, pure: !!sk.pure };
   (state.bossCasts = state.bossCasts || []).push(c);
   mon._bossCast = c.uid;
   const ailTxt = c.ail && PLAYER_AILMENTS[c.ail] ? `，${PLAYER_AILMENTS[c.ail].icon}${PLAYER_AILMENTS[c.ail].name}` : '';
@@ -239,7 +239,8 @@ function bossResolve(c) {
      之後再過護盾（霸邪之陣、暗之障壁…）與能量外套 */
 function bossMitigate(m, dmg, c, def) {
   const st = m.stats || {};
-  if (c.kind === 'magic') {
+  if (c.pure) dmg *= withHolder(m, () => wbEleMult(def, c.elem));   // 世界首領的屬性大招：只看屬性準備
+  else if (c.kind === 'magic') {
     const md = m.mdefHard || 0;
     dmg *= (1000 + md) / (1000 + 10 * md) * (1 - Math.min(0.3, (st.int || 0) * 0.003));
   } else {
@@ -247,8 +248,8 @@ function bossMitigate(m, dmg, c, def) {
     dmg *= (4000 + hd) / (4000 + 10 * hd) * (1 - Math.min(0.3, (st.vit || 0) * 0.003));
   }
   // 屬性：官方技能帶屬性時吃鎧甲屬性；卡片的屬性／種族／體型／對首領減傷跟普攻同一支（盤查 B1）
-  if (c.elem) dmg *= withHolder(m, () => getElementMultiplier(c.elem, state.playerElement || 'none'));
-  if (def) dmg *= withHolder(m, () => incomingCardMult(def, c.elem || 'none'));
+  if (c.elem && !c.pure) dmg *= withHolder(m, () => getElementMultiplier(c.elem, state.playerElement || 'none'));
+  if (def && !c.pure) dmg *= withHolder(m, () => incomingCardMult(def, c.elem || 'none'));
   if (c.kind !== 'magic') {
     const blk = withHolder(m, () => buffMult('block').flatBonus || 0);
     if (blk > 0 && rng() * 100 < blk) {
@@ -424,7 +425,7 @@ function tickBossFight(dt, now) {
     if (!sk) { mon._bossNextAt = now + BOSS_SELF_GAP_MS; return; }
     bossCast(mon, sk, now);
     mon._bossNextAt = sk.self ? now + BOSS_SELF_GAP_MS
-      : now + sk.wind + BOSS_CAST_GAP_MS[0] + rng() * (BOSS_CAST_GAP_MS[1] - BOSS_CAST_GAP_MS[0]);
+      : now + sk.wind + (sk.gap != null ? sk.gap : BOSS_CAST_GAP_MS[0] + rng() * (BOSS_CAST_GAP_MS[1] - BOSS_CAST_GAP_MS[0]));
   });
   bossMembers().forEach(m => bossDodgeTick(m, dt, now));
   state._manualMoving = tickBossManual(dt);

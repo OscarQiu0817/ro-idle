@@ -193,7 +193,7 @@ function dojoStatRows() {
   dojoStatFloorDown();
   const alive = r => r.side === 'foe' ? r.ref.hp > 0 : r.ref.hp > 0 && !r.ref._downed;
   return B.stats.map(r => ({
-    side: r.side, name: r.name, job: r.job, dmg: Math.round(r.dmg), taken: Math.round(r.taken),
+    side: r.side, name: r.name, job: r.job, jobId: r.ref.jobId, lv: r.ref.baseLevel, slot: r.ref === state ? Number(currentSlot) : r.ref._slot, npc: r.ref._npc, dmg: Math.round(r.dmg), taken: Math.round(r.taken),
     heal: Math.round(r.heal), potion: Math.round(r.potion), alive: alive(r), downs: r.downs.slice(),
     skills: Object.keys(r.skills).map(name => ({ name, dmg: Math.round(r.skills[name].dmg), hits: r.skills[name].hits,
       kills: r.skills[name].kills, heal: Math.round(r.skills[name].heal) })).sort((x, y) => (y.dmg + y.heal) - (x.dmg + x.heal)) }));
@@ -319,6 +319,7 @@ function dojoNotify(title, body) {
 function dojoFinish(clear, why) {
   const d = state.dojo;
   if (!d) return;
+  if (d.wb) return wbFinish(why || '中斷');
   state.dojo = null;
   const t = dojoTier(d.tier);
   dojoStatFloorDown();
@@ -360,6 +361,7 @@ function dojoBuy(idx, n) {
 function tickDojo(now) {
   const d = state && state.dojo;
   if (!d) return;
+  if (d.wb) return tickWorldBoss(now);   // 世界首領（js/world_boss.js）
   if (state.mapId !== DOJO_MAP) return dojoFinish(false, '離開了道館');
   if (!(state.hp > 0) && !allyAliveList().length) return dojoFinish(false, '全隊倒下');
   if (d.phase === 'reward') { dojoClaimFloor(); return; }   // 舊版停在等領獎：直接發
@@ -440,6 +442,7 @@ function dojoOnLoad() {
     const d = state.dojo;
     const t = dojoTier(d.tier);
     state.dojo = null;
+    if (d.wb && d.back && state.mapId === DOJO_MAP) { state.mapId = d.back; state.monsters = []; state.monster = null; }
     for (let i = 0; t && i < (d.cleared || 0) - (d.claimed || 0); i++) { const e = dojoDraw(t.id); if (ITEMS[e.item]) addItem(e.item, e.qty, 'dojo'); }
   }
   if (state.mapId === DOJO_MAP) { state.mapId = DOJO_TOWN; state.monsters = []; state.monster = null; }

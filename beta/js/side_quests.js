@@ -32,6 +32,7 @@ const SQ_ITEMS = {
   scratch: { name: '抓痕的拓印', icon: 'unsent_mail', desc: '從逃出森林的魔物身上拓下來的，爪子比手掌還寬。' },
   fang: { name: '灰背的斷牙', icon: 'claw_of_wolves', desc: '灰背退走時留下的。可以拿去給村子裡的人看。' },
   core: { name: '堅硬的核心', icon: 'very_hard_stone', desc: '還溫溫的。希爾妲說這種最硬。' },
+  nametag: { name: '生鏽的名牌', icon: 'medal_swordman', desc: '斐揚洞穴的守衛掛在胸口的。擦一擦，還看得到名字。' },
   glow: { name: '水母的微光', icon: 'fluorescent_liquid', desc: '裝在瓶子裡，晃一下就亮一下。' },
   emp_shard: { name: '華麗金屬碎片', icon: 'emperium', desc: '旗桿頂端敲下來的。拼起來剛好是一整塊。' },
   powder: { name: '潮濕的貝殼粉', icon: 'conch', desc: '聞起來像海邊的早晨。' },
@@ -45,6 +46,7 @@ const SQ_MOBS = {
   tarou: '抱著鐵礦的白鼠', martin: '抱著鐵礦的土撥鼠', giearth: '抱著鐵礦的基爾瑟',
   spore: '傘帽鼓鼓的魔菇', poison_spore: '傘帽鼓鼓的毒魔菇',
   wolf: '逃出森林的狼', savage: '逃出森林的野豬', bigfoot: '逃出森林的大腳熊',
+  skeleton: '還在站崗的邪骸', soldier_skeleton: '還在巡邏的邪骸', archer_skeleton: '還在瞭望的邪骸',
   golem: '胸口發燙的巨石怪', mimic: '咬著硬石的邪惡箱',
   marina: '發光的水母', plankton: '發光的漂浮蟲',
   coco: '藏著亮片的松鼠', horn: '角上卡著亮片的鍬形蟲',
@@ -282,6 +284,38 @@ const SIDE_STORY = {
     ],
   },
 };
+/* 世界首領的入門（使用者 2027-01-02）：第一次要先幫諾雅一個忙，做到第 3 段就能挑戰。
+   不送裝備，只告訴玩家該找什麼；步驟在世界首領開放時才加進 MAIN_QUEST（sqAddWorldBoss） */
+const WB_QUEST_TITLE = '沒有人換班';
+SIDE_STORY[WB_QUEST_TITLE] = {
+  teaser: '主城副本區有個人抱著一本舊名冊，一直在數同一行。',
+  begin: [
+    ['noah', '……二十九、三十。又少了五個。'],
+    ['noah', '啊，對不起。這是我爺爺的名冊。以前王國的守衛，誰站哪裡、站到幾點，都是他排的。'],
+    ['noah', '有五個人的名字被水泡糊了。聽說他們還在斐揚洞穴裡。……不是活著的那種「還在」。'],
+    ['noah', '他們身上應該掛著名牌。我膽子很小，只走到過洞口。'],
+  ],
+  stages: [
+    { kill: [{ mobs: ['skeleton', 'soldier_skeleton', 'archer_skeleton'], at: ['pay_dun'], n: 5, item: 'nametag' }], desc: '到斐揚洞穴，找出還在站崗的那幾具邪骸，把名牌帶回來。' },
+    { talk: 'worldboss', take: ['nametag'], desc: '把名牌拿給主城副本區的諾雅。', say: [
+      ['', '五塊名牌排在桌上。她用袖子一塊一塊擦乾淨，念出上面的名字。'],
+      ['noah', '東門、東門、東門……。他們守的那道門，早就拆掉了。'],
+      ['noah', '你看，名冊上每個人都有兩格。上班時間，換班時間。'],
+      ['', '右邊那格是空的。她往後翻了一頁，又一頁。全是空的。'],
+      ['noah', '爺爺最後那幾天一直在說：「我忘了叫他們回家。」我那時候還以為，他在說夢話。'],
+      ['noah', '最後一頁還有五個。大家叫他們世界首領。可是名冊上寫的，一樣是守衛。'],
+      ['noah', '他們有一招躲不掉。爺爺在旁邊畫了五件鎧甲，顏色都不一樣，寫著：「穿對了再去。」'],
+      ['noah', '鎧甲我這裡沒有。……但是該找哪一種，我可以告訴你。']] },
+    { mark: 'worldboss', lead: 'hub:worldboss', name: '挑戰世界首領', desc: '找諾雅，挑戰這一輪的世界首領一次，輸贏都算。先看備戰檢查，穿上對的屬性鎧甲再去，會好打很多。' },
+    { talk: 'worldboss', desc: '回去和諾雅說說話。', say: [
+      ['', '她找到那一行，筆尖停在「換班時間」上面，很久沒有落下。'],
+      ['noah', '……還不能寫。他們過幾天，又會回去站好。去一次，不算換班。'],
+      ['noah', '要一直有人去。去到他們相信，真的有人來了。'],
+      ['', '她翻到空白的那一頁，寫了一個字，又抬起頭看你。'],
+      ['noah', '接班的人也要登記。……你的名字，怎麼寫？'],
+      ['', '爺爺用力的字後面，第一次有了別人的名字。']] },
+  ],
+};
 /* 任務魔物的定義：複製原本的，換名字、不掉東西 */
 function sqMobDef(id, src, o) {
   const m = MONSTERS[src];
@@ -485,13 +519,23 @@ function sqAttach(slot) {
   } else logMsg(`💠 潮光石附在${ITEMS[getEquipBaseItemId(slot)].name}上了。`);
   return true;
 }
-MAIN_QUEST.forEach((s, k) => {
+function sqWire(s, k) {
   const d = SIDE_STORY[s.title];
   if (!d) return;
   s.sq = d;
   s.desc = d.teaser;
   s.check = () => [mainQuestState().side[k] ? d.stages.length : (sqRow(k) || { s: 0 }).s, d.stages.length];
-});
+}
+MAIN_QUEST.forEach(sqWire);
+// 開放世界首領時接在最後面（步驟順序不能動）
+function sqAddWorldBoss() {
+  if (wbQuestStep() >= 0) return;
+  sqWire(MAIN_QUEST[MAIN_QUEST.push({ ch: 3, title: WB_QUEST_TITLE, side: true, need: '選擇你的道路', lv: WB_MIN_LV, reward: { zeny: 50000 } }) - 1], MAIN_QUEST.length - 1);
+}
+function wbQuestStep() { return MAIN_QUEST.findIndex(s => s.title === WB_QUEST_TITLE); }
+// 能不能挑戰：這個角色做完支線，或已經走到「挑戰一次」那一段
+function wbQuestOk() { const k = wbQuestStep(), r = k >= 0 && sqRow(k); return !!(k >= 0 && (mainQuestState().side[k] || (r && r.s >= 2))); }
+if (worldBossOpen()) sqAddWorldBoss();
 // 劇情回顧：做完的支線（第幾步）
 function sqStorySteps() { const q = mainQuestState(); return MAIN_QUEST.map((s, k) => k).filter(k => MAIN_QUEST[k].sq && q.side[k]); }
 function sqStoryLines(k) { const d = MAIN_QUEST[k].sq; return d.begin.concat(...d.stages.map(s => (s.say || []).concat(s.end || []))).map(l => [l[0], l[1]]); }

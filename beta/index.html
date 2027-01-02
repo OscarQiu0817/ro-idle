@@ -207,7 +207,7 @@
     <!-- 頂部狀態列 -->
     <header class="hud-bar">
       <div class="hud-who">
-        <span class="hud-name" id="hud-name">—</span>
+        <span class="hud-name"><span id="hud-name">—</span><a id="hud-title" onclick="switchTab('titles')"></a></span>
         <span class="hud-job" id="hud-job">—</span>
         <div class="hud-zeny-line">
           <span id="hud-gold">Zeny : 0</span>
@@ -338,6 +338,7 @@
           <button class="tab-btn" data-tab="codex" data-group="social" onclick="switchTab('codex')">📕 圖鑑</button>
           <button class="tab-btn" data-tab="pets" data-group="social" onclick="switchTab('pets')">🐾 寵物</button>
           <button class="tab-btn" data-tab="guild" data-group="social" onclick="switchTab('guild')">🏰 公會</button>
+          <button class="tab-btn" id="tab-btn-titles" data-tab="titles" data-group="social" onclick="switchTab('titles')" hidden>🎖️ 稱號</button>
         </nav>
         </div>
         <div class="tab-content">
@@ -353,6 +354,7 @@
           <div id="tab-quests" class="tab-panel"></div>
           <div id="tab-pets" class="tab-panel"></div>
           <div id="tab-guild" class="tab-panel"></div>
+          <div id="tab-titles" class="tab-panel"></div>
         </div>
       </section>
     </div>
@@ -515,6 +517,8 @@
 <script src="beta/js/towns.js"></script>
 <script src="beta/js/hub_music.js"></script>
 <script src="beta/js/training.js"></script>
+<script src="beta/js/world_boss.js"></script>
+<script src="beta/js/title.js"></script>
 <script src="beta/js/job_quiz.js"></script>
 <script src="beta/js/fake_players.js"></script>
 <script src="beta/js/job_guide.js"></script>

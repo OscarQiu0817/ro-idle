@@ -79,6 +79,9 @@ function renderChatLine(m) {
   name.textContent = m.announce ? '📢 公告' : m.playerName;   // 全服公告（精煉 +9 以上）
   if (m.playerId) name.title = `#${m.playerId.slice(0, 4).toUpperCase()}`;
 
+  const title = !m.announce && typeof window.titleTagOf === 'function' ? window.titleTagOf(m) : '';   // 稱號接在名字後面
+  if (title) name.insertAdjacentHTML('beforeend', title);
+
   const body = document.createElement('span');
   body.className = 'world-chat-text';
   body.textContent = `：${m.message}`;

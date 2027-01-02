@@ -24622,6 +24622,8 @@ function mapGrfFloor(mapId) {
   return typeof MAP_FLOOR_GRF !== 'undefined' && MAP_FLOOR_GRF[mapId] || null;
 }
 function mapImgSrc(mapId) {
+  const wb = mapId === state?.mapId && typeof wbFloorSrc === 'function' && wbFloorSrc();   // 世界首領各有自己的戰場
+  if (wb) return wb;
   const grf = mapGrfFloor(mapId);
   if (grf) return resolveImgPath(`maps/grf_floor/${grf}.jpg`);
   const floor = mapFloorOf(mapId);

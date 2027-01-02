@@ -79,7 +79,7 @@ function cloudDeviceId() {
   return id;
 }
 async function cloudPost(path, body, keepalive) {
-  const core = !path.startsWith('/feedback') && !path.startsWith('/faq') && !path.startsWith('/race') && !path.startsWith('/flip') && !path.startsWith('/hilo') && !path.startsWith('/name');   // 意見回饋、Q&A、小遊戲壞掉不算連不上雲端，不能因此暫停遊戲
+  const core = !path.startsWith('/feedback') && !path.startsWith('/faq') && !path.startsWith('/race') && !path.startsWith('/flip') && !path.startsWith('/hilo') && !path.startsWith('/name') && !path.startsWith('/boss');   // 意見回饋、Q&A、小遊戲壞掉不算連不上雲端，不能因此暫停遊戲
   const conf = path.startsWith('/account') ? null : cloudConf();
   if (conf && !('token' in body)) body = Object.assign({ token: conf.token }, body);   // 停機中伺服器靠登入憑證認管理員
   const sentAt = Date.now();

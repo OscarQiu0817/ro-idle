@@ -20,7 +20,7 @@ const build = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} $
 // 還沒在正式站開放的內容，測試站打開
 // 測試伺服器，人機驗證用官方的測試金鑰
 const CLOUD = s => s.replaceAll('https://world-chat.oq-ro-idle', 'https://world-chat-test.oq-ro-idle').replaceAll('0x4AAAAAAFqwdmZg7-wjGQnZ', '1x00000000000000000000AA');
-const OPEN = {};   // '檔名': ['關著的那行', '打開的那行']
+const OPEN = { 'js/world_boss.js': ['const WORLD_BOSS_OPEN = false;', 'const WORLD_BOSS_OPEN = true;'] };   // '檔名': ['關著的那行', '打開的那行']
 const src = f => {
   const s = read(f), o = OPEN[f];
   if (o && s.split(o[0]).length !== 2) throw new Error(f + ' 找不到：' + o[0]);

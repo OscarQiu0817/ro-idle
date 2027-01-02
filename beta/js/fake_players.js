@@ -348,7 +348,7 @@ const HUB_TURN_DOWN = { N: 'NE', NE: 'E', E: 'SE', SE: 'S' };
 function hubRand([a, b]) { return a + Math.random() * (b - a); }
 function hubWalkerNew(p) {
   const r = Math.random, right = r() < 0.5;
-  return { name: p.name, look: p.look, x: (r() * 2 - 1) * HUB_WALK_RANGE.x, y: (r() * 2 - 1) * HUB_WALK_RANGE.y,
+  return { name: p.name, look: p.look, title: p.title, x: (r() * 2 - 1) * HUB_WALK_RANGE.x, y: (r() * 2 - 1) * HUB_WALK_RANGE.y,
     mode: 'stand', wait: r() * 6, sitCd: r() * 60, face: { dir: 'S', right }, dir: right ? 1 : -1 };
 }
 /* 坐在這裡會不會跟 NPC（含擺攤的）疊到：人物圖往上長，坐在 NPC 下方要離得更遠，上方要讓開泡泡（使用者 2026-12-27） */

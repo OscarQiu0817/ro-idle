@@ -3806,6 +3806,7 @@ const MON_AILMENTS = {
 function ailImmune(monDef, type) {
   const A = MON_AILMENTS[type];
   if (!A || !monDef) return true;
+  if (monDef.worldBoss && A.dotPctMaxHp) return true;   // 世界首領血量很大，不吃照最大 HP 扣的
   if (A.immuneElement && A.immuneElement.includes(monDef.element || 'none')) return true;
   if (A.immuneRace && A.immuneRace.includes(monDef.race)) return true;
   return false;
@@ -9710,7 +9711,7 @@ function monsterMeleeHit(mon, monDef, pre) {
      等於睡著的玩家被技能打會痛、被普攻打卻不會。
      位置在防禦之後：官方這類是最後的傷害倍率，乘在防禦之前的話軟防那段固定減值
      會讓實際倍率大於寫出來的數字（實測 ×2 會變成 ×2.5）。 */
-  dmg = Math.max(1, Math.round(mitigatePlayerIncoming(raw, hardDef, softDef) * playerDmgTakenMult()));
+  dmg = Math.max(1, Math.round((monDef.hitPct ? wbMelee(monDef) * ailAtkMult(mon) : mitigatePlayerIncoming(raw, hardDef, softDef)) * playerDmgTakenMult()));
   }
   dmg = rejectSwordAbsorb(dmg, mon, monDef);    // 霸王魂（#79）
   dmg = energyCoatCut(state, dmg);
@@ -17750,6 +17751,7 @@ function gearBonusSources(stat, plain) {
   });
   log.forEach(s => add(s.name, getCardBonusRaw(stat, s.bonus)));
   if (typeof guildGearBonus === 'function') add('公會', guildGearBonus(stat));
+  if (BASE_STAT_KEYS.includes(stat) && typeof titleAllStat === 'function') add('稱號', titleAllStat());
   return [...out].map(([name, v]) => ({ name, v }));
 }
 /* 用真正的計算流程跑一次並記帳，回傳 { base, steps, aspd }；不改變角色狀態 */
@@ -17948,6 +17950,7 @@ function getCardBonusRaw(stat, src) {   // src：只算某一個來源（說明�
   if (!BASE_STAT_KEYS.includes(stat)) return total;
   // All State+N（古埃及王卡片）：六項素質一起加
   if (all.allStat) total += all.allStat;
+  if (!src && typeof titleAllStat === 'function') total += titleAllStat();   // 稱號（js/title.js）
   return total;
 }
 /* ---------------- 道具鎖定 ----------------
