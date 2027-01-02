@@ -155,6 +155,15 @@ async function shopSync() {
   }
   return false;
 }
+/* 商城物品開放交易了沒，再問一次（一分鐘最多一次）。回傳有沒有開放 */
+let _tradeAskedAt = 0;
+async function shopAskTrade() {
+  if (!shopL.trade && shopReady() && Date.now() - _tradeAskedAt > 60000) {
+    _tradeAskedAt = Date.now();
+    await shopRun(() => shopSync().catch(() => false));
+  }
+  return !!shopL.trade;
+}
 // 套用一筆，順便把排隊裡的同一筆劃掉
 function shopSettle(e) {
   const q = shopQueue(), i = q.findIndex(o => o.id === e.op), mine = i >= 0 ? q[i] : null;

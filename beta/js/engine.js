@@ -16320,10 +16320,10 @@ function openAllBoxesAsync(itemId, onDone) {
   setTimeout(step, BOX_OPEN_CHUNK_DELAY_MS);
   return true;
 }
-// 開箱子的「大獎」：MVP／迷你王卡片、售價 25000 以上
+// 開箱子的「大獎」：只有 MVP／迷你王卡片（賣價高的不算，使用者 2027-01-02）
 function isRareGain(id) {
   const kind = CARDS[id] ? bossCardKind(id) : null;
-  return kind === 'mvp' || kind === 'miniBoss' || (ITEMS[id].sell || 0) >= 25000;
+  return kind === 'mvp' || kind === 'miniBoss';
 }
 function openAllBoxes(itemId) {
   const def = ITEMS[itemId];
@@ -16345,7 +16345,6 @@ function openAllBoxes(itemId) {
     const kind = CARDS[id] ? bossCardKind(id) : null;
     if (kind === 'mvp') rare.push(`👑👑 MVP 卡片！${CARDS[id].name}`);
     else if (kind === 'miniBoss') rare.push(`👑 迷你王卡片！${CARDS[id].name}`);
-    else if ((ITEMS[id].sell || 0) >= 25000) rare.push(`🎊🎊 大獎！${ITEMS[id].name}（${ITEMS[id].sell.toLocaleString()}z）`);
   }
   if (!opened) return 0;
   removeItem(itemId, opened);
@@ -16477,11 +16476,9 @@ function useItem(itemId) {
       addItem(got, roll.qty, 'box');
       if (typeof questCount === 'function') questCount('box', 1);
       const g = ITEMS[got];
-      // 卡片跟高價道具各自有自己的「中大獎」提示
       const kind = CARDS[got] ? bossCardKind(got) : null;
       const rare = isRareGain(got);
-      const tag = kind === 'mvp' ? '👑👑 MVP 卡片！' : kind === 'miniBoss' ? '👑 迷你王卡片！'
-        : rare ? '🎊🎊 大獎！' : '📦';
+      const tag = kind === 'mvp' ? '👑👑 MVP 卡片！' : kind === 'miniBoss' ? '👑 迷你王卡片！' : '📦';
       const price = (!CARDS[got] && g.sell >= 250) ? `（售價 ${g.sell.toLocaleString()}z）` : '';
       logMsg(`${tag} 打開 ${def.name}，獲得了 ${g.name}${roll.qty > 1 ? ' ×' + roll.qty : ''}${price}！`, 'loot');
       if (typeof showItemGain === 'function') showItemGain([{ id: got, qty: roll.qty, rare }], def.name);

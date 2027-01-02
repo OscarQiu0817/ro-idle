@@ -33,6 +33,11 @@ function marketLocked(item, detail) {
   return L.has(item) || ((detail && detail.cards) || []).some(c => L.has(c)) || hasDropEnch(detail);   // 掉落附魔的裝備先不能交易
 }
 
+/* 過濾現在不能買的。有被濾掉的就重問一次開放了沒：遊戲開著的時候才開放的，不然會一直看不到 */
+async function marketVisible(list) {
+  const ok = () => list.filter(l => !marketLocked(l.item, l.detail)), out = ok();
+  return out.length < list.length && typeof shopAskTrade === 'function' && await shopAskTrade() ? ok() : out;
+}
 /* 商城物品的手續費（使用者 2027-01-01）：成交時買家另付給系統，單抽價的 5 倍；跟賣價分開，賣家自己選鋅幣或商城點數標價。
    好幾種轉蛋都有的照最便宜的算。伺服器用同一份（scripts/gen_cloud_rules.js 的 fee），改了要重產、伺服器先部署。 */
 const SHOP_FEE_MULT = 5, SHOP_FEE_ENCHANT = 100;   // 附魔石固定收 100（使用者 2027-01-01）
@@ -133,7 +138,7 @@ async function marketBrowse() {
     const buy = market.findBuy;   // 有人在收（js/buy_stall.js）
     const r = await cloudPost(buy ? '/market/buystall/browse' : '/market/browse', ids ? { items: ids } : {});
     if (r.status === 200 && buy) market.found = r.data.orders || [];
-    else if (r.status === 200) market.listings = (r.data.listings || []).filter(l => !marketLocked(l.item, l.detail));
+    else if (r.status === 200) market.listings = await marketVisible(r.data.listings || []);
     else market.msg = marketErr(r.data.error);
   } catch (e) { market.msg = cloudErr(); }
   market.busy = false; renderMarket();
@@ -296,7 +301,10 @@ async function openStall(id) {
   renderMarket();
   try {
     const r = await cloudPost('/market/stall/view', { id });
-    if (r.status === 200) market.stall = { ...r.data.stall, orders: r.data.orders || [], listings: (r.data.listings || []).filter(l => !marketLocked(l.item, l.detail)) };
+    if (r.status === 200) {
+      const all = r.data.listings || [], listings = await marketVisible(all);
+      market.stall = { ...r.data.stall, orders: r.data.orders || [], listings, hidden: all.length - listings.length };
+    }
     else market.msg = marketErr(r.data.error);
   } catch (e) { market.msg = cloudErr(); }
   market.busy = false; renderMarket();
@@ -443,7 +451,7 @@ function marketMineHtml() {
 function marketStallsHtml() {
   const s = market.stall, dis = market.busy ? 'disabled' : '';
   if (s) return `<div class="stall-head"><button class="btn-small ghost" onclick="marketStalls()">← 全部攤位</button>　${s.kind === 'buy' ? '🛒 收購・' : '🏪 '}${s.spot} 號・${shopEsc(s.title)}　<span class="market-seller">${shopEsc(s.name)}</span></div>
-    <div class="market-list">${s.kind === 'buy' ? s.orders.map(o => buyOrderRowHtml(o, false)).join('') || '<div class="empty-hint">收滿了。</div>' : s.listings.map(l => marketBuyRowHtml(l, false)).join('') || '<div class="empty-hint">賣完了。</div>'}</div>`;
+    <div class="market-list">${s.kind === 'buy' ? s.orders.map(o => buyOrderRowHtml(o, false)).join('') || '<div class="empty-hint">收滿了。</div>' : s.listings.map(l => marketBuyRowHtml(l, false)).join('') || (s.hidden ? '' : '<div class="empty-hint">賣完了。</div>')}${s.hidden ? `<div class="empty-hint">還有 ${s.hidden} 種商城物品，現在還不能買。</div>` : ''}</div>`;
   if (market.busy) return '<div class="empty-hint">讀取中…</div>';
   const all = hubStallState.stalls;
   return all.length ? `<div class="market-list">${all.map(x => `<button type="button" class="stall-card ${x.kind === 'buy' ? 'buy' : ''}" onclick="openStall(${x.id})">

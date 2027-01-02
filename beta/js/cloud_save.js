@@ -27,7 +27,7 @@ const CLOUD_RETRY_MS = 30 * 1000;
 const CLOUD_GATE_MS = 8000;
 
 const cloud = { status: 'off', busy: false, msg: '', turnstileToken: null, turnstileWidget: null,
-  failAt: 0, paused: false, banned: null, maint: null };   // failAt：從什麼時候開始連不上；paused：因此暫停中
+  failAt: 0, retryAt: 0, paused: false, banned: null, maint: null };   // failAt：從什麼時候開始連不上；paused：因此暫停中
 
 function cloudConf() {
   try { return JSON.parse(localStorage.getItem(CLOUD_KEY) || 'null'); } catch (e) { return null; }
@@ -310,8 +310,9 @@ async function cloudUpload(opts) {
   if (cloudInGame() && typeof saveGame === 'function') saveGame();
   const { data, extra } = cloudSplitSave(buildFullBackup());
   const hash = cloudHash(data + extra);
-  if (hash === c.lastHash && !opts.force) return true;
+  if (hash === c.lastHash && !opts.force) { if (cloud.retryAt) cloudSaveDone(); return true; }
   cloud.busy = true;
+  cloudSaveShow('busy');
   try {
     // keepalive 的請求內容上限 64KB；太大就用一般請求（關閉分頁時不保證送到，下次開遊戲前那台會再傳）
     const r = await cloudPost('/save/put', { token: c.token, data, extra, baseVersion: c.version || 0, reason: opts.reason || '', build: typeof GAME_BUILD === 'string' ? GAME_BUILD : '' }, opts.keepalive && data.length + extra.length < 60000);
@@ -320,6 +321,7 @@ async function cloudUpload(opts) {
       cloudNoteTrust(c, r.data);
       cloudSetConf(c);
       cloud.status = 'ok'; cloud.msg = '';
+      cloudSaveDone();
       if (r.data.save && typeof shopTakenBack === 'function') {   // 商城帳本收回東西，換上伺服器那份
         const inGame = cloudInGame();
         shopTakenBack(r.data);
@@ -328,14 +330,57 @@ async function cloudUpload(opts) {
       return true;
     }
     cloudHandleError(r.data.error, r.data);
+    if (r.data.error === 'RATE_LIMITED' || r.data.error === 'SERVER_ERROR') cloudSaveFailed(r.data.error === 'RATE_LIMITED' ? '操作太頻繁' : '伺服器忙碌');
+    else { cloud.retryAt = 0; cloudSaveShow(''); }   // 其他的有自己的視窗，重存也沒用
     return false;
   } catch (e) {
     cloud.msg = cloudErr();
+    cloudSaveFailed('連不上雲端');
     return false;
   } finally {
     cloud.busy = false;
     cloudRefreshUi();
   }
+}
+/* 畫面角落的存檔狀態（使用者 2027-01-02）：存檔中轉圈 → 已存好 → 消失。
+   沒存上就一直留著，倒數後自動再存，存成功才收掉 */
+const CLOUD_SAVE_MIN_MS = 800;   // 轉圈至少停這麼久才看得到
+let _saveShownAt = 0, _saveTimer = null, _retryTimer = null;
+function cloudSaveShow(kind, text) {
+  if (!CLOUD_HAS_DOM) return;
+  clearTimeout(_saveTimer);
+  let el = document.getElementById('cloud-saving');
+  if (!el) {
+    if (!kind) return;
+    el = document.createElement('button');
+    el.id = 'cloud-saving'; el.type = 'button';
+    el.innerHTML = '<i></i><span role="status"></span>';
+    el.onclick = () => openCloudModal();
+    document.body.appendChild(el);
+  }
+  el.className = kind;
+  if (kind) el.lastElementChild.textContent = text || (kind === 'busy' ? '存檔中…' : '已存到雲端');
+  if (kind === 'busy') _saveShownAt = Date.now();
+  if (kind === 'ok') _saveTimer = setTimeout(() => cloudSaveShow(''), 1500);
+}
+function cloudSaveDone() {
+  cloud.retryAt = 0;
+  clearTimeout(_retryTimer); clearTimeout(_saveTimer);
+  if (cloud.paused && cloudInGame()) cloudSetPaused(false);
+  _saveTimer = setTimeout(() => cloudSaveShow('ok'), Math.max(0, _saveShownAt + CLOUD_SAVE_MIN_MS - Date.now()));
+}
+function cloudSaveFailed(why) {
+  cloud.retryAt = Date.now() + CLOUD_RETRY_MS;
+  clearTimeout(_retryTimer);
+  const tick = first => {
+    if (!cloud.retryAt) return;
+    if ((typeof gameUpdateRequired === 'function' && gameUpdateRequired()) || !cloudConf() || cloud.status === 'other_device' || cloud.banned || cloud.maint) { cloud.retryAt = 0; cloudSaveShow(''); return; }
+    const left = Math.ceil((cloud.retryAt - Date.now()) / 1000);
+    if (left <= 0 && !cloud.busy) { cloudUpload({ force: true, reason: 'retry' }); return; }
+    if (first || !cloud.busy) cloudSaveShow('fail', `${why}，還沒存到雲端｜${left} 秒後自動再存`);
+    _retryTimer = setTimeout(() => tick(), 1000);
+  };
+  tick(true);
 }
 /* 雲端合理性檢查（T23，world-chat docs/SAVE-VALIDATION-PLAN.md）：存檔照存，不合理的帳號被標記，
    之後交易所、裝備分享、排行不能用。伺服器每次回傳 trust／flagReason，記在設定裡給畫面顯示 */
@@ -632,6 +677,7 @@ async function cloudWatchdog() {
   if (gameUpdateRequired()) { cloudSetPaused(false); return; }   // 更新視窗會處理
   if (!cloud.failAt) { cloudSetPaused(false); return; }
   if (!cloud.paused && Date.now() - cloud.failAt >= CLOUD_DOWN_MS) cloudSetPaused(true);
+  if (cloud.retryAt) return;   // 已經在倒數重存
   _cloudRetrying = true;
   try { await cloudUpload({ force: true, reason: 'retry' }); } finally { _cloudRetrying = false; }
   if (cloud.paused && !cloud.failAt) cloudSetPaused(false);

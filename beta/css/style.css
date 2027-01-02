@@ -292,6 +292,17 @@ body:has(> .cloud-banned) #feedback-modal { z-index: 9600; }
   .hud-world-online[data-status="connected"]::before { animation: none; }
 }
 .hud-left { grid-area: name; min-width: 0; align-self: end; }
+/* 雲端存檔狀態（js/cloud_save.js cloudSaveShow） */
+#cloud-saving { position: fixed; right: 10px; bottom: calc(34px + env(safe-area-inset-bottom)); z-index: 950; display: none; align-items: center; gap: 7px; max-width: calc(100vw - 20px);
+  padding: 6px 12px; border: 1px solid rgba(255,255,255,.18); border-radius: 999px; background: rgba(16,18,32,.88); color: #e8e6df; font: inherit; font-size: 13px; text-align: left; }
+#cloud-saving.busy, #cloud-saving.ok { display: flex; pointer-events: none; }
+#cloud-saving.fail { display: flex; cursor: pointer; border-color: #e0a030; color: #ffd489; }
+#cloud-saving i { flex: none; width: 14px; height: 14px; box-sizing: border-box; font-style: normal; line-height: 14px; text-align: center; }
+#cloud-saving.busy i { border: 2px solid rgba(255,255,255,.25); border-top-color: var(--gold-soft); border-radius: 50%; animation: cloud-saving-spin .8s linear infinite; }
+#cloud-saving.ok i::before { content: '✓'; color: #3ddc84; font-weight: 700; }
+#cloud-saving.fail i::before { content: '!'; font-weight: 700; }
+@keyframes cloud-saving-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #cloud-saving.busy i { animation-duration: 3s; } }
 .hud-lv { grid-area: lv; align-self: start; }
 .hud-name-row { font-weight: 700; color: var(--gold-soft); display: flex; gap: 8px; align-items: baseline; }
 .hud-job-tag { font-size: 12px; color: var(--ink-dim); }
