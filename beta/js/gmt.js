@@ -105,8 +105,7 @@ const GMT_LINEUP = [
   { like: 'geffen_fenrir', name: '潘利爾', job: 'highwizard', lookJob: 'highwizard', weapon: 'rod2', range: 9, hp: 200, atk: 2250, mvp: true, skills: [
     { shape: 'spot', name: '毀滅彗星', r: 4, wind: 2500, dmg: 0.50, kind: 'magic' },
     { use: 'nova', name: '地牛翻身', dmg: 0.20 },
-    { shape: 'spot', name: '屬性漩渦', r: 2.5, wind: 1500, dmg: 0.35, kind: 'magic' },
-    { use: 'share', name: '破壞鎧甲', dmg: 0.45 }] },
+    { shape: 'spot', name: '屬性漩渦', r: 2.5, wind: 1500, dmg: 0.35, kind: 'magic' }] },
 ];
 // 官方每輪硬幣（累計 110）
 const GMT_COINS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 20];

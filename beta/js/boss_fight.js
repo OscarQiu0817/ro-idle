@@ -9,7 +9,7 @@
    玩家閃避＝真的走（playerMoveBy）；隊友閃避＝在站位位置上加一個偏移（ally._dodgeOff）。
    這個檔案在 engine.js 之後載入，共用它的全域。 */
 
-/* ---- 紅圈技能表在 js/boss_patterns.js（第 4 期：每隻王各自的輪替、閃不掉的全場技、分攤圈、快速預警） ---- */
+/* ---- 紅圈技能表在 js/boss_patterns.js（第 4 期：每隻王各自的輪替、閃不掉的全場技、快速預警） ---- */
 const BOSS_CAST_GAP_MS = [4500, 6000];   // 放完一招到下一招的間隔（隨機）
 const BOSS_FIRST_CAST_MS = 2500;         // 王出現後第一招
 const BOSS_SELF_GAP_MS = 1500;           // 自身行為（回血、增益）不畫紅圈，放完很快接下一招
@@ -72,7 +72,7 @@ function bossHoldAllies() {
 }
 // 隊友往前走會踩進紅圈（本來在外面）：先停著
 function bossAllyStepIn(before, after) {
-  return (state.bossCasts || []).some(c => !c.share && !c.nova && !castHas(c, before, DODGE_SEE_MARGIN) && castHas(c, after, DODGE_SEE_MARGIN));
+  return (state.bossCasts || []).some(c => !c.nova && !castHas(c, before, DODGE_SEE_MARGIN) && castHas(c, after, DODGE_SEE_MARGIN));
 }
 
 /* official 規則的範圍技：每秒看一次，照官方順序逐招檢查冷卻、條件、機率。
@@ -197,7 +197,6 @@ function bossCast(mon, skill, now) {
   const ang = Math.atan2(T.y - B.y, T.x - B.x);
   const zones = [];
   if (id === 'nova') zones.push({ type: 'all', x: B.x, y: B.y });                     // 全場：閃不掉
-  if (id === 'share') zones.push({ type: 'circle', x: T.x, y: T.y, r: 2.2 });         // 分攤：圈裡的人平分
   if (id === 'charge') zones.push({ type: 'line', x: B.x, y: B.y, ang, w: sk.w || 2.4, len: Math.min(12, Math.hypot(T.x - B.x, T.y - B.y) + 2) });
   if (id === 'jump') zones.push({ type: 'circle', x: T.x, y: T.y, r: sk.r || 2.5 });
   if (id === 'spot') zones.push({ type: 'circle', x: T.x, y: T.y, r: sk.r || 2.5 });
@@ -219,13 +218,13 @@ function bossCast(mon, skill, now) {
   // 只存編號不存物件：存檔時 state 會整包 JSON，互相參照會變成循環
   state.bossCastSeq = (state.bossCastSeq || 0) + 1;
   const c = { uid: state.bossCastSeq, id, name: sk.name, monId: mon.id, zones, t0: now, end: now + sk.wind, dmg: sk.dmg, ang,
-    kind: sk.kind || 'phys', share: id === 'share', nova: id === 'nova', heal: sk.heal || 0,
+    kind: sk.kind || 'phys', nova: id === 'nova', heal: sk.heal || 0,
     elem: sk.elem || null, ail: sk.ails ? sk.ails[Math.floor(rng() * sk.ails.length)] : (sk.ail || null), ailPct: sk.ail || sk.ails ? (sk.ailPct || 50) : 0,   // ails：幾種隨機挑一種（龍之恐懼）
     drain: !!sk.drain, fx: sk.fx || null, coma: sk.coma || 0, pure: !!sk.pure };
   (state.bossCasts = state.bossCasts || []).push(c);
   mon._bossCast = c.uid;
   const ailTxt = c.ail && PLAYER_AILMENTS[c.ail] ? `，${PLAYER_AILMENTS[c.ail].icon}${PLAYER_AILMENTS[c.ail].name}` : '';
-  logMsg(`⚠️ ${def.name} 準備施放「${sk.name}」${id === 'nova' ? '（全場，閃不掉' + ailTxt + '）' : id === 'share' ? '（分攤，站進圈裡）' : ailTxt ? '（' + ailTxt.slice(1) + '）' : ''}！`);
+  logMsg(`⚠️ ${def.name} 準備施放「${sk.name}」${id === 'nova' ? '（全場，閃不掉' + ailTxt + '）' : ailTxt ? '（' + ailTxt.slice(1) + '）' : ''}！`);
   return c;
 }
 /* 倒數結束：圈裡的人吃傷害；衝撞、彈跳讓王移到落點 */
@@ -238,9 +237,7 @@ function bossResolve(c) {
   const ms = bossMembers();
   const inside = ms.filter(m => castHas(c, bossMemberXY(m), 0));
   ms.forEach(m => { if (!inside.includes(m) && m._sawCast === c.uid) bossNoteDodge(m, true); });
-  // 分攤：圈裡每多一人，每人少吃一份
-  if (!c.share && !c.nova && !inside.includes(state)) dodgeEdgeCheck(c, gameNow());
-  const shareDiv = c.share ? Math.max(1, inside.length) : 1;
+  if (!c.nova && !inside.includes(state)) dodgeEdgeCheck(c, gameNow());
   if (!(c.dmg > 0)) inside.length = 0;   // 純回復的招（虛擬對手的治癒術）：只回施術者的血
   // 王的增益：力量提升（atkPct）連紅圈一起加重；武器完全瞄準（maxRoll）取浮動上限
   const atkMult = 1 + (monBuff(mon, 'atkPct') || 0) / 100, maxRoll = monBuff(mon, 'maxRoll') > 0;
@@ -248,7 +245,7 @@ function bossResolve(c) {
   if (typeof playMonsterAttack === 'function') playMonsterAttack(mon.id);   // 招式生效：王做一次攻擊動作
   if (typeof playBossCastFx === 'function') playBossCastFx(c);
   inside.forEach(m => {
-    const base = m.maxHp * c.dmg * lpMult * atkMult * (maxRoll ? 1.1 : 0.9 + rng() * 0.2) / shareDiv;
+    const base = m.maxHp * c.dmg * lpMult * atkMult * (maxRoll ? 1.1 : 0.9 + rng() * 0.2);
     let dmg = bossMitigate(m, base, c, def);
     bossNoteDodge(m, false);
     if (dmg <= 0) return;
@@ -271,7 +268,6 @@ function bossResolve(c) {
     mon.hp = Math.min(mon.maxHp, mon.hp + drained);
     if (mon.hp > before) logMsg(`🩸 ${def.name} 吸走了 ${mon.hp - before} 點HP！`);
   }
-  if (c.share && inside.length > 1) logMsg(`🤝 ${inside.length} 人分攤了「${c.name}」。`);
   // 施術者回血（虛擬對手的祭司：十字驅魔、光耀之堂）
   if (c.heal > 0 && mon.hp > 0) mon.hp = Math.min(mon.maxHp, mon.hp + Math.round(mon.maxHp * c.heal));
   // 王移動到落點
@@ -368,7 +364,7 @@ function bossSafeSpot(p) {
     for (let i = 0; i < 16; i++) {
       const a = i * Math.PI / 8;
       const q = { x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r };
-      if ((state.bossCasts || []).some(c => !c.share && !c.nova && castHas(c, q, DODGE_SAFE_MARGIN))) continue;
+      if ((state.bossCasts || []).some(c => !c.nova && castHas(c, q, DODGE_SAFE_MARGIN))) continue;
       // 同樣遠的點裡，挑離王比較近的（躲完好回來打）
       const boss = state.monsters.find(isTrueBoss);
       const bd2 = boss ? Math.hypot(q.x - polarXY(boss).x, q.y - polarXY(boss).y) : 0;
@@ -382,19 +378,11 @@ function bossDodgeTick(m, dt, now) {
   const isOwner = m === allyOwnerState();
   if (isOwner && (manualActive() || halfManual())) {   // 自己躲；不動就是硬吃
     m._dodgeTo = null;
-    (state.bossCasts || []).forEach(c => { if (!c.share && !c.nova && castHas(c, { x: 0, y: 0 }, 0)) c.edgeAt = now; });
+    (state.bossCasts || []).forEach(c => { if (!c.nova && castHas(c, { x: 0, y: 0 }, 0)) c.edgeAt = now; });
     return;
   }
   const p = bossMemberXY(m);
-  // 分攤圈：自動閃避的人往圈裡站（全場技閃不掉，不用動）
-  const shareC = (state.bossCasts || []).find(c => c.share && !castHas(c, p, -0.3));
-  if (shareC && !(state.bossCasts || []).some(c => !c.share && !c.nova && castHas(c, p, DODGE_SEE_MARGIN))) {
-    const z = shareC.zones[0];
-    if (m._sawCast !== shareC.uid) { m._sawCast = shareC.uid; m._reactAt = now + dodgeReactMs(m); }
-    if (now >= (m._reactAt || 0)) m._dodgeTo = { x: z.x, y: z.y };
-  }
-  const threat = (state.bossCasts || []).find(c => !c.share && !c.nova && castHas(c, p, DODGE_SEE_MARGIN))
-    || (m._dodgeTo && (state.bossCasts || []).find(c => c.share));
+  const threat = (state.bossCasts || []).find(c => !c.nova && castHas(c, p, DODGE_SEE_MARGIN));
   if (threat && m._sawCast !== threat.uid) { m._sawCast = threat.uid; m._reactAt = now + dodgeReactMs(m); }
   if (threat && !m._dodgeTo && now >= (m._reactAt || 0)) {
     m._dodgeTo = bossSafeSpot(p);
@@ -427,7 +415,7 @@ function bossDodgeTick(m, dt, now) {
     const o = m._dodgeOff, d = Math.hypot(o.x, o.y), back = dt / (d > 2 ? PLAYER_WALK_MS : DODGE_RETURN_MS);   // 離太遠用走路的速度跟上
     const next = d <= back ? null : { x: o.x - o.x / d * back, y: o.y - o.y / d * back };
     const q = { x: p.x - o.x + (next ? next.x : 0), y: p.y - o.y + (next ? next.y : 0) };
-    if (!(state.bossCasts || []).some(c => !c.share && !c.nova && castHas(c, q, DODGE_SEE_MARGIN))) m._dodgeOff = next;
+    if (!(state.bossCasts || []).some(c => !c.nova && castHas(c, q, DODGE_SEE_MARGIN))) m._dodgeOff = next;
   }
 }
 /* 走這一步會踩進紅圈（含預警邊距）就先別走（使用者 2026-11-25：閃王招一直抖）。
@@ -436,7 +424,7 @@ function bossWalkBlocked(step, ang) {
   if (!bossFightActive() || !(state.bossCasts || []).length) return false;
   const q = { x: Math.cos(ang) * step, y: Math.sin(ang) * step };
   // 已經站在圈裡（沒次數躲）：照常走去打
-  return state.bossCasts.some(c => !c.share && !c.nova && castHas(c, q, DODGE_SEE_MARGIN) && !castHas(c, { x: 0, y: 0 }, DODGE_SEE_MARGIN));
+  return state.bossCasts.some(c => !c.nova && castHas(c, q, DODGE_SEE_MARGIN) && !castHas(c, { x: 0, y: 0 }, DODGE_SEE_MARGIN));
 }
 /* 閃避中：不普攻、不放技能（engine 的攻擊迴圈與 alliesTick 會問） */
 function bossDodging(m) { return !!(m && m._dodgeTo); }

@@ -6670,7 +6670,7 @@ function gameTickInner() {
     if (state.gvg && typeof gvgDownedTick === 'function') gvgDownedTick();
     else if ((state.dojo || towerInside()) && typeof dojoDownedTick === 'function') dojoDownedTick();   // 無盡之塔、道館：隊友繼續打、撐 15 秒扶主角
     else if (state._fallen) fallenTick();
-    if (state._fallen || state.hp > 0) onTickUI();
+    if (state._fallen || state.hp > 0 || state.dojo || towerInside()) onTickUI();   // 隊友還在打：血條、畫面照更新
     return;
   }
 

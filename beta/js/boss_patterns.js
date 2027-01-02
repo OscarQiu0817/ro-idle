@@ -3,7 +3,6 @@
      wind＝預警 ms、dmg＝最大 HP 的比例、kind＝phys（吃 DEF／VIT）或 magic（吃 MDEF／INT）。
    特殊形狀：
      nova   全場，閃不掉：只能扛（防禦、護盾）或補血
-     share  分攤圈：落在目標腳下，圈裡每多一人每人少吃一份（自動閃避的人會往圈裡站）
    快速預警（wind < 1000）的招，反應慢（AGI／DEX 低）的人會來不及躲。
    BOSS_PATTERNS：手寫輪替（虛擬對手、道館執行時填入），每項 { use: 範本, ...覆寫 }。
    其餘首領照官方技能產生（BOSS_OFFICIAL_SKILLS，使用者 2026-11-16）；
@@ -15,7 +14,6 @@ const BOSS_SKILL_LIB = {
   sweep:   { name: '橫掃', shape: 'sweep', wind: 1300, dmg: 0.40, kind: 'phys' },
   quake:   { name: '震地', shape: 'quake', wind: 1900, dmg: 0.45, kind: 'phys' },
   nova:    { name: '全場衝擊', shape: 'nova', wind: 2200, dmg: 0.18, kind: 'magic' },
-  share:   { name: '分攤重擊', shape: 'share', wind: 2400, dmg: 0.50, kind: 'phys' },
   pounce:  { name: '急襲', shape: 'jump', wind: 750, dmg: 0.22, kind: 'phys' },
   // 虛擬對手（第 5 期）用的形狀：不移動施術者
   spot:    { name: '定點轟擊', shape: 'spot', wind: 1500, dmg: 0.30, kind: 'magic', r: 2.5 },   // 目標腳下的圓
@@ -35,7 +33,7 @@ const BOSS_MINI_BY_RACE = {
   dragon: [{ use: 'sweep', name: '龍尾橫掃' }, { use: 'quake' }, { use: 'bombard', name: '吐息轟炸' }],
   angel: [{ use: 'sweep' }, { use: 'quake', kind: 'magic', name: '聖光震地' }, { use: 'bombard', name: '光彈' }],
   formless: [{ use: 'sweep' }, { use: 'quake' }, { use: 'bombard' }],
-  humanoid: [{ use: 'charge' }, { use: 'sweep', name: '斬擊' }, { use: 'pounce' }, { use: 'share', dmg: 0.4 }],
+  humanoid: [{ use: 'charge' }, { use: 'sweep', name: '斬擊' }, { use: 'pounce' }],
 };
 
 // 手寫輪替：虛擬對手（js/virtual_foe.js）、道館（js/dojo.js）執行時填入

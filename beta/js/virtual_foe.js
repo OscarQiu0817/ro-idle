@@ -47,7 +47,7 @@ const VFOE_TRANS = {
   sniper: { base: 'hunter', name: '神射手', extra: { shape: 'beam', name: '銳利射擊', w: 1.4, len: 12, wind: 1400, dmg: 0.50 } },
   assassincross: { base: 'assassin', name: '十字刺客', extra: { shape: 'spot', name: '心靈震波', r: 1.4, wind: 1000, dmg: 0.40 } },
   champion: { base: 'monk', name: '武術宗師', extra: { use: 'pounce', name: '伏虎拳', wind: 800, dmg: 0.30 } },
-  highpriest: { base: 'priest', name: '神官', extra: { use: 'share', name: '聖母之祈福', dmg: 0.40 } },
+  highpriest: { base: 'priest', name: '神官' },
   whitesmith: { base: 'blacksmith', name: '神工匠', extra: { use: 'charge', name: '手推車終結技', dmg: 0.45 } },
 };
 const VFOE_NAMES = { male: ['艾倫', '凱恩', '雷歐', '亞瑟', '迪克', '馬可', '洛基', '巴特', '諾亞', '盧恩'], female: ['莉亞', '蜜雪', '娜塔', '琳恩', '菲歐', '伊芙', '希兒', '艾瑪', '蘿絲', '妮可'] };
@@ -59,7 +59,7 @@ function vfoeRand(seed) {
 }
 function vfoeJobInfo(job) {
   const t = VFOE_TRANS[job];
-  if (t) { const b = VFOE_JOBS[t.base]; return Object.assign({}, b, { name: t.name, skills: b.skills.concat([t.extra]) }); }
+  if (t) { const b = VFOE_JOBS[t.base]; return Object.assign({}, b, { name: t.name, skills: b.skills.concat(t.extra || []) }); }
   return VFOE_JOBS[job] || null;
 }
 /* 數值底：同等級前後 5 級的一般怪取中位數（單挑一隻挑到的怪可能血特別少，實測 Lv30 挑到 HP 10 的怪）。
