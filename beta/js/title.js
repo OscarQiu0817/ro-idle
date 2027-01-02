@@ -33,6 +33,14 @@ function titleWorn() {
   if (pick && titleLeft(pick)) return titleDef(pick);
   return TITLES_WB.filter(t => titleLeft(t.id)).pop() || null;
 }
+/* 別人看得到的：前三名的稱號只掛在得名那場的主角身上（own.char＝角色建立時間），其他角色改掛次一級。
+   能力照 titleWorn 算，整個帳號都有。規則跟伺服器 src/titles.ts wornSql 一樣 */
+function titleMine(id) { const o = titleData().own[id]; return !!o && (o.char == null || (!!state && o.char === String(state.createdAt))); }
+function titleShown() {
+  const t = titleWorn();
+  if (!t || titleMine(t.id)) return t;
+  return TITLES_WB.filter(x => titleLeft(x.id) && titleMine(x.id)).pop() || null;
+}
 /* 全能力：只給正在玩的角色，隊友沒有 */
 function titleAllStat() {
   if (!state || allyOwnerState() !== state) return 0;

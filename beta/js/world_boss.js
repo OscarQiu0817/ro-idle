@@ -314,7 +314,7 @@ async function wbShow(run) {
   if (!r.data) { showToast(r.msg); return; }
   const d = r.data, b = wbDef(d.boss), known = wbKnownSkills();
   showGvgStats({ kind: 'wb', pub: true, title: b.name, it: b.it || '牠', why: d.why, ms: d.ms, dmg: d.dmg, dps: d.dps, cut: d.cut, before: d.before / d.total * 100, after: d.hp / d.total * 100, line: '', note: '',
-    rows: d.rows.map(m => ({ side: 'mine', name: m.name || wbNpcName(m), job: (JOB_TREE[m.job] || {}).name || '', lv: m.lv, dmg: m.dmg, taken: m.taken, heal: m.heal, potion: m.potion, alive: m.alive, downs: [],
+    rows: d.rows.map(m => ({ side: 'mine', name: m.mate ? '隊友' : m.name || wbNpcName(m), job: ((JOB_TREE[m.job] || {}).name || '') + (m.lv ? ' Lv' + m.lv : ''), lv: m.lv, dmg: m.dmg, taken: m.taken, heal: m.heal, potion: m.potion, alive: m.alive, downs: [],
       skills: m.skills.map(k => ({ name: known.has(k.n) ? k.n : '其他', dmg: k.d, hits: k.h })) })) });
 }
 function wbNpcName(m) { return (m.npc && MATES[m.npc] || {}).name || '同伴'; }

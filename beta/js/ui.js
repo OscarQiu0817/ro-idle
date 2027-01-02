@@ -14871,10 +14871,10 @@ function titleTag(id) { const t = id && titleDef(id); return t ? `<span class="t
 // 聊天室：伺服器附在訊息裡；本機試玩版只有自己的，看現在戴的
 window.titleTagOf = m => {
   if (WORLD_BOSS_OPEN) return titleTag(m.title);
-  const t = titleWorn(); return titleTag(m.title || (state && t && m.playerName === state.name ? t.id : null)); };
+  const t = titleShown(); return titleTag(m.title || (state && t && m.playerName === state.name ? t.id : null)); };
 /* 左上角名字後面、主城裡自己腳下的名字 */
 function paintMyTitle() {
-  const t = titleWorn(), id = t ? t.id : '', hud = document.getElementById('hud-title');
+  const t = titleShown(), id = t ? t.id : '', hud = document.getElementById('hud-title');
   if (hud && hud.dataset.id !== id) { hud.dataset.id = id; hud.innerHTML = titleTag(id); }
   const host = document.getElementById('player-sprite'), key = id && isHubTown() ? id + state.name : '';
   let el = document.getElementById('my-name');
@@ -14890,18 +14890,18 @@ function renderTitleTab() {
   const btn = document.getElementById('tab-btn-titles'), el = document.getElementById('tab-titles');
   if (btn) btn.hidden = !worldBossOpen();
   if (!el || activeTab !== 'titles') return;
-  const on = titleWorn(), d = titleData(), auto = d.pick == null, hits = titleHits();
+  const on = titleWorn(), show = titleShown(), d = titleData(), auto = d.pick == null, hits = titleHits();
   const row = t => {
     const left = titleLeft(t.id), o = d.own[t.id], worn = on && on.id === t.id;
     return `<div class="ttl-row${left ? '' : ' none'}${worn ? ' on' : ''}">${titlePlate(t, innerWidth < 500 ? 110 : 150)}
-      <div class="ttl-info"><b>全能力 +${t.all}</b><small>${left ? `${t.rank}・${shopEsc((wbDef(o.boss) || {}).name || '')}<br>剩 ${wbLeftText(left)}` : t.how}</small></div>
+      <div class="ttl-info"><b>全能力 +${t.all}</b><small>${left ? `${t.rank}・${shopEsc((wbDef(o.boss) || {}).name || '')}<br>剩 ${wbLeftText(left)}${titleMine(t.id) ? '' : '<br>能力有效，名字只掛在得名的角色'}` : t.how}</small></div>
       ${left ? `<button class="btn-small ${worn ? 'active' : ''}" ${worn && !auto ? 'disabled' : ''} onclick="titleUiPick('${t.id}')">${worn ? (auto ? '固定戴' : '配戴中') : '換上'}</button>` : '<span class="dim">未取得</span>'}</div>`;
   };
   el.innerHTML = `<h3 class="panel-title">🎖️ 稱號</h3>
-    <div class="ttl-now"><div>現在顯示：<b>${shopEsc(state.name)}</b>${on ? titleTag(on.id) : '　<span class="dim">沒有稱號</span>'}</div>
+    <div class="ttl-now"><div>現在顯示：<b>${shopEsc(state.name)}</b>${show ? titleTag(show.id) : '　<span class="dim">沒有稱號</span>'}</div>
       <div class="ttl-mode"><button class="btn-small ${auto ? 'active' : ''}" onclick="titleUiPick(null)">${auto ? '✔ ' : ''}自動戴最強的</button><button class="btn-small ${d.pick === 'none' ? 'active' : ''}" onclick="titleUiPick('none')">${d.pick === 'none' ? '✔ ' : ''}不戴</button></div></div>
     ${[...TITLES_WB].reverse().map(row).join('')}
-    <div class="town-npc-hint">這一輪世界首領打了 <b>${Math.min(hits, TITLE_NEED)}／${TITLE_NEED}</b> 次。每個稱號能用 4 天，再拿到同一種會重新算 4 天；只有戴著的那個有能力，隊友沒有。</div>
+    <div class="town-npc-hint">這一輪世界首領打了 <b>${Math.min(hits, TITLE_NEED)}／${TITLE_NEED}</b> 次。每個稱號能用 4 天，再拿到同一種會重新算 4 天；只有戴著的那個有能力，隊友沒有。前三名的稱號只會顯示在得名的那隻角色身上，其他角色照樣有能力。</div>
     ${WORLD_BOSS_OPEN ? '' : `<div class="town-npc-hint">本機試玩版：名次要接上伺服器才有，先用按鈕拿。<br>${TITLES_WB.map(t => `<button class="btn-small ghost" onclick="titleGrant('${t.id}',wbRound().boss.id);renderTopBar()">拿到${t.name}</button>`).join(' ')} <button class="btn-small ghost" onclick="titleTrialReset();renderTopBar()">清空稱號</button></div>`}`;
 }
 function wbTitleHtml(r) {
