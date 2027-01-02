@@ -297,6 +297,8 @@ function syncMiniMap(F, view) {
     });
     g.globalAlpha = 1;
   }
+  // 手操：每個出口
+  if (typeof mapExits === 'function') mapExits().forEach(e => dot(mx(e.x), my(e.y), 5, '#ffe14a'));
   // 趕路中：要去的那個傳點畫一圈
   const tp = state.travel && state.travel.portal;
   if (tp) {

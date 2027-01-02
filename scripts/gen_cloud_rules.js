@@ -170,6 +170,7 @@ MQ.forEach(q => { grantAll((q.reward || {}).items); grantAll(q.capped); });
 ev('MVP_SHOP').forEach(c => grantAll(c.items));
 grantAll(ev('DOJO_SHOP').filter(e => e.item).map(e => e.item));
 ev('ACCOUNT_GIFTS').forEach(x => grantAll(x.items));
+grantAll(ev('NOVICE_WEAR'));
 const SHARD = ev('GACHA_SHARD');
 const openable = new Set(Object.values(ITEMS).map(it => it.boxOpen).filter(Boolean));
 Object.keys(ev('BOX_POOLS')).filter(k => !paidBox.has(k) && openable.has(k)).flatMap(boxIds).forEach(id => granted.add(id));

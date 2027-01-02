@@ -4,7 +4,7 @@
    技能資料的新欄位（倍率照 rAthena src/map/skills/<職業>/*.cpp）：
      spiritCost           氣球體消耗（陣列照等級）；被動技不檢查
      needExplosion        爆氣狀態才能放
-     lvDiv                倍率 × BaseLv ÷ lvDiv（rAthena RE_LVL_DMOD）
+     lvDiv                基本等級超過 99 時，倍率 × BaseLv ÷ lvDiv（rAthena RE_LVL_DMOD）
      ratioOffset          倍率% 起始修正（rAthena 的 skillratio += -100 + …）
      statPre / statPost   倍率% 加「素質 × 係數」，在 BaseLv 縮放之前／之後（baseLevel 也可以）
      tgtLvPre             倍率% 加「目標等級 × 係數」
@@ -56,6 +56,8 @@ function skillHitMult(sk, lv, def) {
   return skillVisHits(sk, lv);
 }
 /* 倍率修正：回傳要乘在 mult 上的係數（mult 已含卡片的技能加成，所以這裡用比例換算） */
+/* 基本等級超過 99 才 ×BaseLv/div（rAthena RE_LVL_DMOD） */
+function lvDmgMod(div) { return state.baseLevel > 99 ? state.baseLevel / div : 1; }
 function thirdSkillFactor(sk, lv, mon, def) {
   const hm = skillHitMult(sk, lv, def);
   if (!sk.lvDiv && !sk.statPre && !sk.statPost && !sk.formula && !sk.boostBy && !sk.knuckleAdd && !sk.markMult && !sk.comboMult && !sk.altMult && !sk.weaponMult && !sk.tgtVitPre) return hm;
@@ -66,6 +68,7 @@ function thirdSkillFactor(sk, lv, mon, def) {
   const combo = sk.comboMult && thirdComboActive();
   if (combo) m = lvArr(sk.comboMult, lv);
   if (sk.altMult && thirdHasBuff(sk.altMult.skillId)) m = lvArr(sk.altMult.mult, lv);
+  if (sk.bossMult && def && def.isBoss) m = lvArr(sk.bossMult, lv);
   if (sk.weaponMult) { const wm = sk.weaponMult[aspdCategoryOf(getEquipBaseItemId('weapon'))]; if (wm) m = lvArr(wm, lv); }
   if (sk.knuckleAdd && weaponReqMet('knuckle')) m += lvArr(sk.knuckleAdd, lv);
   let pct = m * 100 + (sk.ratioOffset || 0);
@@ -88,7 +91,7 @@ function thirdSkillFactor(sk, lv, mon, def) {
     const hp = state.maxHp * (10 + 2 * lv) / 100, sp = state.maxSp * (5 + lv) / 100;
     pct = (hp + sp) / (thirdComboActive() ? 2 : 4);
   }
-  if (div) pct *= thirdStat('baseLevel') / div;
+  if (div) pct *= lvDmgMod(div);
   for (const k in (sk.statPost || {})) pct += thirdStat(k) * sk.statPost[k];
   if (sk.needRolling) pct += thirdRolling() * 200;
   let f = Math.max(0, pct / 100) / base;
@@ -107,11 +110,11 @@ function thirdSkillFlat(sk, lv, mon, def) {
     if (state.baseLevel > 100) v = v * state.baseLevel / 100;
     return Math.round(v * (90 + 10 * skillLv('rk_dragontraining')) / 100);
   }
-  // 遊俠陷阱：(Lv×DEX + INT×5)×BaseLv/150 × 陷阱研究Lv×20 ÷ (榴霰彈 50／其他 100)（rAthena misc 傷害，無視防禦）
+  // 遊俠陷阱：(Lv×DEX + INT×5)×(1.5 + BaseLv/100，超過 99 級才有) × 陷阱研究Lv×20 ÷ (榴霰彈 50／其他 100)（rAthena misc 傷害，無視防禦）
   if (sk.formula === 'trap') {
     const rt = skillLv('ra_researchtrap');
     if (!rt) return 0;
-    const v = (lv * thirdStat('dex') + thirdStat('int') * 5) * thirdStat('baseLevel') / 150;
+    const v = (lv * thirdStat('dex') + thirdStat('int') * 5) * (state.baseLevel > 99 ? 1.5 + state.baseLevel / 100 : 1);
     return Math.round(v * 20 * rt / (sk.id === 'ra_clusterbomb' ? 50 : 100));
   }
   // 座狼：狼牙 Lv×30 固定傷害
@@ -535,14 +538,18 @@ Object.assign(THIRD_SPECIAL, {
 });
 
 /* ---------------- 魅影追蹤者 ---------------- */
-/* 自動魅影念咒：普攻 (30−2×Lv)% 機率免費放出抄襲來的技能（等級 3~7，不超過該技能上限） */
+/* 自動魅影念咒：普攻 (30−2×Lv)%（Lv10 是 15%）機率免費放出抄襲來的魔法（等級 3~7，不超過抄襲到的等級）。
+   能放的招照 rAthena skill_db 的 IsAutoShadowSpell；清單裡的被動技與治癒術、復活術本作抄不到 */
+const AUTOSHADOW_SKILLS = ['mg_napalmbeat', 'mg_soulstrike', 'mg_coldbolt', 'mg_frostdiver', 'mg_fireball', 'mg_firewall',
+  'mg_firebolt', 'mg_lightningbolt', 'mg_thunderstorm', 'al_heal', 'all_resurrection', 'wz_firepillar', 'wz_sightrasher',
+  'wz_meteor', 'wz_jupitel', 'wz_vermilion', 'wz_waterball', 'wz_frostnova', 'wz_stormgust', 'wz_earthspike', 'wz_heavendrive'];
 function thirdAutoShadow(target) {
   if (!thirdHasBuff('sc_autoshadowspell') || !target || target.hp <= 0) return;
   const id = state.plagiarismSkillId, sk = id && SKILLS[id];
-  if (!sk) return;
+  if (!sk || !AUTOSHADOW_SKILLS.includes(id)) return;
   const lv = skillLv('sc_autoshadowspell') || 1;
-  if (rng() * 100 >= 30 - 2 * lv) return;
-  const castLv = Math.min(sk.maxLv || 1, Math.floor((lv + 1) / 2) + 2);
+  if (rng() * 100 >= lvArr(SKILLS.sc_autoshadowspell.buffList[1].val, lv)) return;
+  const castLv = Math.min(plagiarizedLv(id) || 1, Math.floor((lv + 5) / 2));
   logMsg(`🌑 「自動魅影念咒」放出「${sk.name}」Lv${castLv}！`);
   castSkillInner(id, { free: true, forceLv: castLv });
 }
@@ -634,7 +641,6 @@ function thirdFearBreezeHits() {
 /* 座狼：普攻時 (LUK/3 + 0.1)% 機率自動狼突擊（rAthena skill_additional_effect） */
 function thirdAttackProcs(target, def) {
   if (!target || target.hp <= 0) return;
-  thirdSpellFist(target);
   thirdBloodSucker();
   const ws = skillLv('ra_wugstrike');
   if (ws && rng() * 1000 <= thirdStat('luk') * 10 / 3 + 1) {
@@ -658,16 +664,26 @@ function thirdCamouflageTick() {
 }
 
 /* ---------------- 妖術師 ---------------- */
-/* 魔力拳：普攻時免費放出學到的箭術（火箭／冰箭／雷擊，取等級最高的那支），每次扣 20 SP，SP 不夠就結束 */
+/* 魔力拳：普攻的傷害換成箭術（火箭／冰箭／雷擊，取等級最高的那支），每下扣 20 SP，SP 不夠就結束。
+   倍率（箭術Lv×100 ＋ 魔力拳Lv×50 − 50)%、只有一段；不算施放技能，所以不觸發雙倍投擲
+   （rAthena battle.cpp SC_SPELLFIST、firebolt.cpp）。回傳 { dmg, name }，沒有魔力拳回 null */
 const SPELLFIST_BOLTS = ['mg_firebolt', 'mg_coldbolt', 'mg_lightningbolt'];
-function thirdSpellFist(target) {
-  if (!thirdHasBuff('so_spellfist') || !target || target.hp <= 0) return;
-  if (state.sp < 20) { state.buffs = state.buffs.filter(b => b.skillId !== 'so_spellfist'); return; }
+function thirdSpellFist(target, def) {
+  if (!thirdHasBuff('so_spellfist') || !target || target.hp <= 0) return null;
+  if (state.sp < 20) { state.buffs = state.buffs.filter(b => b.skillId !== 'so_spellfist'); return null; }
   const id = SPELLFIST_BOLTS.slice().sort((a, b) => skillLv(b) - skillLv(a))[0];
-  const lv = skillLv(id);
-  if (!lv) return;
+  const lv = skillLv(id), sk = SKILLS[id];
+  if (!lv) return null;
   state.sp -= 20;
-  castSkillInner(id, { free: true, forceLv: lv });
+  const pct = lv * 100 + (skillLv('so_spellfist') || 1) * 50 - 50;
+  const em = getElementMultiplierVsMonster(sk.element, def, target);
+  const dmg = mitigateDamage(
+    skillBaseDamage(true, def, em, sk) * pct / 100
+      * (1 + getCardBonus('skillDmg_' + id) / 100) * (1 + getCardBonus('magicEleDmg_' + sk.element) / 100)
+      * cardTargetDmgMult(def, true) * elementDmgMult(sk.element) * ailDmgTakenMult(target),
+    ...defOf(def, 1, true, target)) + raceFlatBonus(def);
+  if (typeof playSkillHitFx === 'function') playSkillHitFx(sk, lv);
+  return { dmg, name: sk.name };
 }
 
 /* ---------------- 基因學者 ---------------- */

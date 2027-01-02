@@ -13,7 +13,7 @@ const DAILY_QUESTS = [
   { id: 'cashbuy', kind: 'cashbuy', goal: 1, name: '在商城購買 1 次', pts: 10 },
   { id: 'dungeon', kind: 'dungeon', goal: 1, name: '挑戰 1 次副本（道館／吉芬大賽／打王）', pts: 10 },
   { id: 'hunt', kind: 'hunt', goal: 1, name: '完成 1 張討伐令', pts: 10 },
-  { id: 'minigame', kind: 'minigame', goal: 1, name: '玩 1 次小遊戲（怪物賽跑／卡片翻牌）', pts: 10 },
+  { id: 'minigame', kind: 'minigame', goal: 1, name: '玩 1 次小遊戲', pts: 10 },
   { id: 'box', kind: 'box', goal: 1, name: '打開 1 個箱子、轉蛋或卡冊', pts: 10 },
 ];
 const WEEKLY_QUESTS = [

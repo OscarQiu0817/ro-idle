@@ -118,7 +118,7 @@ const ITEM_EFFECTS_MANUAL = {
   const flat = { sleipnir: 25, sleipnir_c: 25, mother_heart: 25, honor_ring: 25, the_one_apple_ring: 25, cherry_blossom_badge: 25, brood_axe: 25,
     holy_egg_hat: 25, mimic_egg_shell: 25, rabbit_ear_eggshell: 25, brazilian_flag_hat: 25, boom_boom_hat: 25, tongue_mask: 25, joker_jester_: 25,
     happy_wig: 25, shiny_wig: 25, marvelous_wig: 25, fantastic_wig: 25, pecopeco_hairband: 25, feather_beret_wh: 25,
-    '2012rmscno1': 25, '2012rmscno2': 25, '2012rmscno3': 25, '2012rmscno4': 10, item_2012rmscno1: 25, item_2012rmscno2: 25, item_2012rmscno3: 25, item_2012rmscno4: 10,
+    '2012rmscno1': 25, '2012rmscno2': 25, '2012rmscno3': 25, '2012rmscno4': 10, 
     rocket_helm1: 25, rocket_helm2: 25, rocket_helm3: 25, rocket_helm_rwc: 25 };
   const when = { bangungot_boots: { refineMin: 14 }, bayani_bangungot_boots: { refineMin: 12 }, cowboy_boots: { refineMin: 9 }, hikingboots: { refineMin: 10 },
     droop_gunslinger: { refineMin: 12 }, s_hasty_weapon: { refineMin: 10 }, wing_of_eagle: { withItems: ['staff_of_wing'] },

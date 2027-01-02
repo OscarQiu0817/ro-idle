@@ -61,6 +61,7 @@ function cloudSetMaintenance(data) {
   cloud.paused = false;
   if (cloudInGame()) { if (loopRunning()) saveGame(); stopLoop(); }
   if (window._worldChat) window._worldChat.stop();
+  onlineCountStop();   // js/online_count.js
   _maintTimer = setInterval(async () => {
     try {
       const r = await cloudPost('/maintenance', {});

@@ -2,7 +2,8 @@
    先上測試站確認，再正式上線（流程見 tools/README.md）。
    - 只複製 index.html、css、index.html 直接載入的 js；圖、音樂、紙娃娃資料用正式站的（<base href="../">）
    - 存檔的鍵一律加 beta: 前綴，跟正式版分開；標題畫面可以把正式版角色複製過來（只讀，不帶雲端登入）
-   - 更新檢查改看 beta/js/ 自己的版本，正式版玩家不會跳更新 */
+   - 更新檢查改看 beta/js/ 自己的版本，正式版玩家不會跳更新
+   - 雲端連測試伺服器（world-chat tools/test-env.mjs），帳號跟正式站分開，只有名單上的測試帳號能登入 */
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'beta');
@@ -17,11 +18,13 @@ const styles = [...html.matchAll(/<link rel="stylesheet" href="(css\/[^"]+)"/g)]
 const pad = n => String(n).padStart(2, '0'), d = new Date();
 const build = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 // 還沒在正式站開放的內容，測試站打開
+// 測試伺服器，人機驗證用官方的測試金鑰
+const CLOUD = s => s.replaceAll('https://world-chat.oq-ro-idle', 'https://world-chat-test.oq-ro-idle').replaceAll('0x4AAAAAAFqwdmZg7-wjGQnZ', '1x00000000000000000000AA');
 const OPEN = {};   // '檔名': ['關著的那行', '打開的那行']
 const src = f => {
   const s = read(f), o = OPEN[f];
   if (o && s.split(o[0]).length !== 2) throw new Error(f + ' 找不到：' + o[0]);
-  return o ? s.replace(o[0], o[1]) : s;
+  return CLOUD(o ? s.replace(o[0], o[1]) : s);
 };
 scripts.forEach(f => write(f, f === 'js/version.js' ? `const GAME_BUILD = '${build}';\n`
   : src(f).replace(/(['"`])js\/(version|min_build|patch_notes)\.js/g, '$1beta/js/$2.js')));
@@ -29,7 +32,7 @@ styles.forEach(f => write(f, read(f).replace(/url\((['"]?)\.\.\//g, 'url($1../..
 
 // 聊天室程式也用測試站自己的一份
 const chats = ['chat/game-world-chat.js', 'chat/client/world-chat.js'];
-chats.forEach(f => write(f, read(f)));
+chats.forEach(f => write(f, CLOUD(read(f))));
 
 // 在瀏覽器裡跑，要排在所有遊戲程式前面
 function shim() {

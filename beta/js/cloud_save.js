@@ -14,9 +14,9 @@
 // 測試治具（Node）沒有 location／window：當成本機、不啟動同步
 const CLOUD_HAS_DOM = typeof location !== 'undefined' && typeof window !== 'undefined';
 const CLOUD_LOCAL = !CLOUD_HAS_DOM || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-const CLOUD_BASE = CLOUD_LOCAL ? 'http://localhost:8787' : 'https://world-chat.oq-ro-idle.workers.dev';
+const CLOUD_BASE = CLOUD_LOCAL ? 'http://localhost:8787' : 'https://world-chat-test.oq-ro-idle.workers.dev';
 // 本機用 Cloudflare 官方測試金鑰（一律通過）；線上用聊天室同一把
-const CLOUD_TURNSTILE_KEY = CLOUD_LOCAL ? '1x00000000000000000000AA' : '0x4AAAAAAFqwdmZg7-wjGQnZ';
+const CLOUD_TURNSTILE_KEY = CLOUD_LOCAL ? '1x00000000000000000000AA' : '1x00000000000000000000AA';
 const CLOUD_KEY = 'ro_idle_cloud';            // { token, username, version, lastSyncAt, lastHash }
 const CLOUD_DEVICE_KEY = 'ro_idle_device_id';
 const CLOUD_SYNC_MS = 5 * 60 * 1000;
@@ -79,7 +79,7 @@ function cloudDeviceId() {
   return id;
 }
 async function cloudPost(path, body, keepalive) {
-  const core = !path.startsWith('/feedback') && !path.startsWith('/faq') && !path.startsWith('/race') && !path.startsWith('/flip') && !path.startsWith('/name');   // 意見回饋、Q&A、小遊戲壞掉不算連不上雲端，不能因此暫停遊戲
+  const core = !path.startsWith('/feedback') && !path.startsWith('/faq') && !path.startsWith('/race') && !path.startsWith('/flip') && !path.startsWith('/hilo') && !path.startsWith('/name');   // 意見回饋、Q&A、小遊戲壞掉不算連不上雲端，不能因此暫停遊戲
   const conf = path.startsWith('/account') ? null : cloudConf();
   if (conf && !('token' in body)) body = Object.assign({ token: conf.token }, body);   // 停機中伺服器靠登入憑證認管理員
   const sentAt = Date.now();
@@ -320,6 +320,11 @@ async function cloudUpload(opts) {
       cloudNoteTrust(c, r.data);
       cloudSetConf(c);
       cloud.status = 'ok'; cloud.msg = '';
+      if (r.data.save && typeof shopTakenBack === 'function') {   // 商城帳本收回東西，換上伺服器那份
+        const inGame = cloudInGame();
+        shopTakenBack(r.data);
+        if (inGame) return false;   // 正在重新載入：後面接著要做的（交易、分享）先不做
+      }
       return true;
     }
     cloudHandleError(r.data.error, r.data);

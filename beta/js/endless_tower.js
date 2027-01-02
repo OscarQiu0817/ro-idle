@@ -13,14 +13,14 @@
    進度存在 state.tower（正在爬或最近爬的那座，nm＝噩夢），另一座放 state.towerAlt；
    帳號那份存在錢包：tower／towerNm＝今天誰進過、towerTop＝登頂過普通塔。
    這個檔案在 daily_quests.js 之後載入。 */
-/* 正式站先不開放（使用者 2026-12-28）：關著時主城沒有 NPC、進不了塔，其他一切照舊。
-   scripts/make_beta.js 會把測試站那份改成 true；正式開放時把這裡改成 true 就好 */
+/* 正式開放（使用者 2027-01-01）。改成 false＝主城沒有 NPC、進不了塔；改了要重產規則表（scripts/gen_cloud_rules.js），伺服器先部署 */
 let TOWER_OPEN = true;
 const TOWER_MAP = 'endless_tower';
 const TOWER_NAME = '無盡之塔';
 const TOWER_NM_NAME = '無盡噩夢之塔';
 const TOWER_NM_HP = 1.5, TOWER_NM_ATK = 2;   // 換怪之後再乘的（模擬 160 級隊伍調的）
-const TOWER_NM_EASE = { 90: 0.5, 99: 0.35, 100: 0.35, 101: 0.6 };   // 首領特別重的樓層，攻擊打折（含護衛）
+/* 首領與護衛的攻擊折扣：第 80 層起全部同一個，不逐層調；難度靠排怪往上爬（使用者 2027-01-01，tools/sim_tower_top.js 量的） */
+const TOWER_NM_EASE_FROM = 80, TOWER_NM_EASE = 0.25;
 const TOWER_CUT = 0.5, TOWER_MOBS_MIN = 12, TOWER_SLAVES = 5;
 /* 普通塔後段的首領樓層：攻擊打折（含護衛），數字減不掉的單隻首領才用（使用者 2026-12-28）；噩夢塔另有一份 */
 const TOWER_EASE = { 80: 0.7, 85: 0.7, 90: 0.35, 95: 0.6, 99: 0.7, 100: 0.2, 101: 0.5 };
@@ -231,7 +231,7 @@ const TOWER_NM_FLOORS = [
   'nightmare_terror_h 3',
   'v_katrinn 1,v_magaleta 1,v_randel 1',
   'b_shecil 1,b_katrinn 1',
-  'v_eremes 1,v_seyren 1,v_harword 1',
+  'v_eremes 1,v_gertie 1,v_celia 1',
   'randgris 1,tower_valkyrie 1,detale 1',   // 90
   'raydric_h 2',
   'wander_man_h 2',
@@ -240,10 +240,10 @@ const TOWER_NM_FLOORS = [
   'beelzebub_ 1,beelzebub 1',
   'tower_valkyrie 3',
   'morocc 1,s_nydhog 1',
-  'v_seyren 1,v_eremes 1,v_harword 1,v_magaleta 1,v_gertie 1,v_katrinn 1',
-  'b_seyren 1,b_eremes 1,b_harword 1,b_magaleta 1,b_shecil 1,b_katrinn 1',
+  'b_seyren 1,b_magaleta 1',
+  'b_eremes 1,b_shecil 1,b_katrinn 1',
   'entweihen 1,fallingbishop 1',   // 100
-  'naght_sieger 1,dark_lord 1,s_nydhog 1',
+  'naght_sieger 1,dark_lord 1,s_nydhog 1,b_harword 1',
 ];
 const TOWER_TOP = TOWER_FLOORS.length;
 
@@ -285,6 +285,20 @@ function towerMobs() {
     set('tower_thorn_magic', [['MG_SOULSTRIKE', 9, 50, 5], ['WZ_HEAVENDRIVE', 3, 30, 5], ['MG_THUNDERSTORM', 5, 20, 5], ['MG_LIGHTNINGBOLT', 7, 100, 20], ['WZ_STORMGUST', 5, 5, 15]]);
     set('tower_thorn_pure', [['NPC_SLOWCAST', 5, 100, 30], ['SA_DISPELL', 5, 5, 30]]);
   }
+}
+/* 兩座塔會出現的怪（算掉落來源用，js/cash_shop.js reachableLootMonsters） */
+const towerMobIds = () => new Set([...TOWER_FLOORS, ...TOWER_F99, ...TOWER_NM_FLOORS].flatMap(row => towerParse(row).map(([id]) => id)).filter(id => MONSTERS[id]));
+/* 這隻怪在塔的哪幾層（圖鑑用）：['無盡之塔 第 3、8 層', '無盡噩夢之塔 第 101 層'] */
+let _towerFloorsOf = null;
+function towerFloorTexts(id) {
+  if (!_towerFloorsOf) {
+    _towerFloorsOf = {};
+    const add = (nm, floor, row) => towerParse(row).forEach(([m]) => { const o = (_towerFloorsOf[m] = _towerFloorsOf[m] || [[], []])[nm]; if (!o.includes(floor)) o.push(floor); });
+    TOWER_FLOORS.forEach((row, i) => add(0, i + 1, row));
+    TOWER_F99.forEach(row => add(0, 99, row));
+    TOWER_NM_FLOORS.forEach((row, i) => add(1, i + 1, row));
+  }
+  return (_towerFloorsOf[id] || []).map((f, nm) => f.length ? `${towerName(nm)} 第 ${f.sort((a, b) => a - b).join('、')} 層` : '').filter(Boolean);
 }
 /* 開放時才做的：塔專用的怪、骷髏觸角魔的首領資料、主城的 NPC */
 function towerOpenUp() {
@@ -527,7 +541,7 @@ function towerSpawn() {
     mon.d = dist; mon.a = Math.atan2(y, x);
     if (few > 1) mon.few = towerFewAtk(few);
     if (nm) mon.nm = true;
-    const ease = (nm ? TOWER_NM_EASE : TOWER_EASE)[state.tower.floor];
+    const ease = nm ? (def.isBoss && state.tower.floor >= TOWER_NM_EASE_FROM ? TOWER_NM_EASE : 0) : TOWER_EASE[state.tower.floor];
     if (ease) mon.ease = ease;
     if (def.towerOnly) mon.noLoot = true;
     if (def.isBoss) mon.fieldBoss = true;   // 不當成離線的首領擊殺時間

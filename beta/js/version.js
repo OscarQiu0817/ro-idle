@@ -1,1 +1,1 @@
-const GAME_BUILD = '2026-12-31 18:27';
+const GAME_BUILD = '2027-01-02 10:30';

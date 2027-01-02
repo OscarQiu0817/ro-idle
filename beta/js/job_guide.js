@@ -1,7 +1,7 @@
 /* 練功指南（使用者 2026-12-05）：每個流派各等級段的推薦地圖、素質、技能、裝備；
    主城「冒險指南員」打開看，野外的練功假人（ui.js syncFieldHunters）也照這份資料穿裝、放技能、挑地圖。
    流派與點法參考 docs/BUILD_SIM.md 的實跑結果；其餘照規則算（不存結果，打開時才算、算過就快取）：
-     · 職業等級：照轉職門檻線性估（一轉 Lv10→40 練到 Job40、二轉 Lv40→99 練到 Job50…），標「約」
+     · 職業等級：一次職與三轉照三人隊模擬的進度（GUIDE_JOB_CURVE），轉生線性估，標「約」
      · 技能：照流派順序點，前置技能自動補，點數用完就停
      · 素質：照流派比例，用遊戲的升點成本（statPointCost）一點一點加
      · 裝備（使用者 2026-12-05）：商店有賣、這個職業穿得上的，換成同名最多洞的版本，照洞數插卡；
@@ -98,11 +98,11 @@ const JOB_GUIDE_ROUTES = [
       3: [['so_psychic_wave', 5], ['so_firewalk', 5]],
     },
     slots: ['so_psychic_wave', 'mg_fireball', 'mg_firebolt'], buffs: ['pf_doublecasting'] },
-  { id: 'hunter_ds', name: '獵人・二連矢流', line: ['archer', 'hunter', 'sniper', 'ranger'], kit: 'ranged',
+  { id: 'hunter_ds', name: '獵人・二連矢流', line: ['archer', 'hunter', 'sniper', 'ranger'], kit: 'ranged', advFirst: true,
     stats: { dex: 6, agi: 3, str: 1, luk: 1 }, weapon: { archer: ['bow'] },
     note: '二連矢單體、箭雨範圍；部分地圖實跑每秒近 800 經驗。',
     skills: {
-      1: [['ac_owl', 5], ['ac_double', 5], ['ac_owl', 10], ['ac_double', 10], ['ac_vulture', 10], ['ac_shower', 10], ['ac_concentration', 10]],
+      1: [['ac_owl', 5], ['ac_double', 5], ['ac_owl', 10], ['ac_double', 10], ['ac_vulture', 10], ['ac_shower', 5], ['ac_concentration', 10], ['ac_shower', 9]],
       2: [['ht_beastbane', 10], ['ht_falcon', 1], ['ht_steelcrow', 10], ['ht_blitzbeat', 5]],
       2.5: [['sn_sharpshooting', 5], ['sn_sight', 10]],
       3: [['ra_aimedbolt', 5], ['ra_arrowstorm', 10], ['ra_aimedbolt', 10]],
@@ -190,20 +190,35 @@ const JOB_GUIDE_ROUTES = [
     slots: ['gn_cartcannon', 'gn_cart_tornado', 'cr_aciddemonstration', 'am_demonstration', 'mc_mammonite'], buffs: [] },
 ];
 
-/* ---- 時間軸：等級 → 職業、職業等級（約） ---- */
+/* ---- 時間軸：等級 → 職業、職業等級（約） ----
+   [基本等級, 職業等級]，中間線性內插。一轉要 Job50 才能二轉，約在 Lv57；三轉到 Lv175 約 Job62。 */
+const GUIDE_SECOND_JOB_LV = 57;
+const GUIDE_JOB_CURVE = {
+  first: [[10, 13], [20, 22], [30, 31], [40, 38], [50, 45], [57, 50]],
+  second: [[57, 1], [60, 13], [70, 28], [80, 41], [90, 50], [99, 50]],
+  third: [[99, 1], [100, 14], [110, 25], [120, 30], [130, 35], [140, 41], [150, 46], [160, 53], [170, 59], [175, 62]],
+};
+function guideJobLvOn(curve, L) {
+  const i = curve.findIndex(p => p[0] >= L);
+  if (i < 0) return curve[curve.length - 1][1];
+  if (i === 0) return curve[0][1];
+  const [a, x] = curve[i - 1], [b, y] = curve[i];
+  return Math.round(x + (y - x) * (L - a) / (b - a));
+}
 function guideJobAt(route, phase, L) {
   const [j1, j2, j25, j3] = route.line;
   const lin = (L0, L1, J1, cap) => Math.max(1, Math.min(cap, Math.round(1 + (L - L0) * (J1 - 1) / Math.max(1, L1 - L0))));
-  if (phase === 'third') return { job: j3, jobLv: lin(99, 175, 70, 70), chain: [j1, j25, j3] };
+  if (phase === 'third') return { job: j3, jobLv: guideJobLvOn(GUIDE_JOB_CURVE.third, L), chain: [j1, j25, j3] };
   if (phase === 'reborn') return { job: j25, jobLv: lin(70, 99, 70, 70), chain: [j1, j25] };
-  if (L < 40) return { job: j1, jobLv: lin(10, 40, 40, 50), chain: [j1] };
-  return { job: j2, jobLv: lin(40, 99, 50, 50), chain: [j1, j2] };
+  if (L < GUIDE_SECOND_JOB_LV) return { job: j1, jobLv: guideJobLvOn(GUIDE_JOB_CURVE.first, L), chain: [j1] };
+  return { job: j2, jobLv: guideJobLvOn(GUIDE_JOB_CURVE.second, L), chain: [j1, j2] };
 }
 const GUIDE_TIER_KEY = { 1: 1, 2: 2, 2.5: 2.5, 3: 3 };
 // 這個職業要點的技能順序：二轉進階＝二轉清單＋進階清單
 function guideOrderFor(route, job) {
   const tier = (JOB_TREE[job] || {}).tier;
-  if (tier === 2.5) return (route.skills[2] || []).concat(route.skills[2.5] || []);
+  // advFirst＝進階技能先點（獵人的銳利射擊、狙殺瞄準要心神凝聚 Lv10，所以箭雨只點到 9）
+  if (tier === 2.5) return route.advFirst ? (route.skills[2.5] || []).concat(route.skills[2] || []) : (route.skills[2] || []).concat(route.skills[2.5] || []);
   return route.skills[GUIDE_TIER_KEY[tier]] || [];
 }
 function guideReqs(id) {
@@ -414,6 +429,7 @@ function guideMapTooHard(mapId) {
 function guideMapsAt(route, L, n) {
   const rows = [];
   guideFieldMaps().forEach(({ m, lv }) => {
+    if (m.guildDungeon) return;   // 佔著城才進得去
     if (lv < L - 12 || lv > L + 6) return;
     let score = -Math.abs(lv - (L - 2));
     const t = guideMapTraits(m);

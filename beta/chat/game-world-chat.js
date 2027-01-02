@@ -3,8 +3,8 @@ import { createWorldChat } from './client/world-chat.js';
 
 // 本機（localhost／127.0.0.1）連本機的 wrangler dev，Turnstile 用官方測試金鑰（跟 js/cloud_save.js 一樣）
 const WORLD_CHAT_LOCAL = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-const WORLD_CHAT_BASE = WORLD_CHAT_LOCAL ? 'http://localhost:8787' : 'https://world-chat.oq-ro-idle.workers.dev';
-const TURNSTILE_SITE_KEY = WORLD_CHAT_LOCAL ? '1x00000000000000000000AA' : '0x4AAAAAAFqwdmZg7-wjGQnZ';
+const WORLD_CHAT_BASE = WORLD_CHAT_LOCAL ? 'http://localhost:8787' : 'https://world-chat-test.oq-ro-idle.workers.dev';
+const TURNSTILE_SITE_KEY = WORLD_CHAT_LOCAL ? '1x00000000000000000000AA' : '1x00000000000000000000AA';
 const LOG_BOTTOM_SLACK = 24;
 
 const STATUS_TEXT = {
