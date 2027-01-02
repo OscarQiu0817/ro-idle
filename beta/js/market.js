@@ -41,7 +41,7 @@ async function marketVisible(list) {
 /* 商城物品的手續費（使用者 2027-01-01）：成交時買家另付給系統，單抽價的 5 倍；跟賣價分開，賣家自己選鋅幣或商城點數標價。
    好幾種轉蛋都有的照最便宜的算。伺服器用同一份（scripts/gen_cloud_rules.js 的 fee），改了要重產、伺服器先部署。 */
 const SHOP_FEE_MULT = 5, SHOP_FEE_ENCHANT = 100;   // 附魔石固定收 100（使用者 2027-01-01）
-const MARKET_CASH_MAX = 10000, MARKET_CASH_WEEKLY = 500;   // 點數標價的總價上限、每週最多領多少，跟伺服器一致
+const MARKET_CASH_MAX = 10000, MARKET_CASH_DAILY = 200;   // 點數標價的總價上限、每天最多領多少，跟伺服器一致
 /* 開放商城交易後還是不能賣的：商城直接賣的都不行，只能賣轉蛋開出來的。
    沒開的轉蛋、卡冊和碎片等於直接送點數（使用者 2027-01-01）；倍增道具的手續費比商城價還貴（使用者 2027-01-02） */
 function shopNoTrade() { return ['relic_box', GACHA_SHARD].concat(CASH_SHOP.flatMap(c => c.items.map(([id]) => id))); }
@@ -277,7 +277,7 @@ async function stallOpenSubmit() {
   }
   const sum = cur => d.items.filter(x => (x.cur === 'cash') === cur).reduce((a, x) => a + x.price * x.qty, 0), zeny = sum(false), cash = sum(true);
   const get = [zeny ? `約 ${Math.floor(zeny * (1 - MARKET_FEE)).toLocaleString()} 鋅幣` : '', cash ? `💎 ${cash.toLocaleString()} ${CASH_POINT_NAME}` : ''].filter(Boolean).join('、');
-  if (!await uiConfirm(`在 ${d.spot} 號開攤「${title}」：${d.items.length} 種道具，全部賣完實拿${get}？${cash ? `\n${CASH_POINT_NAME}每週最多領 ${MARKET_CASH_WEEKLY}，超過的留到之後領。` : ''}\n道具會先移到攤位上，最多擺 3 天，沒賣完的可以領回。`)) return;
+  if (!await uiConfirm(`在 ${d.spot} 號開攤「${title}」：${d.items.length} 種道具，全部賣完實拿${get}？${cash ? `\n${CASH_POINT_NAME}每天最多領 ${MARKET_CASH_DAILY}，超過的留到之後領。` : ''}\n道具會先移到攤位上，最多擺 3 天，沒賣完的可以領回。`)) return;
   const look = typeof paperdollLookOf === 'function' ? paperdollLookOf(state) : null;
   const r = await marketAct('/market/stall/open', { spot: d.spot, title, look, items: d.items.map(x => ({ item: x.item, instanceId: x.instanceId, qty: x.qty, price: x.price, ...(x.cur === 'cash' ? { cur: 'cash' } : {}) })) }, '開攤了！可以繼續打怪或離線，攤位會留著。');
   await hubStallFetch();   // 號碼被搶走時，格子狀態也要更新
@@ -424,7 +424,7 @@ function marketMineHtml() {
   const got = market.orders.filter(o => o.got > o.claimed).length;
   const refund = market.orders.reduce((a, o) => a + (o.status === 'open' && o.expiresAt <= now ? o.left * o.price : 0), 0);
   const cash = market.mail.cash || 0, canCash = Math.min(cash, market.mail.cashLeft || 0);
-  let html = `<div class="market-mail"><span>待領：${(market.mail.gold + refund).toLocaleString()} 鋅幣${cash ? `，💎 ${cash.toLocaleString()}（這週還能領 ${(market.mail.cashLeft || 0).toLocaleString()}）` : ''}${waiting ? `，${waiting} 種到期道具` : ''}${got ? `，${got} 種收購到的道具` : ''}</span>
+  let html = `<div class="market-mail"><span>待領：${(market.mail.gold + refund).toLocaleString()} 鋅幣${cash ? `，💎 ${cash.toLocaleString()}（今天還能領 ${(market.mail.cashLeft || 0).toLocaleString()}）` : ''}${waiting ? `，${waiting} 種到期道具` : ''}${got ? `，${got} 種收購到的道具` : ''}</span>
     <button class="btn-small" ${dis || (market.mail.gold || canCash || (!cash && market.mail.count) || waiting || got || refund ? '' : 'disabled')} onclick="marketCollect()">領取</button></div>
     <div class="cloud-btns market-tabs">${[['sell', '🏪 賣攤'], ['buy', '🛒 收購攤']].map(([k, t]) => `<button class="btn-small ${market.side === k ? '' : 'ghost'}" onclick="marketSide('${k}')">${t}</button>`).join('')}</div>`;
   if (market.side === 'buy') return html + buyMineHtml();
