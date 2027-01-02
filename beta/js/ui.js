@@ -14811,8 +14811,8 @@ function worldBossPanelHtml(n, back) {
   const pc = (v, w) => `<b class="${v > 1 ? 'wb-good' : v < 1 ? 'wb-bad' : ''}">${w} ${Math.round(v * 100)}%</b>`;
   return `<div class="npc-shop" data-wb-panel><div class="npc-shop-header">${back}<h3 class="panel-title">🌍 ${shopEsc(n.name)}</h3></div>
     <div class="town-npc-say">「${shopEsc(wbInner(b.say))}」</div>
-    <div class="wb-round">這一輪 <b>${rd.boss.name}</b>，${wbLeftText(rd.endAt - gameNow())}後換成 <b>${rd.next.name}</b></div>
-    ${WORLD_BOSS_OPEN ? '' : `<div class="pet-filter dojo-tabs">${WORLD_BOSSES_60.map(x => `<button class="btn-small ${x.id === b.id ? 'active' : ''}" onclick="setWbSel('${x.id}')">${x.name}${x.id === rd.boss.id ? '・本輪' : ''}</button>`).join('')}</div>`}
+    <div class="wb-round">這一輪 <b>${rd.boss.name}</b>，${wbLeftText(rd.endAt - gameNow())}後${rd.next === rd.boss ? '血量補滿、重新開始' : `換成 <b>${rd.next.name}</b>`}</div>
+    ${WORLD_BOSS_OPEN ? '' : `<div class="pet-filter dojo-tabs">${WB_ROTA.map(x => `<button class="btn-small ${x.id === b.id ? 'active' : ''}" onclick="setWbSel('${x.id}')">${x.name}${x.id === rd.boss.id ? '・本輪' : ''}</button>`).join('')}</div>`}
     <div class="dojo-tier">
       <div class="wb-head"><img src="${wbImgSrc(b)}"${b.art ? ' class="art"' : ''} alt=""><div><h4 class="dojo-h">${shopEsc(b.name)}　<small class="dim">${b.type}型</small></h4>
         <div class="dojo-info">
@@ -14830,7 +14830,7 @@ function worldBossPanelHtml(n, back) {
       ${why ? `<div class="dojo-why">${shopEsc(why)}</div>` : ''}
     </div>
     ${live ? wbRankHtml() : ''}
-    <div class="town-npc-hint">60 秒內打得越多越好；打掉 ${WB_HIT_CAP * 100}% ${b.it || '牠'}就會逃走，全隊倒下則提早結束，傷害照算。<br>每 3 天早上 4 點換下一隻，沒打完也會換。${live ? `<br>開打就算一次，每個帳號每天 ${_wb ? _wb.daily : 3} 次。排名比每秒傷害：打到牠逃走的照實際秒數算，其他都除以 60 秒。排行和結算公開，大家都看得到。</div></div>` : `<br>本機試玩版：五隻都能打，血條和紀錄只存在這台裝置，次數不限；名次稱號先到稱號頁用按鈕試拿。外觀先借現有首領。<br><button class="btn-small ghost" onclick="wbLend('${b.id}');openTownNpc('worldboss',true)">全隊借用${ELEMENT_NAMES[b.element] || ''}屬性鎧甲 10 分鐘</button> <button class="btn-small ghost" onclick="wbTrialSet('${b.id}',0.1);openTownNpc('worldboss',true)">血量調到剩 0.1%（看打倒的結局）</button><button class="btn-small ghost" onclick="wbTrialReset();openTownNpc('worldboss',true)">重設血條與紀錄</button></div></div>`}`;
+    <div class="town-npc-hint">60 秒內打得越多越好；打掉 ${WB_HIT_CAP * 100}% ${b.it || '牠'}就會逃走，全隊倒下則提早結束，傷害照算。<br>每 3 天早上 4 點${WB_ROTA.length > 1 ? '換下一隻，沒打完也會換' : '重新開始一輪，血量補滿'}。${live ? `<br>開打就算一次，每個帳號每天 ${_wb ? _wb.daily : 3} 次。排名比每秒傷害：打到牠逃走的照實際秒數算，其他都除以 60 秒。排行和結算公開，大家都看得到。</div></div>` : `<br>本機試玩版：血條和紀錄只存在這台裝置，次數不限；名次稱號先到稱號頁用按鈕試拿。<br><button class="btn-small ghost" onclick="wbLend('${b.id}');openTownNpc('worldboss',true)">全隊借用${ELEMENT_NAMES[b.element] || ''}屬性鎧甲 10 分鐘</button> <button class="btn-small ghost" onclick="wbTrialSet('${b.id}',0.1);openTownNpc('worldboss',true)">血量調到剩 0.1%（看打倒的結局）</button><button class="btn-small ghost" onclick="wbTrialReset();openTownNpc('worldboss',true)">重設血條與紀錄</button></div></div>`}`;
 }
 const wbDps = v => v < 1e5 ? v.toLocaleString() : wbNum(v);
 function wbMyBest() {

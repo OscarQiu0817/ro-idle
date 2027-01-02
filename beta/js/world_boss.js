@@ -113,15 +113,17 @@ function wbSay(key) {
 }
 function wbFloorSrc() { return state && state.dojo && state.dojo.wb && state.mapId === DOJO_MAP ? resolveImgPath(`maps/floor/wb_${state.dojo.wb}.jpg`) : null; }
 
-/* 固定輪替：每 3 天換一隻，台灣時間 04:00，照 WORLD_BOSSES_60 的順序，沒打完也換 */
+/* 固定輪替：每 3 天換一隻，台灣時間 04:00，照 WORLD_BOSSES_60 的順序，沒打完也換。
+   只輪有圖的（art）；要開新的一隻，伺服器 src/world-boss-core.ts 的 BOSSES 要一起改，而且在換輪時改 */
+const WB_ROTA = WORLD_BOSSES_60.filter(b => b.art);
 const WB_ROUND_MS = 3 * 864e5;
 function wbRound(now = gameNow()) {
-  const n = Math.floor((now + 4 * 36e5) / WB_ROUND_MS), L = WORLD_BOSSES_60;
+  const n = Math.floor((now + 4 * 36e5) / WB_ROUND_MS), L = WB_ROTA;
   return { n, boss: L[n % L.length], next: L[(n + 1) % L.length], endAt: (n + 1) * WB_ROUND_MS - 4 * 36e5 };
 }
 function wbBlockReason(id) {
   if (!worldBossOpen()) return '世界首領還沒開放。';
-  if (WORLD_BOSS_OPEN && id && id !== wbRound().boss.id) return '這一輪不是這隻首領。';   // 本機試玩五隻都能打
+  if (WORLD_BOSS_OPEN && id && id !== wbRound().boss.id) return '這一輪不是這隻首領。';   // 本機試玩不限本輪
   if ((state.baseLevel || 1) < WB_MIN_LV) return `基本等級要 ${WB_MIN_LV} 以上。`;
   if (!wbQuestOk()) return `先完成支線「${WB_QUEST_TITLE}」。`;
   if (WORLD_BOSS_OPEN) {
