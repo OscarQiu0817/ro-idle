@@ -14769,10 +14769,12 @@ function dojoNpcPanelHtml(n, back) {
     <div class="pet-filter dojo-tabs">${tabs}</div>
     <div class="dojo-tier">
       <div class="dojo-info">
-        <div><span>等級</span><b>Lv${t.minLv} 以上</b></div>
-        <div><span>入場費</span><b>${DOJO_ENTRY_FEE / 10000} 萬z</b>　<small class="dim">持有 ${Math.floor((state.gold || 0) / 10000).toLocaleString()} 萬z</small></div>
+        <div><span>等級</span><b>Lv${t.minLv} 以上</b>　<small class="dim">建議三人隊伍 Lv${t.rec} 左右</small></div>
+        <div><span>入場費</span><b>${t.fee / 10000} 萬z</b>　<small class="dim">持有 ${Math.floor((state.gold || 0) / 10000).toLocaleString()} 萬z</small></div>
         <div><span>關卡</span><b>從 ${pool.length} 隻 MVP 隨機抽 ${DOJO_FLOORS} 隻</b></div>
-        <div><span>獎勵</span><b>每關抽 1 次，全破加抽 ${t.bonusDraws} 次＋${dojoTokenIcon()} ${t.clearTokens} 枚${(t.clearItems || []).map(([id, n]) => `＋${shopEsc(ITEMS[id].name)} ×${n}`).join('')}</b></div>
+        <div><span>場次</span><b>今天 ${dojoRunRow().n}／${DOJO_DAILY_RUNS} 場</b>　<small class="dim">全帳號、四個難度合計，過了第 1 關才算</small></div>
+        <div><span>代幣</span><b>每天第一次全破 ${dojoTokenIcon()} ${t.firstTokens} 枚${dojoRunRow().won[t.id] ? '（今天已領）' : ''}，之後每次 ${t.clearTokens} 枚</b></div>
+        <div><span>獎勵</span><b>每關抽 1 次，全破加抽 ${t.bonusDraws} 次${(t.clearItems || []).map(([id, n]) => `＋${shopEsc(ITEMS[id].name)} ×${n}`).join('')}</b></div>
         ${(state.dojoBest || {})[t.id] ? '<div><span>紀錄</span><b class="gvg-st-alive">✔ 全破過</b></div>' : ''}
       </div>
       <h4 class="dojo-h">🎁 每次抽獎</h4><div class="dojo-chips">${prizes}</div>

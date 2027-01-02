@@ -5,7 +5,7 @@
    王的紅圈技能走 js/boss_fight.js；不限時，玩家打不過自己按放棄（使用者 2026-11-14）。
    獎勵一律用抽的（使用者 2026-11-13）：每過一關抽 1 次，全破再加抽（難度越高越多次）；
    獎品池裡只有一定機率抽到道館代幣，代幣換商城點數（之後開放高階裝備材料兌換）。
-   入場費 100 萬z、不限次數（2026-11-14 起，原本每難度每天 1 次）；全破固定給代幣 3／5／10／10 枚（地獄 2026-12-16 從 20 降到 10）。
+   入場費、全破代幣、每天場次見 DOJO_TIERS、DOJO_DAILY_RUNS。
    全隊倒下、離開地圖、放棄就結束。
    2026-11-14（使用者）：各難度的王改成指定名單（照名單順序當難度，抽到的 5 隻照名單順序排）；
    場內有館主 NPC：對話才開打，每關打完找館主領獎才能選下一關，最後一關領完傳回城。
@@ -20,24 +20,35 @@ const DOJO_REVIVE_WAIT_MS = 15000;   // 主角倒下後，隊友撐過這麼久�
 const DOJO_TOKEN = 'dojo_token';
 // 道館配樂（使用者 2026-12-13）：BGM 07「Wind of Tragedy」；道館地圖是本作自己加的，官方對照表沒有
 if (typeof MAP_BGM !== 'undefined') MAP_BGM[DOJO_MAP] = '07';
-const DOJO_ENTRY_FEE = 1000000;   // 入場費（使用者 2026-11-14：拿掉每日次數，改收費）
-// mobs＝怪物編號（imgId，跟官方編號同一套），使用者 2026-11-14 指定；排越後面越難
+/* 2027-01-02（使用者）重排：名單照實測強度（tools/sim_dojo_power.js、sim_dojo_run.js：三人隊伍連打 5 關），入場費、獎勵跟著分級。
+   rec 建議等級只是提示；fee 入場費；firstTokens 每天第一次全破給的代幣、clearTokens 之後每次；minMs 伺服器用：每關至少要花的時間。
+   mobs＝怪物編號（imgId）。fee 以外的數字改了要重產雲端規則（scripts/gen_cloud_rules.js），伺服器先部署 */
 const DOJO_TIERS = [
-  { id: 'easy', name: '初級', minLv: 60, bonusDraws: 1, clearTokens: 3,
-    mobs: [1086, 1115, 1159, 1150, 1059, 1389, 1583, 1087, 1046, 1147, 1038, 1511, 1157, 1112, 1252, 1251, 1630] },
-  { id: 'normal', name: '中級', minLv: 80, bonusDraws: 2, clearTokens: 5,
-    mobs: [1492, 1418, 1312, 1688, 1785, 1734, 1685, 1980, 1885, 1190, 1039, 1272] },
-  { id: 'hard', name: '高級', minLv: 99, bonusDraws: 3, clearTokens: 10,
-    mobs: [1708, 2068, 2156, 2087, 1871, 1623, 1719, 1751, 1779, 1768, 1658, 2131] },
-  { id: 'hell', name: '地獄', minLv: 99, bonusDraws: 5, clearTokens: 10, clearItems: [['blacksmith_blessing', 1]],   // 20 → 10（使用者 2026-12-16：一趟 100 點太多）
-    mobs: [2022, 1956, 1874, 1917, 1832, 1651, 1650, 1647, 1646, 1649, 1648] },
+  { id: 'easy', name: '初級', minLv: 60, rec: 70, fee: 200000, bonusDraws: 1, firstTokens: 6, clearTokens: 1, minMs: 1000,
+    mobs: [1115, 1086, 1159, 1389, 1087, 1150, 1511, 1147, 1038, 1059, 1157, 1980, 1190, 2068] },
+  { id: 'normal', name: '中級', minLv: 90, rec: 99, fee: 500000, bonusDraws: 2, firstTokens: 8, clearTokens: 2, minMs: 2000,
+    mobs: [1688, 1046, 2131, 1039, 1630, 1112, 1492, 1251, 1583, 1252, 1418, 1272, 1885, 1312, 1785] },
+  { id: 'hard', name: '高級', minLv: 99, rec: 130, fee: 1500000, bonusDraws: 3, firstTokens: 12, clearTokens: 5, minMs: 3000,
+    mobs: [2156, 1734, 1685, 1623, 1708, 1651, 1658, 1917, 2022, 1768, 2087, 1649] },
+  { id: 'hell', name: '地獄', minLv: 99, rec: 160, fee: 5000000, bonusDraws: 5, firstTokens: 15, clearTokens: 10, minMs: 4000, clearItems: [['blacksmith_blessing', 2]],
+    mobs: [1779, 1719, 1871, 1751, 1650, 1874, 1832, 1647, 1646, 1648, 1956] },
 ];
+/* 每天最多幾場，全帳號、四個難度合計（使用者 2027-01-02）。過了第 1 關才算一場。
+   錢包 dojoRuns { day, n, won: { 難度: 1 } }；登入雲端時以伺服器為準 */
+const DOJO_DAILY_RUNS = 20;
+function dojoRunRow() { const r = wallet().dojoRuns; return r && r.day === gmtToday() ? r : { day: gmtToday(), n: 0, won: {} }; }
+function dojoSetRuns(n, tierWon) {
+  const r = dojoRunRow();
+  wallet().dojoRuns = { day: r.day, n, won: Object.assign({}, r.won, tierWon ? { [tierWon]: 1 } : {}) };
+  walletTouch();
+}
 // 獎品池（權重，T56 使用者 2026-11-14）：分難度，難度越高材料越高階；藥水減量；道館代幣各 5%
 const DOJO_REWARD_POOLS = {
   easy: [
-    { item: 'oridecon', qty: 1, w: 20 }, { item: 'elunium', qty: 1, w: 20 },
-    { item: 'old_blue_box', qty: 1, w: 20 }, { item: 'yggdrasilberry', qty: 1, w: 15 },
-    { item: 'seed_of_yggdrasil', qty: 1, w: 10 }, { item: 'white_potion', qty: 10, w: 10 }, { item: DOJO_TOKEN, qty: 1, w: 5 },
+    { item: 'oridecon', qty: 3, w: 20 }, { item: 'elunium', qty: 3, w: 20 },
+    { item: 'enriched_oridecon', qty: 1, w: 10 }, { item: 'enriched_elunium', qty: 1, w: 10 },
+    { item: 'old_blue_box', qty: 1, w: 15 }, { item: 'yggdrasilberry', qty: 1, w: 10 },
+    { item: 'seed_of_yggdrasil', qty: 1, w: 10 }, { item: DOJO_TOKEN, qty: 1, w: 5 },
   ],
   normal: [
     { item: 'enriched_oridecon', qty: 1, w: 20 }, { item: 'enriched_elunium', qty: 1, w: 20 },
@@ -81,7 +92,8 @@ function dojoBlockReason(tierId) {
   const t = dojoTier(tierId);
   if (!t) return '沒有這個難度。';
   if ((state.baseLevel || 1) < t.minLv) return `${t.name}要基本等級 ${t.minLv} 以上。`;
-  if ((state.gold || 0) < DOJO_ENTRY_FEE) return `入場費 ${DOJO_ENTRY_FEE.toLocaleString()}z，鋅幣不足。`;
+  if (dojoRunRow().n >= DOJO_DAILY_RUNS) return `今天的 ${DOJO_DAILY_RUNS} 場已經打完，明天再來。`;
+  if ((state.gold || 0) < t.fee) return `入場費 ${t.fee.toLocaleString()}z，鋅幣不足。`;
   if (state.dojo || state.gmt || state.gvg || state.vDuel) return '正在進行其他挑戰。';
   if (state.bossChallenge || state.bossHunt) return '正在挑戰或討伐首領。';
   if (state.travel) return '趕路中，先停下來。';
@@ -237,7 +249,7 @@ function dojoEnter(tierId) {
   const now = gameNow();
   if (!changeMap(DOJO_MAP, { party: true })) return false;
   if (typeof playMapMusic === 'function') playMapMusic();   // changeMap 不換配樂（攻城同一做法）
-  state.gold -= DOJO_ENTRY_FEE;
+  state.gold -= t.fee;
   const seed = (Math.floor(rng() * 4294967295) >>> 0) || 1;
   // phase：talk 等玩家按挑戰、fight 戰鬥中（reward 是舊版等領獎，讀到就照領）
   state.dojo = { tier: t.id, floor: 0, cleared: 0, claimed: 0, seed, startAt: now, phase: 'talk' };
@@ -261,20 +273,31 @@ function dojoNextFloor() {
   dojoSpawnFloor();
   return true;
 }
-/* 館主對話：領這一關的獎勵；最後一關領完照全破結算、傳回城 */
+/* 過一關：發這一關的獎勵；最後一關發完結算回城 */
 function dojoClaimFloor() {
   const d = state.dojo;
   if (!d || d.phase !== 'reward') return false;
-  const e = dojoDraw();
-  if (ITEMS[e.item]) addItem(e.item, e.qty, 'dojo');
   d.claimed = d.floor;
-  const txt = `${ITEMS[e.item] ? ITEMS[e.item].name : e.item} ×${e.qty}`;
-  logMsg(`🎁 第 ${d.floor} 關獎勵：${txt}`);
-  if (d.floor >= DOJO_FLOORS) { dojoFinish(true, null, txt); return true; }
-  dojoNotify(`✅ 第 ${d.floor} 關通過！`, `🎁 ${txt}`);
-  d.phase = 'talk';
+  const tier = d.tier, floor = d.floor;
+  if (floor >= DOJO_FLOORS) dojoFinish(true); else d.phase = 'talk';
+  dojoGrant(tier, floor);
   saveGame();
   return true;
+}
+/* 抽獎、發獎、記場次。登入雲端時 js/shop_ledger.js 換成由伺服器抽，規則要一樣（world-chat src/shop-core.ts dojofloor） */
+function dojoGrant(tier, floor) {
+  const t = dojoTier(tier), clear = floor >= DOJO_FLOORS, row = dojoRunRow(), first = clear && !row.won[tier], got = {};
+  const add = (id, n) => { got[id] = (got[id] || 0) + n; };
+  for (let i = 0; i < (clear ? 1 + t.bonusDraws : 1); i++) { const e = dojoDraw(tier); add(e.item, e.qty); }
+  if (clear) { add(DOJO_TOKEN, first ? t.firstTokens : t.clearTokens); (t.clearItems || []).forEach(([id, n]) => add(id, n)); }
+  Object.entries(got).forEach(([id, n]) => { if (ITEMS[id]) addItem(id, n, 'dojo'); });
+  dojoGranted({ tier, floor, clear, first, runs: row.n + (floor === 1 ? 1 : 0) }, got);
+}
+function dojoGranted(info, got) {
+  const t = dojoTier(info.tier), list = Object.entries(got).map(([id, n]) => `${ITEMS[id] ? ITEMS[id].name : id} ×${n}`).join('、');
+  dojoSetRuns(info.runs, info.clear ? info.tier : null);
+  logMsg(info.clear ? `🏆 道館（${t.name}）全破${info.first ? '（今天第一次）' : ''}！獲得：${list}。` : `🎁 第 ${info.floor} 關獎勵：${list}`, 'loot');
+  dojoNotify(info.clear ? `🏆 道館（${t.name}）全破！` : `✅ 第 ${info.floor} 關通過！`, `🎁 ${list}`);
 }
 function dojoDraw(tierId) {
   const pool = dojoRewardPool(tierId || (state.dojo && state.dojo.tier));
@@ -288,34 +311,25 @@ function dojoClearMonsters() {
   state.monster = state.monsters[0] || null;
   state.bossCasts = [];
 }
-/* 結算：過幾關抽幾次，全破再加抽 */
 /* 彈窗（ui.js 有 showDojoToast 才跳；測試環境沒有就略過） */
 function dojoNotify(title, body) {
   if (typeof showDojoToast === 'function') showDojoToast(title, body);
 }
-// floorPrize：最後一關剛領到的那一抽，併進結算彈窗
-function dojoFinish(clear, why, floorPrize) {
+// 結束回城。獎勵在過關時就發了（dojoGrant）
+function dojoFinish(clear, why) {
   const d = state.dojo;
   if (!d) return;
   state.dojo = null;
   const t = dojoTier(d.tier);
   dojoStatFloorDown();
   dojoClearMonsters();
-  const got = {};
-  const add = (id, n) => { got[id] = (got[id] || 0) + n; };
-  // 在館主那裡領過的關不重抽；中途結束時，打完沒領的照補
-  const n = Math.max(0, (d.cleared || 0) - (d.claimed || 0)) + (clear ? t.bonusDraws : 0);
-  for (let i = 0; i < n; i++) { const e = dojoDraw(t.id); add(e.item, e.qty); }
-  if (clear && t.clearTokens) add(DOJO_TOKEN, t.clearTokens);   // 全破固定給代幣
-  if (clear) (t.clearItems || []).forEach(([id, n]) => add(id, n));   // 地獄固定送祝福（使用者 2026-12-24）
-  Object.entries(got).forEach(([id, n]) => { if (ITEMS[id]) addItem(id, n, 'dojo'); });
-  const list = Object.entries(got).map(([id, n]) => `${ITEMS[id] ? ITEMS[id].name : id} ×${n}`).join('、') || '沒有獎勵';
   state.dojoLast = { tier: t.id, cleared: d.cleared, clear: !!clear, at: gameNow() };
   if (clear) state.dojoBest = Object.assign({}, state.dojoBest, { [t.id]: true });
   dojoStatEnd(false, why || '中斷', t.name);   // 打到一半結束才有（打完的那關已經在過關時跳過）
-  logMsg(clear ? `🏆 道館（${t.name}）全破！獲得：${list}。` : `🥋 道館（${t.name}）結束（${why || '中斷'}）：過了 ${d.cleared} 關，獲得：${list}。`, 'loot');
-  if (clear) dojoNotify(`🏆 道館（${t.name}）全破！`, `🎁 ${[floorPrize, Object.keys(got).length ? list : ''].filter(Boolean).join('、')}`);
-  else if (why !== '放棄') dojoNotify(`🥋 道館結束（${why || '中斷'}）`, `過了 ${d.cleared} 關${Object.keys(got).length ? '・🎁 ' + list : ''}`);
+  if (!clear) {
+    logMsg(`🥋 道館（${t.name}）結束（${why || '中斷'}）：過了 ${d.cleared} 關。`, 'loot');
+    if (why !== '放棄') dojoNotify(`🥋 道館結束（${why || '中斷'}）`, `過了 ${d.cleared} 關`);
+  }
   if (state.mapId === DOJO_MAP) { changeMap(DOJO_TOWN, { party: true }); if (typeof playMapMusic === 'function') playMapMusic(); }
   if (!(state.hp > 0)) {   // 全隊倒下：抬回城、全隊補滿（比照 onPlayerDown）
     state.deaths = (state.deaths || 0) + 1;

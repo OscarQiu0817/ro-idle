@@ -12,10 +12,11 @@ const SHOP_LEDGER = SHOP_LEDGER_ON || (CLOUD_HAS_DOM && CLOUD_LOCAL && /[?&]ledg
 
 const SHOP_ERRORS = {
   SHOP_CLOSED: '商城暫時關閉，請稍後再試。', NOT_ENOUGH_POINTS: `${CASH_POINT_NAME}不足。`, NOT_ENOUGH_ITEMS: '伺服器紀錄裡沒有這麼多，不能使用。',
-  DAILY_LIMIT: '今天的數量已經到上限，明天再來。', ALREADY_CLAIMED: '已經領過了。', OPS_LIMIT: '今天的商城操作次數已經用完，明天再來。數量多時請用「全部開啟」，一次只算一次。', RATE_LIMITED: '操作太快，請稍等一下。', BUSY: '伺服器忙碌中，請再試一次。',
+  TOO_FAST: '打得太快，稍後會自動再確認一次。', DAILY_LIMIT: '今天的數量已經到上限，明天再來。', ALREADY_CLAIMED: '已經領過了。', OPS_LIMIT: '今天的商城操作次數已經用完，明天再來。數量多時請用「全部開啟」，一次只算一次。', RATE_LIMITED: '操作太快，請稍等一下。', BUSY: '伺服器忙碌中，請再試一次。',
 };
-const SHOP_RETRY = ['OPS_LIMIT', 'RATE_LIMITED', 'BUSY', 'SERVER_ERROR', 'SHOP_CLOSED', 'MAINTENANCE', 'OTHER_DEVICE', 'INVALID_TOKEN', 'ACCOUNT_BANNED'];   // 排隊的留著下次再送
+const SHOP_RETRY = ['OPS_LIMIT', 'RATE_LIMITED', 'TOO_FAST', 'BUSY', 'SERVER_ERROR', 'SHOP_CLOSED', 'MAINTENANCE', 'OTHER_DEVICE', 'INVALID_TOKEN', 'ACCOUNT_BANNED'];   // 排隊的留著下次再送
 const SHOP_FLUSH_MS = 60000;
+const SHOP_BLESS = 'blacksmith_blessing';
 const SHOP_SHARD_CAP = 300;   // 還沒入帳的碎片最多累積幾片，跟伺服器 SHARD_DAILY_CAP 一樣（超過的本來就不會入帳）
 const shopL = { chain: Promise.resolve(), who: null, busy: false, needSync: false, quiet: false, nextFlush: 0, attTry: 0, trade: null, trading: false };   // trade：開放商城交易時還不能交易的道具（伺服器給），沒開放是 null
 
@@ -52,7 +53,13 @@ function shopApplyEntry(e, mine) {
   try {
     // 自己送的已經先扣了；用掉的那種，存檔倒回去過的話當時記的可能比較少，補扣差額
     Object.entries(e.take || {}).forEach(([id, n]) => { const had = mine ? (e.kind === 'use:used' ? (mine.body.items || {})[id] || 0 : n) : 0; if (n > had) shopRemove(id, n - had); });
-    Object.entries(e.give || {}).forEach(([id, n]) => { if (ITEMS[id]) addItem(id, n, 'cash'); });
+    const dojo = e.kind === 'claim:dojofloor', mvp = e.kind === 'claim:mvpitem';
+    Object.entries(e.give || {}).forEach(([id, n]) => {
+      if (!ITEMS[id]) return;
+      if (dojo) addItem(id, n, 'dojo'); else if (mvp) addItem(id, n, 'mvp'); else addItem(id, n, 'cash');
+    });
+    if (dojo) dojoGranted(e.info, e.give);
+    if (mvp) walletAdd('mvp', -Math.min(e.info.mvp, mvpPoints()));
     if (e.bank) {
       Object.entries(e.bank).forEach(([id, n]) => {
         if (!mine) addItem(id, n, 'cash');   // 舊存檔：那時還沒撿到
@@ -70,13 +77,12 @@ function shopApplyEntry(e, mine) {
   w.shopSeq = e.seq;
   walletTouch();
 }
-// 隨機附魔的結果：扣代幣、裝到當時那件裝備那一孔
+// 隨機附魔的結果（代幣照 take 扣）：裝到當時那件裝備那一孔
 const shopHole = (slot, idx) => [state.name, getOrCreateEquipInstance(slot), idx].join('|');
 function shopApplyRoll(info) {
   const [idx, id, ...who] = info.at.split('|').reverse(), inst = state.instances[id];
   if (!CARDS[info.enchant]) return;
   const [old] = Object.keys(info.out || {});
-  removeItem(DOJO_TOKEN, Math.min(ENCHANT_RANDOM_TOKENS, getItemQty(DOJO_TOKEN)));
   // 裝備不在了、或那一孔已經換過：給附魔石，換掉的那顆照扣
   if (who.reverse().join('|') !== state.name || !inst || !(idx < (inst.enchSlots || 0)) || ((inst.enchants || [])[+idx] || undefined) !== old) {
     if (old) shopRemove(old, 1);
@@ -336,6 +342,26 @@ if (SHOP_LEDGER) (function () {
     return go();
   });
   wrap('dojoBuy', go => { const before = dojoPointsToday(), r = go(), n = dojoPointsToday() - before; if (r && n > 0) { claim({ what: 'dojo', points: n }); saveGame(); } return r; });
+
+  // 道館：進場先問伺服器今天還能不能打，每關的獎品由伺服器抽
+  wrap('dojoEnter', (go, tier) => {
+    if (dojoBlockReason(tier)) return go();   // 提示用原本的
+    shopAsk('🥋 道館', 'claim', { what: 'dojostart', tier }, e => { dojoSetRuns(e.info.runs); if (!dojoBlockReason(tier)) go(); if (typeof renderMapTab === 'function') renderMapTab(); });
+    return false;
+  });
+  wrap('dojoGrant', (go, tier, floor) => { claim({ what: 'dojofloor', tier, floor }); });
+  // 鐵匠的祝福伺服器有記數量：換的先問，精煉用掉的回報
+  wrap('buyMvpItem', (go, id, qty) => {
+    const p = mvpShopPrice(id), n = p ? Math.min(qty || 1, 999, Math.floor(mvpPoints() / p)) : 0;
+    if (id !== SHOP_BLESS || n <= 0) return go();
+    shopAsk('🏅 ' + MVP_POINT_NAME, 'claim', { what: 'mvpitem', item: id, qty: n }, () => shopNotice('🏅 ' + MVP_POINT_NAME, `🏅 用 ${p * n} ${MVP_POINT_NAME}買了 ${ITEMS[id].name} ×${n}。`));
+    return false;
+  });
+  wrap('refineItem', go => {
+    const before = getItemQty(SHOP_BLESS), r = go(), n = before - getItemQty(SHOP_BLESS);
+    if (n > 0) { shopUsed({ [SHOP_BLESS]: n }); saveGame(); }
+    return r;
+  });
 
   wrap('buyCashItem', (go, id, qty) => {
     const p = cashShopPrice(id), def = ITEMS[id];
