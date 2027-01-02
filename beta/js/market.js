@@ -42,8 +42,9 @@ async function marketVisible(list) {
    好幾種轉蛋都有的照最便宜的算。伺服器用同一份（scripts/gen_cloud_rules.js 的 fee），改了要重產、伺服器先部署。 */
 const SHOP_FEE_MULT = 5, SHOP_FEE_ENCHANT = 100;   // 附魔石固定收 100（使用者 2027-01-01）
 const MARKET_CASH_MAX = 10000, MARKET_CASH_WEEKLY = 500;   // 點數標價的總價上限、每週最多領多少，跟伺服器一致
-/* 開放商城交易後還是不能賣的（使用者 2027-01-01）：沒開的轉蛋、卡冊，和換得到轉蛋的碎片——賣這些等於直接送點數 */
-function shopNoTrade() { return ['relic_box', GACHA_SHARD].concat(CASH_SHOP.flatMap(c => c.items.map(([id]) => id)).filter(id => ITEMS[id].boxOpen)); }
+/* 開放商城交易後還是不能賣的：商城直接賣的都不行，只能賣轉蛋開出來的。
+   沒開的轉蛋、卡冊和碎片等於直接送點數（使用者 2027-01-01）；倍增道具的手續費比商城價還貴（使用者 2027-01-02） */
+function shopNoTrade() { return ['relic_box', GACHA_SHARD].concat(CASH_SHOP.flatMap(c => c.items.map(([id]) => id))); }
 let _shopFees = null;
 function shopFees() {
   if (_shopFees) return _shopFees;
