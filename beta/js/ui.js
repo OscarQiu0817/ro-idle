@@ -14554,7 +14554,7 @@ function showGvgStats(st) {
   closeGvgStats();
   if (!st || !st.rows) return;
   // 塔一層打掉上千萬，手機的欄位放不下：滿百萬寫成萬、滿億寫成億
-  const n = v => st.kind !== 'tower' || !(v >= 1e6) ? (v || 0).toLocaleString() : v >= 1e8 ? (v / 1e8).toFixed(1) + '億' : Math.round(v / 1e4).toLocaleString() + '萬';
+  const n = v => (st.kind !== 'tower' && st.kind !== 'wb') || !(v >= 1e6) ? (v || 0).toLocaleString() : v >= 1e8 ? (v / 1e8).toFixed(1) + '億' : Math.round(v / 1e4).toLocaleString() + '萬';
   const fate = r => {
     // 無盡之塔的怪：同一種併一列，寫剩幾隻
     if (r.guard) return '<span class="dim">護衛</span>';
@@ -14801,15 +14801,16 @@ function worldBossPanelHtml(n, back) {
     ${live ? wbRankHtml() : ''}
     <div class="town-npc-hint">60 秒內打得越多越好；打掉 ${WB_HIT_CAP * 100}% ${b.it || '牠'}就會逃走，全隊倒下則提早結束，傷害照算。<br>每 3 天早上 4 點換下一隻，沒打完也會換。${live ? `<br>開打就算一次，每個帳號每天 ${_wb ? _wb.daily : 3} 次。排名比每秒傷害：打到牠逃走的照實際秒數算，其他都除以 60 秒。排行和結算公開，大家都看得到。</div></div>` : `<br>本機試玩版：五隻都能打，血條和紀錄只存在這台裝置，次數不限；名次稱號先到稱號頁用按鈕試拿。外觀先借現有首領。<br><button class="btn-small ghost" onclick="wbLend('${b.id}');openTownNpc('worldboss',true)">全隊借用${ELEMENT_NAMES[b.element] || ''}屬性鎧甲 10 分鐘</button> <button class="btn-small ghost" onclick="wbTrialSet('${b.id}',0.1);openTownNpc('worldboss',true)">血量調到剩 0.1%（看打倒的結局）</button><button class="btn-small ghost" onclick="wbTrialReset();openTownNpc('worldboss',true)">重設血條與紀錄</button></div></div>`}`;
 }
+const wbDps = v => v < 1e5 ? v.toLocaleString() : wbNum(v);
 function wbMyBest() {
   const m = _wb && _wb.best;
-  return m ? `每秒 ${wbNum(m.dps)}・第 ${m.rank} 名</b>　<small class="dim">${wbNum(m.dmg)}，${(m.ms / 1000).toFixed(0)} 秒</small><b>` : '這一輪還沒打過';
+  return m ? `每秒 ${wbDps(m.dps)}・第 ${m.rank} 名</b>　<small class="dim">${wbNum(m.dmg)}，${(m.ms / 1000).toFixed(0)} 秒</small><b>` : '這一輪還沒打過';
 }
 const wbJob = id => (JOB_TREE[id] || {}).name || id;
 /* 公開排行：前 5 名、各職業第一、最近的挑戰，點了看完整結算 */
 function wbRankHtml() {
   const q = _wbRank, d = q.data, btn = r => `<button class="btn-small ghost" onclick="wbShow('${shopEsc(r.run)}')">結算</button>`;
-  const row = (r, no) => `<div class="wb-rk"><b class="wb-rk-no">${no}</b><div><b>${shopEsc(r.name || '同伴')}</b> <small>Lv${r.lv} ${shopEsc(wbJob(r.job))}${r.team && r.team.length > 1 ? `　隊伍 ${r.team.length} 人` : ''}</small><small class="dim">${r.dmg != null ? `總傷害 ${wbNum(r.dmg)}・${(r.ms / 1000).toFixed(0)} 秒${r.why === '逃走' ? '逼退' : r.why === '打倒' ? '打倒' : ''}` : ''}</small></div><span>每秒 <b>${wbNum(r.dps)}</b></span>${btn(r)}</div>`;
+  const row = (r, no) => `<div class="wb-rk"><b class="wb-rk-no">${no}</b><div><b>${shopEsc(r.name || '同伴')}</b> <small>Lv${r.lv} ${shopEsc(wbJob(r.job))}${r.team && r.team.length > 1 ? `・${r.team.length} 人隊` : ''}</small><small class="dim">${r.dmg != null ? `總傷害 ${wbNum(r.dmg)}・${(r.ms / 1000).toFixed(0)} 秒${r.why === '逃走' ? '逼退' : r.why === '打倒' ? '打倒' : ''}` : ''}</small></div><span>每秒 <b>${wbDps(r.dps)}</b></span>${btn(r)}</div>`;
   const none = '<div class="dim">還沒有紀錄</div>', medal = ['🥇', '🥈', '🥉'];
   return `<div class="dojo-tier"><div class="ttl-now"><h4 class="dojo-h">🏆 排行${d ? `　<small class="dim">${wbDef(d.boss).name}・${d.players} 人參加</small>` : ''}</h4>
       <div class="ttl-mode"><button class="btn-small ${q.prev ? '' : 'active'}" onclick="wbRankFetch(false)">這一輪</button><button class="btn-small ${q.prev ? 'active' : ''}" onclick="wbRankFetch(true)">上一輪</button></div></div>
@@ -14912,7 +14913,7 @@ function wbResultHtml(st) {
   const fled = st.why === '逃走';
   return `<div class="wb-result">${st.line ? `<div class="wb-end ${st.narr ? 'narr' : ''}">${st.narr ? '' : '「'}${shopEsc(st.line)}${st.narr ? '' : '」'}</div>` : ''}${fled ? `<div class="dim">${st.it}的影子像被一條線往後扯，一眨眼就不見了。</div>` : ''}
     <div class="wb-big">${fled && !st.pub ? (st.ms / 1000).toFixed(1) + ' 秒' : wbNum(st.dmg)}</div><div class="dim">${fled ? `打掉單次上限，把${st.it}逼退` : (st.ms / 1000).toFixed(0) + ' 秒內造成的傷害'}${st.best ? '・<b class="wb-good">新紀錄！</b>' : ''}</div>
-    ${wbBarHtml(st.after)}<div>首領血量 ${st.before.toFixed(1)}% → <b>${st.after.toFixed(1)}%</b>（扣 ${wbNum(st.cut)}${st.cut < st.dmg ? '，' + (st.why === '打倒' ? '已經見底' : '超過單次上限的不扣') : ''}）</div>${st.note ? `<div class="wb-note"><b>諾雅</b>「${shopEsc(wbInner(st.note))}」</div>` : ''}${st.dps ? `<div>每秒 <b>${wbNum(st.dps)}</b></div>` : ''}${st.unsent ? `<div class="wb-bad">${shopEsc(st.unsent)}</div>` : ''}${wbTitleHtml(st.honor)}</div>`;
+    ${wbBarHtml(st.after)}<div>首領血量 ${st.before.toFixed(1)}% → <b>${st.after.toFixed(1)}%</b>（扣 ${wbNum(st.cut)}${st.cut < st.dmg ? '，' + (st.why === '打倒' ? '已經見底' : '超過單次上限的不扣') : ''}）</div>${st.note ? `<div class="wb-note"><b>諾雅</b>「${shopEsc(wbInner(st.note))}」</div>` : ''}${st.dps ? `<div>每秒 <b>${wbDps(st.dps)}</b></div>` : ''}${st.unsent ? `<div class="wb-bad">${shopEsc(st.unsent)}</div>` : ''}${wbTitleHtml(st.honor)}</div>`;
 }
 let dojoTierSel = null;
 function setDojoTierSel(id) { dojoTierSel = id; openTownNpc('dojo', true); }
