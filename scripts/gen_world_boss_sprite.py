@@ -2,7 +2,7 @@
 用法：python scripts/gen_world_boss_sprite.py <首領代號> <站立> <舉起> <打下> <大招> <受擊> <倒下>
 輸出：images/mob_anim/wb_<代號>.png（一列 8 格，最後兩格是站立、吸氣）、images/monsters/wb_<代號>.png，並印出 WB_ANIM 要填的數字。
 只給站立一張也可以：其他動作先用同一張頂著，用來看大小和風格。
-前 5 張要同一個構圖（畫布大小可以不同、比例要一樣），腳的位置不動；倒下那張可以橫放。"""
+前 5 張要同一個構圖（畫布大小可以不同、比例要一樣），身體照站立那張對齊，腳可以抬；倒下那張可以橫放，跟站立同一個構圖也行。"""
 import math, sys
 from PIL import Image, ImageFilter
 bid, paths = sys.argv[1], sys.argv[2:8]
@@ -38,19 +38,44 @@ def shrink(im, s, ox, oy):
     return out
 def box(im): return im.getchannel('A').point(lambda v: 255 if v > 200 else 0).getbbox()
 
+def match(a, c):   # c 要移幾格才跟站立的 a 疊得最齊（大部分身體沒動）
+    A, C = a.load(), c.load()
+    def cost(dx, dy):
+        t = 0
+        for y in range(0, a.height, 2):
+            for x in range(0, a.width, 2):
+                p = A[x, y]
+                if p[3] < 200: continue
+                u, v = x - dx, y - dy; q = C[u, v] if 0 <= u < c.width and 0 <= v < c.height else (0, 0, 0, 0)
+                t += min(120, abs(p[0] - q[0]) + abs(p[1] - q[1]) + abs(p[2] - q[2])) if q[3] > 200 else 120
+        return t
+    return min(((cost(dx, dy), dx, dy) for dx in range(-4, 5) for dy in range(-4, 5)))[1:]
+
 src = [load(p, n < 5) for n, p in enumerate(paths)]
+SAME = len(src) == 6 and abs(src[5].width / src[5].height - src[0].width / src[0].height) < .01   # 倒下那張也是同一個構圖
+if SAME: src[5] = load(paths[5], True)
 s = grid(edges(src[0], 0), 5, 14); print('一格', s)
 nat = []
 for n, im in enumerate(src):
-    if n == 5:   # 倒下那張的格子跟前面不一樣大，對不齊：改用平均縮小再銳化
+    if n == 5 and not SAME:   # 倒下那張的格子跟前面不一樣大，對不齊：改用平均縮小再銳化
         t = im.resize((round(im.width / s), round(im.height / s)), Image.BOX); a = t.getchannel('A').point(lambda v: 255 if v > 120 else 130 if v > 60 else 0)
         t = t.convert('RGB').filter(ImageFilter.UnsharpMask(1, 70, 0)).quantize(40, method=Image.MEDIANCUT, dither=Image.NONE).convert('RGBA'); t.putalpha(a); nat.append(t); continue
     ex, ey = edges(im, 0), edges(im, 1)
     nat.append(shrink(im, s, wave(ex, s)[1], wave(ey, s)[1]))
 nat += [nat[0]] * (6 - len(nat))
+def fray(im, left, right):   # 特效被畫布左右切平的地方散開，不留直線
+    q = im.load(); x0, _, x1, _ = im.getbbox()
+    for y in range(im.height):
+        k = (y * 5 + y // 3) % 6
+        for x in [*range(x0, x0 + k * left), *range(x1 - k * right, x1)]: q[x, y] = (0, 0, 0, 0)
+for im, n in zip(src, nat):
+    e = im.getchannel('A').point(lambda v: 255 if v > 200 else 0).getbbox()
+    fray(n, e[0] == 0, e[2] == im.width)
 stand = nat[0].crop(box(nat[0]))
 b = [box(i) for i in nat]; cx = (b[0][0] + b[0][2]) // 2
-pos = [(-cx, -i_b[3]) for i_b in b[:5]] + [(-(b[5][0] + b[5][2]) // 2, -b[5][3] - (2 if len(paths) > 1 else 0))]   # 腳底對齊
+off = [(0, 0)] + [match(nat[0], i) if i is not nat[0] else (0, 0) for i in nat[1:5]]; print('對齊', off)
+if SAME: dx5 = match(nat[0].crop((0, 0, nat[0].width, b[0][3] // 2)), nat[5])[0]   # 左右照殼對齊，腳底貼地
+pos = [(dx - cx, dy - b[0][3]) for dx, dy in off] + [(dx5 - cx, -b[5][3]) if SAME else (-(b[5][0] + b[5][2]) // 2, -b[5][3] - (2 if len(paths) > 1 else 0))]   # 腳底對齊
 ext = [i.getbbox() for i in nat]; mid = -stand.height // 2
 half = max(max(-(p[0] + e[0]), p[0] + e[2]) for p, e in zip(pos, ext)) + 1
 tall = max(max(mid - (p[1] + e[1]), p[1] + e[3] - mid) for p, e in zip(pos, ext)) + 1
