@@ -3969,14 +3969,14 @@ function showSkillHitNumbers(monsterId, total, hits, element, crit) {
    被打播一次受擊，死掉停在最後一幀。 */
 const MOB_ANIM_DIR = 'images/mob_anim/';
 const MOB_ANIM_BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-const MOB_ANIM_ONCE = { hit: 1, die: 1, attack: 1 };   // 攻擊：每出手一次播一次（使用者 2026-11-16）
+const MOB_ANIM_ONCE = { hit: 1, die: 1, attack: 1, strike: 1, burst: 1 };   // 攻擊：每出手一次播一次（使用者 2026-11-16）
 let MOB_ANIM = null;
 let mobAnimTimer = null;
 const mobAnimMiss = {};
 
 function applyMobAnimTable(j) {
   if (!j) return;
-  MOB_ANIM = j;
+  MOB_ANIM = Object.assign(j, WB_ANIM);   // 世界首領自己的圖（js/world_boss.js）
   document.querySelectorAll('.monster-slot:not(.dying) img[data-def]').forEach(mobAnimBind);
 }
 function loadMobAnim() {
@@ -4115,6 +4115,14 @@ function playMonsterHit(id) {
   const slot = document.getElementById('monster-slot-' + id);
   const img = slot && slot.querySelector('img');
   if (!img || !img._maDef || slot.classList.contains('dying')) return;
+  mobHitPose(img);
+}
+function mobHitPose(img) {
+  if (img._maDef.pose) {   // 首領一直在挨打：出招時不打斷，受擊動作隔 2.5 秒才做一次
+    const now = gameNow();
+    if (!/idle|walk/.test(img._maAct) || now < (img._wbHitAt || 0)) return;
+    img._wbHitAt = now + 2500;
+  }
   mobAnimPlay(img, 'hit', true);
 }
 // 怪物出手（普攻、打王的招式生效、自身行為）時播一次攻擊動畫
@@ -4122,7 +4130,28 @@ function playMonsterAttack(id) {
   const slot = document.getElementById('monster-slot-' + id);
   const img = slot && slot.querySelector('img');
   if (!img || !img._maDef || slot.classList.contains('dying')) return;
-  mobAnimPlay(img, 'attack', true);
+  const act = img._maAct;
+  mobAnimPlay(img, !img._maDef.pose ? 'attack' : act === 'cast' ? 'burst' : act === 'wind' ? 'strike' : 'attack', true);
+}
+/* 世界首領的圖只有 6 張：蓄力時舉起、全場大招換一張，其餘的動用位移、縮放、傾斜做。
+   用獨立的 translate／scale／rotate，不跟翻面用的 transform 打架；以腳底為支點 */
+function wbPoseMove(img, mon, moved) {
+  const d = img._maDef, act = img._maAct, now = gameNow(), c = (state.bossCasts || []).find(x => x.monId === mon.id);
+  if (!/hit|die|attack|strike|burst/.test(act)) mobAnimPlay(img, c ? (c.id === 'nova' ? 'cast' : 'wind') : moved ? 'walk' : 'idle', false);
+  const a = img._maAct, t = now - img._maT0, side = img._faceLeft ? -1 : 1, S = Math.sin;
+  let x = 0, y = 0, sx = 1, sy = 1, r = 0;
+  if (a === 'idle') { sy = 1 + .012 * S(now / 420); sx = 1 - .006 * S(now / 420); }
+  else if (a === 'walk') { y = -Math.abs(S(now / 190)) * 5; r = S(now / 190) * 2.2; }
+  else if (a === 'wind') { r = -side * Math.min(4, t / 90); sy = 1 + Math.min(.03, t / 9000); x = S(now / 22) * .8; }
+  else if (a === 'strike' || (a === 'attack' && t > 190)) { const k = Math.max(0, 1 - (a === 'strike' ? t : t - 190) / 380); x = side * 16 * k; y = 3 * k; r = side * 5 * k; sy = 1 - .04 * k; }
+  else if (a === 'attack') r = -side * 3;
+  else if (a === 'cast') { x = S(now / 18) * Math.min(2.4, t / 800); sx = sy = 1 + Math.min(.06, t / 40000) + .01 * S(now / 110); }
+  else if (a === 'burst') { const k = Math.max(0, 1 - t / 500); sx = sy = 1 + .14 * k; }
+  else if (a === 'hit') { const k = Math.max(0, 1 - t / 240); x = -side * 7 * k; r = -side * 3 * k; }
+  const st = img.style, slot = img.closest('.monster-slot');
+  if (slot && !slot.style.translate) slot.style.translate = '0 -58px';   // 往上移，角色才是站在牠腳邊，不是浮在胸口
+  st.transformOrigin = `50% ${(d.anchor[1] / d.cell[1] * 100).toFixed(1)}%`;
+  st.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`; st.scale = `${sx.toFixed(3)} ${sy.toFixed(3)}`; st.rotate = `${r.toFixed(1)}deg`;
 }
 function playMonsterDie(id) {
   const slot = document.getElementById('monster-slot-' + id);
@@ -4140,6 +4169,7 @@ function playMonsterDie(id) {
   const die = img && img._maDef && img._maDef.actions.die;
   const ms = die ? die.frames * die.delay : 280;
   if (img && img._maDef) mobAnimPlay(img, 'die', true);
+  if (img) img.style.translate = img.style.scale = img.style.rotate = '';
   setTimeout(() => {
     slot.style.opacity = '0';
     setTimeout(() => slot.remove(), 280);
@@ -4796,7 +4826,8 @@ function layoutBattlefieldInner() {
     const flipMon = faceLeft !== nativeLeft, offX = img._maOffX || 0;
     img.style.transform = (offX ? `translateX(${flipMon ? -offX : offX}px) ` : '') + (flipMon ? 'scaleX(-1)' : '');
     // 攻擊動畫只在真的出手時播一次（playMonsterAttack）；其餘時間走路或待機
-    if (img._maDef && img._maAct !== 'hit' && img._maAct !== 'die' && img._maAct !== 'attack') {
+    if (img._maDef && img._maDef.pose) wbPoseMove(img, mon, mv.moved);
+    else if (img._maDef && img._maAct !== 'hit' && img._maAct !== 'die' && img._maAct !== 'attack') {
       mobAnimPlay(img, mv.moved ? 'walk' : 'idle', false);
     }
   });
@@ -5176,7 +5207,7 @@ function triggerMonsterHit(isCrit) {
   const slot = document.querySelector('.monster-slot.target:not(.dying)');
   const img = slot && slot.querySelector('img');
   if (img && img._maDef) {
-    mobAnimPlay(img, 'hit', true);
+    mobHitPose(img);
     return;
   }
   const icon = img || document.getElementById('monster-icon');
@@ -14783,7 +14814,7 @@ function worldBossPanelHtml(n, back) {
     <div class="wb-round">這一輪 <b>${rd.boss.name}</b>，${wbLeftText(rd.endAt - gameNow())}後換成 <b>${rd.next.name}</b></div>
     ${WORLD_BOSS_OPEN ? '' : `<div class="pet-filter dojo-tabs">${WORLD_BOSSES_60.map(x => `<button class="btn-small ${x.id === b.id ? 'active' : ''}" onclick="setWbSel('${x.id}')">${x.name}${x.id === rd.boss.id ? '・本輪' : ''}</button>`).join('')}</div>`}
     <div class="dojo-tier">
-      <div class="wb-head"><img src="${monsterImgSrc(b.img)}" alt=""><div><h4 class="dojo-h">${shopEsc(b.name)}　<small class="dim">${b.type}型</small></h4>
+      <div class="wb-head"><img src="${wbImgSrc(b)}"${b.art ? ' class="art"' : ''} alt=""><div><h4 class="dojo-h">${shopEsc(b.name)}　<small class="dim">${b.type}型</small></h4>
         <div class="dojo-info">
           <div><span>特徵</span><b>${ELEMENT_NAMES[b.element] || b.element}屬性・${RACE_LABELS[b.race] || b.race}・${b.size === 'large' ? '大型' : '中型'}</b></div>
           <div><span>受傷</span>${pc(b.phys, '物理')}${pc(b.magic, '魔法')}</div>
@@ -14842,7 +14873,7 @@ function playWbFlee(id) {
   if (!slot || !scene) return;
   const a = slot.getBoundingClientRect(), s = scene.getBoundingClientRect(), g = slot.cloneNode(true);
   g.removeAttribute('id'); g.querySelectorAll('[id]').forEach(x => x.removeAttribute('id'));
-  const box = document.createElement('div'); box.className = 'wb-flee';
+  g.style.translate = ''; const box = document.createElement('div'); box.className = 'wb-flee';
   box.style.cssText = `left:${a.left - s.left + a.width / 2}px;top:${a.top - s.top + a.height / 2}px`;
   box.appendChild(g); scene.appendChild(box); setTimeout(() => box.remove(), 1600);
 }

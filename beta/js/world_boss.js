@@ -10,9 +10,9 @@ const WB_TOTAL_HP = 8e8, WB_HIT_CAP = 0.05;
    名冊在首領觀測員諾雅手上，是她爺爺寫的，「換班時間」那格全是空的；打倒＝替牠們填上那一格。
    台詞：narr＝不會說話，用旁白。start 開場、half 過半、nova 大招、flee 逃走、fall 打倒、wipe 全隊倒下、time 時間到；note 是諾雅賽後說的。
    phys／magic＝受到的傷害倍率（換算成硬防、硬魔防）；hit＝普攻每下最大 HP 的比例（減防前）；flee＝閃避倍率；acc＝命中加減。
-   element 也是所有招式的屬性；nova 是躲不掉的全場大招名稱。armor／shield＝建議的卡。img 先借現有首領的圖，floor 是 images/maps/floor/wb_<id>.jpg */
+   element 也是所有招式的屬性；nova 是躲不掉的全場大招名稱。armor／shield＝建議的卡。img 先借現有首領的圖；art＝有自己的圖（scripts/gen_world_boss_sprite.py，動作見 WB_ANIM），floor 是 images/maps/floor/wb_<id>.jpg */
 const WORLD_BOSSES_60 = [
-  { id: 'ash', name: '灰燼巨像', type: '均衡', img: 'ifrit', element: 'fire', race: 'formless', size: 'large', phys: 1, magic: 1, hit: .05, flee: 1, acc: 0,
+  { id: 'ash', name: '灰燼巨像', type: '均衡', img: 'ifrit', art: true, element: 'fire', race: 'formless', size: 'large', phys: 1, magic: 1, hit: .05, flee: 1, acc: 0,
     place: '熄火的熔爐城', armor: ['pasana_card'], potion: 'resist_fire',
     story: '這座城以前替整個王國鑄鐘。最後一批工匠離開前，叫牠看著爐火，等大家回來。爐子早就冷了，牠就把自己燒了進去。',
     say: '名冊上寫：「守爐，一名。」換班時間那一格，是空的。',
@@ -60,6 +60,12 @@ const WORLD_BOSSES_60 = [
     moves: [{ use: 'pounce', name: '背後突刺', wind: 800, r: 1.8, dmg: .30 }, { use: 'beam', name: '影刃', wind: 1100, dmg: .32 }, { use: 'pounce', name: '背後突刺', wind: 800, r: 1.8, dmg: .30 }, { use: 'burst', name: '雙刃迴旋', wind: 1200 }] },
 ];
 /* 躲不掉的屬性大招：第 6 秒起每 9 秒一次，一次比一次重（最大 HP 的比例）。不吃防禦和 VIT，只看屬性準備（鎧甲屬性、屬性減傷、護盾） */
+/* 首領自己的圖：一列 6 格＝站立、舉起、打下、大招、受擊、倒下。pose＝晃動、前衝等用程式做（js/ui.js wbPoseMove） */
+const WB_ANIM = Object.fromEntries([['ash', [504, 514], [252, 487], [363, 460]]].map(([id, cell, anchor, fit]) => {
+  const a = (start, frames, delay) => ({ start, frames, delay });
+  return ['wb_' + id, { cell, anchor, fit, cols: 6, pose: true, actions: { idle: a(0, 1, 1000), walk: a(0, 1, 1000), wind: a(1, 1, 1000), attack: a(1, 2, 190), strike: a(2, 1, 380), cast: a(3, 1, 1000), burst: a(3, 1, 500), hit: a(4, 1, 240), die: a(4, 2, 700) } }];
+}));
+function wbImgSrc(b) { return b.art ? resolveImgPath(`monsters/wb_${b.id}.png`) : monsterImgSrc(b.img); }
 const WB_NOVA = { first: 6000, every: 9000, wind: 2500, dmg: .34, grow: .06, minEle: .25, floor: .12 };
 const WB_OUT_MS = 2800;   // 逃走、打倒的演出
 function wbDef(id) { return WORLD_BOSSES_60.find(b => b.id === id) || null; }
@@ -79,7 +85,7 @@ function wbDefFor(def, mult, B) {
 function wbBuild(b, lv) {
   const id = 'wb_' + b.id, s = wbStdStats(lv), src = MONSTERS[b.img];
   const res = (Object.values(MOB_MOVE).find(x => x.element === b.element && x.eleLv === 1 && x.eleRes) || {}).eleRes || {};
-  MONSTERS[id] = { id, imgId: src.imgId, name: b.name, icon: '🌍', level: lv, hp: WB_MOB_HP, atk: 1, def: wbDefFor(s.def, b.phys, 4000), defSoft: s.defSoft, mdef: wbDefFor(s.mdef, b.magic, 1000), mdefSoft: s.mdefSoft,
+  MONSTERS[id] = { id, imgId: b.art ? id : src.imgId, name: b.name, icon: '🌍', level: lv, hp: WB_MOB_HP, atk: 1, def: wbDefFor(s.def, b.phys, 4000), defSoft: s.defSoft, mdef: wbDefFor(s.mdef, b.magic, 1000), mdefSoft: s.mdefSoft,
     element: b.element, elementResistance: Object.assign({}, res), race: b.race, size: b.size, isBoss: true, isMvp: true, isVirtual: true, worldBoss: true, hitPct: b.hit,
     exp: 0, jobExp: 0, drops: [], hit: s.hit + b.acc, flee: Math.round(s.flee * b.flee), atkInterval: 1.2, mobStr: 1, mobInt: 1, mobAgi: 100, mobVit: 100, mobLuk: 100 };
   MOB_MOVE[id] = { range: 2, walkMs: 130, attackDelay: 1200, attackMotion: 500, damageMotion: 300, aggressive: true, immobile: false, eleLv: 1, int: 1, matk: 1, element: b.element, race: b.race, size: b.size, eleRes: Object.assign({}, res) };
