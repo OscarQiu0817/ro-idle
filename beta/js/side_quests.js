@@ -535,7 +535,7 @@ function sqAddWorldBoss() {
 function wbQuestStep() { return MAIN_QUEST.findIndex(s => s.title === WB_QUEST_TITLE); }
 // 能不能挑戰：這個角色做完支線，或已經走到「挑戰一次」那一段
 function wbQuestOk() { const k = wbQuestStep(), r = k >= 0 && sqRow(k); return !!(k >= 0 && (mainQuestState().side[k] || (r && r.s >= 2))); }
-if (worldBossOpen()) sqAddWorldBoss();
+if (WORLD_BOSS_OPEN || worldBossOpen()) sqAddWorldBoss();   // 還沒到時間也先接上，只是不列出來（sideQuestSteps）
 // 劇情回顧：做完的支線（第幾步）
 function sqStorySteps() { const q = mainQuestState(); return MAIN_QUEST.map((s, k) => k).filter(k => MAIN_QUEST[k].sq && q.side[k]); }
 function sqStoryLines(k) { const d = MAIN_QUEST[k].sq; return d.begin.concat(...d.stages.map(s => (s.say || []).concat(s.end || []))).map(l => [l[0], l[1]]); }

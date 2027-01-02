@@ -310,6 +310,7 @@ function sideQuestSteps() {
   return MAIN_QUEST.map((s, k) => k).filter(k => {
     const s = MAIN_QUEST[k];
     if (!s.side || q.side[k] || !(k < q.i || (!state.tut && (!s.need || mqReach(s.need))))) return false;
+    if (s.title === WB_QUEST_TITLE && !worldBossOpen()) return false;
     if (s.lv && state.baseLevel < s.lv && !(q.sq || {})[k]) return false;   // 要等級的支線；接下之後不會消失
     return !s.sq || !s.sq.meet || !!s.sq.strangerTeaser || !!(q.sq || {})[k] || mateActsSeen(s.sq.meet) > 0;
   });

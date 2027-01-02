@@ -14950,7 +14950,7 @@ function wbResultHtml(st) {
   const fled = st.why === '逃走';
   return `<div class="wb-result">${st.line ? `<div class="wb-end ${st.narr ? 'narr' : ''}">${st.narr ? '' : '「'}${shopEsc(st.line)}${st.narr ? '' : '」'}</div>` : ''}${fled ? `<div class="dim">${st.it}的影子像被一條線往後扯，一眨眼就不見了。</div>` : ''}
     <div class="wb-big">${fled && !st.pub ? (st.ms / 1000).toFixed(1) + ' 秒' : wbNum(st.dmg)}</div><div class="dim">${fled ? `打掉單次上限，把${st.it}逼退` : (st.ms / 1000).toFixed(0) + ' 秒內造成的傷害'}${st.best ? '・<b class="wb-good">新紀錄！</b>' : ''}</div>
-    ${wbBarHtml(st.after)}<div>首領血量 ${st.before.toFixed(1)}% → <b>${st.after.toFixed(1)}%</b>（扣 ${wbNum(st.cut)}${st.cut < st.dmg ? '，' + (st.why === '打倒' ? '已經見底' : '超過單次上限的不扣') : ''}）</div>${st.note ? `<div class="wb-note"><b>諾雅</b>「${shopEsc(wbInner(st.note))}」</div>` : ''}${st.dps ? `<div>每秒 <b>${wbDps(st.dps)}</b></div>` : ''}${st.unsent ? `<div class="wb-bad">${shopEsc(st.unsent)}</div>` : ''}${wbTitleHtml(st.honor)}</div>`;
+    ${wbBarHtml(st.after)}<div>首領血量 ${st.before.toFixed(1)}% → <b>${st.after.toFixed(1)}%</b>（${st.before <= 0 ? '首領已經被打倒，這場不扣血' : `扣 ${wbNum(st.cut)}${st.cut < st.dmg ? '，' + (st.after <= 0 ? '已經見底' : '超過單次上限的不扣') : ''}`}）</div>${st.note ? `<div class="wb-note"><b>諾雅</b>「${shopEsc(wbInner(st.note))}」</div>` : ''}${st.dps ? `<div>每秒 <b>${wbDps(st.dps)}</b></div>` : ''}${st.unsent ? `<div class="wb-bad">${shopEsc(st.unsent)}</div>` : ''}${wbTitleHtml(st.honor)}</div>`;
 }
 let dojoTierSel = null;
 function setDojoTierSel(id) { dojoTierSel = id; openTownNpc('dojo', true); }

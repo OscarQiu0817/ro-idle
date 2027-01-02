@@ -1,9 +1,10 @@
 /* 世界首領 60 秒戰鬥（規劃 docs/WORLD_BOSS_PLAN.md 第 1 階段）。
-   WORLD_BOSS_OPEN＝true 時血條、次數、排行、稱號都由伺服器決定（world-chat src/world-boss.ts）；false 只在本機網址出現試玩版。
+   WORLD_BOSS_OPEN（在遊戲網站上）＝true 時血條、次數、排行、稱號都由伺服器決定（world-chat src/world-boss.ts）；false 時只有本機網址出現試玩版。
    場地、倒地續戰、統計表都沿用道館（js/dojo.js）：state.dojo = { wb: 首領, … }，tickDojo／dojoFinish 看到 wb 就轉到這裡。
    這個檔案在 dojo.js、towns.js 之後載入。 */
-const WORLD_BOSS_OPEN = true;
-function worldBossOpen() { return WORLD_BOSS_OPEN || (typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname || '')); }
+const WORLD_BOSS_OPEN = typeof location !== 'undefined' && /\.github\.io$/.test(location.hostname || '');
+const WB_OPEN_AT = 0;   // 台灣 1/4 00:00 開放（使用者 2027-01-02），跟伺服器 WORLD_BOSS 一樣
+function worldBossOpen() { return (WORLD_BOSS_OPEN && gameNow() >= WB_OPEN_AT) || (typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname || '')); }
 const WB_LIMIT_MS = 60000, WB_MIN_LV = 60, WB_MOB_HP = 1e12;   // 場上的王打不死，只累計傷害
 const WB_TOTAL_HP = 8e8, WB_HIT_CAP = 0.05;
 /* 世界觀：五隻都是以前的守衛，崗位在、換班的人沒來。受了重傷，崗位會把牠們叫回去（瞬間移動），三天後又出現。
@@ -12,7 +13,7 @@ const WB_TOTAL_HP = 8e8, WB_HIT_CAP = 0.05;
    phys／magic＝受到的傷害倍率（換算成硬防、硬魔防）；hit＝普攻每下最大 HP 的比例（減防前）；flee＝閃避倍率；acc＝命中加減。
    element 也是所有招式的屬性；nova 是躲不掉的全場大招名稱。armor／shield＝建議的卡。img 先借現有首領的圖；art＝有自己的圖（scripts/gen_world_boss_sprite.py，動作見 WB_ANIM），floor 是 images/maps/floor/wb_<id>.jpg */
 const WORLD_BOSSES_60 = [
-  { id: 'ash', name: '灰燼巨像', type: '均衡', img: 'ifrit', art: true, element: 'fire', race: 'formless', size: 'large', phys: 1, magic: 1, hit: .05, flee: 1, acc: 0,
+  { id: 'ash', name: '灰燼巨像', type: '均衡', rota: true, img: 'ifrit', art: true, element: 'fire', race: 'formless', size: 'large', phys: 1, magic: 1, hit: .05, flee: 1, acc: 0,
     place: '熄火的熔爐城', armor: ['pasana_card'], potion: 'resist_fire',
     story: '這座城以前替整個王國鑄鐘。最後一批工匠離開前，叫牠看著爐火，等大家回來。爐子早就冷了，牠就把自己燒了進去。',
     say: '名冊上寫：「守爐，一名。」換班時間那一格，是空的。',
@@ -21,7 +22,7 @@ const WORLD_BOSSES_60 = [
       flee: '爐門……還開著……', fall: '……天亮了？……那麼，可以熄火了。', wipe: '燒成灰……就不冷了。', time: '……該添柴了。' },
     note: { flee: '又被叫回去了。那座城裡明明一個人都沒有，牠還是每次都回去。', fall: '……我把換班時間填上了。爺爺寫字太用力，紙都凹下去了。', wipe: '先包紮。火傷不能拖。……我也拖過，所以知道。', time: '牠走得很急。爐火對牠來說，比你們重要多了。' },
     moves: [{ use: 'quake', name: '灰燼砸地' }, { use: 'sweep', name: '熔岩橫掃' }, { use: 'quake', name: '灰燼砸地' }, { use: 'jump', name: '巨石壓頂' }] },
-  { id: 'shell', name: '鐵殼古獸', type: '鐵壁', img: 'turtle_general', element: 'earth', race: 'brute', size: 'large', phys: .6, magic: 1.3, hit: .04, flee: .75, acc: -20, narr: true,
+  { id: 'shell', name: '鐵殼古獸', type: '鐵壁', rota: true, img: 'turtle_general', art: true, element: 'earth', race: 'brute', size: 'large', phys: .35, magic: 1.3, hit: .04, flee: .75, acc: -20, narr: true,
     place: '牠背上的村子', armor: ['sand_man_card'], potion: 'resist_earth', shield: ['draco_card'],
     story: '牠睡著的時候，有人在牠背上蓋了一座小村子。牠怕吵醒孩子，一百年沒翻過身。等牠終於醒來，屋子裡已經沒有人了。',
     say: '牠不是要撞你們。牠在找人，只是腳步太重。',
@@ -30,7 +31,7 @@ const WORLD_BOSSES_60 = [
       flee: '牠忽然抬起頭，好像聽見有人在喊牠。', fall: '牠慢慢趴下，像從前那樣，一動也不動。小屋的門，沒有再響。', wipe: '牠低頭聞了聞你們，很輕地退開了。', time: '牠轉過身，繼續往前找。' },
     note: { flee: '……沒有人在喊牠。我聽了很久，真的沒有。', fall: '村子的人是連夜搬走的。他們留了紙條，可是牠不識字。', wipe: '牠沒有踩你們。你看，腳印都繞開了。', time: '牠找了一百年，也不差這三天。……差的是我們。' },
     moves: [{ use: 'charge', name: '鐵殼衝鋒' }, { use: 'charge', name: '鐵殼衝鋒', wind: 900 }, { use: 'burst', name: '震殼' }] },
-  { id: 'golem', name: '噬咒魔像', type: '魔障', img: 'fallingbishop', element: 'water', race: 'formless', size: 'medium', phys: 1.3, magic: .6, hit: .05, flee: 1, acc: 0,
+  { id: 'golem', name: '噬咒魔像', type: '魔障', rota: true, img: 'fallingbishop', art: true, element: 'water', race: 'formless', size: 'medium', phys: 1.3, magic: .35, hit: .05, flee: 1, acc: 0,
     place: '淹水的書庫', armor: ['sword_fish_card', 'pot_dofle_card'], potion: 'resist_water', shield: ['aqua_elemental_card'],
     story: '牠的工作是吃掉危險的咒語，免得有人唸出聲。淹水那晚館員都逃了，牠留下來，把整座書庫的咒語一頁一頁吃進肚子裡。',
     say: '別對牠放魔法。對牠來說那是晚餐。……也是工作。',
@@ -61,9 +62,9 @@ const WORLD_BOSSES_60 = [
 ];
 /* 躲不掉的屬性大招：第 6 秒起每 9 秒一次，一次比一次重（最大 HP 的比例）。不吃防禦和 VIT，只看屬性準備（鎧甲屬性、屬性減傷、護盾） */
 /* 首領自己的圖：一列 8 格＝站立、舉起、打下、大招、受擊、倒下、站立、吸氣。點陣圖，px＝一格放大幾倍。pose＝晃動、前衝等用程式做（js/ui.js wbPoseMove） */
-const WB_ANIM = Object.fromEntries([['ash', [128, 136], [64, 130], [107, 123]]].map(([id, cell, anchor, fit]) => {
+const WB_ANIM = Object.fromEntries([['ash', [128, 136], [64, 130], [107, 123], 1.75], ['shell', [168, 168], [84, 167], [164, 166], 1.3], ['golem', [130, 172], [65, 171], [128, 170], 1.3]].map(([id, cell, anchor, fit, px]) => {
   const a = (start, frames, delay) => ({ start, frames, delay });
-  return ['wb_' + id, { cell, anchor, fit, px: 2, cols: 8, pose: true, actions: { idle: a(6, 2, 520), walk: a(0, 1, 1000), wind: a(1, 1, 1000), attack: a(1, 2, 190), strike: a(2, 1, 380), cast: a(3, 1, 1000), burst: a(3, 1, 500), hit: a(4, 1, 240), die: a(4, 2, 700) } }];
+  return ['wb_' + id, { cell, anchor, fit, px, cols: 8, pose: true, actions: { idle: a(6, 2, 520), walk: a(0, 1, 1000), wind: a(1, 1, 1000), attack: a(1, 2, 190), strike: a(2, 1, 380), cast: a(3, 1, 1000), burst: a(3, 1, 500), hit: a(4, 1, 240), die: a(4, 2, 700) } }];
 }));
 function wbImgSrc(b) { return b.art ? resolveImgPath(`monsters/wb_${b.id}.png`) : monsterImgSrc(b.img); }
 const WB_NOVA = { first: 6000, every: 9000, wind: 2500, dmg: .34, grow: .06, minEle: .25, floor: .12 };
@@ -113,13 +114,14 @@ function wbSay(key) {
 }
 function wbFloorSrc() { return state && state.dojo && state.dojo.wb && state.mapId === DOJO_MAP ? resolveImgPath(`maps/floor/wb_${state.dojo.wb}.jpg`) : null; }
 
-/* 固定輪替：每 3 天換一隻，台灣時間 04:00，照 WORLD_BOSSES_60 的順序，沒打完也換。
-   只輪有圖的（art）；要開新的一隻，伺服器 src/world-boss-core.ts 的 BOSSES 要一起改，而且在換輪時改 */
-const WB_ROTA = WORLD_BOSSES_60.filter(b => b.art);
-const WB_ROUND_MS = 3 * 864e5;
+/* 固定輪替：每 3 天換一隻，台灣時間 04:00，沒打完也換。從 WB_START 那天的 04:00 起，照 WORLD_BOSSES_60 的順序從灰燼巨像開始。
+   只輪 rota 的三隻：均衡、物防高、魔防高（使用者 2027-01-02）。
+   順序和日期要跟伺服器 src/world-boss-core.ts 的 BOSSES、START 一樣，兩邊一起改；WB_START 之前也算第一輪 */
+const WB_ROTA = WORLD_BOSSES_60.filter(b => b.rota);
+const WB_ROUND_MS = 3 * 864e5, WB_START = Date.UTC(2027, 0, 4) - 4 * 36e5, WB_ROUND_0 = 10000;
 function wbRound(now = gameNow()) {
-  const n = Math.floor((now + 4 * 36e5) / WB_ROUND_MS), L = WB_ROTA;
-  return { n, boss: L[n % L.length], next: L[(n + 1) % L.length], endAt: (n + 1) * WB_ROUND_MS - 4 * 36e5 };
+  const i = Math.max(0, Math.floor((now - WB_START) / WB_ROUND_MS)), L = WB_ROTA, at = k => L[(k % L.length + L.length) % L.length];
+  return { n: WB_ROUND_0 + i, boss: at(i), next: at(i + 1), endAt: WB_START + (i + 1) * WB_ROUND_MS };
 }
 function wbBlockReason(id) {
   if (!worldBossOpen()) return '世界首領還沒開放。';
@@ -225,7 +227,7 @@ function wbFinish(why) {
 /* ---- 伺服器版：血條、次數、排行 ---- */
 let _wb = null, _wbMsg = '', _wbAt = 0, _wbBusy = false, _wbRun = null, _wbStarting = false;
 const WB_SEND_KEY = 'ro_world_boss_send', WB_REFRESH_MS = 30 * 60000;
-const WB_ERRORS = { NO_CLOUD: '要登入雲端存檔才能挑戰。', NEED_UPLOAD: '存檔還沒上傳，請稍後再試。', LEVEL_LOW: `基本等級要 ${WB_MIN_LV} 以上。`, DAILY_LIMIT: '今天的次數打完了，早上 4 點重算。', RUN_GONE: '這一場的紀錄已經過期。' };
+const WB_ERRORS = { NO_CLOUD: '要登入雲端存檔才能挑戰。', NEED_UPLOAD: '存檔還沒上傳，請稍後再試。', LEVEL_LOW: `基本等級要 ${WB_MIN_LV} 以上。`, DAILY_LIMIT: '今天的次數打完了，早上 4 點重算。', RUN_GONE: '這一場的紀錄已經過期。', ROUND_CHANGED: '這一輪的首領換了，請重新整理再打。這次不算次數。' };
 async function wbPost(path, body) {
   const r = await miniPost('/boss/' + path, Object.assign({ slot: Number(currentSlot) }, body));
   return r.data ? r : Object.assign(r, { msg: WB_ERRORS[r.error] || r.msg });
@@ -233,7 +235,7 @@ async function wbPost(path, body) {
 function wbPanelRefresh() { if (typeof renderWbPanel === 'function') renderWbPanel(); }
 /* 問這一輪的狀況（血量、我的次數、稱號） */
 async function wbFetch() {
-  if (!WORLD_BOSS_OPEN || _wbBusy || !state || !cloudConf()) return;
+  if (!WORLD_BOSS_OPEN || !worldBossOpen() || _wbBusy || !state || !cloudConf()) return;
   _wbBusy = true; _wbAt = Date.now();
   const user = cloudConf().username;
   try {
@@ -250,7 +252,7 @@ async function wbStart(id) {
   _wbStarting = true; wbPanelRefresh();
   try {
     if (!await cloudUpload({ reason: 'boss' })) { if (typeof showToast === 'function') showToast('存檔還沒上傳好，請稍等一下再按。'); return false; }
-    const r = await wbPost('start');
+    const r = await wbPost('start', { boss: id });
     if (!r.data) { _wbMsg = r.msg; if (typeof showToast === 'function') showToast(r.msg); _wbAt = 0; return false; }
     if (_wb) { _wb.hp = r.data.hp; _wb.used = r.data.used; }
     if (state !== st || r.data.boss !== id) return false;
@@ -302,7 +304,8 @@ async function wbSend(show) {
 }
 /* 每秒跑：定期問一次、換輪後重問、補送 */
 function wbTick() {
-  if (!WORLD_BOSS_OPEN || !cloudConf()) return;
+  if (worldBossOpen()) wbAddNpc();   // 遊戲開著的時候到了開放時間
+  if (!WORLD_BOSS_OPEN || !worldBossOpen() || !cloudConf()) return;
   const now = Date.now(), gap = now - _wbAt;
   if (!state.dojo && (gap > WB_REFRESH_MS || (!_wb && gap > 60000) || (_wb && gameNow() > _wb.endAt && gap > 60000))) wbFetch();
   if (now - _wbSendAt > 20000 && localStorage.getItem(WB_SEND_KEY)) wbSend();
@@ -359,9 +362,12 @@ function wbLend(id) {
 function wbSkipIntro() { if (!WORLD_BOSS_OPEN && worldBossOpen()) { sqEnter(wbQuestStep(), 2); saveGame(); } }
 function wbTrialReset() { localStorage.removeItem(WB_TRIAL_KEY); }
 
-if (typeof HUB_LAYOUT !== 'undefined' && worldBossOpen()) {
+function wbAddNpc() {
+  if (typeof HUB_LAYOUT === 'undefined' || HUB_LAYOUT.npcs.some(n => n.id === 'worldboss')) return;
   HUB_LAYOUT.npcs.push({ id: 'worldboss', name: '首領觀測員 諾雅', bubble: '世界首領', role: 'worldboss', district: 'dungeon', x: -16.5, y: 2.5, spr: '1_f_03' });
+  delete _townLayoutCache.hub;
 }
+if (worldBossOpen()) wbAddNpc();
 // 切到背景戰鬥會停，當場結束，已經打出的照算
 if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', () => {
   if (document.hidden && typeof state !== 'undefined' && state && state.dojo && state.dojo.wb) wbFinish('切到背景');

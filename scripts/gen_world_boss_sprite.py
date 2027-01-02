@@ -1,6 +1,7 @@
 """把世界首領的 6 張點陣圖（透明底）縮回真正的點陣，做成戰鬥用的拼圖與頁面用的單張圖。
 用法：python scripts/gen_world_boss_sprite.py <首領代號> <站立> <舉起> <打下> <大招> <受擊> <倒下>
 輸出：images/mob_anim/wb_<代號>.png（一列 8 格，最後兩格是站立、吸氣）、images/monsters/wb_<代號>.png，並印出 WB_ANIM 要填的數字。
+只給站立一張也可以：其他動作先用同一張頂著，用來看大小和風格。
 前 5 張要同一個構圖（畫布大小可以不同、比例要一樣），腳的位置不動；倒下那張可以橫放。"""
 import math, sys
 from PIL import Image, ImageFilter
@@ -46,9 +47,10 @@ for n, im in enumerate(src):
         t = t.convert('RGB').filter(ImageFilter.UnsharpMask(1, 70, 0)).quantize(40, method=Image.MEDIANCUT, dither=Image.NONE).convert('RGBA'); t.putalpha(a); nat.append(t); continue
     ex, ey = edges(im, 0), edges(im, 1)
     nat.append(shrink(im, s, wave(ex, s)[1], wave(ey, s)[1]))
+nat += [nat[0]] * (6 - len(nat))
 stand = nat[0].crop(box(nat[0]))
 b = [box(i) for i in nat]; cx = (b[0][0] + b[0][2]) // 2
-pos = [(-cx, -i_b[3]) for i_b in b[:5]] + [(-(b[5][0] + b[5][2]) // 2, -b[5][3] - 2)]   # 腳底對齊
+pos = [(-cx, -i_b[3]) for i_b in b[:5]] + [(-(b[5][0] + b[5][2]) // 2, -b[5][3] - (2 if len(paths) > 1 else 0))]   # 腳底對齊
 ext = [i.getbbox() for i in nat]; mid = -stand.height // 2
 half = max(max(-(p[0] + e[0]), p[0] + e[2]) for p, e in zip(pos, ext)) + 1
 tall = max(max(mid - (p[1] + e[1]), p[1] + e[3] - mid) for p, e in zip(pos, ext)) + 1
