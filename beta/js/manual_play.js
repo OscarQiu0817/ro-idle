@@ -6,11 +6,14 @@
    - 離線結算走公式，跟手操無關
    - 自動普攻開關拿掉了（使用者 2026-11-22：開了就等於放置）
    ====================================================================== */
-function manualActive() {
-  return !!(state && state.manualPlay && !_allyActing && !state.travel && !state.gvg && !isInTown());
-}
+const manualField = () => !_allyActing && !state.travel && !state.gvg && !isInTown();
+function manualActive() { return !!(state && state.manualPlay === true && manualField()); }
+/* 半手操（使用者 2027-01-02）：打怪、放技能照放置自動跑，玩家只管走位（手機拖曳、電腦點地面或 WASD）。
+   走動中照樣普攻和放瞬發技；有詠唱的要站定（自由施法除外），動了就中斷。放開後自動接手 */
+function halfManual() { return !!(state && state.manualPlay === 'half' && manualField()); }
+// on：true＝手操、'half'＝半手操、false＝放置
 function setManualPlay(on) {
-  state.manualPlay = !!on;
+  state.manualPlay = on === 'half' ? 'half' : !!on;
   state._manualTargetId = null;
   state._manualChase = false;
   state._manualQueued = null;
@@ -20,7 +23,7 @@ function setManualPlay(on) {
 }
 // 走位輸入（boss_fight.js 的打王手動操控也吃同一組欄位）
 function manualMoveActive() {
-  return manualActive() || (typeof bossManualActive === 'function' && bossManualActive())
+  return manualActive() || halfManual() || (typeof bossManualActive === 'function' && bossManualActive())
     || (typeof townFreeWalkActive === 'function' && townFreeWalkActive());   // 主城自由走路
 }
 function manualTarget() {
@@ -128,6 +131,12 @@ function tickManualPlay(dt) {
   if (typeof bossManualActive === 'function' && bossManualActive()) return;   // 打王手動閃避：旗標由 boss_fight.js 管
   /* 不在手操（趕路、攻城、城裡）：旗標要清掉。手動移動途中開始趕路的話，旗標會一直停在「在走」，
      自動戰鬥就不走向目標——遇到不會動的怪（噬人花）整個卡住（使用者 2026-12-17） */
+  if (halfManual()) {
+    if ((state._manualDir || state._manualTo) && state.casting && !(skillLv('sa_freecast') > 0)) interruptCast('移動');
+    state._manualMoving = tickManualMove(dt);
+    if (state._manualMoving) state._manualAt = gameNow();
+    return;
+  }
   if (!manualActive()) { state._manualMoving = false; return; }
   const moving = tickManualMove(dt);
   if (moving) { state._manualChase = false; state._manualQueued = null; }

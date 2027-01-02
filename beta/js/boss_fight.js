@@ -1,7 +1,7 @@
 /* 打王戰鬥模式（T51 第 1 期，使用者 2026-11-12；原型 proto/bossview/）
    首領（迷你王、MVP）在場時：
      - 王照輪替放「紅圈技能」：地上先畫範圍，倒數結束才結算，站在圈裡的人吃傷害（最大 HP 的 %）
-     - 隊員看到自己在紅圈裡，過「反應時間」（隨 AGI／DEX 變快）後走到最近的安全點；
+     - 隊員看到自己在紅圈裡，過「反應時間」後走到最近的安全點（有次數，見 DODGE_RULE）；
        閃避途中不普攻、詠唱中斷
      - 王蓄力（倒數）期間不走、不普攻；pre-RE 怪物技能不直接放，改照官方技能轉成紅圈招式（js/boss_patterns.js）
 
@@ -15,16 +15,64 @@ const BOSS_FIRST_CAST_MS = 2500;         // 王出現後第一招
 const BOSS_SELF_GAP_MS = 1500;           // 自身行為（回血、增益）不畫紅圈，放完很快接下一招
 const BOSS_OFFICIAL_GAP_MS = 1500;       // official 規則：放完一個範圍技，至少隔這麼久才放下一個（中間照樣普攻、放單體技）
 const BOSS_SELF_HEAL_BELOW = 0.7;        // 血量低於 70% 才補
-const DODGE_REACT_BASE_MS = 600, DODGE_REACT_MIN_MS = 250;
 const DODGE_SAFE_MARGIN = 0.6;           // 安全點要離紅圈邊緣多遠
 const DODGE_SEE_MARGIN = 0.4;            // 離紅圈邊緣多近就算「在裡面」，要躲
 const DODGE_RETURN_MS = 400;             // 隊友閃避偏移每格回位所需時間
 
-/* 反應時間：基本 600ms，(AGI＋DEX)／2 每 10 點 −20ms，最低 250ms */
+// 反應時間：大家一樣（2027-01-02 前看 AGI／DEX）
 function dodgeReactMs(who) {
-  const st = (who && who.stats) || {};
-  const avg = ((st.agi || 0) + (st.dex || 0)) / 2;
-  return Math.max(DODGE_REACT_MIN_MS, DODGE_REACT_BASE_MS - Math.floor(avg / 10) * 20);
+  return DODGE_RULE.react;
+}
+
+/* ---- 閃避次數（使用者 2027-01-02：自動閃避太完美，招式等於沒有；有紅圈的戰鬥都算）----
+   自動閃避每人最多存 max 次，用掉後 base−AGI／perAgi 秒回一次（最快 min 秒）；用完就硬吃，靠防禦、補血撐。
+   反應時間大家一樣，AGI 不重複拿好處。手操不扣次數；最後一刻（edgeMs 內）才離開紅圈，自己 edgeSec 秒內傷害 +edgePct%。
+   每隻角色存在 _dg：n 剩幾次、at 下次回復的時間、uid 已經付過的紅圈、no 沒次數躲的紅圈 */
+const DODGE_RULE = { max: 2, base: 20, perAgi: 30, min: 16, react: 450, edgeMs: 600, edgeSec: 5, edgePct: 10, halfMs: 300 };
+function dodgeRegenMs(m) { return Math.max(DODGE_RULE.min, DODGE_RULE.base - ((m.stats || {}).agi || 0) / DODGE_RULE.perAgi) * 1000; }
+function dodgeReset(m) { m._dg = { n: DODGE_RULE.max, at: 0 }; }
+function dodgeLeft(m, now) {
+  if (!m._dg) dodgeReset(m);
+  const d = m._dg;
+  d.at = Math.min(d.at, now + dodgeRegenMs(m));   // 電腦時間往回調也不會卡住
+  while (d.n < DODGE_RULE.max && now >= d.at) { d.n++; d.at += dodgeRegenMs(m); }
+  return d.n;
+}
+// 同一個紅圈只扣一次；沒次數回 false
+function dodgeSpend(m, uid, now) {
+  const n = dodgeLeft(m, now), d = m._dg;
+  if (d.uid === uid) return true;
+  if (!n) {
+    if (d.no !== uid) { d.no = uid; if (typeof showPlayerFloat === 'function') withHolder(m, () => showPlayerFloat('閃避用完', 'miss')); }
+    return false;
+  }
+  if (n === DODGE_RULE.max) d.at = now + dodgeRegenMs(m);
+  d.n--; d.uid = uid;
+  return true;
+}
+// 手操在最後一刻離開紅圈的增傷（noteMonsterDamage 會問）；只算玩家自己打的
+function dodgeEdgeMult() { return !_allyActing && gameNow() < (state._edgeUntil || 0) ? 1 + DODGE_RULE.edgePct / 100 : 1; }
+function dodgeEdgeCheck(c, now) {
+  const byHand = manualActive() || (halfManual() && now - (state._manualAt || 0) <= DODGE_RULE.edgeMs);   // 半手操：要自己走開的才算
+  if (!byHand || !(c.edgeAt > 0) || now - c.edgeAt > DODGE_RULE.edgeMs || !(state.hp > 0)) return;
+  state._edgeUntil = now + DODGE_RULE.edgeSec * 1000;
+  logMsg(`💨 驚險閃過「${c.name}」！${DODGE_RULE.edgeSec} 秒內傷害 +${DODGE_RULE.edgePct}%。`);
+  if (typeof showPlayerFloat === 'function') showPlayerFloat('驚險閃過！', 'heal');
+}
+/* 紅圈還在地上時，玩家走動不拖著隊友跑：隊友留在原地，安全點跟著地面平移。
+   玩家走動前先記位置，走完（playerMoveBy）再把差補進閃避偏移 */
+function bossHoldAllies() {
+  if (_allyActing || !(state.bossCasts || []).length || !bossFightActive()) return null;
+  const was = bossMembers().filter(m => m !== state).map(a => [a, bossMemberXY(a)]);
+  return was.length ? (dx, dy) => was.forEach(([a, p]) => {
+    const q = bossMemberXY(a), o = a._dodgeOff || { x: 0, y: 0 };
+    a._dodgeOff = { x: o.x + p.x - dx - q.x, y: o.y + p.y - dy - q.y };
+    if (a._dodgeTo) a._dodgeTo = { x: a._dodgeTo.x - dx, y: a._dodgeTo.y - dy };
+  }) : null;
+}
+// 隊友往前走會踩進紅圈（本來在外面）：先停著
+function bossAllyStepIn(before, after) {
+  return (state.bossCasts || []).some(c => !c.share && !c.nova && !castHas(c, before, DODGE_SEE_MARGIN) && castHas(c, after, DODGE_SEE_MARGIN));
 }
 
 /* official 規則的範圍技：每秒看一次，照官方順序逐招檢查冷卻、條件、機率。
@@ -191,6 +239,7 @@ function bossResolve(c) {
   const inside = ms.filter(m => castHas(c, bossMemberXY(m), 0));
   ms.forEach(m => { if (!inside.includes(m) && m._sawCast === c.uid) bossNoteDodge(m, true); });
   // 分攤：圈裡每多一人，每人少吃一份
+  if (!c.share && !c.nova && !inside.includes(state)) dodgeEdgeCheck(c, gameNow());
   const shareDiv = c.share ? Math.max(1, inside.length) : 1;
   if (!(c.dmg > 0)) inside.length = 0;   // 純回復的招（虛擬對手的治癒術）：只回施術者的血
   // 王的增益：力量提升（atkPct）連紅圈一起加重；武器完全瞄準（maxRoll）取浮動上限
@@ -271,7 +320,7 @@ function bossManualActive() { return false; }
 function bossManualSetDir(dir) { if (state) state._manualDir = dir && (dir.x || dir.y) ? dir : null; }
 function bossManualMoveTo(to) { if (state) state._manualTo = to || null; }
 function tickBossManual(dt) {
-  if (!bossManualActive()) { if (state) { state._manualTo = null; } return false; }
+  if (!bossManualActive()) return false;   // 走位目標由手操、半手操自己清（以前這裡清掉，打王時點地面走不動）
   if (playerCantMove()) return false;
   const step = dt / PLAYER_WALK_MS;
   const dir = state._manualDir;
@@ -331,7 +380,11 @@ function bossSafeSpot(p) {
 }
 function bossDodgeTick(m, dt, now) {
   const isOwner = m === allyOwnerState();
-  if (isOwner && typeof manualActive === 'function' && manualActive()) { m._dodgeTo = null; return; }
+  const half = isOwner && halfManual();
+  if (half || (isOwner && manualActive())) {
+    (state.bossCasts || []).forEach(c => { if (!c.share && !c.nova && castHas(c, { x: 0, y: 0 }, 0)) c.edgeAt = now; });
+    if (!half || state._manualMoving) { m._dodgeTo = null; return; }
+  }
   const p = bossMemberXY(m);
   // 分攤圈：自動閃避的人往圈裡站（全場技閃不掉，不用動）
   const shareC = (state.bossCasts || []).find(c => c.share && !castHas(c, p, -0.3));
@@ -345,6 +398,9 @@ function bossDodgeTick(m, dt, now) {
   if (threat && m._sawCast !== threat.uid) { m._sawCast = threat.uid; m._reactAt = now + dodgeReactMs(m); }
   if (threat && !m._dodgeTo && now >= (m._reactAt || 0)) {
     m._dodgeTo = bossSafeSpot(p);
+    // 半手操：先等玩家自己躲，再不走就來不及了才自動閃（扣次數）
+    if (half && m._dodgeTo && threat.end - now > Math.hypot(m._dodgeTo.x - p.x, m._dodgeTo.y - p.y) * PLAYER_WALK_MS + DODGE_RULE.halfMs) m._dodgeTo = null;
+    if (m._dodgeTo && !dodgeSpend(m, threat.uid, now)) m._dodgeTo = null;   // 沒次數：硬吃，照常攻擊
     if (m._dodgeTo) {
       // 自由施法：閃避不中斷詠唱
       const freeCast = ((m.learnedSkills || {}).sa_freecast || 0) > 0;
@@ -370,7 +426,7 @@ function bossDodgeTick(m, dt, now) {
   }
   // 沒有威脅：隊友慢慢回到站位位置（回位那一步會踩進紅圈就先停著，免得來回抖）
   if (!isOwner && m._dodgeOff && !threat) {
-    const o = m._dodgeOff, d = Math.hypot(o.x, o.y), back = dt / DODGE_RETURN_MS;
+    const o = m._dodgeOff, d = Math.hypot(o.x, o.y), back = dt / (d > 2 ? PLAYER_WALK_MS : DODGE_RETURN_MS);   // 離太遠用走路的速度跟上
     const next = d <= back ? null : { x: o.x - o.x / d * back, y: o.y - o.y / d * back };
     const q = { x: p.x - o.x + (next ? next.x : 0), y: p.y - o.y + (next ? next.y : 0) };
     if (!(state.bossCasts || []).some(c => !c.share && !c.nova && castHas(c, q, DODGE_SEE_MARGIN))) m._dodgeOff = next;
@@ -381,7 +437,8 @@ function bossDodgeTick(m, dt, now) {
 function bossWalkBlocked(step, ang) {
   if (!bossFightActive() || !(state.bossCasts || []).length) return false;
   const q = { x: Math.cos(ang) * step, y: Math.sin(ang) * step };
-  return state.bossCasts.some(c => !c.share && !c.nova && castHas(c, q, DODGE_SEE_MARGIN));
+  // 已經站在圈裡（沒次數躲）：照常走去打
+  return state.bossCasts.some(c => !c.share && !c.nova && castHas(c, q, DODGE_SEE_MARGIN) && !castHas(c, { x: 0, y: 0 }, DODGE_SEE_MARGIN));
 }
 /* 閃避中：不普攻、不放技能（engine 的攻擊迴圈與 alliesTick 會問） */
 function bossDodging(m) { return !!(m && m._dodgeTo); }

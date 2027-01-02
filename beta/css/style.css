@@ -526,6 +526,15 @@ body.manual-play .ally-side-row { pointer-events: none; }   /* 手操：不擋�
 }
 .ally-hp { height: 3px; border-radius: 2px; background: rgba(0,0,0,0.55); overflow: hidden; }
 .ally-hp-fill { height: 100%; background: linear-gradient(90deg, #d94f4f, #ff8a6b); }
+/* 紅圈戰鬥的閃避次數 */
+.dg-pips { position: absolute; left: 50%; bottom: 14px; margin-left: -46px; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 11px; padding: 2px 3px; border-radius: 8px;
+  background: rgba(8,12,22,.72); font-size: 10px; line-height: 12px; white-space: nowrap; pointer-events: none; }
+.dg-pips i { width: 11px; height: 11px; border-radius: 50%; border: 1px solid rgba(190,230,255,.75); background: conic-gradient(#4f9fd0 var(--p, 0%), rgba(255,255,255,.1) 0); box-sizing: border-box; }
+.dg-pips i.full { background: #8fe3ff; box-shadow: 0 0 4px #6fd6ff; }
+.dg-pips b { color: #ffb0a0; font-size: 10px; }
+.dg-pips b:empty, .dg-pips.manual i { display: none; }
+.dg-pips.manual b { color: #cfe8ff; }
+.dg-pips.edge b { color: #ffe27a; }
 
 /* 浮動面板：疊在戰鬥區右側，遊戲照跑（不是 modal-overlay） */
 /* 標題列（🤝 隊友 ＋ ✕）要釘住不動（#109）：以前整個面板是捲動容器，
@@ -3054,7 +3063,15 @@ body:has(#gvg-stats) .dojo-toasts { top: 6px; }   /* 道館每關統計表開著
 .bf-manual-bar.zoom-only > :not(#bf-zoom-toggle):not(#bf-sit-toggle) { display: none; }
 #bf-sit-toggle.on { background: rgba(120, 200, 120, .35); }
 .bf-manual-btn { font-size: 12px; line-height: 1.2; padding: 4px 9px; border-radius: 6px; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.6); color: #fff; cursor: pointer; white-space: nowrap; }
-#bf-manual-toggle { border-color: #f0c040; color: #ffe7a0; }
+.bf-mode { display: inline-flex; }
+.bf-mode .bf-manual-btn { border-radius: 0; border-color: #f0c040; color: #ffe7a0; }
+.bf-mode .bf-manual-btn + .bf-manual-btn { border-left: 0; }
+.bf-mode .bf-manual-btn:first-child { border-radius: 6px 0 0 6px; }
+.bf-mode .bf-manual-btn:last-child { border-radius: 0 6px 6px 0; }
+.bf-mode .bf-manual-btn.on { background: #f0c040; border-color: #f0c040; color: #2a1d00; font-weight: 700; }
+/* 半手操：在戰鬥畫面上拖曳走位，不捲動頁面 */
+.battle-scene.half-manual { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.manual-stick.half-stick { display: block; bottom: auto; z-index: 30; }
 .bf-manual-tabs { display: none; gap: 4px; }
 body.manual-play .bf-manual-tabs { display: flex; }
 .manual-drawer-close { display: none; }

@@ -153,7 +153,7 @@ function wbEnter(id) {
   const party = wbParty(), now = gameNow();
   // 進場技能全部冷卻好；離場還原成進場前的，不能拿來洗冷卻
   const cds = party.map(m => [m, m.cooldowns || {}]);
-  party.forEach(m => { m.cooldowns = {}; });
+  party.forEach(m => { m.cooldowns = {}; dodgeReset(m); });
   wbFill();
   const defId = wbBuild(b, Math.max(...party.map(m => m.baseLevel || 1)));
   state.monsterIdCounter = (state.monsterIdCounter || 0) + 1;

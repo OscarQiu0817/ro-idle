@@ -6785,7 +6785,7 @@ function gameTickInner() {
     else if (state.travel) tickTravel(moveDt);   // 趕路：沒有擋路的就往傳點走
     else if (typeof tickTownFreeWalk === 'function' && tickTownFreeWalk(moveDt)) { /* 主城自己走（js/towns.js） */ }
     else if (state.townTarget && typeof tickTownWalk === 'function') tickTownWalk(moveDt);   // T27：城裡走向 NPC
-    else if (typeof manualActive === 'function' && manualActive()) { /* 手操：不漫遊 */ }
+    else if (state._manualMoving || (typeof manualActive === 'function' && manualActive())) { /* 手操：不漫遊；半手操：正在自己走 */ }
     else tickRoam(moveDt, moveNow);         // 沒怪：漫遊找怪
   }
   if (typeof tickActorBattle === 'function') tickActorBattle(gameNow());   // 攻城戰：敵方隊伍（js/actor_battle.js）
@@ -7580,6 +7580,7 @@ function rollMonsterPos() {
 function playerMoveBy(step, ang) {
   if (!(step > 0)) return;
   const dx = step * Math.cos(ang), dy = step * Math.sin(ang);
+  const hold = typeof bossHoldAllies === 'function' ? bossHoldAllies() : null;
   const shift = p => {
     if (!p || !Number.isFinite(p.d)) return;
     const x = p.d * Math.cos(p.a || 0) - dx, y = p.d * Math.sin(p.a || 0) - dy;
@@ -7599,6 +7600,7 @@ function playerMoveBy(step, ang) {
   });
   // 打王的紅圈畫在地上（x／y），一起平移
   (state.bossCasts || []).forEach(c => c.zones.forEach(z => { z.x -= dx; z.y -= dy; }));
+  if (hold) hold(dx, dy);
   state.worldX = (state.worldX || 0) + dx;
   state.worldY = (state.worldY || 0) + dy;
   state._walkAt = gameNow();
@@ -10228,8 +10230,10 @@ function monsterDamageKey() {
   return 'self';
 }
 function noteMonsterDamage(mon, dmg, passive) {
-  const n = Number(dmg) || 0;
+  let n = Number(dmg) || 0;
   if (!mon || !(n > 0)) return;
+  const edge = typeof dodgeEdgeMult === 'function' ? dodgeEdgeMult() : 1;   // 手操驚險閃過紅圈的增傷
+  if (edge > 1) { const more = Math.round(n * (edge - 1)); mon.hp -= more; n += more; }
   /* 魔法反射（怪物的 NPC_MAGICMIRROR）：這一下魔法彈回施法者，怪不掉血。
      每個呼叫點都是先記帳再扣血，所以這裡先把血補回去、不記傷害，接著那一下扣掉剛好抵銷 */
   const mm = _hitKind === 'magic' ? monBuff(mon, 'mmirror') : 0;
@@ -10983,7 +10987,11 @@ function tickAllyFormation(dtMs) {
       });
     }
     const adv = a._adv || 0;
-    if (need > DIST_EPS) a._adv = Math.min(ALLY_ADV_MAX, adv + Math.min(need, step));
+    if (need > DIST_EPS) {
+      const casts = (state.bossCasts || []).length > 0, was = casts && polarXY(memberPos(a));
+      a._adv = Math.min(ALLY_ADV_MAX, adv + Math.min(need, step));
+      if (casts && bossAllyStepIn(was, polarXY(memberPos(a)))) a._adv = adv;
+    }
     else if (adv > 0 && (need === -Infinity || need < -1)) a._adv = Math.max(0, adv - step);
   });
 }
@@ -13066,6 +13074,7 @@ function applyAfterCastDelay(skillId, lv) {
 function beginCast(sk, lv, ct, opts) {
   if (!skillReady(sk.id) || (!(opts && opts.free) && state.sp < skillSpCost(sk, lv))) return false;
   if (playerSilenced() || playerImmobile()) return false;
+  if (state._manualMoving && !(skillLv('sa_freecast') > 0)) return false;   // 半手操走動中：不開始詠唱
   const row = skillCastRow(sk.id);
   const now = gameNow();
   // 速讀術：每次開始詠唱扣一次（變動詠唱已在 skillCastTimeMs 減半）
