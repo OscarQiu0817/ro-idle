@@ -197,6 +197,13 @@ const STAT_INFO = {
     return { title: '完全迴避', result: `${state.perfectDodge}%`, rows: [
       { label: '基礎', v: t.base.perfectDodge, items: [{ name: `LUK ${state._totalLuk} ÷ 10` }] }, ..._siSteps(t, 'perfectDodge')], help: ['不管敵人命中多高都有這個機率閃掉。'] };
   },
+  autododge() {
+    const R = DODGE_RULE, agi = state.stats.agi || 0, full = (R.base - R.min) * R.perAgi, sec = dodgeRegenMs(state) / 1000;
+    return { title: '紅圈自動閃避', result: `${R.max} 次，每 ${sec.toFixed(1)} 秒回 1 次`, rows: [
+      { label: '基本回復時間', text: `${R.base} 秒` },
+      { label: 'AGI 縮短', text: `−${(R.base - sec).toFixed(1)} 秒`, items: [{ name: `AGI ${agi} ÷ ${R.perAgi}（只算加點）` }] }],
+      help: [`最多縮短 ${R.base - R.min} 秒，也就是最快 ${R.min} 秒回 1 次；AGI 加到 ${full} 就到頂。`, '次數用完時站在紅圈裡會直接被打中，要靠防禦和補血。', '手操、半手操要自己躲，不用次數。'] };
+  },
   maxHp(t) { return _siPool(t, 'maxHp', '最大 HP', JOB_BASE_HP, 'VIT', 'vit'); },
   maxSp(t) { return _siPool(t, 'maxSp', '最大 SP', JOB_BASE_SP, 'INT', 'int'); },
   regen() {

@@ -11183,7 +11183,7 @@ function toggleCharSheet() {
 }
 const STAT_HELP = {
   str: ['ATK：一般武器以 STR 為主，STR+(STR/10)²', '弓、樂器、鞭改看 DEX，STR 只進副屬性 STR/5', '武器傷害浮動看 STR'],
-  agi: ['迴避 FLEE = 100 + 等級 + AGI', 'ASPD、攻擊間隔'],
+  agi: ['迴避 FLEE = 100 + 等級 + AGI', 'ASPD、攻擊間隔', `紅圈自動閃避的回復時間：${DODGE_RULE.base} 秒 − AGI/${DODGE_RULE.perAgi}（只算加點），最快 ${DODGE_RULE.min} 秒`],
   vit: ['最大 HP：基礎 HP × (1 + VIT%)', '軟防：DEF 後面那個數字，(等級+VIT)/2', 'HP 回復'],
   int: ['最大 SP：基礎 SP × (1 + INT%)', 'MATK：INT+(INT/7)² 到 INT+(INT/5)²，另加 DEX/5', '軟魔防：MDEF 後面那個數字，INT/2', 'SP 回復'],
   dex: ['命中 HIT = 175 + 等級 + DEX', 'ASPD、攻擊間隔', '弓、樂器、鞭的 ATK 主屬性', 'MATK 固定加 DEX/5'],
@@ -11403,6 +11403,7 @@ function renderCharacterTab() {
       <div title="場上怪愈多，迴避上限愈低：1隻95%／2隻90%／3隻85%／4隻80%／5隻75%"><span>FLEE${statInfoBtn('flee')}</span><b>${state.flee}</b>${typeof fleeCapPct === 'function'
         ? `<span class="dim">上限 ${fleeCapPct()}%（場上 ${Math.max(1, (state.monsters || []).length)} 隻）</span>` : ''}</div>
       <div><span>完全迴避${statInfoBtn('pdodge')}</span><b>${state.perfectDodge}%</b></div>
+      <div title="首領的紅圈：自動走開要用次數，用掉後每隔這麼久回一次"><span>紅圈自動閃避${statInfoBtn('autododge')}</span><b>${DODGE_RULE.max} 次</b><span class="dim">每 ${(dodgeRegenMs(state) / 1000).toFixed(1)} 秒回 1 次</span></div>
     </div>
     <div class="char-sec-title">生存</div>
     <div class="char-grid">
