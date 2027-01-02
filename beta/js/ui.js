@@ -4594,19 +4594,20 @@ function syncAilBubble(host, o, headTop) {
     // 詠唱條出現時往上讓
   if (el.style.top !== top) el.style.top = top;
 }
-/* 紅圈戰鬥的閃避次數（js/boss_fight.js DODGE_RULE）：腳下兩格，用掉的那格慢慢補滿；手操不扣，驚險閃過時顯示增傷 */
+/* 紅圈戰鬥的閃避次數（js/boss_fight.js DODGE_RULE）：腳下兩格，用掉的那格慢慢補滿；自己躲的不顯示，驚險閃過時顯示增傷 */
 function syncDodgePips(host, m) {
   let el = host.querySelector(':scope > .dg-pips');
-  if (!bossFightActive() || m._downed || !(m.hp > 0) || (m !== state && !allyOnThisMap(m))) { if (el) el.remove(); return; }
+  const now = gameNow(), self = m === state && (manualActive() || halfManual()), edge = self && now < (m._edgeUntil || 0);   // 自己躲的沒有次數，只在增傷時顯示
+  if (!bossFightActive() || (self && !edge) || m._downed || !(m.hp > 0) || (m !== state && !allyOnThisMap(m))) { if (el) el.remove(); return; }
   if (!el) { el = document.createElement('div'); el.className = 'dg-pips'; el.innerHTML = '<span>💨</span><i></i><i></i><b></b>'; host.appendChild(el); }
-  const now = gameNow(), n = dodgeLeft(m, now), manual = m === state && manualActive(), edge = m === state && (manual || halfManual()) && now < (m._edgeUntil || 0);
+  const n = dodgeLeft(m, now);
   const fill = i => i < n ? 100 : i > n ? 0 : Math.max(0, Math.min(99, Math.round(100 - (m._dg.at - now) / dodgeRegenMs(m) * 100)));
-  const txt = edge ? `+${DODGE_RULE.edgePct}%` : manual ? '手操' : n ? '' : Math.ceil((m._dg.at - now) / 1000) + '秒';
-  const key = [manual, edge, txt, fill(0), fill(1)].join();
+  const txt = edge ? `+${DODGE_RULE.edgePct}%` : n ? '' : Math.ceil((m._dg.at - now) / 1000) + '秒';
+  const key = [edge, txt, fill(0), fill(1)].join();
   if (el._key === key) return;
   el._key = key;
-  el.className = 'dg-pips' + (manual ? ' manual' : n ? '' : ' empty') + (edge ? ' edge' : '');
-  el.title = manual ? '手操閃避不扣次數' : `自動閃避剩 ${n} 次`;
+  el.className = 'dg-pips' + (edge ? ' edge' : n ? '' : ' empty');
+  el.title = edge ? '驚險閃過，傷害提高' : `自動閃避剩 ${n} 次`;
   [0, 1].forEach(i => { const p = el.children[i + 1]; p.style.setProperty('--p', fill(i) + '%'); p.classList.toggle('full', fill(i) === 100); });
   el.children[3].textContent = txt;
 }
@@ -8452,7 +8453,7 @@ function bossChallengeBox(map, mini, mvp) {
     ${head}
     ${mini.concat(mvp).map(row).join('')}
     <label class="boss-ch-on boss-ch-real"><input type="checkbox" ${state.bossFightReal ? 'checked' : ''} onchange="setBossFightReal(this.checked)"> 首領出現時實際開打（不用討伐結算）：跟挑戰一樣清掉小怪、只剩首領和護衛，限時內打贏就拿經驗與掉落；首領也吃這張圖的地圖仇恨，血、攻擊、掉落與卡片一起提高，時限也照血量加長。<b>離線不適用首領仇恨</b>：離線遇到首領一律用挑戰的最佳紀錄結算，掉落不加倍</label>
-    <div class="boss-ch-hint">按「挑戰」當場清掉小怪、只剩王（MVP 帶小弟），王會放紅圈技能、隊伍自動閃避（每人 2 次，會慢慢回復，用完就會被打中；自己走開不扣次數）；限時內打贏就解鎖。首次打贏給經驗與掉落，之後再挑戰只刷新紀錄。<br>解鎖並勾「出現」的王，平常打怪時會出現：${map.monsters.length ? '地圖上每有一隻怪重生擲一次' : `這張圖沒有小怪，每 ${BOSS_ONLY_ROLL_MS / 1000} 秒擲一次`}，${[['mvp', 'MVP', mvp], ['mini', '迷你王', mini]].filter(x => x[2].length).map(([k, n]) => { const p = bossSpawnChancePct(map.id, k); return `${n} ${+p.toFixed(2)}%（約每 ${Math.round(100 / p)} ${map.monsters.length ? '隻' : '次中'}一次）`; }).join('、')}，同一級勾了幾隻就平分；場上已經有王時不擲。沒勾「實際開打」時不用真的打，而是停下來「討伐」，花掉最佳紀錄的時間後拿經驗與掉落。<b>${map.monsters.length ? `離線遇到首領的次數約是線上的 ${Math.round(OFFLINE_BOSS_MULT * 100)}%` : '這張圖離線時不會遇到首領'}</b>。紀錄越快，討伐越短。</div>
+    <div class="boss-ch-hint">按「挑戰」當場清掉小怪、只剩王（MVP 帶小弟），王會放紅圈技能、隊伍自動閃避（每人 2 次，會慢慢回復，用完就會被打中；手操、半手操要自己躲）；限時內打贏就解鎖。首次打贏給經驗與掉落，之後再挑戰只刷新紀錄。<br>解鎖並勾「出現」的王，平常打怪時會出現：${map.monsters.length ? '地圖上每有一隻怪重生擲一次' : `這張圖沒有小怪，每 ${BOSS_ONLY_ROLL_MS / 1000} 秒擲一次`}，${[['mvp', 'MVP', mvp], ['mini', '迷你王', mini]].filter(x => x[2].length).map(([k, n]) => { const p = bossSpawnChancePct(map.id, k); return `${n} ${+p.toFixed(2)}%（約每 ${Math.round(100 / p)} ${map.monsters.length ? '隻' : '次中'}一次）`; }).join('、')}，同一級勾了幾隻就平分；場上已經有王時不擲。沒勾「實際開打」時不用真的打，而是停下來「討伐」，花掉最佳紀錄的時間後拿經驗與掉落。<b>${map.monsters.length ? `離線遇到首領的次數約是線上的 ${Math.round(OFFLINE_BOSS_MULT * 100)}%` : '這張圖離線時不會遇到首領'}</b>。紀錄越快，討伐越短。</div>
   </div>`;
 }
 /* 挑戰中每拍更新倒數與王的血量：只改這兩段文字（整塊重畫會把「放棄」按鈕換掉，點不到）；
@@ -14105,7 +14106,9 @@ function manualHudShouldShow() {
   return !!state && !shipOn() && !state.travel && !state.gvg && typeof isInTown === 'function' && !isInTown();
 }
 function pickManualMode(mode) {
+  const was = state.manualPlay;
   setManualPlay(mode);
+  if (mode === 'half' && was !== 'half') showToast('半手操：自動打怪，紅圈要自己躲；要離開請切回放置');
   if (state.manualPlay !== true) closeManualDrawer();
   syncManualHud();
 }
@@ -14239,7 +14242,7 @@ function manualBindStick(zone) {
   zone.addEventListener('pointerup', end);
   zone.addEventListener('pointercancel', end);
 }
-const BF_MODES = [['false', '放置', '自動找怪、自動放技能、自動閃避'], ['half', '半手操', '自動打怪，自己走位：手機拖曳畫面，電腦點地面或 WASD'], ['true', '手操', '全部自己來：WASD／搖桿移動、空白鍵攻擊、1～4 放技能']];
+const BF_MODES = [['false', '放置', '自動找怪、自動放技能、自動閃避'], ['half', '半手操', '自動打怪，自己走位、自己躲紅圈：手機拖曳畫面，電腦點地面或 WASD'], ['true', '手操', '全部自己來：WASD／搖桿移動、空白鍵攻擊、1～4 放技能']];
 function ensureManualHud(scene) {
   if (document.getElementById('manual-pad')) return;
   const bar = document.createElement('div');
@@ -14892,7 +14895,7 @@ function worldBossPanelHtml(n, back) {
       ${why ? `<div class="dojo-why">${shopEsc(why)}</div>` : ''}
     </div>
     ${live ? wbRankHtml() : ''}
-    <div class="town-npc-hint">💨 自動閃避每人有 ${DODGE_RULE.max} 次，用掉後約 ${DODGE_RULE.min}～${DODGE_RULE.base} 秒回一次（AGI 高的快一點）；用完就會被紅圈打中，要靠防禦和補血。<br>手操、半手操自己躲開不扣次數，最後一刻才離開，自己 ${DODGE_RULE.edgeSec} 秒內傷害 +${DODGE_RULE.edgePct}%。<br>60 秒內打得越多越好；打掉 ${WB_HIT_CAP * 100}% ${b.it || '牠'}就會逃走，全隊倒下則提早結束，傷害照算。<br>每 3 天早上 4 點${WB_ROTA.length > 1 ? '換下一隻，沒打完也會換' : '重新開始一輪，血量補滿'}。${live ? `<br>開打就算一次，每個帳號每天 ${_wb ? _wb.daily : 3} 次。排名比每秒傷害：打到牠逃走的照實際秒數算，其他都除以 60 秒。排行和結算公開，大家都看得到。</div></div>` : `<br>本機試玩版：血條和紀錄只存在這台裝置，次數不限；名次稱號先到稱號頁用按鈕試拿。<br><button class="btn-small ghost" onclick="wbLend('${b.id}');openTownNpc('worldboss',true)">全隊借用${ELEMENT_NAMES[b.element] || ''}屬性鎧甲 10 分鐘</button> <button class="btn-small ghost" onclick="wbTrialSet('${b.id}',0.1);openTownNpc('worldboss',true)">血量調到剩 0.1%（看打倒的結局）</button><button class="btn-small ghost" onclick="wbTrialReset();openTownNpc('worldboss',true)">重設血條與紀錄</button></div></div>`}`;
+    <div class="town-npc-hint">💨 自動閃避每人有 ${DODGE_RULE.max} 次，用掉後約 ${DODGE_RULE.min}～${DODGE_RULE.base} 秒回一次（AGI 高的快一點）；用完就會被紅圈打中，要靠防禦和補血。<br>手操、半手操要自己躲，不動就是硬吃；最後一刻才離開，自己 ${DODGE_RULE.edgeSec} 秒內傷害 +${DODGE_RULE.edgePct}%。<br>60 秒內打得越多越好；打掉 ${WB_HIT_CAP * 100}% ${b.it || '牠'}就會逃走，全隊倒下則提早結束，傷害照算。<br>每 3 天早上 4 點${WB_ROTA.length > 1 ? '換下一隻，沒打完也會換' : '重新開始一輪，血量補滿'}。${live ? `<br>開打就算一次，每個帳號每天 ${_wb ? _wb.daily : 3} 次。排名比每秒傷害：打到牠逃走的照實際秒數算，其他都除以 60 秒。排行和結算公開，大家都看得到。</div></div>` : `<br>本機試玩版：血條和紀錄只存在這台裝置，次數不限；名次稱號先到稱號頁用按鈕試拿。<br><button class="btn-small ghost" onclick="wbLend('${b.id}');openTownNpc('worldboss',true)">全隊借用${ELEMENT_NAMES[b.element] || ''}屬性鎧甲 10 分鐘</button> <button class="btn-small ghost" onclick="wbTrialSet('${b.id}',0.1);openTownNpc('worldboss',true)">血量調到剩 0.1%（看打倒的結局）</button><button class="btn-small ghost" onclick="wbTrialReset();openTownNpc('worldboss',true)">重設血條與紀錄</button></div></div>`}`;
 }
 const wbDps = v => v < 1e5 ? v.toLocaleString() : wbNum(v);
 function wbMyBest() {

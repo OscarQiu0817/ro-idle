@@ -9,7 +9,7 @@
 const manualField = () => !_allyActing && !state.travel && !state.gvg && !isInTown();
 function manualActive() { return !!(state && state.manualPlay === true && manualField()); }
 /* 半手操（使用者 2027-01-02）：打怪、放技能照放置自動跑，玩家只管走位（手機拖曳、電腦點地面或 WASD）。
-   走動中照樣普攻和放瞬發技；有詠唱的要站定（自由施法除外），動了就中斷。放開後自動接手 */
+   走動中照樣普攻和放瞬發技；有詠唱的要站定（自由施法除外），動了就中斷。放開後自動接手。紅圈要自己躲，不動就是硬吃 */
 function halfManual() { return !!(state && state.manualPlay === 'half' && manualField()); }
 // on：true＝手操、'half'＝半手操、false＝放置
 function setManualPlay(on) {

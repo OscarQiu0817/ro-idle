@@ -26,9 +26,9 @@ function dodgeReactMs(who) {
 
 /* ---- 閃避次數（使用者 2027-01-02：自動閃避太完美，招式等於沒有；有紅圈的戰鬥都算）----
    自動閃避每人最多存 max 次，用掉後 base−AGI／perAgi 秒回一次（最快 min 秒）；用完就硬吃，靠防禦、補血撐。
-   反應時間大家一樣，AGI 不重複拿好處。手操不扣次數；最後一刻（edgeMs 內）才離開紅圈，自己 edgeSec 秒內傷害 +edgePct%。
+   反應時間大家一樣，AGI 不重複拿好處。手操、半手操自己躲，不扣次數；最後一刻（edgeMs 內）才離開紅圈，自己 edgeSec 秒內傷害 +edgePct%。
    每隻角色存在 _dg：n 剩幾次、at 下次回復的時間、uid 已經付過的紅圈、no 沒次數躲的紅圈 */
-const DODGE_RULE = { max: 2, base: 20, perAgi: 30, min: 16, react: 450, edgeMs: 600, edgeSec: 5, edgePct: 10, halfMs: 300 };
+const DODGE_RULE = { max: 2, base: 20, perAgi: 30, min: 16, react: 450, edgeMs: 600, edgeSec: 5, edgePct: 10 };
 function dodgeRegenMs(m) { return Math.max(DODGE_RULE.min, DODGE_RULE.base - ((m.stats || {}).agi || 0) / DODGE_RULE.perAgi) * 1000; }
 function dodgeReset(m) { m._dg = { n: DODGE_RULE.max, at: 0 }; }
 function dodgeLeft(m, now) {
@@ -380,10 +380,10 @@ function bossSafeSpot(p) {
 }
 function bossDodgeTick(m, dt, now) {
   const isOwner = m === allyOwnerState();
-  const half = isOwner && halfManual();
-  if (half || (isOwner && manualActive())) {
+  if (isOwner && (manualActive() || halfManual())) {   // 自己躲；不動就是硬吃
+    m._dodgeTo = null;
     (state.bossCasts || []).forEach(c => { if (!c.share && !c.nova && castHas(c, { x: 0, y: 0 }, 0)) c.edgeAt = now; });
-    if (!half || state._manualMoving) { m._dodgeTo = null; return; }
+    return;
   }
   const p = bossMemberXY(m);
   // 分攤圈：自動閃避的人往圈裡站（全場技閃不掉，不用動）
@@ -398,8 +398,6 @@ function bossDodgeTick(m, dt, now) {
   if (threat && m._sawCast !== threat.uid) { m._sawCast = threat.uid; m._reactAt = now + dodgeReactMs(m); }
   if (threat && !m._dodgeTo && now >= (m._reactAt || 0)) {
     m._dodgeTo = bossSafeSpot(p);
-    // 半手操：先等玩家自己躲，再不走就來不及了才自動閃（扣次數）
-    if (half && m._dodgeTo && threat.end - now > Math.hypot(m._dodgeTo.x - p.x, m._dodgeTo.y - p.y) * PLAYER_WALK_MS + DODGE_RULE.halfMs) m._dodgeTo = null;
     if (m._dodgeTo && !dodgeSpend(m, threat.uid, now)) m._dodgeTo = null;   // 沒次數：硬吃，照常攻擊
     if (m._dodgeTo) {
       // 自由施法：閃避不中斷詠唱

@@ -532,8 +532,7 @@ body.manual-play .ally-side-row { pointer-events: none; }   /* 手操：不擋�
 .dg-pips i { width: 11px; height: 11px; border-radius: 50%; border: 1px solid rgba(190,230,255,.75); background: conic-gradient(#4f9fd0 var(--p, 0%), rgba(255,255,255,.1) 0); box-sizing: border-box; }
 .dg-pips i.full { background: #8fe3ff; box-shadow: 0 0 4px #6fd6ff; }
 .dg-pips b { color: #ffb0a0; font-size: 10px; }
-.dg-pips b:empty, .dg-pips.manual i { display: none; }
-.dg-pips.manual b { color: #cfe8ff; }
+.dg-pips b:empty, .dg-pips.edge i { display: none; }
 .dg-pips.edge b { color: #ffe27a; }
 
 /* 浮動面板：疊在戰鬥區右側，遊戲照跑（不是 modal-overlay） */
