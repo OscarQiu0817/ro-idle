@@ -14851,7 +14851,7 @@ function wbRankHtml() {
   const none = '<div class="dim">還沒有紀錄</div>', medal = ['🥇', '🥈', '🥉'];
   return `<div class="dojo-tier"><div class="ttl-now"><h4 class="dojo-h">🏆 排行${d ? `　<small class="dim">${wbDef(d.boss).name}・${d.players} 人參加</small>` : ''}</h4>
       <div class="ttl-mode"><button class="btn-small ${q.prev ? '' : 'active'}" onclick="wbRankFetch(false)">這一輪</button><button class="btn-small ${q.prev ? 'active' : ''}" onclick="wbRankFetch(true)">上一輪</button></div></div>
-    ${!d ? `<div class="dim">${shopEsc(q.msg)}</div>` : `<div class="wb-rk-h">傷害前 5 名（整隊）</div>${d.top.map((r, i) => row(r, medal[i] || i + 1)).join('') || none}
+    ${!d ? `<div class="dim">${shopEsc(q.msg)}</div>` : `<div class="dim">${q.prev ? '這是最後名次；前三名的稱號在換輪後 10 分鐘左右發。' : '名次到換輪才確定，早上 4:10 左右發前三名的稱號；首領先被打倒也一樣，還能繼續搶名次。'}</div><div class="wb-rk-h">傷害前 5 名（整隊）</div>${d.top.map((r, i) => row(r, medal[i] || i + 1)).join('') || none}
     <div class="wb-rk-h">各職業第一（只算那個角色自己打的）</div>${d.jobs.map(r => row(r, '★')).join('') || none}
     <div class="wb-rk-h">最近的挑戰</div>${d.recent.map(r => row(r, '·')).join('') || none}`}</div>`;
 }

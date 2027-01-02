@@ -80,6 +80,22 @@ function titleWbHit(boss) {
   if (got) titleGrant(got, boss); else titleSave();
   return { hits: d.hits, got };
 }
+/* 得到前三名：換輪結算後第一次上線跳提示，每台裝置一次。剩不到 1 天＝已經是更早一輪的，不再說 */
+const TITLE_SEEN_KEY = 'ro_title_top_seen';
+function titleTopNew() {
+  const d = titleData();
+  if (!WORLD_BOSS_OPEN || !cloudConf() || cloudConf().username !== d.user) return null;
+  const t = TITLES_WB.find(x => x.id !== 'join' && titleLeft(x.id) > 864e5);
+  return t && localStorage.getItem(TITLE_SEEN_KEY) !== `${d.user}:${t.id}:${d.own[t.id].until}` ? t : null;
+}
+function titleTopNotice() {
+  const t = titleTopNew();
+  if (!t || state.dojo || state.tut || typeof uiDialog !== 'function' || !gameScreenOn() || ['ship-dlg', 'patch-notes', 'rename-window'].some(id => document.getElementById(id))) return;
+  const d = titleData(), o = d.own[t.id];
+  localStorage.setItem(TITLE_SEEN_KEY, `${d.user}:${t.id}:${o.until}`);
+  uiDialog({ title: '🏆 世界首領結算', msg: `上一輪「${(wbDef(o.boss) || {}).name || '世界首領'}」你拿到${t.rank}！\n得到稱號 [${t.name}]：全能力 +${t.all}，還能用 ${wbLeftText(titleLeft(t.id))}。\n名字只掛在得名的那隻角色，其他角色也有能力。`, cancel: '我知道了', ok: '看稱號' })
+    .then(go => { if (go && gameScreenOn()) switchTab('titles'); });
+}
 /* 換稱號或到期：能力重算、畫面更新。titleTick 每秒跑一次 */
 let _titleOn = null;
 function titleRefresh() {
@@ -97,5 +113,6 @@ function titleTick() {
     logMsg(`🎖️ 稱號 ${gone.map(id => `[${(titleDef(id) || {}).name}]`).join('')} 到期了。`);
     titleSave();
   } else if (on !== _titleOn) titleRefresh();
+  titleTopNotice();
 }
 function titleTrialReset() { _titleData = null; localStorage.removeItem(TITLE_KEY); titleRefresh(); }
