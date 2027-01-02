@@ -26751,27 +26751,12 @@ var DISHNOTE_BONUS_KEYS = ['bonus', 'condBonus', 'grantSkill', 'statBuff', 'aspd
   if (typeof console !== 'undefined') console.log('[data] DISHNOTE 標註 ' + n + ' 件（其中完全沒效果的 ' + inert + ' 件）');
 })();
 /* ==== DISHNOTE END ==== */
-/* ==== DROPNOTE BEGIN(2026-09-01 生成,勿手改) ==== */
-/* 掉寶加成道具補上「不影響卡片」的說明（玩家 acc200 連問兩次才問清楚）。
-
-   本服從來沒有在任何地方寫過這件事,堆掉寶裝想多拿卡的人會一直做白工。
-
-   查證（engine.js）：
-     8455  def.drops → min(1, chance × dropMult)          吃掉寶加成
-     8492  卡片      → Math.random() < cardDrop.chance    **不乘 dropMult**
-     8115/8133  偷竊 / 貪婪 → 只從 def.drops 加權抽,碰不到卡片
-     14963 離線的卡片 → cd.chance × spawnShare             也不乘
-   ⇒ 卡片只有固定機率一條路,每殺一隻判定一次。
-
-   ⚠ 對象是**實際給加成的道具**(bonus 有 dropRatePct、或給 dropboost buff),
-     不是用敘述關鍵字掃 —— 「升級寶箱」那種只是內容物提到掉寶,掃字會誤傷 28 件。
-   ⚠ 措辭配合註記分色:開頭「（⚠本服」才會被切進註記段;
-     不寫「本服未實作」(它不是未實作,是作用範圍說明);
-     粗體裡含「不會生效」→ 前端會把那句標紅。 */
-var DROPNOTE_IDS = ['santaporing_balloon', 'amistrbag_greed', 'amistrbag_incagi', 'amistrbag_hiding', 'amistrbag_magnum', 'amistrbag_endure', 'amistrbag_concentrate', 'amistr_cap', 'happy_balloon_k', 'santaporing_balloon', 'archangeling_balloon', 'amistr_beret', 'amistr_bag', 'bubble_gum', 'comp_bubble_gum', 'he_bubble_gum', 'comp_battle_bubble'];
-var DROPNOTE_TEXT = '（⚠本服說明：掉寶率加成**對卡片掉落不會生效**。'
-  + '卡片走固定機率，每殺一隻判定一次，與掉寶加成、偷竊、貪婪都無關；'
-  + '想多拿卡片只能提高擊殺數。掉寶加成對一般道具、素材、裝備仍然完全有效）';
+/* ==== DROPNOTE BEGIN ==== */
+/* 掉寶加成道具寫清楚對卡片有沒有效（玩家問過）。
+   卡片 2026-11-23 起也乘掉寶加成（engine.js 的 dropMult，線上離線都算）；偷竊、貪婪只從 def.drops 抽，碰不到卡片。
+   只列實際有掉寶加成的（dropPct 或 dropboost）。開頭「（⚠本服」才會被切進註記段。 */
+var DROPNOTE_IDS = ['santaporing_balloon', 'amistrbag_greed', 'amistrbag_incagi', 'amistrbag_hiding', 'amistrbag_magnum', 'amistrbag_endure', 'amistrbag_concentrate', 'happy_balloon_k', 'archangeling_balloon', 'bubble_gum', 'comp_bubble_gum', 'comp_battle_bubble'];
+var DROPNOTE_TEXT = '（⚠本服說明：掉寶率加成**對卡片也有效**，離線也算。偷竊、貪婪只會多拿一般道具，拿不到卡片）';
 (function applyDropNote() {
   if (typeof ITEMS === 'undefined') return;
   var n = 0;
@@ -26779,7 +26764,7 @@ var DROPNOTE_TEXT = '（⚠本服說明：掉寶率加成**對卡片掉落不會
     var it = ITEMS[id];
     if (!it) return;
     var d = String(it.desc || '');
-    if (d.indexOf('對卡片掉落不會生效') >= 0) return;   /* 重複套用時不再加一次 */
+    if (d.indexOf(DROPNOTE_TEXT) >= 0) return;   /* 重複套用時不再加一次 */
     it.desc = d + ' ' + DROPNOTE_TEXT;
     n++;
   });
