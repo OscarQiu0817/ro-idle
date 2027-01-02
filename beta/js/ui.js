@@ -4505,7 +4505,7 @@ function syncGroundUnits() {
       html += `<span class="bf-gu bf-hits" style="left:${p.x}%;top:${p.y}%">${u.hits}</span>`;
     } else if (u.kind === 'trap') {
       const p = at(u.d, u.a);
-      html += `<span class="bf-gu bf-trap" style="left:${p.x}%;top:${p.y}%" title="${u.name}"><img src="images/items/1065.png" alt="陷阱"></span>`;
+      html += `<span class="bf-gu bf-trap" style="left:${p.x}%;top:${p.y}%" title="${u.name}">${u.skillId === 'wz_firepillar' ? '🔥' : '<img src="images/items/1065.png" alt="陷阱">'}</span>`;
     } else if (u.kind === 'ice') {
       for (const k of [-1, -0.5, 0, 0.5, 1]) {
         const p = at(u.d, (u.a || 0) + k * u.half);

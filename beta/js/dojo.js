@@ -442,8 +442,8 @@ function dojoOnLoad() {
     const d = state.dojo;
     const t = dojoTier(d.tier);
     state.dojo = null;
-    if (d.wb && d.back && state.mapId === DOJO_MAP) { state.mapId = d.back; state.monsters = []; state.monster = null; }
+    if (d.wb && d.back && state.mapId === DOJO_MAP) { state.mapId = d.back; state.monsters = []; state.monster = null; clearGround(); }
     for (let i = 0; t && i < (d.cleared || 0) - (d.claimed || 0); i++) { const e = dojoDraw(t.id); if (ITEMS[e.item]) addItem(e.item, e.qty, 'dojo'); }
   }
-  if (state.mapId === DOJO_MAP) { state.mapId = DOJO_TOWN; state.monsters = []; state.monster = null; }
+  if (state.mapId === DOJO_MAP) { state.mapId = DOJO_TOWN; state.monsters = []; state.monster = null; clearGround(); }
 }

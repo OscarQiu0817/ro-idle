@@ -10605,6 +10605,7 @@ function offlineDownToTown() {
   state.deaths = (state.deaths || 0) + 1;
   const downMap = state.mapId;
   state.mapId = respawnMapId(downMap);
+  clearGround();
   if (typeof townEnter === 'function') townEnter(state.mapId);
   const pf = state.partyFollow; state.partyFollow = true;
   movePartyWith(downMap);
@@ -10640,6 +10641,7 @@ function onPlayerDown() {
   const safeMap = respawnMapId(state.mapId);
   const downMap = state.mapId;
   state.mapId = safeMap;
+  clearGround();
   if (typeof townEnter === 'function') townEnter(safeMap);
   /* 同一張圖的隊友一起抬回城（不看「一起移動」開關），不然隊伍會散在兩張圖 */
   const pf = state.partyFollow; state.partyFollow = true;
@@ -18430,6 +18432,14 @@ function craftWeapon(itemId) {
 }
 
 /* ---------------- 地圖切換 ---------------- */
+/* 換了地圖，留在地上的技能（陷阱、火柱、火牆、場地魔法）不會跟過來；隊友放的也一樣 */
+function clearGround() {
+  [state].concat(state.allies || []).forEach(o => {
+    if (!o) return;
+    o.groundUnits = [];
+    if (o.activeFieldEffects) o.activeFieldEffects = o.activeFieldEffects.filter(f => !f.center);
+  });
+}
 function changeMap(mapId, opt) {
   if (_allyWrites && _allyWrites.size) { flushAllyWrites(); _allyWrites = new Map(); }   // 換圖前先把隊友的進度寫好
   const map = MAPS.find(m => m.id === mapId);
@@ -18439,6 +18449,7 @@ function changeMap(mapId, opt) {
   state.sitting = false;   // 換圖就站起來
   const prevMapId = state.mapId;
   state.mapId = mapId;
+  clearGround();
   if (typeof townEnter === 'function') townEnter(mapId);   // T27：分區城鎮從城門口進
   // 回安全區全隊免費滿血復活（#83）——不然倒地的隊友只能靠天地樹葉子
   if ((map.monsters || []).length === 0) reviveAlliesInTown();
